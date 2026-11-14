@@ -204,7 +204,8 @@ public final class TrapsController implements ITrapsController, MapListener {
         }
 
         setArmed(blueprint, kwdFile.getTrapById(viewState.trapId));
-        entityData.setComponent(blueprint, new TrapViewState(viewState.trapId, false, viewState.hidden));
+        entityData.setComponents(blueprint, new TrapComponent(viewState.trapId, false),
+                new TrapViewState(viewState.trapId, false, viewState.hidden));
     }
 
     @Override
