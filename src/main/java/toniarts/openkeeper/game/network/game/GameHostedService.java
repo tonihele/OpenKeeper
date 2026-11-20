@@ -443,9 +443,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void sendEffect(int effectId, Vector3f position, float yaw) {
+    public void sendEffect(int effectId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
         for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onEffect(effectId, position, yaw);
+            gameSession.onEffect(effectId, position, yaw, briefShotGeneralEffect);
         }
     }
 
@@ -863,8 +863,8 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void onEffect(int effectId, Vector3f position, float yaw) {
-            getCallback().onEffect(effectId, position, yaw);
+        public void onEffect(int effectId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
+            getCallback().onEffect(effectId, position, yaw, briefShotGeneralEffect);
         }
 
         @Override

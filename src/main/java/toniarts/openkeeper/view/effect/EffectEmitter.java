@@ -21,6 +21,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import java.util.function.Predicate;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
@@ -130,7 +131,7 @@ public abstract class EffectEmitter extends Node {
     public void emitAllParticles() {
         boolean cubeGen = effect.getGenerationType() == Effect.GenerationType.CUBE_GEN;
         for (int i = 0; i < effect.getElementsPerTurn(); i++) {
-            spawnOne(cubeGen);
+            spawnOne(cubeGen ? EffectControl.randomOriginOffset(effect) : null);
         }
     }
 
@@ -141,10 +142,17 @@ public abstract class EffectEmitter extends Node {
      * group's part list rather than the effect's own generation parameters.
      */
     public void emitOne() {
-        spawnOne(false);
+        spawnOne(null);
     }
 
-    private void spawnOne(boolean cubeGen) {
+    void emitOneAt(Vector3f origin, Predicate<Vector3f> solid) {
+        Vector3f position = EffectControl.randomOriginOffset(effect).addLocal(origin);
+        if (!solid.test(localToWorld(position, null))) {
+            spawnOne(position);
+        }
+    }
+
+    private void spawnOne(Vector3f position) {
         Spatial s = spatial.clone();
         startAnimation(s, 1f);
         if (effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION)) {
@@ -152,11 +160,11 @@ public abstract class EffectEmitter extends Node {
         } else if (effect.getFlags().contains(Effect.EffectFlag.UNIFORM_DISTRIBUTION)) {
             // TODO add to all s uniform parameters
         }
-        if (cubeGen) {
+        if (position != null) {
             // Each burst element gets its own random spot in the annulus/
             // height band and its own initial facing, instead of the whole
             // burst stacking on one shared point
-            s.setLocalTranslation(EffectControl.randomOriginOffset(effect));
+            s.setLocalTranslation(position);
             s.setLocalRotation(EffectControl.randomOrientation(effect.getOrientationRange()));
         }
         s.addControl(new EffectElementControl(effectElement, effect.getSpriteSpinRateRange(), effect.getWhirlpoolRate()) {

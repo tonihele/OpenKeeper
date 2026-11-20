@@ -227,14 +227,12 @@ public final class ShotsController implements IShotsController {
         result.put(INFERNO, new InfernoShotProcessor(entityData, gameTimer, () -> kwdFile.getGameLevel().getTicksPerSec()));
         result.put(RAISE_DEAD, this::raiseDead);
         result.put(WIND, new WindShotProcessor(entityData, kwdFile, gameController, mapController, creaturesController));
+        // The Fear Trap's shot does nothing itself: DK II's handler for it is empty (the FEAR entry of the shot table
+        // filled at 0x4AD1B0). The trap scares with the threat it makes after it fires, see TrapSystem
+        result.put(FEAR, request -> {});
         result.put(FREEZE, this::freeze);
         result.put(ALARM, this::raiseAlarm);
         result.put(POISON_SPIT, this::poison);
-
-        // The Fear Trap's shot does nothing itself: DK II's handler for it is empty (the FEAR entry of the shot table
-        // filled at 0x4AD1B0). The trap scares with the threat it makes after it fires, see TrapSystem
-        result.put(FEAR, request -> {
-        });
 
         return result;
     }
@@ -275,6 +273,16 @@ public final class ShotsController implements IShotsController {
         notifyShotHit(shot, target);
         damage(request);
         process(request);
+
+        if (shot.getProcessType() == FEAR) {
+            showIndependentShotEffect(shot, position, 0);
+        }
+    }
+
+    private void showIndependentShotEffect(Shot shot, Vector3f position, float yaw) {
+        if (shot.getGeneralEffectId() != 0 && !shot.getFlags().contains(Shot.ShotFlag.KILL_EFFECTS_WHEN_DEAD)) {
+            gameEventService.emitEffect(shot.getGeneralEffectId(), position, yaw, true);
+        }
     }
 
     private void process(ShotRequest request) {
@@ -497,11 +505,27 @@ public final class ShotsController implements IShotsController {
     }
 
     private void addShot(ShotFlight flight) {
+        Shot shot = kwdFile.getShotById(flight.shotId);
         int ticksPerSecond = kwdFile.getGameLevel().getTicksPerSec();
         EntityId entity = entityData.createEntity();
+
+        // A one-turn shot can disappear before an entity snapshot reaches
+        // the client. Dispatch its independent general effect separately.
+        boolean dispatchGeneralEffect = flight.health <= 1
+                && shot.getFlags().contains(Shot.ShotFlag.DIE_OVER_TIME)
+                && shot.getGeneralEffectId() != 0
+                && !shot.getFlags().contains(Shot.ShotFlag.KILL_EFFECTS_WHEN_DEAD);
+
+        float yaw = FastMath.atan2(flight.velocity.x, flight.velocity.z);
+        if (dispatchGeneralEffect) {
+            showIndependentShotEffect(shot, flight.start, yaw);
+        }
+
         entityData.setComponents(entity,
-                new Position(FastMath.atan2(flight.velocity.x, flight.velocity.z), new Vector3f(flight.start)),
-                new ShotViewState(flight.shotId, flight.velocity.mult(ticksPerSecond)),
+                new Position(yaw, new Vector3f(flight.start)),
+                new ShotViewState(flight.shotId,
+                        flight.velocity.mult(ticksPerSecond),
+                        dispatchGeneralEffect),
                 flight);
     }
 

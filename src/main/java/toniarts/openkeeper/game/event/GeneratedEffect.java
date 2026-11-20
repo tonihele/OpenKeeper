@@ -18,8 +18,12 @@ package toniarts.openkeeper.game.event;
 
 import com.jme3.math.Vector3f;
 
-/** One finite effect emitted by a map generator; placement is chosen by the server. */
-public record GeneratedEffect(int effectId, Vector3f position, float yaw) {
+/** A server effect event. Brief shots publish their general effect independently of the view entity. */
+public record GeneratedEffect(int effectId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
+    public GeneratedEffect(int effectId, Vector3f position, float yaw) {
+        this(effectId, position, yaw, false);
+    }
+
     public GeneratedEffect {
         position = position.clone();
     }

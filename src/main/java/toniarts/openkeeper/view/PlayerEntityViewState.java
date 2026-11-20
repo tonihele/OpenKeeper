@@ -725,17 +725,21 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (result == null) {
             result = new Node("Wat"); // FIXME: Yeah...
         }
+        Node shotNode = new Node(result.getName());
+        shotNode.attachChild(result);
         if (shotViewState.velocity != null) {
-            Node flyingShot = new Node(result.getName());
-            flyingShot.attachChild(result);
-            flyingShot.addControl(new ShotFlightControl(shotViewState.velocity));
-            addShotTrail(e.getId(), kwdFile.getShotById(shotViewState.shotId), flyingShot);
-            result = flyingShot;
+            shotNode.addControl(new ShotFlightControl(shotViewState.velocity));
         }
+        result = shotNode;
         nodeShots.attachChild(result);
 
         Shot shot = kwdFile.getShotById(shotViewState.shotId);
         Vector3f position = e.get(Position.class).position;
+        updateModelPosition(shotNode, e);
+        applyFogCullHint(shotNode, WorldUtils.vectorToPoint(position), true);
+        if (!shotViewState.generalEffectDispatched) {
+            addShotTrail(e.getId(), shot, shotNode);
+        }
         if (fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
             playShotEffects(shot, position);
         }
@@ -744,9 +748,9 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     /**
-     * A flying shot drags its general effect along, like the fire trail of the
-     * cannon ball. DKII.EXE moves the effect with the shot every turn
-     * (0x4AB180). The effect lasts as long as the shot flies.
+     * A shot carries its general effect, including an instant pressure shot's
+     * effects. DKII moves the root with the shot (0x4AAEBF) and holds its HP
+     * until shot cleanup (0x4AB046).
      */
     private void addShotTrail(EntityId entityId, Shot shot, Node flyingShot) {
         EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
@@ -755,10 +759,37 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
 
         // The effect generates its elements every turn it lives, the fire around the cannon ball for one
-        VisualEffect trail = effectManagerState.load(flyingShot, null, shot.getGeneralEffectId(), false);
+        int effectId = shot.getGeneralEffectId();
+        if (effectId == 0) {
+            return;
+        }
+        boolean cube = kwdFile.getEffect(effectId).getGenerationType() == Effect.GenerationType.CUBE_GEN;
+        VisualEffect trail = cube ? effectManagerState.loadSustained(flyingShot, null, effectId)
+                : effectManagerState.load(flyingShot, null, effectId, false);
         if (trail != null) {
-            trail.generateThroughoutLifetime();
+            if (!cube) {
+                trail.generateThroughoutLifetime();
+            }
+            trail.attachToShot(nodeShots);
+            if (cube) {
+                trail.setFogVisibility(position -> fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position)));
+            }
             shotTrails.put(entityId, trail);
+        }
+    }
+
+    void releaseShotEffect(VisualEffect effect, Spatial shotModel, Shot shot) {
+        effect.finishShotAttachment(shot.getFlags().contains(Shot.ShotFlag.KILL_EFFECTS_WHEN_DEAD));
+        Node effectNode = effect.getEffectNode();
+        if (effectNode.getParent() == null) {
+            return;
+        }
+        // Preserve the final placement and visibility while the root's particles drain.
+        var transform = effectNode.getLocalTransform().clone().combineWithParent(shotModel.getLocalTransform());
+        nodeShots.attachChild(effectNode);
+        effectNode.setLocalTransform(transform);
+        if (kwdFile.getEffect(shot.getGeneralEffectId()).getGenerationType() != Effect.GenerationType.CUBE_GEN) {
+            effectNode.setCullHint(shotModel.getCullHint());
         }
     }
 
@@ -941,11 +972,22 @@ public class PlayerEntityViewState extends AbstractAppState {
                 || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(effect.position()))) {
             return;
         }
-        VisualEffect visual = stateManager.getState(EffectManagerState.class)
-                .load(root, effect.position(), effect.effectId(), false);
+
+        EffectManagerState manager = stateManager.getState(EffectManagerState.class);
+        boolean cube = kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN;
+        VisualEffect visual = cube ? manager.loadSustained(root, effect.position(), effect.effectId())
+                : manager.load(root, effect.position(), effect.effectId(), false);
         if (visual != null) {
-            if (kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN) {
-                visual.generateThroughoutLifetime();
+            if (cube) {
+                visual.setFogVisibility(position -> fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position)));
+            }
+            if (effect.briefShotGeneralEffect()) {
+                if (!cube) {
+                    visual.generateThroughoutLifetime();
+                }
+                // The transient shot can expire before replication. Give its root
+                // one client-side gate roll and let its chained generators run.
+                visual.allowOneGenerationUpdate();
             }
             visual.getEffectNode().rotate(0, effect.yaw(), 0);
         }
@@ -1411,7 +1453,8 @@ public class PlayerEntityViewState extends AbstractAppState {
         protected void removeObject(Spatial object, Entity e) {
             VisualEffect trail = shotTrails.remove(e.getId());
             if (trail != null) {
-                trail.removeEffect();
+                Shot shot = kwdFile.getShotById(e.get(ShotViewState.class).shotId);
+                releaseShotEffect(trail, object, shot);
             }
             removeModel(object, e);
         }

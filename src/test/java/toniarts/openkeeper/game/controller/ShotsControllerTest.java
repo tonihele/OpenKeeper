@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
@@ -213,6 +214,104 @@ class ShotsControllerTest {
                 });
 
         shotsController = new ShotsController(kwdFile, entityData, null, () -> gameTime, gameController, mapController, null, objectsController, creaturesController, gameEventService);
+    }
+
+    @Test
+    void pressureFearPublishesItsIndependentEffectWithoutApplyingDamage() {
+        short shotId = 118;
+        Shot shot = ShotFixtures.shot(shotId, Shot.ProcessType.FEAR, 3,
+                EnumSet.of(Shot.ShotProcessFlag.AT_START));
+        ShotFixtures.setGeneralEffect(shot, 981);
+        shotsById.put(shotId, shot);
+        Vector3f origin = new Vector3f(3.25f, 1, 7.5f);
+        EntityId target = createCreature();
+
+        shotsController.createShot(shotId, 600, 60, PLAYER_ID,
+                origin, target, null);
+
+        assertEquals(1, effects.size());
+        assertArrayEquals(new Object[]{981, origin, 0f, true},
+                effects.getFirst());
+        assertNull(entityData.getComponent(target, Damage.class));
+
+        shotsController.createShot(shotId, 600, 60, PLAYER_ID,
+                origin, target, null);
+
+        assertEquals(2, effects.size(), "Each activation has its own effect");
+    }
+
+    @Test
+    void oneTurnFlyingShotPublishesEffectWithoutDependingOnATransientViewEntity() {
+        short shotId = 119;
+        shotsById.put(shotId, ShotFixtures.briefFlyingShot(shotId, 981));
+        EntityId target = createCreature();
+        Vector3f origin = new Vector3f(3.25f, 1, 7.5f);
+
+        assertTrue(shotsController.fireShot(shotId, 0, 0, PLAYER_ID,
+                origin, target, null, 0));
+
+        assertEquals(1, getShotFlight().health);
+        assertEquals(1, effects.size());
+        assertArrayEquals(new Object[]{981, origin, FastMath.atan2(getShotFlight().velocity.x, getShotFlight().velocity.z), true},
+                effects.getFirst());
+
+        EntitySet views = entityData.getEntities(ShotViewState.class);
+        try {
+            assertEquals(1, views.size(),
+                    "The shot retains its model and sound lifecycle");
+            assertTrue(views.iterator().next()
+                    .get(ShotViewState.class).generalEffectDispatched);
+        } finally {
+            views.release();
+        }
+    }
+
+    @Test
+    void oneTurnShotWithoutGeneralEffectRetainsItsView() {
+        short shotId = 119;
+        shotsById.put(shotId, ShotFixtures.briefFlyingShot(shotId, 0));
+        EntityId target = createCreature();
+        Vector3f origin = new Vector3f(3.25f, 1, 7.5f);
+
+        assertTrue(shotsController.fireShot(shotId, 0, 0, PLAYER_ID,
+                origin, target, null, 0));
+
+        assertTrue(effects.isEmpty());
+
+        EntitySet views = entityData.getEntities(ShotViewState.class);
+        try {
+            assertEquals(1, views.size());
+            assertFalse(views.iterator().next()
+                    .get(ShotViewState.class).generalEffectDispatched);
+        } finally {
+            views.release();
+        }
+    }
+
+    @Test
+    void oneTurnShotWithKillEffectsFlagRetainsItsAttachedEffect() {
+        short shotId = 119;
+        Shot shot = ShotFixtures.briefFlyingShot(shotId, 981);
+        shot.getFlags().add(Shot.ShotFlag.KILL_EFFECTS_WHEN_DEAD);
+        shotsById.put(shotId, shot);
+
+        EntityId target = createCreature();
+        Vector3f origin = new Vector3f(3.25f, 1, 7.5f);
+
+        assertTrue(shotsController.fireShot(shotId, 0, 0, PLAYER_ID,
+                origin, target, null, 0));
+
+        assertTrue(effects.isEmpty(),
+                "An effect that dies with its shot must not be dispatched independently");
+
+        EntitySet views = entityData.getEntities(ShotViewState.class);
+        try {
+            assertEquals(1, views.size());
+            assertFalse(views.iterator().next()
+                    .get(ShotViewState.class).generalEffectDispatched);
+        } finally {
+            views.release();
+        }
     }
 
     @Test
