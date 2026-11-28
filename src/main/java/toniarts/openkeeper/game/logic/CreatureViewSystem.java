@@ -82,7 +82,8 @@ public final class CreatureViewSystem extends GameTimeCounter {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
 
-        creatureViewEntities = entityData.getEntities(CreatureViewState.class, Position.class);
+        // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
+        creatureViewEntities = entityData.getEntities(CreatureViewState.class);
         processAddedEntities(creatureViewEntities);
     }
 
@@ -97,6 +98,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
 
         // Process ticks
         for (EntityId entityId : creatureEntities.getArray()) {
+            if (entityData.getComponent(entityId, Position.class) == null) {
+                continue;
+            }
 
             // Determine what animation to show
             CreatureViewState state = entityData.getComponent(entityId, CreatureViewState.class);
@@ -132,6 +136,11 @@ public final class CreatureViewSystem extends GameTimeCounter {
                     }
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.TORTURE) {
                     targetState = getTorturerAnimation(taskComponent.targetEntity, state);
+                } else if (taskComponent != null && taskComponent.taskType == TaskType.SULK) {
+
+                    // Like in DK II (0x482F80), the sulker stands and plays its angry animation once each time it sulks out loud
+                    targetState = currentState == Creature.AnimationType.ANGRY && isPlaying(state, 1)
+                            ? Creature.AnimationType.ANGRY : Creature.AnimationType.STAND_STILL;
                 } else if (taskComponent != null) {
                     targetState = taskComponent.taskType == TaskType.MANUFACTURE
                             ? getManufactureAnimation(kwdFile.getCreature(state.creatureId))
