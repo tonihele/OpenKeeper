@@ -36,6 +36,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
 
     private static final float GRAVITY = 2.0f;
 
+    private final EntityData entityData;
     private final EntitySet fallEntities;
 
     /**
@@ -44,7 +45,10 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
      * @param entityData the entity data
      */
     public CreatureFallSystem(EntityData entityData) {
-        fallEntities = entityData.getEntities(CreatureFall.class, Position.class, CreatureComponent.class);
+        this.entityData = entityData;
+
+        // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
+        fallEntities = entityData.getEntities(CreatureFall.class, CreatureComponent.class);
     }
 
     @Override
@@ -58,7 +62,10 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
             // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
             CreatureFall.FallType fallType = entity.get(CreatureFall.class).fallType;
             float floorHeight = fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
-            Position position = entity.get(Position.class);
+            Position position = entityData.getComponent(entity.getId(), Position.class);
+            if (position == null) {
+                continue;
+            }
             if (position.position.y <= floorHeight || entity.get(CreatureFall.class).velocity != null) {
 
                 // Down already, waiting for the game logic to land it, or thrown, the game logic flies it
@@ -68,7 +75,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
             // A vector of its own: the game logic lands the creature when it sees it on the floor
             Position newPosition = new Position(position.rotation, position.position.clone());
             newPosition.position.y = Math.max(newPosition.position.y - tpf * GRAVITY, floorHeight);
-            entity.set(newPosition);
+            entityData.setComponent(entity.getId(), newPosition);
         }
     }
 

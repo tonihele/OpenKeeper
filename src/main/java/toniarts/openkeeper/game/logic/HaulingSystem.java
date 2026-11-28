@@ -56,8 +56,9 @@ public final class HaulingSystem implements IGameLogicUpdatable {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
 
-        hauledEntities = entityData.getEntities(HauledBy.class, Position.class);
-        carryingEntities = entityData.getEntities(PossessedAbility.class, Position.class);
+        // Position is not in the sets, a set gets every change of its components, and Position changes with every step of every creature
+        hauledEntities = entityData.getEntities(HauledBy.class);
+        carryingEntities = entityData.getEntities(PossessedAbility.class);
     }
 
     @Override
@@ -69,7 +70,10 @@ public final class HaulingSystem implements IGameLogicUpdatable {
         // Process ticks
         for (Entity entity : hauledEntities) {
             HauledBy hauledBy = entity.get(HauledBy.class);
-            Position position = entity.get(Position.class);
+            Position position = entityData.getComponent(entity.getId(), Position.class);
+            if (position == null) {
+                continue;
+            }
             Position haulerPosition = entityData.getComponent(hauledBy.entityId, Position.class);
 
             // A hauler that has left its job, like an Imp that runs away, puts it down. Held on to, a knocked out
@@ -117,7 +121,10 @@ public final class HaulingSystem implements IGameLogicUpdatable {
             return;
         }
 
-        Position position = entity.get(Position.class);
+        Position position = entityData.getComponent(entity.getId(), Position.class);
+        if (position == null) {
+            return;
+        }
         float eyeHeight = creaturesController.createController(entity.getId()).getCreature().getAttributes().getEyeHeight();
         Vector3f carryPosition = position.position.add(FastMath.sin(position.rotation) * CARRY_DISTANCE, eyeHeight,
                 FastMath.cos(position.rotation) * CARRY_DISTANCE);
