@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
+import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
@@ -97,7 +98,6 @@ import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
-import toniarts.openkeeper.game.controller.room.BridgeController;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
@@ -174,6 +174,16 @@ public final class CreatureController extends EntityController implements ICreat
      * DKII.EXE adds to the effect radius is 2, the radius is guessed at 5
      */
     private static final int FLEE_DISTANCE = 7;
+    /**
+     * The bridges, which a keeper's creature never withdraws to: the Wooden,
+     * Stone and Hero Stone Bridge (DK II 0x4C63D0 skips room types 8, 0x11
+     * and 0x16)
+     */
+    private static final Set<Short> BRIDGE_ROOM_IDS = Set.of((short) 8, (short) 17, (short) 22);
+    /**
+     * How many random rooms a withdrawing creature tries (DK II 0x4611D0)
+     */
+    private static final int WITHDRAW_ROOM_TRIES = 3;
     /**
      * How far, in tiles, a recuperating hero wanders on its own land (DK II
      * 0x461B50 asks 0x461BB0 for a tile this far)
@@ -2279,35 +2289,35 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean flee() {
-        Keeper keeper = levelInfo.getPlayer(getOwnerId());
 
-        // A creature without a heart to withdraw to runs away from its threat
-        Point threat = keeper == null || keeper.getDungeonHeartLocation() == null ? findThreatLocation() : null;
-        if (threat != null) {
+        // A keeper's creature withdraws from a fight to its home (DK II 0x4611D0). Finding nowhere to go, it doesn't
+        // withdraw at all, and the fight or work it was in goes on, as it does when 0x4611D0 returns 0
+        if (getOwnerId() >= Player.KEEPER1_ID) {
+            Point home = findWithdrawalTile();
+            if (home == null) {
+                return false;
+            }
             changeToFlee();
+            createNavigation(getCreatureCoordinates(), home, null);
+            rememberWhereWeWithdrewFrom();
+            return true;
+        }
+
+        changeToFlee();
+        Point threat = findThreatLocation();
+        if (threat != null) {
             fleeFrom(threat);
             return true;
         }
 
-        // A keeper's creature withdraws to a random point 2 tiles either way of its heart room's position (0x4611D0).
-        // In DK II that position is a tile down and right of the heart's centre (room +0x27), so on level 5 the Imps
-        // end up on the corners of the centre 3x3. Finding nowhere, it doesn't withdraw at all
+        // Nothing to run from, just go to the dungeon heart or random tiles
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
         if (keeper != null && keeper.getDungeonHeartLocation() != null) {
-            Point heart = keeper.getDungeonHeartLocation();
-            Point destination = new Point(heart.x + 1 + (FastMath.rand.nextBoolean() ? 2 : -2), heart.y + 1 + (FastMath.rand.nextBoolean() ? 2 : -2));
-            if (navigationService.findPath(getCreatureCoordinates(), destination, this) == null) {
-                destination = findWithdrawFallback();
-            }
-            if (destination == null) {
-                return false;
-            }
-            changeToFlee();
-            createNavigation(getCreatureCoordinates(), destination, null);
+            Point p = keeper.getDungeonHeartLocation();
+            createNavigation(getCreatureCoordinates(), new Point(p.x - 2, p.y - 2), null);
         } else {
-            changeToFlee();
             navigateToRandomPoint();
         }
-        rememberWhereWeWithdrewFrom();
         return true;
     }
 
@@ -2350,30 +2360,60 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Where a creature withdraws to when it can't get to its heart, as DK II's
-     * 0x4611D0 does: the position of one of its keeper's rooms, bridges left
-     * out, picked at random up to 3 times (0x4C63D0). Failing that, a nearby
-     * tile away from the creature it fights (5 tries, then 2 next to it), or
-     * one next to it (5 tries) when it fights nobody.
+     * Where a keeper's creature withdraws to from a fight, as DK II does
+     * (0x4611D0): its lair and nowhere else, when it has one. Without a lair a
+     * corner of its keeper's Dungeon Heart, two tiles off the heart's
+     * reference tile (CRoom+0x27) on both axes, the sides picked at random,
+     * else one of three tries at a random room of its keeper, the bridges left
+     * out (0x4C63D0). When all three rooms are out of reach, a nearby tile
+     * away from the creature it fights (5 tries, then 2 next to it), or one
+     * next to it (5 tries) when it fights nobody. Only tiles it can walk to
+     * count. An imp has no lair, so it goes back to the heart however far it
+     * is
      *
-     * @return the destination, null if there is none
+     * @return the tile to withdraw to, null if there is none
      */
-    private Point findWithdrawFallback() {
+    private Point findWithdrawalTile() {
         Point ourLocation = getCreatureCoordinates();
-        List<IRoomController> rooms = mapController.getRoomControllers().stream()
-                .filter(room -> room.getOwnerId() == getOwnerId() && !(room instanceof BridgeController))
-                .toList();
-        for (int i = 0; i < 3 && !rooms.isEmpty(); i++) {
-            IRoomController room = rooms.get(FastMath.rand.nextInt(rooms.size()));
-            Point position = room.getRoomInstance().getCenter();
-            if (room.isDungeonHeart()) {
-                position = new Point(position.x + 1, position.y + 1);
+
+        // DK II doesn't look for a route to the lair first, but walking there fails without one (0x4611D0 then
+        // returns 0, it doesn't try the heart)
+        Point lair = getLairLocation();
+        if (lair != null) {
+            return navigationService.findPath(ourLocation, lair, this) != null ? lair : null;
+        }
+
+        List<IRoomController> rooms = new ArrayList<>();
+        IRoomController heart = null;
+        for (IRoomController room : mapController.getRoomControllers()) {
+            if (room.getRoomInstance().getOwnerId() == getOwnerId() && !room.getRoomInstance().isDestroyed()
+                    && !BRIDGE_ROOM_IDS.contains(room.getRoomInstance().getRoom().getRoomId())) {
+                rooms.add(room);
+                if (room.isDungeonHeart()) {
+                    heart = room;
+                }
             }
-            if (navigationService.findPath(ourLocation, position, this) != null) {
-                return position;
+        }
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        if (heart != null) {
+            Point reference = heart.getRoomInstance().getReferenceTile();
+            Point corner = new Point(reference.x + (random.nextBoolean() ? -2 : 2), reference.y + (random.nextBoolean() ? -2 : 2));
+            if (navigationService.findPath(ourLocation, corner, this) != null) {
+                return corner;
+            }
+        }
+        if (rooms.isEmpty()) {
+            return null;
+        }
+        for (int i = 0; i < WITHDRAW_ROOM_TRIES; i++) {
+            Point reference = rooms.get(random.nextInt(rooms.size())).getRoomInstance().getReferenceTile();
+            if (navigationService.findPath(ourLocation, reference, this) != null) {
+                return reference;
             }
         }
 
+        // DK II drops a tile found away from the enemy for the 2 tries next to the creature, which looks like a slip,
+        // so we keep the one away from it
         FleeDestinationFinder finder = createFleeDestinationFinder(ourLocation);
         AttackTarget target = entityData.getComponent(entityId, AttackTarget.class);
         Position targetPosition = target != null ? entityData.getComponent(target.entityId, Position.class) : null;
@@ -3486,6 +3526,20 @@ public final class CreatureController extends EntityController implements ICreat
                 && entityData.getComponent(entityId, CasinoBigWinner.class) == null && getGold() > Math.abs(
                 gameSettings.get(Variable.MiscVariable.MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND).getValue())
                 && taskManager.assignTask(this, Creature.JobType.DRINK);
+    }
+
+    @Override
+    public boolean goGamblingAfterPay() {
+        if (entityData.getComponent(entityId, GamblingAfterPay.class) == null) {
+            return false;
+        }
+        entityData.removeComponent(entityId, GamblingAfterPay.class);
+
+        // Only the duties that fatigue interrupts too, not what the creature has to see through
+        Task task = getAssignedTask();
+        return task != null && (task.getTaskType() == TaskType.TRAIN || task.getTaskType() == TaskType.RESEARCH
+                || task.getTaskType() == TaskType.COLLECT_PAY)
+                && goGambling();
     }
 
     @Override
