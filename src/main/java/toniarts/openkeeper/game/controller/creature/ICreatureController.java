@@ -68,6 +68,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void navigateToRandomPoint();
 
     /**
+     * The walk of a keeper's creature that found nothing at all to do: to one
+     * of the four tiles two tiles off each axis of its Dungeon Heart's
+     * reference tile, at random. When that tile can't be stood on, it stays
+     * where it is (DKII.EXE 0x478680)
+     */
+    public void navigateToDungeonHeart();
+
+    /**
      * Walks to a random tile in the Combat Pit we fight in, off its edge
      */
     public void navigateToRandomPointInCombatPit();
