@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureTortured;
@@ -114,8 +115,9 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
         this.mapController = mapController;
         chanceOfDyingWhenConverted = (int) gameSettings.get(Variable.MiscVariable.MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED).getValue();
 
-        // Have the position also here, since the player may move tortured entities between torture rooms, kinda still tortured but not counting towards death at the time
-        torturedEntities = entityData.getEntities(CreatureTortured.class, CreatureComponent.class, Position.class, Owner.class);
+        // Mind the position also here, since the player may move tortured entities between torture rooms, kinda still tortured but not counting towards death at the time
+        // It is read per tick instead of being in the set, a set gets every change of its components, and Position changes with every step of every creature
+        torturedEntities = entityData.getEntities(CreatureTortured.class, CreatureComponent.class, Owner.class);
         keeperInformation = entityData.getEntities(KeeperInformation.class);
     }
 
@@ -130,10 +132,11 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
         // Process ticks
         for (Entity entity : torturedEntities) {
             // Keep track of the chamber on every tick, the room may be gone before the next check
-            IRoomController chamber = getChamber(entity);
+            Position position = entityData.getComponent(entity.getId(), Position.class);
+            IRoomController chamber = position != null ? getChamber(entity, position) : null;
             CreatureTortured creatureTortured = entity.get(CreatureTortured.class);
             if (chamber != null) {
-                playTortureSounds(entity, creatureTortured.device);
+                playTortureSounds(entity, creatureTortured.device, position);
             }
             // Like in DK II, the torture works once a second, and that second takes a tick more (0x47B590)
             if (timeElapsed - creatureTortured.tortureCheckTime < tortureInterval || chamber == null) {
@@ -213,7 +216,7 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
      * Electric Chair zaps, on the same tick as the victim turns into its skeleton, and on the other devices the
      * victim cries out all the time
      */
-    private void playTortureSounds(Entity victim, EntityId device) {
+    private void playTortureSounds(Entity victim, EntityId device, Position position) {
         ObjectComponent deviceObject = device != null ? entityData.getComponent(device, ObjectComponent.class) : null;
         if (deviceObject == null) {
             return;
@@ -225,12 +228,12 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
         CreatureViewState view = entityData.getComponent(victim.getId(), CreatureViewState.class);
         if (view != null && CreatureViewSystem.isShockDue(view, timeElapsed)) {
             gameEventService.emitAt(GameEventType.TORTURE_ELECTROCUTED, GameEvent.ThingFlag.OBJECT, deviceObject.objectId,
-                    victim.getId(), victim.get(Position.class).position);
+                    victim.getId(), position.position);
         }
     }
 
-    private IRoomController getChamber(Entity entity) {
-        IRoomController chamber = mapController.getRoomControllerByCoordinates(WorldUtils.vectorToPoint(entity.get(Position.class).position));
+    private IRoomController getChamber(Entity entity, Position position) {
+        IRoomController chamber = mapController.getRoomControllerByCoordinates(WorldUtils.vectorToPoint(position.position));
         if (chamber == null || !chamber.hasObjectControl(AbstractRoomController.ObjectType.TORTUREE)) {
             return null;
         }
@@ -240,7 +243,11 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
 
     /**
      * The victim is no longer tortured: it died, was picked up, or the chamber
-     * was sold or destroyed, which sets its victims free
+     * set it free. Like in DK II, a chamber sets its victims free when it is
+     * sold or destroyed, and when it is built again with no device left for
+     * the victim (0x4F1F10 puts each victim in state 0x88, 0x484CE0, which
+     * finds no device and falls back to state 1, where 0x4773D0 clears the
+     * torturer's hold +0x3CB)
      */
     private void processRemovedEntities(Set<Entity> entities) {
         for (Entity entity : entities) {
@@ -251,6 +258,11 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
             }
             leaveDevice(victim);
 
+            // A victim moved by the keeper is in another state by now
+            CreatureAi ai = entityData.getComponent(victim, CreatureAi.class);
+            boolean leftWithoutDevice = ai != null && ai.getCreatureState() == CreatureState.TORTURED
+                    && entityData.getComponent(victim, CreatureTortured.class) == null;
+
             // An enemy tortured to death tells something about its keeper
             Owner owner = entityData.getComponent(victim, Owner.class);
             short playerId = chamber.getRoomInstance().getOwnerId();
@@ -260,7 +272,7 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
                 revealInformation(playerId, owner.ownerId, creaturesController.createController(victim).getCreature());
             }
 
-            if (!chamber.getRoomInstance().isDestroyed()
+            if (!chamber.getRoomInstance().isDestroyed() && !leftWithoutDevice
                     || entityData.getComponent(victim, Death.class) != null
                     || entityData.getComponent(victim, InHand.class) != null
                     || entityData.getComponent(victim, CreatureComponent.class) == null) {

@@ -303,6 +303,12 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // A creature that has just taken its pay goes gambling with it, as in the original
+            if (entity.goGamblingAfterPay()) {
+                entity.navigateToAssignedTask();
+                return;
+            }
+
             // Hunger, then fatigue, then pay day interrupt a room job, including travel to it. DK II gives the three
             // one mask of job groups (0x800A3C3B, set in 0x4798F0 and checked in 0x477C20): research, the Workshop,
             // guard duty, the Temple, training and the Casino, but not the Prison, the Torture Chamber or a fight
@@ -387,6 +393,11 @@ public enum CreatureState implements State<ICreatureController> {
             // A scared creature backs off from its target for a while (DK II 0x45F030)
             if (entity.isScared()) {
                 entity.getStateMachine().changeState(BACK_OFF);
+                return;
+            }
+
+            // Our own creatures come first
+            if (entity.castSupportSpell()) {
                 return;
             }
 
@@ -514,7 +525,8 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void update(ICreatureController entity) {
-            if (entity.isStateTimeExceeded() && !entity.shouldFleeOrAttack()) {
+            // The withdrawal home is walked to its end, as DK II's (0x4611D0, state 0xCA once there)
+            if (entity.isStateTimeExceeded() && entity.isStopped() && !entity.shouldFleeOrAttack()) {
                 entity.getStateMachine().changeState(IDLE);
             }
         }
