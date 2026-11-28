@@ -64,6 +64,7 @@ import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.Owner;
@@ -583,36 +584,21 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public boolean goToNearestEnemyHeart() {
+    public boolean attackNearestEnemyHeart() {
         Point from = getCreatureCoordinates();
-        Keeper keeper = levelInfo.getPlayer(getOwnerId());
 
         // DK II measures the way to a heart as dx * dx + 2 * dy in tiles, compared unsigned,
         // so a heart at a smaller y can count as far away (0x45E1B0)
-        List<Point> hearts = levelInfo.getPlayers().values().stream()
-                .filter(other -> keeper.isEnemy(other.getId()) && !other.isDestroyed() && other.getDungeonHeartLocation() != null)
-                .map(Keeper::getDungeonHeartLocation)
-                .sorted(Comparator.comparing(heart -> (heart.x - from.x) * (heart.x - from.x) + 2 * (heart.y - from.y), Integer::compareUnsigned))
-                .toList();
-        for (Point heart : hearts) {
-            if (from.equals(heart)) {
-                return true;
-            }
-
-            // The heart itself may be in the way, then go next to it
-            Point destination = heart;
-            GraphPath<IMapTileInformation> path = navigationService.findPath(from, destination, this);
-            if (path == null) {
-                destination = navigationService.findRandomAccessibleTile(heart, 2, this);
-                path = destination != null ? navigationService.findPath(from, destination, this) : null;
-            }
-            if (path != null) {
-                entityData.setComponent(entityId, new Navigation(destination, null, SteeringUtils.pathToList(path)));
-                return true;
-            }
-        }
-
-        return false;
+        Optional<EntityId> heart = entityData.findEntities(null, ObjectComponent.class, Owner.class, Position.class, Health.class).stream()
+                .filter(entity -> DungeonHeartTarget.isDungeonHeart(entityData, entity) && isHeartToAttack(entity))
+                .sorted(Comparator.comparing(entity -> {
+                    Point heartTile = getHeartTile(entity);
+                    return (heartTile.x - from.x) * (heartTile.x - from.x) + 2 * (heartTile.y - from.y);
+                }, Integer::compareUnsigned))
+                .filter(entity -> getHeartAttackTile(entity) != null)
+                .findFirst();
+        heart.ifPresent(this::setAttackTarget);
+        return heart.isPresent();
     }
 
     @Override

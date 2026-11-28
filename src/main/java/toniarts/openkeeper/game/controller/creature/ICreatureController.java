@@ -83,12 +83,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean huntNearestEnemy();
 
     /**
-     * Starts walking to the nearest enemy Dungeon Heart we can reach (DK II
-     * 0x45E1B0)
+     * Takes the nearest standing enemy Dungeon Heart we can get next to as
+     * our attack target (DK II 0x45E1B0)
      *
-     * @return true if there is one to go to
+     * @return true if there is one to attack
      */
-    public boolean goToNearestEnemyHeart();
+    public boolean attackNearestEnemyHeart();
 
     /**
      * Walks to a random tile in the Combat Pit we fight in, off its edge

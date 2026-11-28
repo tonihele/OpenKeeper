@@ -37,15 +37,22 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IObjectsController;
+import toniarts.openkeeper.game.controller.object.IObjectController;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.IMapData;
+import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -53,12 +60,14 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PayDayFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A Horned Reaper picks his prey over the whole map and hunts it down, also
@@ -171,33 +180,85 @@ class HornedReaperHuntTest {
     }
 
     @Test
-    void goesForTheEnemyDungeonHeartWhenThereAreNoEnemyCreatures() {
+    void attacksTheEnemyDungeonHeartWhenThereAreNoEnemyCreatures() {
         CreatureController controller = summonedReaper();
-        Point heart = new Point(30, 12);
-        keepers.get(ENEMY_ID).setDungeonHeartLocation(heart);
-        keepers.get(ALLY_ID).setDungeonHeartLocation(new Point(12, 10));
+        EntityId heart = addHeart(ENEMY_ID, new Point(30, 12));
+        addHeart(ALLY_ID, new Point(14, 10));
+        addHeart(PLAYER_ID, new Point(10, 16));
 
-        huntUntil(controller, () -> entityData.getComponent(reaper, Navigation.class) != null);
+        hunt(controller);
 
-        assertEquals(heart, entityData.getComponent(reaper, Navigation.class).target);
-        assertEquals(CreatureState.REAPER_WANDER, controller.getStateMachine().getCurrentState());
+        assertEquals(CreatureState.FIGHT, controller.getStateMachine().getCurrentState());
+        assertEquals(heart, entityData.getComponent(reaper, AttackTarget.class).entityId);
+        assertNull(entityData.getComponent(reaper, Navigation.class));
+    }
 
-        // It walks there before it decides again
-        controller.getStateMachine().update();
-        assertEquals(CreatureState.REAPER_WANDER, controller.getStateMachine().getCurrentState());
+    @Test
+    void prefersEnemyCreaturesToTheHeart() {
+        CreatureController controller = summonedReaper();
+        addHeart(ENEMY_ID, new Point(14, 10));
+        EntityId creature = addCreature(ENEMY_ID, new Point(20, 10));
+
+        hunt(controller);
+
+        assertEquals(creature, entityData.getComponent(reaper, AttackTarget.class).entityId);
     }
 
     @Test
     void goesForTheHeartThatIsNearestTheWayDungeonKeeperIIMeasuresIt() {
         CreatureController controller = summonedReaper();
-        keepers.get(ENEMY_ID).setDungeonHeartLocation(new Point(13, 10));
-        Point below = new Point(10, 14);
-        keepers.get(Player.GOOD_PLAYER_ID).setDungeonHeartLocation(below);
+        addHeart(ENEMY_ID, new Point(13, 10));
+        EntityId below = addHeart(Player.GOOD_PLAYER_ID, new Point(10, 14));
+        addHeart(Player.GOOD_PLAYER_ID, new Point(10, 9));
 
-        // 3 * 3 = 9 for the one across, 2 * 4 = 8 for the one further away below
-        huntUntil(controller, () -> entityData.getComponent(reaper, Navigation.class) != null);
+        // 3 * 3 = 9 for the one across, 2 * 4 = 8 for the one further away below, and -2 is far as unsigned
+        hunt(controller);
 
-        assertEquals(below, entityData.getComponent(reaper, Navigation.class).target);
+        assertEquals(below, entityData.getComponent(reaper, AttackTarget.class).entityId);
+    }
+
+    @Test
+    void attacksTheNearestHeartItCanGetNextTo() {
+        CreatureController controller = summonedReaper();
+        Point walledIn = new Point(16, 10);
+        addHeart(ENEMY_ID, walledIn);
+        makeHeartUnreachable(walledIn);
+        EntityId reachable = addHeart(Player.GOOD_PLAYER_ID, new Point(40, 10));
+
+        hunt(controller);
+
+        assertEquals(reachable, entityData.getComponent(reaper, AttackTarget.class).entityId);
+    }
+
+    @Test
+    void keepsAttackingTheHeartWhileItStands() {
+        CreatureController controller = summonedReaper();
+        Point heartTile = new Point(30, 12);
+        EntityId heart = addHeart(ENEMY_ID, heartTile);
+        entityData.setComponent(reaper, new AttackTarget(heart));
+        controller.getStateMachine().changeState(CreatureState.FIGHT);
+
+        // The hunt doesn't run while it fights, so an enemy creature it hasn't noticed doesn't take it off the heart
+        addCreature(ENEMY_ID, ENEMY_TILE);
+        controller.getStateMachine().update();
+
+        assertEquals(CreatureState.FIGHT, controller.getStateMachine().getCurrentState());
+        assertEquals(heart, entityData.getComponent(reaper, AttackTarget.class).entityId);
+        Navigation navigation = entityData.getComponent(reaper, Navigation.class);
+        assertNotNull(navigation);
+        assertTrue(DungeonHeartTarget.isInReach(WorldUtils.pointToVector2f(navigation.target), heartTile,
+                entityData.getComponent(reaper, CreatureMeleeAttack.class).range));
+    }
+
+    @Test
+    void leavesWhenTheOnlyHeartIsDestroyed() {
+        CreatureController controller = summonedReaper();
+        entityData.setComponent(addHeart(ENEMY_ID, new Point(12, 10)), new Health(0, 1000));
+
+        hunt(controller);
+
+        assertEquals(CreatureState.REAPER_LEAVE, controller.getStateMachine().getCurrentState());
+        assertNull(entityData.getComponent(reaper, AttackTarget.class));
     }
 
     @Test
@@ -207,10 +268,9 @@ class HornedReaperHuntTest {
         unreachableTiles.add(walledIn);
         addCreature(ENEMY_ID, walledIn);
         Point heart = new Point(30, 12);
-        keepers.get(ENEMY_ID).setDungeonHeartLocation(heart);
-        unreachableTiles.add(heart);
-        keepers.get(Player.GOOD_PLAYER_ID).setDungeonHeartLocation(new Point(12, 12));
-        keepers.get(Player.GOOD_PLAYER_ID).setDestroyed(PLAYER_ID);
+        addHeart(ENEMY_ID, heart);
+        makeHeartUnreachable(heart);
+        entityData.setComponent(addHeart(Player.GOOD_PLAYER_ID, new Point(14, 14)), new Health(0, 1000));
 
         hunt(controller);
 
@@ -269,6 +329,24 @@ class HornedReaperHuntTest {
         return entityId;
     }
 
+    private EntityId addHeart(short ownerId, Point tile) {
+        EntityId entityId = entityData.createEntity();
+        entityData.setComponents(entityId, new ObjectComponent(FiveByFiveRotatedController.OBJECT_HEART_ID, null),
+                new Owner(ownerId, ownerId), new Health(1000, 1000), new Position(0, WorldUtils.pointToVector3f(tile)));
+        return entityId;
+    }
+
+    /**
+     * Walls in the room of the heart
+     */
+    private void makeHeartUnreachable(Point heart) {
+        for (int x = -2; x <= 2; x++) {
+            for (int y = -2; y <= 2; y++) {
+                unreachableTiles.add(new Point(heart.x + x, heart.y + y));
+            }
+        }
+    }
+
     private CreatureController reaperController(Creature reaperDefinition) {
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = reaperDefinition.getCreatureId();
@@ -277,7 +355,6 @@ class HornedReaperHuntTest {
 
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method) {
             case "getPlayer" -> keepers.get((Short) args[0]);
-            case "getPlayers" -> keepers;
             case "getLevelData" -> proxy(IKwdFile.class, (kwdMethod, kwdArgs) -> switch (kwdMethod) {
                 case "getGameLevel" -> PayDayFixtures.gameLevel(4);
                 default -> throw new UnsupportedOperationException(kwdMethod);
@@ -313,9 +390,29 @@ class HornedReaperHuntTest {
             });
             default -> throw new UnsupportedOperationException(method);
         });
+        IObjectsController objectsController = proxy(IObjectsController.class, (method, args) -> switch (method) {
+            case "createController" -> proxy(IObjectController.class, (targetMethod, targetArgs) -> switch (targetMethod) {
+                case "getEntityId" -> args[0];
+                default -> throw new UnsupportedOperationException(targetMethod);
+            });
+            default -> throw new UnsupportedOperationException(method);
+        });
+
+        // No solid rock anywhere, the unreachable tiles are left to the navigation
+        IMapData mapData = proxy(IMapData.class, (method, args) -> switch (method) {
+            case "getTile" -> proxy(IMapTileController.class, (tileMethod, tileArgs) -> {
+                throw new UnsupportedOperationException(tileMethod);
+            });
+            default -> throw new UnsupportedOperationException(method);
+        });
+        IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
+            case "getMapData" -> mapData;
+            case "getTerrain" -> TerrainFixtures.terrain((short) 1, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+            default -> throw new UnsupportedOperationException(method);
+        });
 
         return new CreatureController(reaper, entityData, reaperDefinition, navigationService, null, () -> now,
-                Map.of(), creaturesController, lookup, null, levelInfo, null, null,
+                Map.of(), creaturesController, lookup, mapController, levelInfo, objectsController, null,
                 proxy(GameEventService.class, (method, args) -> null));
     }
 

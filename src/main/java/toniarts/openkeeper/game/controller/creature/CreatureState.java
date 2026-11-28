@@ -1101,15 +1101,13 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
 
             // The Horned Reaper's own main state, as in DK II (state 0xEE, 0x4748E0). One time in three it wanders a
-            // little first. Otherwise it goes for the nearest enemy creature it can reach, then the nearest enemy
-            // Dungeon Heart (0x45E1B0), and with neither it leaves
+            // little first. Otherwise it attacks the nearest enemy creature it can reach, then the nearest enemy
+            // Dungeon Heart (0x45E1B0, both handed to 0x48F390 as the target), and with neither it leaves
             if (ThreadLocalRandom.current().nextInt(3) == 0) {
                 entity.getStateMachine().changeState(REAPER_WANDER);
                 entity.navigateToRandomPoint();
-            } else if (entity.huntNearestEnemy()) {
+            } else if (entity.huntNearestEnemy() || entity.attackNearestEnemyHeart()) {
                 entity.getStateMachine().changeState(FIGHT);
-            } else if (entity.goToNearestEnemyHeart()) {
-                entity.getStateMachine().changeState(REAPER_WANDER);
             } else {
                 entity.getStateMachine().changeState(REAPER_LEAVE);
             }
