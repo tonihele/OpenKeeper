@@ -198,10 +198,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void resetFollowTarget();
 
     /**
-     * Withdraws, or runs from the threat when there is no heart to withdraw to,
-     * going to the flee state first. Like DK II's withdraw (0x4611D0), a
-     * keeper's creature that finds nowhere to go doesn't withdraw at all and
-     * stays in its state.
+     * Withdraws, going to the flee state first. A keeper's creature withdraws
+     * home, as DK II's withdraw (0x4611D0) does, and one that finds nowhere to
+     * go doesn't withdraw at all and stays in its state. Any other creature
+     * runs from its threat.
      *
      * @return true if we withdrew
      */
@@ -446,6 +446,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return {@code true} if the creature was given a place to gamble
      */
     public boolean goGambling();
+
+    /**
+     * Sends the creature that has just taken its pay gambling, from the
+     * training or research duty it is on (DKII.EXE 0x472740). The wish
+     * is used up whether it succeeds or not.
+     *
+     * @return {@code true} if the creature was given a place to gamble
+     */
+    public boolean goGamblingAfterPay();
 
     /**
      * Sends the creature to collect the pay it is owed, if it is owed any and
