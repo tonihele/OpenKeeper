@@ -2079,11 +2079,12 @@ public final class CreatureController extends EntityController implements ICreat
             return true;
         }
         // Not filtered by the owner field: that would go through the owner of every entity, map tiles included
+        short ownerId = getOwnerId();
         for (EntityId banner : entityData.findEntities(null, CallToArms.class)) {
             CallToArms callToArms = entityData.getComponent(banner, CallToArms.class);
             Position bannerPosition = entityData.getComponent(banner, Position.class);
             Owner owner = entityData.getComponent(banner, Owner.class);
-            if (callToArms != null && callToArms.isUp() && bannerPosition != null && owner != null && owner.ownerId == getOwnerId()
+            if (callToArms != null && callToArms.isUp() && bannerPosition != null && owner != null && owner.ownerId == ownerId
                     && bannerPosition.position.distance(ourPosition) > gameSettings.get(Variable.MiscVariable.MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES).getValue() * WorldUtils.TILE_WIDTH) {
                 return false;
             }

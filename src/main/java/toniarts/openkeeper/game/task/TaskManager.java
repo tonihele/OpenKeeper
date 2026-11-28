@@ -1414,9 +1414,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         // Not filtered by the owner field: that would go through the owner of every entity, map tiles included
         // The tiles come from the food's own position: the position lookup learns of food made earlier in this tick
         // only on its next update
+        short ownerId = creature.getOwnerId();
         Map<EntityId, Point> foods = new HashMap<>();
         for (EntityId food : entityData.findEntities(null, Food.class, Owner.class, Position.class)) {
-            if (entityData.getComponent(food, Owner.class).ownerId == creature.getOwnerId()) {
+            if (entityData.getComponent(food, Owner.class).ownerId == ownerId) {
                 foods.put(food, WorldUtils.vectorToPoint(entityData.getComponent(food, Position.class).position));
             }
         }
