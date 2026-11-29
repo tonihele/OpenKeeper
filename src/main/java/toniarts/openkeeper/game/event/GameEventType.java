@@ -163,5 +163,8 @@ public enum GameEventType {
     CASINO_FIREWORKS,
 
     /** A special was successfully activated; the subject is its object type. */
-    SPECIAL_ACTIVATED
+    SPECIAL_ACTIVATED,
+
+    /** Terrain reached full health and changed type; the subject is its original terrain type. */
+    TERRAIN_CONVERTED
 }
