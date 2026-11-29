@@ -172,5 +172,8 @@ public enum GameEventType {
     CREATURE_STORED_ITEM,
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
-    DUNGEON_HEART_OPENING
+    DUNGEON_HEART_OPENING,
+
+    /** A chicken is consumed; the subject is the food, at its position or the recipient's when hand-fed. */
+    CHICKEN_EATEN
 }
