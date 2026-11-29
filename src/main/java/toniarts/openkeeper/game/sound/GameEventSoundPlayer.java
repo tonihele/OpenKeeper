@@ -59,6 +59,8 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
 
     @Override
     public void newEvent(EventType<GameEvent> type, GameEvent event) {
+        logger.log(Level.DEBUG, () -> "Audio GAME_EVENT type=" + event.type + " entity=" + event.entity
+                + " subject=" + event.subjectKind + ":" + event.subjectId + " position=" + event.position);
         exclusiveSounds.values().removeIf(handle -> !SoundManager.isPlaying(handle));
 
         if (event.type == GameEventType.CASINO_DISCO_START) {
@@ -69,6 +71,8 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
         if (GameEventSounds.isExclusive(event.type) && event.entity != null) {
             key = new ExclusiveKey(event.entity, event.type);
             if (exclusiveSounds.containsKey(key)) {
+                logger.log(Level.DEBUG, () -> "Audio BLOCKED reason=exclusive-voice-still-playing event=" + event.type
+                        + " entity=" + event.entity);
                 return; // Still playing
             }
         }
@@ -90,6 +94,8 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
                 logger.log(Level.DEBUG, "Sound {0} 0x{1} of event {2} was not accepted by the sound engine",
                         sound.category(), Integer.toHexString(sound.eventId()), event.type);
             }
+            logger.log(Level.DEBUG, () -> "Audio EVENT_RESULT type=" + event.type + " category=" + sound.category()
+                    + " event=0x" + Integer.toHexString(sound.eventId()) + " handle=" + handle);
             if (key != null && handle != SoundEngine.NO_HANDLE) {
                 exclusiveSounds.put(key, handle);
             }
