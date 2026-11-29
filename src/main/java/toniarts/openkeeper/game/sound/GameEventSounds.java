@@ -144,6 +144,12 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_LAY_TILE, event.position);
             case ROOM_TILE_BUILT ->
                 add(sounds, subject, ThingSounds.OBJECT_CREATE, event.position);
+            case DUNGEON_HEART_OPENING -> {
+                var heart = kwdFile.getDungeonHeart();
+                if (heart != null) {
+                    add(sounds, heart.getSoundCategory(), ThingSounds.OBJECT_CREATE, event.position);
+                }
+            }
             case ROOM_SOLD ->
                 add(sounds, subject, ThingSounds.ROOM_SELL, event.position);
             case ROOM_CAPTURED -> {
