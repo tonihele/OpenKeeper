@@ -81,6 +81,9 @@ public final class ThingSounds {
     // Terrain
     public static final int TERRAIN_COMPLETE = 0x10C;
 
+    // Shots
+    public static final int SHOT_LOOP = 0xF2;
+
     // Rooms
     public static final int ROOM_LAY_TILE = 0x2F8;
     public static final int ROOM_SELL = 0xF5;
