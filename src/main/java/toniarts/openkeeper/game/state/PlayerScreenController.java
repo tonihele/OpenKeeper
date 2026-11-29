@@ -365,7 +365,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
         } else if (type == Type.ROOM) {
             this.playButtonSound(GlobalCategory.GUI_BUTTON_TAB_ROOMS);
         } else if (type == Type.SPELL) {
-            this.playButtonSound(GlobalCategory.GUI_BUTTON_TAB_SPELLS);
+            KeeperSpell spell = state.getKwdFile().getKeeperSpellById(Integer.parseInt(id));
+            if (spell != null) {
+                this.playButtonSound(spell.getSoundCategoryGui());
+            }
         } else if (type == Type.TRAP || type == Type.DOOR) {
             this.playButtonSound(GlobalCategory.GUI_BUTTON_TAB_WORKSHOP);
         }
