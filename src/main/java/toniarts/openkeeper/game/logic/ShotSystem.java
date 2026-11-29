@@ -33,6 +33,8 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.shot.ShotFlightRules;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -132,7 +134,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
             triggerEffect(shot.getHitSolidEffectId(), move.position());
             createChildShot(entity.getId(), shot.getHitSolidShotId(), move.position());
             if (shot.getFlags().contains(Shot.ShotFlag.DIE_WHEN_HIT_SOLID)) {
-                entityData.removeEntity(entity.getId());
+                removeShot(entity, shot, move.position());
                 return;
             }
         }
@@ -143,7 +145,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
         if (health < 1) {
             triggerEffect(shot.getDeathEffectId(), move.position());
             createChildShot(entity.getId(), shot.getDeathShotId(), move.position());
-            entityData.removeEntity(entity.getId());
+            removeShot(entity, shot, move.position());
             return;
         }
         if (health != flight.health) {
@@ -152,6 +154,12 @@ public final class ShotSystem implements IGameLogicUpdatable {
         if (!move.hitWall()) {
             entityData.setComponent(entity.getId(), new Position(entity.get(Position.class).rotation, move.position()));
         }
+    }
+
+    private void removeShot(Entity entity, Shot shot, Vector3f position) {
+        gameEventService.emit(GameEventType.SHOT_DESTROYED, ThingFlag.SHOT, shot.getShotId(),
+                WorldUtils.vectorToPoint(position));
+        entityData.removeEntity(entity.getId());
     }
 
     /**
