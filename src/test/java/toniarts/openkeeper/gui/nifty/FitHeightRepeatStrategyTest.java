@@ -64,14 +64,45 @@ public class FitHeightRepeatStrategyTest {
     }
 
     @Test
-    public void cutsTheLastImageInsteadOfSqueezingIt() {
-        List<int[]> drawn = render(new Box(0, 0, 64, 64), 0, 0, 150, 100);
+    public void fitsWholeImagesInsteadOfCuttingTheLastOne() {
 
-        assertEquals(2, drawn.size());
-        assertArrayEquals(new int[]{0, 0, 100, 100, 0, 0, 64, 64}, drawn.get(0));
+        // 3.3 images of 100 wide fit, so three are drawn 110 wide (one gets the odd pixel)
+        List<int[]> drawn = render(new Box(0, 0, 64, 64), 0, 0, 330, 100);
+        assertEquals(3, drawn.size());
+        assertArrayEquals(new int[]{0, 0, 110, 100, 0, 0, 64, 64}, drawn.get(0));
+        assertArrayEquals(new int[]{110, 0, 110, 100, 0, 0, 64, 64}, drawn.get(1));
+        assertArrayEquals(new int[]{220, 0, 110, 100, 0, 0, 64, 64}, drawn.get(2));
 
-        // Half of the image is left, so half of the source is used
-        assertArrayEquals(new int[]{100, 0, 50, 100, 0, 0, 32, 64}, drawn.get(1));
+        // 3.7 images fit, so four are drawn about 92 wide
+        drawn = render(new Box(0, 0, 64, 64), 0, 0, 370, 100);
+        assertEquals(4, drawn.size());
+        assertEquals(370, drawn.get(3)[0] + drawn.get(3)[2]);
+    }
+
+    @Test
+    public void drawsOnlyTheWholeSourceArea() {
+
+        // An HD copy of a 64x64 image is 256x256. HdImageNiftyJmeDisplay takes a part of it in
+        // the original's pixels, so a part read in the copy's pixels came from the next atlas images.
+        Box source = new Box(0, 0, 256, 256);
+        for (int width = 1; width < 700; width++) {
+            List<int[]> drawn = render(source, 5, 0, width, 144);
+            int x = 5;
+            for (int[] image : drawn) {
+                assertArrayEquals(new int[]{0, 0, 256, 256}, new int[]{image[4], image[5], image[6], image[7]});
+
+                // Side by side, filling the element exactly
+                assertEquals(x, image[0]);
+                x += image[2];
+            }
+            assertEquals(5 + width, x);
+        }
+    }
+
+    @Test
+    public void drawsNothingWithoutASize() {
+        assertEquals(0, render(new Box(0, 0, 64, 64), 0, 0, 100, 0).size());
+        assertEquals(0, render(new Box(0, 0, 64, 64), 0, 0, 0, 100).size());
     }
 
     @Test

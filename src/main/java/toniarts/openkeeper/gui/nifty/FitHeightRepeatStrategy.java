@@ -23,11 +23,15 @@ import de.lessvoid.nifty.spi.render.RenderImage;
 import de.lessvoid.nifty.tools.Color;
 
 /**
- * Nifty render strategy that scales the image to the height of the element,
- * keeping its aspect ratio, and repeats it across the width. Nifty's own
- * strategies either stretch the image in both directions or repeat it at its
- * own size. Use it with
+ * Nifty render strategy that scales the image to the height of the element
+ * and repeats it across the width. Nifty's own strategies either stretch the
+ * image in both directions or repeat it at its own size. Use it with
  * {@code new CompoundImageMode(new FullImageAreaProvider(), new FitHeightRepeatStrategy())}.
+ * <p>
+ * A whole number of copies fills the width, each stretched or squeezed a
+ * little to fit, so no copy is cut. A cut copy would draw a part of the
+ * image, and a part of an HD interface image is taken in its original's
+ * pixels (see {@link toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay}).
  *
  * @author OpenKeeper
  */
@@ -44,20 +48,21 @@ public class FitHeightRepeatStrategy implements RenderStrategy {
     @Override
     public void render(RenderDevice renderDevice, RenderImage image, Box sourceArea, int x, int y,
             int width, int height, Color color, float scale) {
+        if (width <= 0 || height <= 0) {
+            return;
+        }
         int centerX = x + width / 2;
         int centerY = y + height / 2;
-        int endX = x + width;
 
-        // The width of one image scaled to the element height
-        int tileWidth = Math.max(1, Math.round(height * (float) sourceArea.getWidth() / sourceArea.getHeight()));
+        // How many images scaled to the element height fit across the width
+        float imageWidth = height * (float) sourceArea.getWidth() / sourceArea.getHeight();
+        int count = Math.max(1, Math.round(width / imageWidth));
 
-        for (int tileX = x; tileX < endX; tileX += tileWidth) {
-
-            // The last image is cut, not squeezed
-            int drawWidth = Math.min(tileWidth, endX - tileX);
-            int sourceWidth = Math.max(1, drawWidth * sourceArea.getWidth() / tileWidth);
-            renderDevice.renderImage(image, tileX, y, drawWidth, height, sourceArea.getX(),
-                    sourceArea.getY(), sourceWidth, sourceArea.getHeight(), color, scale, centerX, centerY);
+        for (int i = 0; i < count; i++) {
+            int startX = x + i * width / count;
+            int endX = x + (i + 1) * width / count;
+            renderDevice.renderImage(image, startX, y, endX - startX, height, sourceArea.getX(),
+                    sourceArea.getY(), sourceArea.getWidth(), sourceArea.getHeight(), color, scale, centerX, centerY);
         }
     }
 }
