@@ -82,6 +82,7 @@ import toniarts.openkeeper.view.text.SpellIconTextParser;
 import toniarts.openkeeper.view.text.TrapIconTextParser;
 
 import java.io.File;
+import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.file.Files;
