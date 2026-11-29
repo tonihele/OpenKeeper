@@ -78,6 +78,9 @@ public final class ThingSounds {
     public static final int AMBIENT_BED = 0x2EA;
     public static final int AMBIENT_BED_2 = 0x2EB;
 
+    // Terrain
+    public static final int TERRAIN_COMPLETE = 0x10C;
+
     // Rooms
     public static final int ROOM_LAY_TILE = 0x2F8;
     public static final int ROOM_SELL = 0xF5;
