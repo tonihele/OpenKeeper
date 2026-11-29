@@ -172,5 +172,8 @@ public enum GameEventType {
     CREATURE_STORED_ITEM,
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
-    DUNGEON_HEART_OPENING
+    DUNGEON_HEART_OPENING,
+
+    /** A creature begins the standing phase of Guard Room duty. */
+    CREATURE_STANDING_GUARD
 }

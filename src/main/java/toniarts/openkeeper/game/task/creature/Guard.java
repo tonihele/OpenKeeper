@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
@@ -116,6 +117,7 @@ public final class Guard extends AbstractCapacityCriticalRoomTask {
         if (arrivalTime < 0) {
             arrivalTime = executionDuration;
             standTime = getStandTicks(getGuardPosts(getRoomTiles()).contains(guardPost)) / (float) ticksPerSecond;
+            creature.fireEvent(GameEventType.CREATURE_STANDING_GUARD, creature.getCreatureCoordinates());
             return;
         }
 
