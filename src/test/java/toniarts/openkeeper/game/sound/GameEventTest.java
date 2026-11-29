@@ -102,6 +102,34 @@ class GameEventTest {
         assertNull(args[7], "The acknowledgement is positional, not an owner-only announcement");
     }
 
+    @Test
+    void heartOpeningKeepsItsPositionAndRecipientAndUsesTheRoomBank() {
+        Point centre = new Point(3, 4);
+        service.emitToPlayer(GameEventType.DUNGEON_HEART_OPENING, centre, (short) 3);
+        assertEquals(1, sent.size());
+        Object[] args = sent.getFirst();
+        assertEquals(centre, args[6]);
+        assertEquals((short) 3, args[7], "Opening audio belongs only to the Heart's keeper");
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> switch (method.getName()) {
+                    case "getDungeonHeart" -> SoundFixtures.room("HEART_ROOM_BANK");
+                    case "getObject" -> SoundFixtures.object("CORE_OBJECT_BANK");
+                    default -> null;
+                });
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", ThingSounds.OBJECT_CREATE, centre)),
+                GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
+    void missingHeartRoomDefinitionDoesNotFallBackToTheCoreObjectBank() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> null);
+        GameEvent event = new GameEvent(GameEventType.DUNGEON_HEART_OPENING, null, 0, null, 0, null, new Point(3, 4));
+        assertTrue(GameEventSounds.getSounds(event, kwdFile).isEmpty());
+    }
+
     @AfterEach
     void tearDown() {
         entityData.close();

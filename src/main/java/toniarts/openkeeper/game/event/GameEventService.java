@@ -61,6 +61,9 @@ public interface GameEventService {
      */
     void emitToPlayer(GameEventType type, short playerId);
 
+    /** An event at a tile, delivered only to the specified player. */
+    void emitToPlayer(GameEventType type, Point position, short playerId);
+
     /** An event about a thing type, delivered only to the specified player. */
     void emitToPlayer(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, short playerId);
 

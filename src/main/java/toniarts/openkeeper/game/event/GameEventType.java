@@ -169,5 +169,8 @@ public enum GameEventType {
     TERRAIN_CONVERTED,
 
     /** A worker successfully stored a spellbook or crate; the subject is the worker type. */
-    CREATURE_STORED_ITEM
+    CREATURE_STORED_ITEM,
+
+    /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
+    DUNGEON_HEART_OPENING
 }
