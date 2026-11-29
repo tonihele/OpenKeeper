@@ -37,6 +37,14 @@ tasks.register("benchmarkCeilingBuild", JavaExec) {
     mainClass = 'toniarts.openkeeper.view.map.CeilingBuildBenchmark'
 }
 
+tasks.register("hdTextures", JavaExec) {
+    group = ApplicationPlugin.APPLICATION_GROUP
+    description = 'Upscales the converted textures with Real-ESRGAN, e.g. --args="upscale --test-batch"'
+    classpath = sourceSets.main.output
+    mainClass = 'toniarts.openkeeper.tools.hdtextures.HdTextures'
+    workingDir = rootProject.projectDir
+}
+
 dependencies {
     implementation project(':core')
     implementation "org.jmonkeyengine:jme3-desktop:${rootProject.ext.jmonkeyengine_version}"

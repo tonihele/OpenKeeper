@@ -17,3 +17,9 @@ dependencies {
     // The @Nullable and @Nonnull annotations, they came along with Nifty before the split
     compileOnly "com.google.code.findbugs:jsr305:2.0.2"
 }
+
+// The test fixtures bring core's own jar onto the test class path. Core's class folders go first, so
+// the tests read the classes from the folders as they did before the split
+tasks.named("test", Test) {
+    classpath = sourceSets.main.output + classpath
+}
