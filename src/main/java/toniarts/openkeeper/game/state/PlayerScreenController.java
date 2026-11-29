@@ -657,7 +657,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private static void buildSavedGamesList(Element parent) {
         // There is no saved games storage yet, so the list is always empty
-        new ListBoxBuilder("savedGames") {
+        Element list = new ListBoxBuilder("savedGames") {
             {
                 width("60%");
                 displayItems(4);
@@ -666,6 +666,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 hideHorizontalScrollbar();
             }
         }.build(parent);
+        ListBoxScrollbarControl.enableFor(list);
     }
 
     @Override
