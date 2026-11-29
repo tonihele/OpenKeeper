@@ -46,6 +46,7 @@ public final class ThingSounds {
     public static final int CREATURE_TORTURED = 0xCF; // on the Torture Wheel
     public static final int CREATURE_RESEARCH = 0xD1;
     public static final int CREATURE_MANUFACTURE = 0xD2;
+    public static final int CREATURE_GUARD = 0xDD;
     public static final int CREATURE_TRAIN = 0xD3;
     public static final int CREATURE_PRAY = 0xD4;
     public static final int CREATURE_MELEE = 0xD7;

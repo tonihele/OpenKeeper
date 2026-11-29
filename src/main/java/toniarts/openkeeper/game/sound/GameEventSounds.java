@@ -88,6 +88,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN004.getId(), null);
             case CREATURE_CLAIM_TILE ->
                 add(sounds, subject, ThingSounds.CREATURE_CLAIM, event.position);
+            case CREATURE_STANDING_GUARD ->
+                add(sounds, subject, ThingSounds.CREATURE_GUARD, event.position);
             case CREATURE_STORED_ITEM ->
                 add(sounds, subject, ThingSounds.CREATURE_STORE_ITEM, event.position);
             case CREATURE_REINFORCE_WALL ->
