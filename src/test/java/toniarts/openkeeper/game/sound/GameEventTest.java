@@ -87,6 +87,21 @@ class GameEventTest {
         assertNull(args[7], "The positional cue is sent to all players");
     }
 
+    @Test
+    void workerStorageAcknowledgementUsesTheWorkerBankAndPosition() {
+        Point worker = new Point(4, 7);
+        service.emit(GameEventType.CREATURE_STORED_ITEM, ThingFlag.CREATURE, 1, worker);
+        Object[] args = sent.getFirst();
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getCreature")
+                        ? SoundFixtures.creature("WORKER_BANK") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("WORKER_BANK", ThingSounds.CREATURE_STORE_ITEM, worker)),
+                GameEventSounds.getSounds(event, kwdFile));
+        assertNull(args[7], "The acknowledgement is positional, not an owner-only announcement");
+    }
+
     @AfterEach
     void tearDown() {
         entityData.close();
