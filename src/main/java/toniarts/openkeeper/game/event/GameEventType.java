@@ -172,5 +172,8 @@ public enum GameEventType {
     CREATURE_STORED_ITEM,
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
-    DUNGEON_HEART_OPENING
+    DUNGEON_HEART_OPENING,
+
+    /** A simulated shot was destroyed; the subject is its shot definition and the position its terminal tile. */
+    SHOT_DESTROYED
 }

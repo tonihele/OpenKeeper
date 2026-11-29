@@ -130,6 +130,25 @@ class GameEventTest {
         assertTrue(GameEventSounds.getSounds(event, kwdFile).isEmpty());
     }
 
+    @Test
+    void shotDestructionUsesTheShotBankAndTerminalTile() {
+        Point terminal = new Point(4, 7);
+        service.emit(GameEventType.SHOT_DESTROYED, ThingFlag.SHOT, 5, terminal);
+        Object[] args = sent.getFirst();
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> {
+                    assertEquals("getShotById", method.getName());
+                    assertEquals((short) 5, values[0]);
+                    return SoundFixtures.shot("SHOT_BANK");
+                });
+        assertEquals(List.of(new GameEventSounds.Sound("SHOT_BANK", ThingSounds.DESTROYED, terminal)),
+                GameEventSounds.getSounds(event, kwdFile));
+        assertNull(args[5], "Playback needs no live projectile entity");
+        assertNull(args[7], "The shot cue is positional, not an owner announcement");
+    }
+
     @AfterEach
     void tearDown() {
         entityData.close();
