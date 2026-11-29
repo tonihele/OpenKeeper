@@ -152,6 +152,8 @@ public final class GameEventSounds {
             }
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
+            case TERRAIN_CONVERTED ->
+                add(sounds, subject, ThingSounds.TERRAIN_COMPLETE, event.position);
             case CASINO_JACKPOT_ANNOUNCED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.CASIN001.getId(), null);
             case CASINO_DISCO_END ->
