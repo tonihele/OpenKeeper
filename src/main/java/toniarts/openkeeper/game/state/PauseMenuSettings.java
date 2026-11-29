@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.sound.AudioOutput;
 import toniarts.openkeeper.game.sound.AudioOutputMode;
 import de.lessvoid.nifty.controls.Label;
 import toniarts.openkeeper.gui.nifty.table.TableRow;
+import toniarts.openkeeper.gui.nifty.ListBoxScrollbarControl;
 import toniarts.openkeeper.utils.DisplayMode;
 import toniarts.openkeeper.utils.DisplayModeUtils;
 
@@ -259,7 +260,7 @@ final class PauseMenuSettings {
     // ------------------------------------------------------------ controls
 
     void buildControls(Element left, Element right) {
-        new ControlBuilder("keyboardSetup", "table") {
+        Element keyboardSetup = new ControlBuilder("keyboardSetup", "table") {
             {
                 parameter("vertical", "on");
                 parameter("displayItems", "8");
@@ -270,6 +271,7 @@ final class PauseMenuSettings {
                 width("90%");
             }
         }.build(left);
+        ListBoxScrollbarControl.enableFor(keyboardSetup);
 
         addSlider(right, "${menu.1466}", "mouseSensitivity", null, 0.5f, 2f, 0.1f);
         addSlider(right, "${menu.1469}", "gameSpeed", null, 0.25f, 4f, 0.25f);
