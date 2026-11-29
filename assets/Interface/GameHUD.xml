@@ -219,8 +219,7 @@
                     <!--Map (place for it) & the works-->
                     <panel height="*" width="100%" childLayout="horizontal" align="left" valign="top" padding="6px,0px,6px,0px">
                         <panel width="230px" />
-                        <panel id="bottomBackgroundPanel" width="*" height="*" backgroundImage="Textures/GUI/Windows/Panel-BG.png"
-                               imageMode="repeat:0,0,64,64" />
+                        <panel id="bottomBackgroundPanel" width="*" height="*" backgroundImage="Textures/GUI/Windows/Panel-BG.png" />
                     </panel>
                 </panel>
                 <!-- second bottom layer -->
