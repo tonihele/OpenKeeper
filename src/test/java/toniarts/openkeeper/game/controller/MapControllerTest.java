@@ -19,9 +19,13 @@ package toniarts.openkeeper.game.controller;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.ArrayList;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameMap;
@@ -46,6 +50,7 @@ class MapControllerTest {
 
         // The claimed path in the middle has reinforced walls left and right, rock above. The rock corners touch the
         // path only diagonally
+        List<Object[]> events = new ArrayList<>();
         MapController mapController = mapController(TerrainFixtures.map(new short[][]{
             {ROCK, ROCK, ROCK},
             {REINFORCED_WALL, CLAIMED_PATH, REINFORCED_WALL},
@@ -54,7 +59,7 @@ class MapControllerTest {
             {NEUTRAL, NEUTRAL, NEUTRAL},
             {KEEPER, KEEPER, KEEPER},
             {NEUTRAL, NEUTRAL, NEUTRAL}
-        }));
+        }), events, 4000);
 
         mapController.healTile(new Point(1, 0), KEEPER, null);
 
@@ -63,6 +68,36 @@ class MapControllerTest {
         assertWall(mapController, 2, 0, REINFORCED_WALL, KEEPER);
         assertWall(mapController, 0, 2, ROCK, NEUTRAL);
         assertWall(mapController, 2, 2, ROCK, NEUTRAL);
+        assertEquals(1, events.size(), "Automatic corner conversions must not duplicate the worked tile cue");
+        assertEquals(new Point(1, 0), events.getFirst()[3]);
+    }
+
+    @Test
+    void completionReportsTheOldTerrainOnlyWhenTheWorkedTileConverts() {
+        List<Object[]> events = new ArrayList<>();
+        MapController controller = mapController(TerrainFixtures.map(new short[][]{
+            {ROCK, ROCK, ROCK}, {ROCK, ROCK, ROCK}, {ROCK, ROCK, ROCK}
+        }, new short[][]{
+            {NEUTRAL, NEUTRAL, NEUTRAL}, {NEUTRAL, NEUTRAL, NEUTRAL}, {NEUTRAL, NEUTRAL, NEUTRAL}
+        }), events, 1000);
+        Point location = new Point(1, 1);
+        controller.healTile(location, KEEPER, null);
+        assertEquals(0, events.size(), "Partial reinforcement is silent");
+        assertEquals(ROCK, controller.getMapData().getTile(location).getTerrainId());
+
+        controller.healTile(location, KEEPER, null);
+        assertWall(controller, 1, 1, REINFORCED_WALL, KEEPER);
+        assertEquals(1, events.size());
+        Object[] event = events.getFirst();
+        assertEquals(GameEventType.TERRAIN_CONVERTED, event[0]);
+        assertEquals(GameEvent.ThingFlag.TERRAIN, event[1]);
+        assertEquals((int) ROCK, event[2], "Resolve the original bank, not the completed wall's bank");
+        assertEquals(location, event[3]);
+
+        controller.getMapData().getTile(location).setHealth(899);
+        controller.healTile(location, KEEPER, null);
+        controller.healTile(location, KEEPER, null);
+        assertEquals(1, events.size(), "Repair and further work on the finished wall do not repeat completion");
     }
 
     private static void assertWall(MapController mapController, int x, int y, short terrainId, short ownerId) {
@@ -72,6 +107,10 @@ class MapControllerTest {
     }
 
     private static MapController mapController(GameMap map) {
+        return mapController(map, new ArrayList<>(), 4000);
+    }
+
+    private static MapController mapController(GameMap map, List<Object[]> events, int reinforcementRate) {
         Map<Short, Terrain> terrains = Map.of(
                 ROCK, TerrainFixtures.terrain(ROCK, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.TAGGABLE),
                         0, 165, 660, REINFORCED_WALL),
@@ -93,8 +132,15 @@ class MapControllerTest {
             case "getPlayers" -> players;
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        return new MapController(kwdFile, null, Map.of(MiscType.REINFORCE_WALL_HEALTH,
-                CreatureSleepFixtures.variable(MiscType.REINFORCE_WALL_HEALTH, 4000)), null, new DefaultEntityData(), levelInfo, null, null);
+        GameEventService eventService = (GameEventService) Proxy.newProxyInstance(
+                GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("emit")) events.add(args);
+                    return null;
+                });
+        return new MapController(kwdFile, null, Map.of(
+                MiscType.REINFORCE_WALL_HEALTH, CreatureSleepFixtures.variable(MiscType.REINFORCE_WALL_HEALTH, reinforcementRate),
+                MiscType.REPAIR_WALL_HEALTH, CreatureSleepFixtures.variable(MiscType.REPAIR_WALL_HEALTH, 4000)),
+                null, new DefaultEntityData(), levelInfo, eventService, null);
     }
 
 }
