@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Gold;
@@ -75,6 +76,7 @@ import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureFallSystem;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.CreatureSleepSystem;
+import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
@@ -1134,12 +1136,76 @@ class CreatureControllerTest {
     }
 
     @Test
+    void consumingAChickenStopsWalkingShowsEatingAndRequestsItsReactionOnlyOnce() {
+        try (Fixture f = new Fixture(9)) {
+            f.controller.getStateMachine().changeState(CreatureState.WANDER);
+            f.time = 10; // Feeding must start a fresh timer, not inherit the old walking state's age.
+            f.data.setComponents(f.entity, new Navigation(new Point(4, 4), null,
+                    List.of(new Vector2(3, 4), new Vector2(4, 4))),
+                    new CreatureViewState((short) 6, 0, Creature.AnimationType.WALK));
+            EntityId chicken = f.data.createEntity();
+            f.data.setComponents(chicken, new Health(1000, 1000),
+                    new Position(0, new Vector3f(7, 1, 9)),
+                    new ObjectComponent(ObjectsController.OBJECT_CHICKEN_ID, ObjectType.FOOD));
+            IEntityController food = proxy(IEntityController.class, (method, args) -> switch (method) {
+                case "getEntityId" -> chicken;
+                case "remove" -> {
+                    assertEquals(List.of(GameEventType.CHICKEN_EATEN), f.events);
+                    f.data.removeEntity(chicken);
+                    yield null;
+                }
+                default -> throw new UnsupportedOperationException(method);
+            });
+
+            f.controller.eat(food);
+            f.controller.eat(food);
+
+            assertEquals(List.of(GameEventType.CHICKEN_EATEN), f.events);
+            assertEquals(chicken, f.eventArguments.getFirst()[1]);
+            assertEquals(new Vector3f(7, 1, 9), f.eventArguments.getFirst()[2]);
+            assertNull(f.data.getComponent(chicken, Health.class));
+            assertEquals(CreatureState.EATING, f.state());
+            assertEquals(10, f.data.getComponent(f.entity, CreatureAi.class).stateStartTime);
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+            f.controller.processTick(.25f);
+            CreatureViewSystem view = new CreatureViewSystem(f.data, null);
+            try {
+                view.processTick(.25f);
+                assertEquals(Creature.AnimationType.EATING,
+                        f.data.getComponent(f.entity, CreatureViewState.class).state);
+            } finally {
+                view.stop();
+            }
+        }
+    }
+
+    @Test
+    void consumingOtherObjectsDoesNotRequestAChickenReaction() {
+        try (Fixture f = new Fixture(9)) {
+            EntityId egg = f.data.createEntity();
+            f.data.setComponents(egg, new Health(1000, 1000),
+                    new ObjectComponent(ObjectsController.OBJECT_EGG_ID, ObjectType.FOOD));
+            f.controller.eat(proxy(IEntityController.class, (method, args) -> switch (method) {
+                case "getEntityId" -> egg;
+                case "remove" -> {
+                    f.data.removeEntity(egg);
+                    yield null;
+                }
+                default -> throw new UnsupportedOperationException(method);
+            }));
+            assertTrue(f.events.isEmpty());
+        }
+    }
+
+    @Test
     void chickenGivenToAPrisonerFeedsItWithoutLettingItOut() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.entity, new CreatureHunger(0, 1));
             f.controller.getStateMachine().changeState(CreatureState.IMPRISONED);
             EntityId chicken = f.data.createEntity();
-            f.data.setComponent(chicken, new Health(1000, 1000));
+            // Held chickens have no Position component when handed to the prisoner.
+            f.data.setComponents(chicken, new Health(1000, 1000),
+                    new ObjectComponent(ObjectsController.OBJECT_CHICKEN_ID, ObjectType.FOOD));
 
             f.controller.eat(proxy(IEntityController.class, (method, args) -> switch (method) {
                 case "getEntityId" -> chicken;
@@ -1151,6 +1217,8 @@ class CreatureControllerTest {
             }));
 
             assertEquals(CreatureState.IMPRISONED, f.state());
+            assertEquals(List.of(GameEventType.CHICKEN_EATEN), f.events);
+            assertEquals(new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 4), f.eventArguments.getFirst()[2]);
             assertNull(f.data.getComponent(chicken, Health.class));
             assertEquals(0, f.data.getComponent(f.entity, CreatureHunger.class).amountNeeded);
             assertEquals(-250, f.data.getComponent(f.entity, Damage.class).damage);
@@ -1316,8 +1384,10 @@ class CreatureControllerTest {
         final HealthSystem healthSystem;
         final CreatureFallSystem fall;
         final List<GameEventType> events = new java.util.ArrayList<>();
+        final List<Object[]> eventArguments = new java.util.ArrayList<>();
         final GameEventService eventService = proxy(GameEventService.class, (method, args) -> {
             events.add((GameEventType) args[0]);
+            eventArguments.add(args.clone());
             return null;
         });
         final List<Double> eatAttempts = new java.util.ArrayList<>();

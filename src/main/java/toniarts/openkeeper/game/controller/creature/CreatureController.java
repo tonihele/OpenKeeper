@@ -65,6 +65,7 @@ import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.Owner;
@@ -3444,10 +3445,21 @@ public final class CreatureController extends EntityController implements ICreat
         // Ok, first we destroy the entity we are eating so that nobody else gets it
         Health health = entityData.getComponent(target.getEntityId(), Health.class);
         if (health != null) {
+            ObjectComponent food = entityData.getComponent(target.getEntityId(), ObjectComponent.class);
+            if (food != null && food.objectId == ObjectsController.OBJECT_CHICKEN_ID) {
+                // Snapshot the food's type and position before removal; the eater has its own voice.
+                Position foodPosition = entityData.getComponent(target.getEntityId(), Position.class);
+                gameEventService.emit(GameEventType.CHICKEN_EATEN, target.getEntityId(),
+                        foodPosition != null ? foodPosition.position : getPosition());
+            }
             target.remove();
 
             if (EAT_INTERRUPTIBLE_STATES.contains(stateMachine.getCurrentState())) {
                 stateMachine.changeState(CreatureState.EATING);
+                // Hand-feeding happens outside the AI tick; give the meal its own full animation time.
+                CreatureAi ai = entityData.getComponent(entityId, CreatureAi.class);
+                entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.EATING,
+                        creature.getCreatureId(), ai != null ? ai.getTargetState() : null));
             } else if (!isIncapacitated()) {
                 sate();
             }

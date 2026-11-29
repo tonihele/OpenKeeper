@@ -51,6 +51,28 @@ class GameEventTest {
     }
 
     @Test
+    void eatenChickenUsesItsOwnBankAndPositionAfterRemoval() {
+        EntityId chicken = entityData.createEntity();
+        entityData.setComponents(chicken, new ObjectComponent((short) 9, AbstractRoomController.ObjectType.FOOD),
+                new Position(0, new Vector3f(7, 1, 9)));
+        service.emit(GameEventType.CHICKEN_EATEN, chicken);
+        entityData.removeEntity(chicken);
+
+        Object[] args = sent.getFirst();
+        assertEquals(1, sent.size());
+        assertEquals(ThingFlag.OBJECT, args[1]);
+        assertEquals(9, args[2]);
+        assertNull(args[7], "The food's positional reaction is audible to nearby players");
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) ->
+                        method.getName().equals("getObject") ? SoundFixtures.object("FOOD_BANK") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("FOOD_BANK", 0x111, new Point(7, 9))),
+                GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
     void activatedSpecialSoundSurvivesRemovalOfTheCrate() {
         EntityId special = entityData.createEntity();
         entityData.setComponents(special, new ObjectComponent((short) 117, AbstractRoomController.ObjectType.SPECIAL),
