@@ -101,19 +101,16 @@ public class SoundEngine {
      * @param property the property to match links against, {@code -1} for none
      */
     public synchronized int play(SoundCategory category, int eventId, @Nullable Point position, int property) {
-        logger.log(Level.DEBUG, () -> "Audio REQUEST category=" + (category == null ? null : category.getName())
-                + " event=0x" + Integer.toHexString(eventId) + " position=" + position + " listener=" + listener);
         if (category == null || paused) {
-            blocked(category, eventId, category == null ? "no-category" : "paused");
             return NO_HANDLE;
         }
         SoundEvent event = category.getEvent(eventId);
         if (event == null) {
-            blocked(category, eventId, "event-not-defined");
+            logger.log(Level.DEBUG, "Sound event 0x{0} is not defined in category {1}",
+                    new Object[]{Integer.toHexString(eventId), category.getName()});
             return NO_HANDLE;
         }
         if (!throttle.allow(eventId)) {
-            blocked(category, eventId, "slow-frame-throttle");
             return NO_HANDLE;
         }
         // a sound beyond the audible distance is not accepted at all, only the repeating beds wait for the listener
@@ -124,7 +121,6 @@ public class SoundEngine {
             return NO_HANDLE;
         }
         if ((event.isDeferred() || !repeating) && !isEligible(voice)) {
-            trace("BLOCKED", voice, "reason=out-of-range");
             releaseSlot(voice.getSlot());
             return NO_HANDLE;
         }
@@ -134,19 +130,7 @@ public class SoundEngine {
         pending.add(voice);
         // register immediately, so that handles can be stopped or queried before the voice is realised
         voices.put(voice.getHandle(), voice);
-        trace("QUEUED", voice, "audible=" + countAudible() + "/" + MAX_AUDIBLE_VOICES);
         return voice.getHandle();
-    }
-
-    private void blocked(@Nullable SoundCategory category, int eventId, String reason) {
-        logger.log(Level.DEBUG, () -> "Audio BLOCKED category=" + (category == null ? null : category.getName())
-                + " event=0x" + Integer.toHexString(eventId) + " reason=" + reason + " active=" + voices.values());
-    }
-
-    private void trace(String stage, SoundVoice voice, String detail) {
-        logger.log(Level.DEBUG, () -> "Audio " + stage + " " + voice + " position=" + voice.getPosition()
-                + " listener=" + listener + " gain=" + voice.getGain() + " ageMs=" + (now() - voice.getStartTime())
-                + " " + detail);
     }
 
     /**
@@ -164,18 +148,15 @@ public class SoundEngine {
     private SoundVoice createVoice(SoundCategory category, SoundEvent event, @Nullable Point position, int property) {
         int slot = allocateSlot();
         if (slot < 0) {
-            blocked(category, event.getId(), "voice-pool-full");
             return null;
         }
 
         SoundEventGroup group = selectGroup(event, property);
         if (group == null) {
-            blocked(category, event.getId(), "no-sample-group");
             return null;
         }
         SoundSample sample = group.pickSample();
         if (sample == null || sample.getAssetPath() == null) {
-            blocked(category, event.getId(), "no-playable-sample");
             releaseSlot(slot);
             return null;
         }
@@ -220,14 +201,12 @@ public class SoundEngine {
         if (deferred.size() >= MAX_VOICES) {
             SoundVoice oldest = deferred.poll();
             if (oldest != null) {
-                trace("DROPPED", oldest, "reason=deferred-pool-full");
                 voices.remove(oldest.getHandle());
                 releaseSlot(oldest.getSlot());
             }
         }
         deferred.add(voice);
         voices.put(voice.getHandle(), voice);
-        trace("DEFERRED", voice, "");
         return voice.getHandle();
     }
 
@@ -237,7 +216,6 @@ public class SoundEngine {
     public synchronized void stop(int handle) {
         SoundVoice voice = voices.get(handle);
         if (voice != null) {
-            trace("STOP_REQUEST", voice, "reason=handle");
             voice.setStopped(true);
         }
     }
@@ -248,7 +226,6 @@ public class SoundEngine {
     public synchronized void stopAll(SoundCategory category, int eventId) {
         for (SoundVoice voice : voices.values()) {
             if (voice.getCategory() == category && voice.getEvent().getId() == eventId) {
-                trace("STOP_REQUEST", voice, "reason=category-event");
                 voice.setStopped(true);
             }
         }
@@ -263,7 +240,6 @@ public class SoundEngine {
 
     public synchronized void stopAll() {
         for (SoundVoice voice : voices.values()) {
-            trace("STOP_REQUEST", voice, "reason=stop-all");
             voice.setStopped(true);
             voice.stopChildren();
         }
@@ -380,15 +356,9 @@ public class SoundEngine {
         Iterator<Map.Entry<Integer, SoundVoice>> it = voices.entrySet().iterator();
         while (it.hasNext()) {
             SoundVoice voice = it.next().getValue();
-            try {
-                if (!update(voice, now)) {
-                    trace("ENDED", voice, "reason=" + (voice.isStopped() ? "stop-request" : "backend-finished"));
-                    it.remove();
-                    releaseSlot(voice.getSlot());
-                }
-            } catch (RuntimeException exception) {
-                logger.log(Level.ERROR, "Audio update failed for " + voice, exception);
-                throw exception;
+            if (!update(voice, now)) {
+                it.remove();
+                releaseSlot(voice.getSlot());
             }
         }
     }
@@ -577,9 +547,6 @@ public class SoundEngine {
                 continue;
             }
             if (!isEligible(voice) || now - voice.getStartTime() > MAX_PENDING_AGE_MS) {
-                trace("DROPPED", voice, "reason=" + (!isEligible(voice) ? "out-of-range-after-queue" : "queue-timeout")
-                        + " audible=" + countAudible() + "/" + MAX_AUDIBLE_VOICES);
-                logger.log(Level.DEBUG, () -> "Audio queue competitors=" + voices.values());
                 it.remove();
                 voices.remove(voice.getHandle());
                 releaseSlot(voice.getSlot());
@@ -611,33 +578,18 @@ public class SoundEngine {
     }
 
     private boolean start(SoundVoice voice, long now) {
-        AudioBackend backend;
-        try {
-            backend = createBackend(voice);
-        } catch (RuntimeException exception) {
-            logger.log(Level.ERROR, "Audio backend creation failed for " + voice, exception);
-            throw exception;
-        }
+        AudioBackend backend = createBackend(voice);
         if (backend == null) {
-            trace("BLOCKED", voice, "reason=backend-unavailable");
             voices.remove(voice.getHandle());
             releaseSlot(voice.getSlot());
             return false;
         }
         backend.setGain(0.0f);
-        try {
-            backend.play();
-        } catch (RuntimeException exception) {
-            logger.log(Level.ERROR, "Audio playback failed for " + voice, exception);
-            throw exception;
-        }
+        backend.play();
         voice.setBackend(backend);
         voice.setRealised(true);
         voice.setGain(effectiveGain(voice));
         backend.setGain(voice.getGain());
-        logger.log(Level.DEBUG, () -> "Audio STARTED " + voice + " position=" + voice.getPosition()
-                + " listener=" + listener + " gain=" + voice.getGain() + " status=" + backend.getStatus()
-                + " duration=" + backend.getDuration() + " concurrent=" + countAudible());
         Chain chain = chainOf(voice.getEvent());
         if (chain != Chain.NONE) {
             voice.setChained(true);
@@ -672,7 +624,7 @@ public class SoundEngine {
         try {
             return factory.create(spec);
         } catch (RuntimeException ex) {
-            logger.log(Level.WARNING, () -> "Audio backend creation failed for " + voice + " sample=" + path, ex);
+            logger.log(Level.WARNING, () -> "Failed to play " + path, ex);
             return null;
         }
     }

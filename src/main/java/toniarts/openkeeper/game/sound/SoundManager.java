@@ -29,8 +29,6 @@ import toniarts.openkeeper.utils.Point;
  */
 public final class SoundManager {
 
-    private static final System.Logger logger = System.getLogger(SoundManager.class.getName());
-
     /**
      * The volume channels a category can be affected by, taken from the channel
      * mask of the category's {@code SFX.map} entry.
@@ -113,14 +111,10 @@ public final class SoundManager {
     public static int playSound(String category, int eventId, @Nullable Point position, int property) {
         SoundEngine current = engine;
         if (current == null) {
-            logger.log(System.Logger.Level.DEBUG, () -> "Audio BLOCKED reason=engine-not-initialized category="
-                    + category + " event=0x" + Integer.toHexString(eventId));
             return SoundEngine.NO_HANDLE;
         }
         SoundCategory soundCategory = loadCategory(category);
         if (soundCategory == null) {
-            logger.log(System.Logger.Level.DEBUG, () -> "Audio BLOCKED reason=category-not-loaded category="
-                    + category + " event=0x" + Integer.toHexString(eventId));
             return SoundEngine.NO_HANDLE;
         }
         // speech playback disables the slow frame throttle around its own call

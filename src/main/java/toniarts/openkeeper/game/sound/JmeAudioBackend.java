@@ -33,10 +33,6 @@ import javax.annotation.Nullable;
  */
 public final class JmeAudioBackend implements AudioBackend {
 
-    private static final System.Logger logger = System.getLogger(JmeAudioBackend.class.getName());
-    private Status diagnosticStatus;
-    private Boolean diagnosticAudible;
-
     private final AudioNode node;
     private final Supplier<Vector3f> listenerPosition;
     private final AudioSpec spec;
@@ -99,14 +95,6 @@ public final class JmeAudioBackend implements AudioBackend {
             distance = (float) Math.sqrt(dx * dx + dz * dz);
         }
         node.setVolume(dryGain * spec.distanceGain(distance));
-        boolean audible = node.getVolume() > 0;
-        if (diagnosticAudible == null || diagnosticAudible != audible) {
-            diagnosticAudible = audible;
-            logger.log(System.Logger.Level.DEBUG, () -> "Audio BACKEND_GAIN sample=" + spec.assetPath()
-                    + " channel=" + node.getChannel() + " dryGain=" + dryGain + " nodeVolume=" + node.getVolume()
-                    + " source=" + node.getLocalTranslation() + " listener=" + listenerPosition.get()
-                    + " maxDistance=" + spec.maxDistance());
-        }
     }
 
     @Nullable
@@ -116,33 +104,20 @@ public final class JmeAudioBackend implements AudioBackend {
 
     @Override
     public Status getStatus() {
-        Status status = switch (node.getStatus()) {
-            case Playing -> Status.PLAYING;
-            case Paused -> Status.PAUSED;
-            default -> Status.STOPPED;
-        };
-        if (diagnosticStatus != status) {
-            diagnosticStatus = status;
-            logger.log(System.Logger.Level.DEBUG, () -> "Audio BACKEND_STATUS sample=" + spec.assetPath()
-                    + " status=" + status + " channel=" + node.getChannel() + " playbackTime=" + diagnosticPlaybackTime()
-                    + " duration=" + getDuration() + " nodeVolume=" + node.getVolume());
-        }
-        return status;
-    }
-
-    private float diagnosticPlaybackTime() {
-        try {
-            return node.getPlaybackTime();
-        } catch (RuntimeException exception) {
-            return Float.NaN;
+        AudioSource.Status status = node.getStatus();
+        switch (status) {
+            case Playing:
+                return Status.PLAYING;
+            case Paused:
+                return Status.PAUSED;
+            default:
+                return Status.STOPPED;
         }
     }
 
     @Override
     public void play() {
         node.play();
-        logger.log(System.Logger.Level.DEBUG, () -> "Audio BACKEND_PLAY sample=" + spec.assetPath()
-                + " channel=" + node.getChannel() + " status=" + node.getStatus() + " pitch=" + node.getPitch());
     }
 
     @Override
@@ -152,8 +127,6 @@ public final class JmeAudioBackend implements AudioBackend {
 
     @Override
     public void stop() {
-        logger.log(System.Logger.Level.DEBUG, () -> "Audio BACKEND_STOP sample=" + spec.assetPath()
-                + " channel=" + node.getChannel() + " playbackTime=" + diagnosticPlaybackTime());
         node.stop();
     }
 
