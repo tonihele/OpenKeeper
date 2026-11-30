@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
+import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.modelviewer.Debug;
@@ -171,7 +172,8 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapInformation = new MapInformation(mapTileContainer, kwdFile, players);
 
         fogOfWarController = new FogOfWarController(entityData, kwdFile, mapTileContainer, playerId,
-                this::updateTiles, enemySightedNotifier);
+                this::updateTiles, enemySightedNotifier, centre -> ThingSounds.play(
+                        ThingSounds.getSightOfEvilCategory(kwdFile), ThingSounds.SIGHT_OF_EVIL_CLOSE, centre));
 
         // Effect manager
         effectManager = new EffectManagerState(kwdFile, assetManager);
