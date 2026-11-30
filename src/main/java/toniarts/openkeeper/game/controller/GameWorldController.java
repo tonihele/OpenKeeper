@@ -601,6 +601,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     @Override
+    public void onCreatureGoldCollected(EntityId creature, boolean wages) {
+        gameEventService.emit(wages ? GameEventType.CREATURE_COLLECTED_PAY
+                : GameEventType.CREATURE_COLLECTED_WINNINGS, creature);
+    }
+
+    @Override
     public void sell(Vector2f start, Vector2f end, short playerId) {
         // A trap or a door is sold on its own, one at a time and never together with rooms
         Point startTile = new Point((int) start.x, (int) start.y);

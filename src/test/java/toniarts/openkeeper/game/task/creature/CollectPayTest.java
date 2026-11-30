@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreaturePay;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
@@ -67,6 +68,7 @@ class CollectPayTest {
     private int goldInRoom;
     private boolean goldRoomFound;
     private double gameTime;
+    private final List<Boolean> collectionNotifications = new ArrayList<>();
 
     CollectPayTest() {
         entityData.setComponents(goblin, new Gold(0, 1000), new CreaturePay(WAGE, 0, 0, false));
@@ -84,6 +86,7 @@ class CollectPayTest {
         assertEquals(WAGE / 2, entityData.getComponent(goblin, Gold.class).gold);
         assertNull(entityData.getComponent(goblin, CreaturePay.class));
         assertFalse(task.isValid(null));
+        assertEquals(List.of(true), collectionNotifications);
     }
 
     @Test
@@ -96,6 +99,27 @@ class CollectPayTest {
         assertEquals(100, entityData.getComponent(goblin, Gold.class).gold);
         assertEquals(300, pay().unpaid);
         assertEquals(0, pay().attempts);
+        assertEquals(List.of(true), collectionNotifications, "Partial payment also produces feedback");
+    }
+
+    @Test
+    void zeroWithdrawalAndMissingDebtStaySilentAndEachReceiptIsAnnouncedOnce() {
+        CollectPay empty = task();
+        empty.executeTask(creature(), 0);
+        assertTrue(collectionNotifications.isEmpty());
+        goldInRoom = 100;
+        CollectPay partial = task();
+        partial.executeTask(creature(), 0);
+        int debt = pay().unpaid;
+        partial.executeTask(creature(), 0);
+        assertEquals(debt, pay().unpaid);
+        assertEquals(List.of(true), collectionNotifications);
+        goldInRoom = 100;
+        task().executeTask(creature(), 0);
+        assertEquals(List.of(true, true), collectionNotifications, "A later positive receipt is a separate reaction");
+        entityData.removeComponent(goblin, CreaturePay.class);
+        task().executeTask(creature(), 0);
+        assertEquals(2, collectionNotifications.size());
     }
 
     @Test
@@ -220,6 +244,11 @@ class CollectPayTest {
             default -> throw new UnsupportedOperationException(name);
         });
         IGameWorldController gameWorldController = stub(IGameWorldController.class, (name, args) -> {
+            if ("onCreatureGoldCollected".equals(name)) {
+                assertEquals(goblin, args[0]);
+                collectionNotifications.add((Boolean) args[1]);
+                return null;
+            }
             if (!"substractGold".equals(name) || args.length != 3) {
                 throw new UnsupportedOperationException(name);
             }
