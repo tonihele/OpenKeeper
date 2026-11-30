@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.sound;
 
 import com.jme3.math.Vector3f;
 import javax.annotation.Nullable;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
@@ -60,8 +61,12 @@ public final class ThingSounds {
     public static final int CREATURE_FALL = 0xE6;
     public static final int CREATURE_DIG = 0x334;
     public static final int CREATURE_CLAIM = 0x10A; // claiming a tile, 0x109 sounds like digging
+    public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D; // reinforcing a wall, 0x10C is the repair
     public static final int CREATURE_ELECTROCUTED = 0x156; // on the Electric Chair
+    public static final int CREATURE_ON_FIRE = 0x340;
+    public static final int CREATURE_TORTURE_FIRE = 0x31B; // upside down over the coals, on a wheel on the wall
+    public static final int CREATURE_TORTURE_WATER = 0x31C; // upside down over the water, on a wheel on the wall
 
     // Hand
     public static final int TAG = 0xEC;
@@ -72,6 +77,12 @@ public final class ThingSounds {
     public static final int FRONT_END_BACK = 0x30E;
     public static final int AMBIENT_BED = 0x2EA;
     public static final int AMBIENT_BED_2 = 0x2EB;
+
+    // Terrain
+    public static final int TERRAIN_COMPLETE = 0x10C;
+
+    // Shots
+    public static final int SHOT_LOOP = 0xF2;
 
     // Rooms
     public static final int ROOM_LAY_TILE = 0x2F8;
@@ -132,6 +143,31 @@ public final class ThingSounds {
             return SoundEngine.NO_HANDLE;
         }
         return SoundManager.playSound(category, eventId, position);
+    }
+
+    /**
+     * Sound events requested by the native special activation handlers
+     * (0x4A3FC0 and its callees). Resolve clips through the object's sound bank.
+     *
+     * @return the sound event, or -1 for an unsupported special
+     */
+    public static int getSpecialActivationEvent(int objectId) {
+        return switch (objectId) {
+            case ObjectsController.OBJECT_SPECIAL_INCREASE_LEVEL_ID -> 0x80;
+            case ObjectsController.OBJECT_SPECIAL_REVEAL_MAP_ID -> 0x84;
+            case ObjectsController.OBJECT_SPECIAL_MAKE_SAFE_ID -> 0x85;
+            case ObjectsController.OBJECT_SPECIAL_DESTROY_WALLS_ID -> 0x86;
+            case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID -> 0x88;
+            case ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID -> 0x89;
+            case ObjectsController.OBJECT_SPECIAL_STUN_IMPS_ID -> 0x8A;
+            case ObjectsController.OBJECT_SPECIAL_RECEIVE_IMPS_ID -> 0x8B;
+            case ObjectsController.OBJECT_SPECIAL_MAKE_HAPPY_ID -> 0x8C;
+            case ObjectsController.OBJECT_SPECIAL_MAKE_UNHAPPY_ID -> 0x8D;
+            case ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID -> 0x8E;
+            case ObjectsController.OBJECT_SPECIAL_HEAL_ALL_ID -> 0x310;
+            case ObjectsController.OBJECT_SPECIAL_LOCATE_HIDDEN_LAND_ID -> 0x8F;
+            default -> -1;
+        };
     }
 
     /**
