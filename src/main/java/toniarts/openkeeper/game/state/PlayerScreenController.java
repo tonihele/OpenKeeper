@@ -145,6 +145,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int payDayCost;
     private EntitySet callToArmsBanners;
     private WatchedEntity possessedCreature;
+    private EntitySet possessedCreatureHypnotised;
+    private boolean possessedCreatureHealthShown;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
@@ -247,13 +249,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * rest of the screen update.
      */
     private void updatePossessionActiveAbilities() {
-        EntityId target = state.stateManager.getState(PossessionInteractionState.class).getTarget();
+        WatchedEntity target = watchPossessedCreature();
         Creature creature = state.getPossessionCreature();
         if (target == null || creature == null) {
             return;
         }
-        updatePossessionAbilityActive(1, isPossessionAbilityActive(entityData, target, creature.getFirstPersonSpecialAbility1()));
-        updatePossessionAbilityActive(2, isPossessionAbilityActive(entityData, target, creature.getFirstPersonSpecialAbility2()));
+        possessedCreatureHypnotised.applyChanges();
+        updatePossessionAbilityActive(1, isPossessionAbilityActive(target, possessedCreatureHypnotised, creature.getFirstPersonSpecialAbility1()));
+        updatePossessionAbilityActive(2, isPossessionAbilityActive(target, possessedCreatureHypnotised, creature.getFirstPersonSpecialAbility2()));
     }
 
     private void updatePossessionAbilityActive(int index, boolean active) {
@@ -274,21 +277,54 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * disguised one is {@link Disguised} and a hypnotising one has a
      * {@link Hypnotised} creature.
      *
-     * @param data the entity data
-     * @param creature the possessed creature
+     * @param creature the possessed creature, with its {@link PossessedAbility}
+     * and {@link Disguised}
+     * @param hypnotised the creatures the possessed creature has hypnotised
      * @param ability the ability to check
      * @return {@code true} if the ability is on
      */
-    boolean isPossessionAbilityActive(EntityData data, EntityId creature, Creature.SpecialAbility ability) {
+    boolean isPossessionAbilityActive(Entity creature, Set<Entity> hypnotised, Creature.SpecialAbility ability) {
         return switch (ability) {
             case TURN_TO_BAT, PRAY, PICK_UP_WORKERS -> {
-                PossessedAbility active = data.getComponent(creature, PossessedAbility.class);
+                PossessedAbility active = creature.get(PossessedAbility.class);
                 yield active != null && active.ability == ability;
             }
-            case DISGUISE_N_STEAL -> data.getComponent(creature, Disguised.class) != null;
-            case HYPNOTISE -> data.findEntity(new FieldFilter<>(Hypnotised.class, "entity", creature), Hypnotised.class) != null;
+            case DISGUISE_N_STEAL -> creature.get(Disguised.class) != null;
+            case HYPNOTISE -> !hypnotised.isEmpty();
             default -> false;
         };
+    }
+
+    /**
+     * Watches the possessed creature, and the creatures it has hypnotised,
+     * while the possession screen is up, the client can't look them up one by
+     * one. They are released when the possession ends.
+     *
+     * @return the possessed creature, or {@code null} if nothing is possessed
+     */
+    private WatchedEntity watchPossessedCreature() {
+        EntityId target = screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())
+                ? state.stateManager.getState(PossessionInteractionState.class).getTarget() : null;
+        if (possessedCreature != null && !possessedCreature.getId().equals(target)) {
+            releasePossessedCreature();
+        }
+        if (target != null && possessedCreature == null) {
+            possessedCreature = entityData.watchEntity(target, Health.class, CreatureExperience.class,
+                    PossessedAbility.class, Disguised.class);
+            possessedCreatureHypnotised = entityData.getEntities(new FieldFilter<>(Hypnotised.class, "entity", target),
+                    Hypnotised.class);
+            possessedCreatureHealthShown = false;
+        }
+        return possessedCreature;
+    }
+
+    private void releasePossessedCreature() {
+        if (possessedCreature != null) {
+            possessedCreature.release();
+            possessedCreature = null;
+            possessedCreatureHypnotised.release();
+            possessedCreatureHypnotised = null;
+        }
     }
 
     /**
@@ -298,25 +334,16 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * thread, like the rest of the screen update.
      */
     private void updatePossessionHealth() {
-        EntityId target = screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())
-                ? state.stateManager.getState(PossessionInteractionState.class).getTarget() : null;
-        if (possessedCreature != null && !possessedCreature.getId().equals(target)) {
-            possessedCreature.release();
-            possessedCreature = null;
-        }
+        WatchedEntity target = watchPossessedCreature();
         if (target == null) {
             return;
         }
-
-        boolean watchStarted = possessedCreature == null;
-        if (watchStarted) {
-            possessedCreature = entityData.watchEntity(target, Health.class);
-        }
-        if (!possessedCreature.applyChanges() && !watchStarted) {
+        if (!target.applyChanges() && possessedCreatureHealthShown) {
             return;
         }
+        possessedCreatureHealthShown = true;
 
-        Health health = possessedCreature.get(Health.class);
+        Health health = target.get(Health.class);
         Element bar = screen.findElementById("creature-health");
         if (health == null || bar == null || health.maxHealth <= 0) {
             return;
@@ -350,10 +377,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             callToArmsBanners.release();
             callToArmsBanners = null;
         }
-        if (possessedCreature != null) {
-            possessedCreature.release();
-            possessedCreature = null;
-        }
+        releasePossessedCreature();
 
         // The screen controller might sometimes stay in memory
         // So make sure we clean these up or we end up cumulating a lot of uncollectable garbage (memory-leak)
@@ -1077,8 +1101,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
         createCreatureMeleeIcon(creature.getFirstPersonMeleeResource().getName()).build(contentPanel);
 
         // The spells the creature has at its level, the keys pick them in the creature's order
-        EntityId target = state.stateManager.getState(PossessionInteractionState.class).getTarget();
-        CreatureExperience experience = target != null ? entityData.getComponent(target, CreatureExperience.class) : null;
+        WatchedEntity target = watchPossessedCreature();
+        CreatureExperience experience = target != null ? target.get(CreatureExperience.class) : null;
         int level = experience != null ? experience.level : 1;
         int index = 1;
         for (Creature.Spell spell : creature.getSpells()) {
