@@ -210,6 +210,14 @@ public interface IGameWorldController {
     public IShotsController getShotsController();
 
     /**
+     * Announces a successful withdrawal by a creature from a gold room.
+     *
+     * @param creature the creature that collected the gold
+     * @param wages true for wages, false for Casino winnings
+     */
+    void onCreatureGoldCollected(EntityId creature, boolean wages);
+
+    /**
      * Cast a keeper spell on target / location
      *
      * @param keeperSpellId the spell casted
