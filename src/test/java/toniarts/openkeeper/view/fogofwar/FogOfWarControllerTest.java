@@ -37,6 +37,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * Like in DK II, the Dungeon Heart does not explore the terrain around it
@@ -61,6 +62,8 @@ class FogOfWarControllerTest {
 
     private DefaultEntityData entityData;
     private FogOfWarController controller;
+    private int sightOfEvilClosingCount;
+    private Point sightOfEvilClosingCentre;
 
     @BeforeEach
     void setUp() {
@@ -73,19 +76,88 @@ class FogOfWarControllerTest {
                 (short) args[0] == GOLD_ID ? gold : floor;
             case "getThings" ->
                 List.of();
+            case "getGameLevel" ->
+                toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.level(4);
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
         controller = new FogOfWarController(entityData, kwdFile, neutralFloorMap(), VIEWER,
                 points -> {
                 }, entityId -> {
-                });
+                }, centre -> { sightOfEvilClosingCount++; sightOfEvilClosingCentre = centre; });
     }
 
     @AfterEach
     void tearDown() {
         controller.stop();
         entityData.close();
+    }
+
+    @Test
+    void closingCueFiresWithTwentyTicksRemainingAndOnlyOnce() {
+        controller.start();
+        controller.seedLevelStart();
+        Point cast = new Point(10, 10);
+        controller.startSightOfEvil(cast, 7, 64);
+        controller.update(10.75f); // 43 of 64 ticks: the reveal is shrinking, but the sound is not due yet.
+        assertEquals(0, sightOfEvilClosingCount);
+        controller.update(.25f);
+        assertEquals(1, sightOfEvilClosingCount);
+        assertEquals(cast, sightOfEvilClosingCentre);
+        controller.update(4.75f);
+        controller.update(.25f);
+        controller.update(2);
+        assertEquals(1, sightOfEvilClosingCount);
+    }
+
+    @Test
+    void recastingReplacesTheOldClockAndKeepsTheOriginalCastPositionAtAnEdge() {
+        controller.start();
+        controller.seedLevelStart();
+        controller.startSightOfEvil(new Point(10, 10), 7, 64);
+        controller.update(10.75f);
+        Point replacement = new Point(0, 0);
+        controller.startSightOfEvil(replacement, 7, 64);
+        controller.update(.25f);
+        assertEquals(0, sightOfEvilClosingCount);
+        controller.update(10.75f);
+        assertEquals(1, sightOfEvilClosingCount);
+        assertEquals(replacement, sightOfEvilClosingCentre, "The sound uses the cast tile, not the clipped reveal centre");
+    }
+
+    @Test
+    void expirySkippedInOneUpdateDoesNotPlayALateClosingCue() {
+        controller.start();
+        controller.seedLevelStart();
+        controller.startSightOfEvil(new Point(10, 10), 7, 64);
+        controller.update(20);
+        assertEquals(0, sightOfEvilClosingCount);
+    }
+
+    @Test
+    void shortSpellsNeverCrossTheNativeClosingCueThreshold() {
+        controller.start();
+        controller.seedLevelStart();
+        for (int duration : new int[]{0, 12, 20}) {
+            controller.startSightOfEvil(new Point(10, 10), 7, duration);
+            controller.update(1);
+            controller.update(10);
+        }
+        assertEquals(0, sightOfEvilClosingCount);
+    }
+
+    @Test
+    void eachReplacementCanPlayItsOwnClosingCue() {
+        controller.start();
+        controller.seedLevelStart();
+        controller.startSightOfEvil(new Point(10, 10), 7, 64);
+        controller.update(11);
+        assertEquals(1, sightOfEvilClosingCount);
+        controller.startSightOfEvil(new Point(5, 5), 7, 96);
+        controller.update(18.75f);
+        assertEquals(1, sightOfEvilClosingCount);
+        controller.update(.25f);
+        assertEquals(2, sightOfEvilClosingCount);
     }
 
     @Test
