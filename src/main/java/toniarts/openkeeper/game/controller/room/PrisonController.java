@@ -125,18 +125,26 @@ public final class PrisonController extends DoubleQuadController {
     }
 
     @Override
-    protected void constructObjects() {
-        super.constructObjects();
+    protected void setupCoordinates() {
+        super.setupCoordinates();
 
+        // The door is found from the tiles, a Prison of a loaded game takes its furniture over without placing it
         door = null;
         for (Point p : roomInstance.getCoordinates()) {
-            if (door == null && insideCoordinates.contains(new Point(p.x, p.y + 1))) {
-                floorFurniture.add(objectsController.loadObject(OBJECT_DOOR_ID, roomInstance.getOwnerId(), p.x, p.y));
-                floorFurniture.add(objectsController.loadObject(OBJECT_DOORBAR_ID, roomInstance.getOwnerId(), p.x, p.y));
-
+            if (insideCoordinates.contains(new Point(p.x, p.y + 1))) {
                 door = p;
                 break;
             }
+        }
+    }
+
+    @Override
+    protected void constructObjects() {
+        super.constructObjects();
+
+        if (door != null) {
+            floorFurniture.add(objectsController.loadObject(OBJECT_DOOR_ID, roomInstance.getOwnerId(), door.x, door.y));
+            floorFurniture.add(objectsController.loadObject(OBJECT_DOORBAR_ID, roomInstance.getOwnerId(), door.x, door.y));
         }
     }
 
