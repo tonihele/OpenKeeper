@@ -786,10 +786,12 @@ public final class CreaturesController implements ICreaturesController {
             return new WeakReference<>(createCreatureController(id, creatureComponent));
         }).get();
 
-        // Hmm, the entity IDs seem to be referenced somewhere, they outlast the controllers
-        // So maybe this is all very unnecessary...
+        // The map holds its keys weakly, so the key has to be the controller's own entity ID. Under an older copy of
+        // the ID the entry would go when that copy is collected, while the controller is still in use, and the next
+        // caller would get a second controller with a state machine of its own
         if (creatureController == null) {
             creatureController = createCreatureController(entityId, creatureComponent);
+            creatureControllersByEntityId.remove(entityId);
             creatureControllersByEntityId.put(entityId, new WeakReference<>(creatureController));
         }
 
