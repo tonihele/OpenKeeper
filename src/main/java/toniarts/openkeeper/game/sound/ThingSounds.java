@@ -87,6 +87,7 @@ public final class ThingSounds {
     // Rooms
     public static final int ROOM_LAY_TILE = 0x2F8;
     public static final int ROOM_SELL = 0xF5;
+    public static final int ROOM_PORTAL_UNIQUE_ARRIVAL = 0x34B;
     public static final int ROOM_WORKSHOP_AIR = 0x2E8;
     public static final int ROOM_WORKSHOP_STEAM = 0x2E9;
     public static final int ROOM_LIBRARY_PAPER = 0x2FD;
