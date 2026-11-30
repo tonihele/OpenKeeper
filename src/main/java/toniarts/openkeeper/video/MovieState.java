@@ -69,9 +69,13 @@ public abstract class MovieState extends AbstractAppState {
         inputManager.addMapping(KEY_SKIP, new KeyTrigger(KeyInput.KEY_ESCAPE), new KeyTrigger(KeyInput.KEY_SPACE), new KeyTrigger(KeyInput.KEY_RETURN), new MouseButtonTrigger(MouseInput.BUTTON_LEFT), new TouchTrigger(TouchInput.ALL));
         inputManager.addListener(actionListener, KEY_SKIP);
 
-        // Create the canvas
-        int width = Main.getUserSettings().getAppSettings().getWidth();
-        int height = Main.getUserSettings().getAppSettings().getHeight();
+        // Create the canvas using the live GUI camera dimensions (which track Retina framebuffer size on macOS)
+        int width = app.getGuiViewPort().getCamera().getWidth();
+        int height = app.getGuiViewPort().getCamera().getHeight();
+        if (width <= 0 || height <= 0) {
+            width = Main.getUserSettings().getAppSettings().getWidth();
+            height = Main.getUserSettings().getAppSettings().getHeight();
+        }
         boolean squareScreen = ((0f + width) / height) < 1.6f;
         movieMaterial = new MovieMaterial(app, !squareScreen);
         movieMaterial.setLetterboxColor(ColorRGBA.Black);

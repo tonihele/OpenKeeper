@@ -50,6 +50,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.lang.management.ManagementFactory;
 import java.lang.reflect.InvocationTargetException;
 import java.net.URL;
 import java.net.URLClassLoader;
@@ -91,6 +92,7 @@ import toniarts.openkeeper.setup.IFrameClosingBehavior;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.video.MovieState;
 
 /**
@@ -124,6 +126,18 @@ public final class Main extends SimpleApplication {
         // Create main application instance
         parseArguments(args);
         debug = params.containsKey("debug");
+
+        // set a better logging format
+        System.setProperty("java.util.logging.SimpleFormatter.format", "%1$tF %1$tT %4$s %2$s - %5$s%6$s%n");
+        suppressMissingAssetWarnings();
+
+        // macOS spawns a child JVM without -XstartOnFirstThread to run the Swing setup dialogs
+        if (params.containsKey("setuponly")) {
+            boolean ok = needsChildSetupProcess() ? runSetupInChildProcess() : runSetupDialogs();
+            System.exit(ok ? 0 : 1);
+            return;
+        }
+
         final Main app = new Main();
         app.setPauseOnLostFocus(false);
 
@@ -132,10 +146,6 @@ public final class Main extends SimpleApplication {
         initSettings(app);
         if (debug)
             app.settings.putBoolean("RendererDebug", true); // create a debug GL context
-
-        // set a better logging format
-        System.setProperty("java.util.logging.SimpleFormatter.format", "%1$tF %1$tT %4$s %2$s - %5$s%6$s%n");
-        suppressMissingAssetWarnings();
 
         // Finally start it if everything went ok
         if (checkSetup(app)) {
@@ -191,7 +201,40 @@ public final class Main extends SimpleApplication {
      * @throws InterruptedException lots of threads waiting
      */
     private static boolean checkSetup(final Main app) throws InterruptedException {
+        boolean needsFolder = !PathUtils.checkDkFolder(getDkIIFolder());
+        boolean needsConversion = needsFolder || AssetsConverter.isConversionNeeded(Main.getSettings());
+        if (!needsFolder && !needsConversion) {
+            folderOk = true;
+            conversionOk = true;
+            return true;
+        }
 
+        // On macOS the main process runs with -XstartOnFirstThread for GLFW/LWJGL3,
+        // which deadlocks AWT/Swing. Run the setup dialogs in a child JVM without it.
+        if (needsChildSetupProcess()) {
+            if (!runSetupInChildProcess()) {
+                return false;
+            }
+            SettingUtils.getInstance().reloadSettings();
+            folderOk = PathUtils.checkDkFolder(getDkIIFolder());
+            conversionOk = folderOk && !AssetsConverter.isConversionNeeded(Main.getSettings());
+            return folderOk && conversionOk;
+        }
+
+        return runSetupDialogs();
+    }
+
+    private static boolean needsChildSetupProcess() {
+        if (!Utils.isMac()) {
+            return false;
+        }
+        if (Boolean.getBoolean("java.awt.headless")) {
+            return true;
+        }
+        return ManagementFactory.getRuntimeMXBean().getInputArguments().contains("-XstartOnFirstThread");
+    }
+
+    private static boolean runSetupDialogs() throws InterruptedException {
         boolean saveSetup = false;
 
         // First and foremost, the folder
@@ -244,6 +287,80 @@ public final class Main extends SimpleApplication {
         return result;
     }
 
+    /**
+     * Spawns a child JVM without {@code -XstartOnFirstThread}, headless mode,
+     * or JDWP debugger options so Swing setup dialogs can run on macOS before
+     * GLFW takes Thread 0.
+     */
+    private static boolean runSetupInChildProcess() throws InterruptedException {
+        List<String> command = buildSetupChildCommand(
+                System.getProperty("java.home"),
+                ManagementFactory.getRuntimeMXBean().getInputArguments(),
+                System.getProperty("java.class.path"));
+
+        try {
+            ProcessBuilder builder = new ProcessBuilder(command).inheritIO();
+            clearJvmOptionEnvVars(builder.environment());
+            Process process = builder.start();
+            int exitCode = process.waitFor();
+            if (exitCode != 0) {
+                logger.log(Level.WARNING, "Setup process exited with code {0}", exitCode);
+                return false;
+            }
+            return true;
+        } catch (IOException ex) {
+            logger.log(Level.ERROR, "Failed to launch setup process!", ex);
+            return false;
+        }
+    }
+
+    /**
+     * Builds the command line for the macOS Swing setup helper JVM, filtering
+     * out flags that deadlock AWT/Swing or conflict with parent debugger ports.
+     *
+     * @param javaHome the parent JVM home directory
+     * @param inputArguments the parent JVM input arguments
+     * @param classPath the classpath to forward
+     * @return command line tokens for {@link ProcessBuilder}
+     */
+    public static List<String> buildSetupChildCommand(String javaHome, List<String> inputArguments, String classPath) {
+        List<String> command = new ArrayList<>();
+        command.add(Paths.get(javaHome, "bin", "java").toString());
+        for (String arg : inputArguments) {
+            if (isExcludedSetupJvmArg(arg)) {
+                continue;
+            }
+            command.add(arg);
+        }
+        command.add("-Djava.awt.headless=false");
+        command.add("-cp");
+        command.add(classPath);
+        command.add(Main.class.getName());
+        command.add("-setuponly");
+        return command;
+    }
+
+    private static boolean isExcludedSetupJvmArg(String arg) {
+        return "-XstartOnFirstThread".equals(arg)
+                || "-Djava.awt.headless".equals(arg)
+                || arg.startsWith("-Djava.awt.headless=")
+                || arg.startsWith("-agentlib:jdwp")
+                || arg.startsWith("-Xrunjdwp")
+                || "-Xdebug".equals(arg);
+    }
+
+    /**
+     * Removes JVM option-injection environment variables from the child process
+     * environment after effective arguments have already been copied.
+     *
+     * @param environment the mutable child process environment map
+     */
+    public static void clearJvmOptionEnvVars(Map<String, String> environment) {
+        environment.remove("JAVA_TOOL_OPTIONS");
+        environment.remove("JDK_JAVA_OPTIONS");
+        environment.remove("_JAVA_OPTIONS");
+    }
+
     private static void initSettings(Main app) {
 
         // Create some folders
@@ -260,6 +377,44 @@ public final class Main extends SimpleApplication {
 
         // Init the user settings (which in JME are app settings)
         app.settings = Settings.getInstance().getAppSettings();
+        seedMacFirstRunDisplay(app.settings);
+    }
+
+    /**
+     * jME defaults to a 640x480 window when no user settings file exists yet.
+     * On macOS, seed native fullscreen once on first launch so the window isn't
+     * tiny, leaving any subsequent user choices untouched.
+     */
+    private static void seedMacFirstRunDisplay(AppSettings appSettings) {
+        if (!Utils.isMac()) {
+            return;
+        }
+        Path userSettingsFile = Paths.get(USER_HOME_FOLDER, "openkeeper.properties");
+        if (Files.exists(userSettingsFile)) {
+            return;
+        }
+        if (!GLFW.glfwInit()) {
+            logger.log(Level.WARNING, "Could not initialize GLFW to detect macOS display mode.");
+            return;
+        }
+        try {
+            long monitor = GLFW.glfwGetPrimaryMonitor();
+            GLFWVidMode mode = monitor == 0L ? null : GLFW.glfwGetVideoMode(monitor);
+            if (mode == null) {
+                return;
+            }
+            appSettings.setResolution(mode.width(), mode.height());
+            appSettings.setFrequency(mode.refreshRate());
+            appSettings.setFullscreen(true);
+            appSettings.setVSync(true);
+            Settings.getInstance().save();
+            logger.log(Level.INFO, "Seeded first-run macOS fullscreen mode: {0}x{1} @ {2} Hz",
+                    mode.width(), mode.height(), mode.refreshRate());
+        } catch (IOException | RuntimeException ex) {
+            logger.log(Level.WARNING, "Failed to seed macOS fullscreen defaults!", ex);
+        } finally {
+            GLFW.glfwTerminate();
+        }
     }
 
     /**
@@ -672,9 +827,7 @@ public final class Main extends SimpleApplication {
             }
 
         } catch (Exception e) {
-            // Failed to restart
-//            initSettings(this);
-//            restart();
+            logger.log(Level.WARNING, "Failed to restart display context!", e);
         }
     }
 
