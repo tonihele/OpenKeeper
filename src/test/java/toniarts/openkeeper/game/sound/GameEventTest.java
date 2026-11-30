@@ -51,6 +51,22 @@ class GameEventTest {
     }
 
     @Test
+    void collectedGoldAmountKeepsItsValueAndTileAndTargetsOnlyItsKeeperWithoutAudio() {
+        Point position = new Point(4, 7);
+        service.emitToPlayer(GameEventType.GOLD_COLLECTED, 500, position, (short) 3);
+        assertEquals(1, sent.size());
+        Object[] args = sent.getFirst();
+        assertEquals((short) 3, args[7]);
+        assertNull(args[1]);
+        assertEquals(500, args[2]);
+        assertEquals(position, args[6]);
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        assertEquals(500, toniarts.openkeeper.view.effect.RoomActionEffects.resolve(event, null).goldValue());
+        assertTrue(GameEventSounds.getSounds(event, null).isEmpty(), "The visual receipt must not duplicate collection sounds");
+    }
+
+    @Test
     void activatedSpecialSoundSurvivesRemovalOfTheCrate() {
         EntityId special = entityData.createEntity();
         entityData.setComponents(special, new ObjectComponent((short) 117, AbstractRoomController.ObjectType.SPECIAL),
