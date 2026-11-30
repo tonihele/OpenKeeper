@@ -175,5 +175,8 @@ public enum GameEventType {
     DUNGEON_HEART_OPENING,
     
     /** A chicken was killed by health depletion; the subject is its object type. */
-    CHICKEN_KILLED
+    CHICKEN_KILLED,
+
+    /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
+    PORTAL_UNIQUE_ARRIVED
 }
