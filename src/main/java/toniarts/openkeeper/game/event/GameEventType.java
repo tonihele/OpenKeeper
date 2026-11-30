@@ -175,5 +175,8 @@ public enum GameEventType {
     DUNGEON_HEART_OPENING,
     
     /** A chicken was killed by health depletion; the subject is its object type. */
-    CHICKEN_KILLED
+    CHICKEN_KILLED,
+
+    /** A positive gold receipt, only for its keeper; subjectId is the amount and position is the creature's tile. */
+    GOLD_COLLECTED
 }
