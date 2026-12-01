@@ -33,4 +33,10 @@ public final class SoundFixtures {
         return terrain;
     }
 
+    public static Trap trap(String soundCategory) {
+        Trap trap = new Trap();
+        trap.setSoundCategory(soundCategory);
+        return trap;
+    }
+
 }
