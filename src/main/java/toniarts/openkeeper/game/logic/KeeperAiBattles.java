@@ -50,6 +50,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.KeeperSpellCastValidator;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
@@ -377,6 +378,8 @@ final class KeeperAiBattles {
      * The spell for a fight. Of the attacking spells the first one, by
      * id, that makes its roll: the dearer the spell, the better its odds.
      * Of the defensive spells also the last one when none makes its roll.
+     * Like DK II (0x4BE390 in 0x503060) it passes over a spell that is still
+     * recharging from its last cast.
      */
     private KeeperSpell getBattleSpell(IPlayerController playerController, AI ai, boolean defensive) {
         List<KeeperSpell> spells = new ArrayList<>(kwdFile.getKeeperSpells());
@@ -385,7 +388,8 @@ final class KeeperAiBattles {
         for (KeeperSpell spell : spells) {
             if (spell.getFlags().contains(defensive ? KeeperSpell.KeeperSpellFlag.DEFENSIVE : KeeperSpell.KeeperSpellFlag.ATTACKING)
                     && !spell.getFlags().contains(KeeperSpell.KeeperSpellFlag.DONT_CAST_ON_CREATURES)
-                    && playerController.getSpellControl().isAvailable(spell)) {
+                    && playerController.getSpellControl().isAvailable(spell)
+                    && KeeperSpellCastValidator.isRecharged(spell, entityData, playerController.getKeeper().getId(), gameTimer.getGameTime())) {
                 last = spell;
                 if (BATTLE_SPELL_ROLL - ai.getSpellsPowerPreference()
                         <= Utils.getRandom().nextInt(spell.getManaCost() / BATTLE_SPELL_MANA_STEP + (defensive ? 1 : 2))) {

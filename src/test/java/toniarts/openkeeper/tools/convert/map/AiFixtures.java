@@ -87,6 +87,18 @@ public final class AiFixtures {
     }
 
     /**
+     * Sets how many actions the computer player has a turn
+     *
+     * @param ai the computer player settings
+     * @param speed its actions a turn
+     * @return the same settings
+     */
+    public static AI withSpeed(AI ai, int speed) {
+        ai.setSpeed((short) speed);
+        return ai;
+    }
+
+    /**
      * Sets how far the computer player digs to claim a neutral room
      *
      * @param ai the computer player settings
@@ -141,14 +153,16 @@ public final class AiFixtures {
      *
      * @param keeperSpellId the spell id
      * @param manaCost what it costs to cast
+     * @param rechargeTime the seconds before it can be cast again
      * @param flag whether it attacks or defends
      * @return the spell
      */
-    public static KeeperSpell battleSpell(short keeperSpellId, int manaCost, KeeperSpell.KeeperSpellFlag flag) {
+    public static KeeperSpell battleSpell(short keeperSpellId, int manaCost, float rechargeTime, KeeperSpell.KeeperSpellFlag flag) {
         KeeperSpell keeperSpell = new KeeperSpell();
         keeperSpell.setKeeperSpellId(keeperSpellId);
         keeperSpell.setName("Spell " + keeperSpellId);
         keeperSpell.setManaCost(manaCost);
+        keeperSpell.setRechargeTime(rechargeTime);
         keeperSpell.setFlags(EnumSet.of(flag));
         return keeperSpell;
     }

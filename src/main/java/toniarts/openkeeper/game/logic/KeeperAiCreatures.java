@@ -101,7 +101,6 @@ final class KeeperAiCreatures {
      * DK II picks idle creatures up to put them to work on one tick in ten
      */
     private static final int PICK_UP_IDLE_CHANCE_PERCENTAGE = 10;
-    private static final int FALLBACK_DROP_TILES = 5;
 
     /**
      * DK II slaps an idle creature on one tick in a hundred, when it has more
@@ -260,54 +259,46 @@ final class KeeperAiCreatures {
 
     /**
      * Puts down what is on top of its hand, which is there when it picked a
-     * creature up to put it to work, or when a drop did not go through. A
-     * creature goes to the first room for one of the jobs it likes that the
-     * computer player has, anything else and a creature without such a room
-     * goes to the Dungeon Heart.
+     * creature up to put it to work, or when a drop did not go through. Each
+     * try takes an action. A creature goes to a random room of its own for
+     * the first of the jobs it likes that it has a room for. Like DK II
+     * (0x503690) it drops nothing else: anything else, or a creature with no
+     * such room, stays on top of its hand and takes every action it has left.
      *
      * @param keeperAi the computer player
      * @param playerController its player
-     * @return whether the held thing was successfully put down and took the turn
+     * @param actions the actions it has left
+     * @return the actions it has left after this
      */
-    boolean emptyHand(KeeperAi keeperAi, IPlayerController playerController) {
-        EntityId held = playerController.getHandControl().peek();
-        if (held == null) {
-            return false;
-        }
+    int emptyHand(KeeperAi keeperAi, IPlayerController playerController, int actions) {
+        while (actions > 0) {
+            EntityId held = playerController.getHandControl().peek();
+            if (held == null) {
+                break;
+            }
 
-        Point tile = KeeperAiBattles.getHeartDropTile(playerController.getKeeper());
-        String reason = "its hand was not empty";
-        CreatureComponent creatureComponent = entityData.getComponent(held, CreatureComponent.class);
-        Creature.JobPreference[] jobs = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId).getHappyJobs() : null;
-        if (jobs != null) {
+            actions--;
+            CreatureComponent creatureComponent = entityData.getComponent(held, CreatureComponent.class);
+            Creature.JobPreference[] jobs = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId).getHappyJobs() : null;
+            if (jobs == null) {
+                continue;
+            }
             for (Creature.JobPreference job : jobs) {
                 Short roomId = JOB_ROOMS.get(job.getJobType());
-                IRoomController room = roomId != null ? getRoom(playerController, roomId) : null;
+                IRoomController room = roomId != null ? getRandomRoom(playerController, roomId) : null;
                 if (room != null) {
-                    tile = room.getRoomInstance().getReferenceTile();
-                    reason = "the creature likes to " + job.getJobType().name().toLowerCase() + " there";
+                    Point tile = room.getRoomInstance().getReferenceTile();
+                    gameWorldController.drop(held, tile, WorldUtils.pointToVector2f(tile), null, keeperAi.playerId);
+                    if (!held.equals(playerController.getHandControl().peek())) {
+                        decisionLog.log(keeperAi, "drop " + held.getId() + " from its hand", tile,
+                                "the creature likes to " + job.getJobType().name().toLowerCase() + " there");
+                    }
                     break;
                 }
             }
         }
-        gameWorldController.drop(held, tile, WorldUtils.pointToVector2f(tile), null, keeperAi.playerId);
-        if (held.equals(playerController.getHandControl().peek())) {
-            Point fallback = battles.getNearestOwnOpenTile(keeperAi.playerId, tile, FALLBACK_DROP_TILES);
-            if (fallback != null && !fallback.equals(tile)) {
-                gameWorldController.drop(held, fallback, WorldUtils.pointToVector2f(fallback), null, keeperAi.playerId);
-                if (!held.equals(playerController.getHandControl().peek())) {
-                    decisionLog.log(keeperAi, "drop " + held.getId() + " from its hand", fallback,
-                            reason + "; its preferred tile would not accept it");
-                    return true;
-                }
-            }
-        }
-        if (!held.equals(playerController.getHandControl().peek())) {
-            decisionLog.log(keeperAi, "drop " + held.getId() + " from its hand", tile, reason);
-            return true;
-        }
 
-        return false;
+        return actions;
     }
 
     /**
@@ -751,6 +742,21 @@ final class KeeperAiCreatures {
         }
 
         return null;
+    }
+
+    /**
+     * One of its rooms of a kind, picked at random as DK II's room search
+     * does (0x4C6460)
+     */
+    private IRoomController getRandomRoom(IPlayerController playerController, short roomId) {
+        List<IRoomController> rooms = new ArrayList<>();
+        for (IRoomController room : playerController.getRoomControl().getRoomControllers().getOrDefault(kwdFile.getRoomById(roomId), Set.of())) {
+            if (!room.getRoomInstance().isDestroyed()) {
+                rooms.add(room);
+            }
+        }
+
+        return rooms.isEmpty() ? null : Utils.getRandomItem(rooms);
     }
 
     /**
