@@ -26,11 +26,28 @@ allprojects {
 application {
     applicationName = 'OpenKeeper'
     mainClass = 'toniarts.openkeeper.Main'
+    applicationDefaultJvmArgs = ["-Dvisualvm.display.name=OpenKeeper"]
+}
+
+tasks.named("run") {
     if (System.getProperty("os.name").toLowerCase().contains("mac")) {
-        applicationDefaultJvmArgs = ["-Dvisualvm.display.name=OpenKeeper", "-XstartOnFirstThread"]
+        jvmArgs("-XstartOnFirstThread", "-Djava.awt.headless=true")
     }
-    else {
-        applicationDefaultJvmArgs = ["-Dvisualvm.display.name=OpenKeeper"]
+}
+
+tasks.named("startScripts") {
+    doLast {
+        // Inject macOS GLFW flags at runtime rather than build time so CI-built distributions work on macOS
+        def text = unixScript.text
+        def marker = 'DEFAULT_JVM_OPTS='
+        def idx = text.indexOf(marker)
+        if (idx >= 0) {
+            def lineEnd = text.indexOf('\n', idx)
+            if (lineEnd >= 0) {
+                def macSnippet = '\nif "$darwin" ; then\n    DEFAULT_JVM_OPTS="$DEFAULT_JVM_OPTS \\"-XstartOnFirstThread\\" \\"-Djava.awt.headless=true\\""\nfi\n'
+                unixScript.text = text.substring(0, lineEnd + 1) + macSnippet + text.substring(lineEnd + 1)
+            }
+        }
     }
 }
 
@@ -38,6 +55,9 @@ tasks.register("modelViewer", JavaExec) {
     group = ApplicationPlugin.APPLICATION_GROUP
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'toniarts.openkeeper.tools.modelviewer.ModelViewer'
+    if (System.getProperty("os.name").toLowerCase().contains("mac")) {
+        jvmArgs("-XstartOnFirstThread", "-Djava.awt.headless=true")
+    }
 }
 
 tasks.register("benchmarkCeilingBuild", JavaExec) {

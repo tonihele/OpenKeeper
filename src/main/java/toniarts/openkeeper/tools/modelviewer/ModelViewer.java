@@ -240,6 +240,11 @@ public final class ModelViewer extends SimpleApplication {
     }
 
     private static void configureFullscreen(ModelViewer app) {
+        if (GraphicsEnvironment.isHeadless()) {
+            logger.log(Level.WARNING, "Cannot query AWT display mode in headless mode; ignoring --fullscreen");
+            app.setShowSettings(false);
+            return;
+        }
         DisplayMode displayMode = GraphicsEnvironment.getLocalGraphicsEnvironment()
                 .getDefaultScreenDevice().getDisplayMode();
         AppSettings settings = new AppSettings(true);

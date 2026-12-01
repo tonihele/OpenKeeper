@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.data.CampaignLevel;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Level;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.MPD;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Secret;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * Holds all kinds of game settings. These are per user, stored in user folder.
@@ -294,7 +295,10 @@ public final class Settings {
 
         // Assing some app level settings
         settings.setTitle(TITLE);
-        settings.setIcons(getApplicationIcons());
+        // GLFW on macOS rejects window icons with GLFW_FEATURE_UNAVAILABLE, which aborts jME startup
+        if (!Utils.isMac()) {
+            settings.setIcons(getApplicationIcons());
+        }
 
         // Gamma correction is on by default (AppSettings default), the user can toggle it in the graphics settings
     }
@@ -322,6 +326,25 @@ public final class Settings {
      * @return list of available renderers
      */
     public static List<String> getRenderers() {
+        return getRenderers(Utils.isMac());
+    }
+
+    /**
+     * Returns the supported OpenGL renderer identifiers for the given platform.
+     *
+     * @param mac true for macOS, which supports OpenGL 3.2 through 4.1 Core Profile only
+     * @return list of available renderers
+     */
+    public static List<String> getRenderers(boolean mac) {
+        if (mac) {
+            // macOS supports OpenGL 3.2 through 4.1 Core Profile only
+            return List.of(
+                    AppSettings.LWJGL_OPENGL32,
+                    AppSettings.LWJGL_OPENGL33,
+                    AppSettings.LWJGL_OPENGL40,
+                    AppSettings.LWJGL_OPENGL41);
+        }
+
         List<String> renderers = new ArrayList<>();
 
         try {
