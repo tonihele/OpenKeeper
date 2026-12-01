@@ -61,8 +61,10 @@ public final class ThingSounds {
     public static final int CREATURE_FALL = 0xE6;
     public static final int CREATURE_DIG = 0x334;
     public static final int CREATURE_CLAIM = 0x10A; // claiming a tile, 0x109 sounds like digging
+    public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D; // reinforcing a wall, 0x10C is the repair
     public static final int CREATURE_ELECTROCUTED = 0x156; // on the Electric Chair
+    public static final int CREATURE_ON_FIRE = 0x340;
     public static final int CREATURE_TORTURE_FIRE = 0x31B; // upside down over the coals, on a wheel on the wall
     public static final int CREATURE_TORTURE_WATER = 0x31C; // upside down over the water, on a wheel on the wall
     public static final int CREATURE_ARM_TRAP = 0x328;
@@ -80,6 +82,9 @@ public final class ThingSounds {
 
     // Terrain
     public static final int TERRAIN_COMPLETE = 0x10C;
+
+    // Shots
+    public static final int SHOT_LOOP = 0xF2;
 
     // Rooms
     public static final int ROOM_LAY_TILE = 0x2F8;
