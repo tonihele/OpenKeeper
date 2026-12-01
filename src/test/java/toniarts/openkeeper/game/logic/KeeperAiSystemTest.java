@@ -1230,11 +1230,11 @@ class KeeperAiSystemTest {
         reachable = true;
         spellControl.setTypeAvailable(callToArms, true, true);
 
-        // The first one runs from a fight with no enemy to point the spell at, the second one fights a strong enemy
-        createCreature(PLAYER_ID, new Point(3, 3), 100, 100, CreatureState.FLEE);
+        // The first one (the newest creature) runs from a fight with no enemy to point the spell at, the second one fights a strong enemy
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
         entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
         createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
+        createCreature(PLAYER_ID, new Point(3, 3), 100, 100, CreatureState.FLEE);
         gameTime = 10;
         system.processTick(0.25f);
 
