@@ -413,6 +413,19 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void takesTheNeutralPortalReadLastFromTheMapWhenTwoAreAsNear() {
+        KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
+
+        // Both top left tiles are 4 east and 2 north or south of the heart
+        createNeutralPortal(new Point(8, 5));
+        createNeutralPortal(new Point(8, 9));
+        system.processTick(0.25f);
+
+        assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
+        assertEquals(new Point(8, 9), getKeeperAi().target);
+    }
+
+    @Test
     void leavesAPortalOutsideItsBuildAreaAlone() {
         KeeperAiSystem system = createSystem(withBuildAreaEndX(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 9), 1000);
         createNeutralPortal(new Point(10, 3));
@@ -723,6 +736,50 @@ class KeeperAiSystemTest {
         // DK II's 0x4FE0B0 has no wait after a drop, unlike its other hand work
         assertEquals(Map.of(justDropped, new Point(5, 4)), dropped);
         assertEquals(0, getKeeperAi().attacks);
+    }
+
+    @Test
+    void dropsNoFighterButCountsItWhenTheLandOfTheAttackIsLost() {
+        createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
+        gameTime = 100;
+        system.processTick(0.25f);
+        queueAttack(150, new Point(5, 4));
+        map[4][5] = 'E';
+
+        // Flame's fix of 0x4FE0B0 drops only while the tile is still its own, but counts the fighter either way
+        system.processTick(0.25f);
+        assertTrue(dropped.isEmpty());
+        assertEquals(50, getKeeperAi().attackNeeds[0]);
+        assertEquals(new Point(5, 4), getKeeperAi().attackTiles[0]);
+        system.processTick(0.25f);
+        assertTrue(dropped.isEmpty());
+        assertEquals(0, getKeeperAi().attacks);
+    }
+
+    @Test
+    void dropsAFighterOnItsNearestFreeLandWhenADoorIsOnTheTileOfTheAttack() {
+        EntityId fighter = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
+        gameTime = 100;
+        system.processTick(0.25f);
+        queueAttack(150, new Point(5, 4));
+        entityData.setComponents(entityData.createEntity(), new DoorComponent((short) 1, false, false),
+                new Owner(PLAYER_ID, PLAYER_ID), new Position(0, WorldUtils.pointToVector3f(5, 4)));
+
+        system.processTick(0.25f);
+
+        assertEquals(Map.of(fighter, new Point(4, 4)), dropped);
+        assertEquals(new Point(4, 4), getKeeperAi().attackTiles[0]);
+    }
+
+    private void queueAttack(int need, Point tile) {
+        EntityId entityId = entityData.findEntity(null, KeeperAi.class);
+        KeeperAi keeperAi = new KeeperAi(entityData.getComponent(entityId, KeeperAi.class));
+        keeperAi.attacks = 1;
+        keeperAi.attackNeeds[keeperAi.firstAttack] = need;
+        keeperAi.attackTiles[keeperAi.firstAttack] = tile;
+        entityData.setComponent(entityId, keeperAi);
     }
 
     @Test
