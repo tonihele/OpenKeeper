@@ -93,6 +93,9 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
                 // The state, depending on the landing
                 CreatureComponent creatureComponent = entity.get(CreatureComponent.class);
                 boolean stunned = fallType == CreatureFall.FallType.DROPPED && creatureComponent.stunDuration > 0f;
+                if (stunned) {
+                    gameEventService.emit(GameEventType.CREATURE_STUNNED_BY_DROP, entity.getId(), newPosition.position);
+                }
                 CreatureAi ai = entityData.getComponent(entity.getId(), CreatureAi.class);
                 entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), stunned ? CreatureState.FALLEN : CreatureState.IDLE, creatureComponent.creatureId,
                         ai == null ? null : ai.getTargetState()));

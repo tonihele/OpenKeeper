@@ -59,6 +59,8 @@ class CreatureFallSystemTest {
         assertNull(entityData.getComponent(creature, CreatureFall.class));
         assertEquals(WorldUtils.FLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y);
         assertTrue(left.isEmpty(), "it stays");
+        fallSystem.processTick(1f);
+        assertEquals(List.of(GameEventType.CREATURE_LAND, GameEventType.CREATURE_STUNNED_BY_DROP), events);
     }
 
     @Test
@@ -66,6 +68,7 @@ class CreatureFallSystemTest {
         EntityId creature = fall(new CreatureFall(CreatureFall.FallType.CONJURED), 3f);
 
         assertEquals(CreatureState.IDLE, entityData.getComponent(creature, CreatureAi.class).getCreatureState());
+        assertEquals(List.of(GameEventType.CREATURE_LAND), events);
     }
 
     @Test
@@ -73,6 +76,7 @@ class CreatureFallSystemTest {
         EntityId creature = fall(new CreatureFall(), 0f);
 
         assertEquals(CreatureState.IDLE, entityData.getComponent(creature, CreatureAi.class).getCreatureState());
+        assertEquals(List.of(GameEventType.CREATURE_LAND), events);
     }
 
     @Test
