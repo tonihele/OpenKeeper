@@ -1781,11 +1781,11 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void aComputerPlayerTypeStartsWithSomeMana() {
+    void aComputerPlayerGetsNoStartingManaAsDk2AddsItBeforeTheMaximumIsSet() {
         lobbyType = AI.AIType.PARANOID;
         createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
 
-        assertEquals(1100, keeper.getMana());
+        assertEquals(1000, keeper.getMana());
     }
 
     @Test

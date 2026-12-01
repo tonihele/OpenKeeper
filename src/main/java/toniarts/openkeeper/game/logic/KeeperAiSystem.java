@@ -306,10 +306,8 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
                 keeperAi.portals = countPortals(playerController);
                 entityData.setComponent(entityData.createEntity(), keeperAi);
 
-                // A computer player type comes with some mana to start with
-                if (keeper.isAi()) {
-                    playerController.getManaControl().addMana(ai.getStartingMana());
-                }
+                // The settings' starting mana isn't given. DK II adds it (0x4F8750, 0x4F8C60) before the level start
+                // sets the player's maximum mana (0x50B5B0), so the add is capped at 0
             }
         }
     }
