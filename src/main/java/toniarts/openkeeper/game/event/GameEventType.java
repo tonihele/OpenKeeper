@@ -177,5 +177,8 @@ public enum GameEventType {
     DUNGEON_HEART_OPENING,
     
     /** A chicken was killed by health depletion; the subject is its object type. */
-    CHICKEN_KILLED
+    CHICKEN_KILLED,
+
+    /** A trap was destroyed by health depletion; the subject is its trap type. */
+    TRAP_DESTROYED
 }

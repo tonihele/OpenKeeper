@@ -162,7 +162,7 @@ public final class GameEventSounds {
                             RoomCaptureSpeech.forRoom(kwdFile.getRoomById(event.subjectId)).getId(), null);
                 }
             }
-            case CHICKEN_KILLED ->
+            case CHICKEN_KILLED, TRAP_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
@@ -279,6 +279,10 @@ public final class GameEventSounds {
             case KEEPER_SPELL -> {
                 KeeperSpell keeperSpell = kwdFile.getKeeperSpellById(id);
                 yield keeperSpell != null ? keeperSpell.getSoundCategory() : null;
+            }
+            case TRAP -> {
+                Trap trap = kwdFile.getTrapById(id);
+                yield trap != null ? trap.getSoundCategory() : null;
             }
             default ->
                 null;

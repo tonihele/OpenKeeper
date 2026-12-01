@@ -73,6 +73,11 @@ public final class ThingSounds {
     // Hand
     public static final int TAG = 0xEC;
 
+    // Cheat input, from the GUI_BUTTON_SIZE bank
+    public static final int CHEAT_ENTER = 0x134;
+    public static final int CHEAT_ACCEPTED = 0x133;
+    public static final int CHEAT_REJECTED = 0x135;
+
     // Front end
     public static final int FRONT_END_HOVER = 0x30F;
     public static final int FRONT_END_OK = 0x30D;
