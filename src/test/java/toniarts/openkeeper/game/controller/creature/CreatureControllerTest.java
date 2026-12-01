@@ -31,6 +31,8 @@ import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
@@ -56,6 +58,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.component.WithdrawnFrom;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -74,6 +77,7 @@ import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.CreatureSleepSystem;
 import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
@@ -81,6 +85,7 @@ import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.game.task.creature.GoToSleep;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -206,12 +211,18 @@ class CreatureControllerTest {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.entity, workerComponent());
             f.startWork(TaskType.TRAIN);
-            EntityId pile = f.goldPile(150);
+            f.data.setComponent(f.entity, new Gold(1060, 1400));
+            EntityId pile = f.goldPile(450);
 
-            // Up to what it carries, the rest stays in the pile
+            // A worker that counts as full (the level's margin short of what it carries) leaves it
             f.tick();
-            assertEquals(100, f.data.getComponent(f.entity, Gold.class).gold);
-            assertEquals(50, f.data.getComponent(pile, Gold.class).gold);
+            assertEquals(450, f.data.getComponent(pile, Gold.class).gold);
+
+            // Short of that, up to what it carries, the rest stays in the pile
+            f.data.setComponent(f.entity, new Gold(1059, 1400));
+            f.tick();
+            assertEquals(1400, f.data.getComponent(f.entity, Gold.class).gold);
+            assertEquals(109, f.data.getComponent(pile, Gold.class).gold);
         }
     }
 
@@ -581,33 +592,390 @@ class CreatureControllerTest {
     }
 
     @Test
-    void workerNearItsOwnHeartOnlyFightsAnEnemyInReach() {
-        assertNull(workerStateWithHeroAt(6, 3, 1)); // Neither fights nor flees, keeps working
-        assertEquals(CreatureState.FIGHT, workerStateWithHeroAt(3.5f, 3, 1));
+    void workerWithdrawsFromAnEnemyAfterItAndOnlyHitsBackNearItsHeart() {
 
-        // 3 tiles from the heart's centre is still near it, and the reach is a tile whatever the melee range
-        assertEquals(CreatureState.FIGHT, workerStateWithHeroAt(4, 6, .3f));
+        // An enemy after it sends it away at once, wherever it is
+        assertEquals(CreatureState.FLEE, workerStateWithHeroAt(6, 20, true));
+        assertEquals(CreatureState.FLEE, workerStateWithHeroAt(3.5f, 3, true));
 
-        // 4 tiles away it isn't
-        assertEquals(CreatureState.FLEE, workerStateWithHeroAt(3.5f, 7, 1));
+        // Near its own heart it hits back at an enemy in reach that is after nobody, 3 tiles from the heart's
+        // centre is still near it
+        assertNull(workerStateWithHeroAt(6, 3, null)); // Neither fights nor flees, keeps working
+        assertEquals(CreatureState.FIGHT, workerStateWithHeroAt(3.5f, 3, null));
+        assertEquals(CreatureState.FIGHT, workerStateWithHeroAt(3.5f, 6, null));
+
+        // Elsewhere it keeps working next to an enemy that isn't after it
+        assertNull(workerStateWithHeroAt(3.5f, 7, null));
+        assertNull(workerStateWithHeroAt(3.5f, 20, null));
+        assertNull(workerStateWithHeroAt(3.5f, 20, false));
     }
 
-    private static CreatureState workerStateWithHeroAt(float x, int heartX, float meleeRange) {
-        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
-            EntityId hero = f.data.createEntity();
-            f.data.setComponents(hero, new Owner((short) 1, (short) 1), new Health(1000, 1000), new Threat(100),
+    @Test
+    void workerAwayFromItsHeartOnlyFightsAnEnemyImpInReach() {
+        assertEquals(CreatureState.FIGHT, workerStateWithEnemyAt(3.5f, true, false));
+        assertEquals(CreatureState.FIGHT, workerStateWithEnemyAt(3.5f, true, true)); // One that runs away too (0x45BDF0)
+        assertNull(workerStateWithEnemyAt(3.5f, false, false)); // Another enemy creature, keeps working
+        assertNull(workerStateWithEnemyAt(6, true, false)); // Out of reach
+    }
+
+    private static CreatureState workerStateWithEnemyAt(float x, boolean imp, boolean fleeing) {
+        Creature definition = CreatureSleepFixtures.worker();
+        try (Fixture f = new Fixture(definition)) {
+            CreatureComponent component = new CreatureComponent();
+            component.creatureId = imp ? definition.getCreatureId() : 6;
+            EntityId enemy = f.data.createEntity();
+            f.data.setComponents(enemy, component, new Owner((short) 4, (short) 4), new Health(500, 500),
                     new Position(0, new Vector3f(x, WorldUtils.FLOOR_HEIGHT, 4)));
-            f.data.setComponent(f.entity, new CreatureMeleeAttack(0, 30, 1.2f, meleeRange));
+            if (fleeing) {
+                f.data.setComponent(f.entity, new CreatureMeleeAttack(0, 30, 1.2f, .3f));
+                f.data.setComponent(enemy, new CreatureAi(0, CreatureState.FLEE, component.creatureId));
+            }
             f.data.removeComponent(f.entity, Fearless.class);
-            f.sensed = Set.of(hero);
-            f.keeper.setDungeonHeartLocation(new Point(heartX, 4));
-            f.roomHere = proxy(IRoomController.class, (method, args) -> switch (method) {
-                case "isDestroyed" -> false;
-                default -> throw new UnsupportedOperationException(method);
-            });
+            f.sensed = Set.of(enemy);
+            f.keeper.setDungeonHeartLocation(new Point(20, 4));
             f.controller.shouldFleeOrAttack();
             return f.state();
         }
+    }
+
+    @Test
+    void workerWithdrawsWhenTheEnemyTurnsOnItInTheMiddleOfAFight() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 3.5f, 3);
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FIGHT, f.state());
+
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.controller.getStateMachine().update();
+
+            // It backs off (DK II's 0xCB), which for a worker lasts no time, then withdraws
+            assertEquals(CreatureState.BACK_OFF, f.state());
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.FLEE, f.state());
+        }
+    }
+
+    @Test
+    void withdrawsFromAFightToItsLair() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.setComponent(f.bed, new Position(0, new Vector3f(20, WorldUtils.FLOOR_HEIGHT, 4)));
+            assertEquals(new Point(20, 4), withdrawalTile(f));
+        }
+    }
+
+    @Test
+    void workerWithdrawsWhenTheEnemyTurnsOnItDuringItsOwnSwing() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 3.5f, 3);
+            f.controller.getStateMachine().changeState(CreatureState.MELEE_ATTACK);
+
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.controller.getStateMachine().update();
+
+            // It backs off (DK II's 0xCB), which for a worker lasts no time, then withdraws
+            assertEquals(CreatureState.BACK_OFF, f.state());
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.FLEE, f.state());
+        }
+    }
+
+    @Test
+    void withoutALairWithdrawsFromAFightToACornerOfItsHeartHoweverFarItIs() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5));
+
+            // The heart's reference tile is its first tile plus three, 44,18, and the corner two off it on both axes
+            assertTrue(Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(withdrawalTile(f)));
+        }
+    }
+
+    @Test
+    void workerHitsBackAtAnEnemyATileAwayNearItsHeart() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            heroNextToWorker(f, 4, 3);
+            f.data.setComponent(f.entity, new CreatureMeleeAttack(0, 30, 1.2f, .3f));
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FIGHT, f.state());
+        }
+    }
+
+    @Test
+    void workerWithdrawsFromAnEnemyAfterItThatItCantSense() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId archer = heroNextToWorker(f, 8, 20);
+            f.data.setComponent(archer, new AttackTarget(f.entity));
+
+            // An archer shoots from farther than a worker senses
+            f.sensed = Set.of();
+            f.controller.shouldFleeOrAttack();
+
+            assertEquals(CreatureState.FLEE, f.state());
+        }
+    }
+
+    @Test
+    void workerWithdrawsNextToItsHeartAndGoesBackToWorkOnArrival() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 3.5f, 3);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+            // 2 tiles either way of (4, 5), a tile down and right of the heart's centre
+            assertTrue(Set.of(new Point(6, 7), new Point(2, 7), new Point(6, 3), new Point(2, 3))
+                    .contains(f.data.getComponent(f.entity, Navigation.class).target));
+
+            // Still wanted when it gets there, so off it goes again
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.FLEE, f.state());
+            assertNotNull(f.data.getComponent(f.entity, Navigation.class));
+
+            // The enemy has turned to someone else
+            f.data.setComponent(hero, new AttackTarget(f.data.createEntity()));
+            f.data.setComponent(hero, new Position(0, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 4)));
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+        }
+    }
+
+    @Test
+    void workerThatCantGetRoundItsHeartWithdrawsToTheRoomPositionOfOneOfItsRooms() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 3.5f, 3);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.rooms = List.of(room((short) 5, (short) 3, 1, 2, 5), room((short) 1, (short) 3, 10, 4, 1),
+                    room((short) 1, (short) 4, 12, 4, 1));
+            // Only the keeper's Treasury and an enemy's room can be reached
+            f.walkable = tile -> tile.equals(new Point(10, 4)) || tile.equals(new Point(12, 4));
+            boolean withdrew = false;
+            for (int i = 0; i < 20; i++) {
+                f.data.removeComponent(f.entity, Navigation.class);
+                boolean fled = f.controller.flee();
+                Navigation navigation = f.data.getComponent(f.entity, Navigation.class);
+
+                // Picking the heart 3 times running, it finds nowhere to go and doesn't withdraw
+                assertEquals(navigation != null, fled);
+                if (navigation != null) {
+                    assertEquals(new Point(10, 4), navigation.target);
+                    withdrew = true;
+                }
+            }
+            assertTrue(withdrew);
+
+            // Only the heart's corners can be walked on, so the room position is the heart's, a tile down and right of
+            // its centre, unless the random point 2 tiles off it is the reachable corner
+            f.rooms = List.of(room((short) 5, (short) 3, 1, 2, 5));
+            f.walkable = tile -> Math.abs(tile.x - 3) <= 2 && Math.abs(tile.y - 4) <= 2
+                    && Math.abs(tile.x - 3) + Math.abs(tile.y - 4) > 1;
+            for (int i = 0; i < 20; i++) {
+                f.data.removeComponent(f.entity, Navigation.class);
+                f.controller.flee();
+                assertTrue(Set.of(new Point(4, 5), new Point(2, 3))
+                        .contains(f.data.getComponent(f.entity, Navigation.class).target));
+            }
+        }
+    }
+
+    @Test
+    void workerThatCantGetToAnyRoomWithdrawsAwayFromTheEnemyItFights() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 5.5f, 10);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.data.setComponent(f.entity, new AttackTarget(hero));
+            f.rooms = List.of(room((short) 5, (short) 3, 8, 2, 5));
+            // Only the tiles west of the worker, away from the hero, can be reached
+            f.walkable = tile -> tile.x < 3;
+            boolean withdrew = false;
+            for (int i = 0; i < 20; i++) {
+                f.data.removeComponent(f.entity, Navigation.class);
+                f.controller.flee();
+                Navigation navigation = f.data.getComponent(f.entity, Navigation.class);
+                if (navigation != null) {
+
+                    // Less than 4 times the 2 tiles to the hero, and up to 3 tiles either way as it stands level with it
+                    assertTrue(navigation.target.x >= 0 && navigation.target.x < 3, navigation.target.toString());
+                    assertTrue(Math.abs(navigation.target.y - 4) <= 3, navigation.target.toString());
+                    withdrew = true;
+                }
+            }
+            assertTrue(withdrew);
+        }
+    }
+
+    @Test
+    void workerWithNowhereToWithdrawToKeepsWorking() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 6, 20);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
+            f.walkable = tile -> false;
+
+            // DK II's withdraw finds nowhere to go (0x4611D0), so the worker isn't sent anywhere (0x45BDF0)
+            assertFalse(f.controller.shouldFleeOrAttack());
+            assertNull(f.state());
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+
+            // Already withdrawing, it goes back to work once it stops
+            f.walkable = tile -> true;
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+            f.walkable = tile -> false;
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+        }
+    }
+
+    @Test
+    void creatureGoesBackToWhereItWithdrewFromOnceItIsWellAgain() {
+        try (Fixture f = new Fixture(9)) {
+
+            // To its lair
+            assertTrue(f.controller.flee());
+
+            // DK II stores the tile as (x, x) (0x4611D0), we keep the intended (x, y)
+            assertEquals(new Point(3, 4), f.data.getComponent(f.entity, WithdrawnFrom.class).tile);
+
+            // By its heart with three quarters of its health, it stays (0x4773D0)
+            f.data.setComponents(f.entity, new Position(0, new Vector3f(21, WorldUtils.FLOOR_HEIGHT, 5)), new Health(750, 1000));
+            f.data.removeComponent(f.entity, Navigation.class);
+            assertFalse(f.controller.goBackToWhereWeFought());
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+
+            // With more, the idle creature walks back, once
+            f.data.setComponent(f.entity, new Health(751, 1000));
+            f.controller.getStateMachine().changeState(CreatureState.IDLE);
+            assertEquals(new Point(3, 4), f.data.getComponent(f.entity, Navigation.class).target);
+            assertFalse(f.controller.goBackToWhereWeFought());
+
+            // Up to 500 turns after the withdraw, 4 turns a second here
+            f.controller.flee();
+            f.time = 124.75;
+            assertTrue(f.controller.goBackToWhereWeFought());
+            f.controller.flee();
+            f.time += 125;
+            assertFalse(f.controller.goBackToWhereWeFought());
+            assertNull(f.data.getComponent(f.entity, WithdrawnFrom.class));
+        }
+
+        // An Imp doesn't remember where it withdrew from
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
+            assertTrue(f.controller.flee());
+            assertNull(f.data.getComponent(f.entity, WithdrawnFrom.class));
+        }
+    }
+
+    private static CreatureState workerStateWithHeroAt(float x, int heartX, Boolean heroAfterUs) {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, x, heartX);
+            if (heroAfterUs != null) {
+                f.data.setComponent(hero, new AttackTarget(heroAfterUs ? f.entity : f.data.createEntity()));
+            }
+            f.controller.shouldFleeOrAttack();
+            return f.state();
+        }
+    }
+
+    private static EntityId heroNextToWorker(Fixture f, float x, int heartX) {
+        EntityId hero = f.data.createEntity();
+        f.data.setComponents(hero, new Owner((short) 1, (short) 1), new Health(1000, 1000), new Threat(100),
+                new Position(0, new Vector3f(x, WorldUtils.FLOOR_HEIGHT, 4)));
+        f.data.setComponent(f.entity, new CreatureMeleeAttack(0, 30, 1.2f, 1));
+        f.data.removeComponent(f.entity, Fearless.class);
+        f.sensed = Set.of(hero);
+
+        // A worker has no lair, so it withdraws to its heart, centred on heartX, 4
+        f.data.removeComponent(f.entity, CreatureSleep.class);
+        f.keeper.setDungeonHeartLocation(new Point(heartX, 4));
+        f.rooms = List.of(room((short) 5, (short) 3, heartX - 2, 2, 5));
+        f.roomHere = proxy(IRoomController.class, (method, args) -> switch (method) {
+            case "isDestroyed" -> false;
+            default -> throw new UnsupportedOperationException(method);
+        });
+        return hero;
+    }
+
+    @Test
+    void withdrawsToOneOfItsRoomsButNotABridgeWhenItCanNotWalkToTheHeartCorner() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5), room((short) 8, (short) 3, 20, 2, 1),
+                    room((short) 1, (short) 4, 30, 2, 3), room((short) 1, (short) 3, 30, 10, 3));
+            f.walkable = p -> !Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(p);
+
+            // The heart itself or the Treasury, never the bridge or the other keeper's room
+            assertTrue(Set.of(new Point(44, 18), new Point(31, 11)).contains(withdrawalTile(f)));
+        }
+    }
+
+    @Test
+    void withALairItCanNotWalkToDoesNotWithdraw() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.setComponent(f.bed, new Position(0, new Vector3f(20, WorldUtils.FLOOR_HEIGHT, 4)));
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5));
+            f.walkable = p -> !p.equals(new Point(20, 4));
+
+            // DK II's withdraw goes to the lair or nowhere: with no way there it returns 0 without trying the heart
+            // (0x4611D0)
+            assertNull(withdrawalTile(f));
+            assertNull(f.state());
+        }
+    }
+
+    @Test
+    void withoutAHeartOrARoomDoesNotWithdrawOrRunAway() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+
+            // With no room to pick DK II's withdraw returns 0 before it looks at the tiles round the creature
+            // (0x4611D0, 0x4C63D0), and a keeper's creature doesn't run from the threat instead
+            assertNull(withdrawalTile(f));
+            assertNull(f.state());
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    /**
+     * Scares the fixture's worker with an enemy next to it that is after it,
+     * away from any heart
+     *
+     * @return where it withdraws to, null if it doesn't withdraw
+     */
+    private static Point withdrawalTile(Fixture f) {
+        EntityId enemy = f.data.createEntity();
+        f.data.setComponents(enemy, new Owner((short) 1, (short) 1), new Health(1000, 1000), new Threat(100),
+                new Position(0, new Vector3f(4, WorldUtils.FLOOR_HEIGHT, 4)), new AttackTarget(f.entity));
+        f.data.removeComponent(f.entity, Fearless.class);
+        f.sensed = Set.of(enemy);
+        f.keeper.setDungeonHeartLocation(new Point(60, 60));
+        f.roomHere = null;
+        f.controller.shouldFleeOrAttack();
+        if (f.state() != CreatureState.FLEE) {
+            return null;
+        }
+        return f.data.getComponent(f.entity, Navigation.class).target;
+    }
+
+    /**
+     * A square room of a keeper, its top left tile at x, y
+     */
+    private static IRoomController room(short roomId, short ownerId, int x, int y, int size) {
+        RoomInstance instance = new RoomInstance(CreatureAttractionFixtures.room(roomId));
+        for (int j = 0; j < size; j++) {
+            for (int i = 0; i < size; i++) {
+                instance.addCoordinate(new Point(x + i, y + j));
+            }
+        }
+        instance.setOwnerId(ownerId);
+        return proxy(IRoomController.class, (method, args) -> switch (method) {
+            case "getRoomInstance" -> instance;
+            case "isDungeonHeart" -> roomId == 5;
+            default -> throw new UnsupportedOperationException(method);
+        });
     }
 
     private static CreatureState stateWhenThreatenedInHeart(short heartOwner, boolean destroyed) {
@@ -934,6 +1302,8 @@ class CreatureControllerTest {
         final EntityId room = data.createEntity();
         final Map<Long, Task> tasks = new HashMap<>();
         final AtomicBoolean reachable = new AtomicBoolean(true);
+        java.util.function.Predicate<Point> walkable = tile -> true;
+        List<IRoomController> rooms = List.of();
         final Creature definition;
         final Keeper keeper = new Keeper(false, (short) 3);
         IRoomController roomHere;
@@ -982,8 +1352,14 @@ class CreatureControllerTest {
                 case "hasObjectControl" -> args[0] == ObjectType.LAIR;
                 default -> throw new UnsupportedOperationException(method);
             });
+            IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (method, args) -> switch (method) {
+                case "getWidth", "getHeight" -> 32;
+                default -> throw new UnsupportedOperationException(method);
+            });
             IMapController map = proxy(IMapController.class, (method, args) -> switch (method) {
                 case "getRoomControllerByCoordinates" -> roomHere;
+                case "getRoomControllers" -> rooms;
+                case "getMapData" -> mapData;
                 default -> throw new UnsupportedOperationException(method);
             });
             ITaskManager taskManager = proxy(ITaskManager.class, (method, args) -> switch (method) {
@@ -1036,15 +1412,23 @@ class CreatureControllerTest {
                     CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550));
             settings.put(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND, 0));
+            settings.put(MiscType.WORKER_FULL_GOLD_MARGIN, CreatureSleepFixtures.variable(MiscType.WORKER_FULL_GOLD_MARGIN, 340));
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {
                 case "getSensedEntities" -> sensed;
                 case "getEntityLocation" -> null; // Not on a Hero Lair
                 case "getBlockingDoor" -> null;
-                case "getEntitiesInLocation" -> onTile;
+                case "getEntitiesInLocation" -> {
+                    List<EntityId> here = new java.util.ArrayList<>(onTile);
+                    sensed.stream()
+                            .filter(other -> WorldUtils.vectorToPoint(data.getComponent(other, Position.class).position).equals(args[0]))
+                            .forEach(here::add);
+                    yield here;
+                }
                 default -> throw new UnsupportedOperationException(method);
             });
             IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
                 case "getCreature" -> definition;
+                case "getImp" -> CreatureSleepFixtures.worker();
                 case "getGameLevel" -> CreatureSleepFixtures.level(4);
                 case "getRoomById" -> new Room();
                 case "getVariables" -> settings;
@@ -1065,8 +1449,9 @@ class CreatureControllerTest {
                 default -> throw new UnsupportedOperationException(method);
             });
             INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
-                case "findPath" -> new DefaultGraphPath<>();
-                case "isReachable" -> true;
+                case "findPath" -> walkable.test((Point) args[1]) ? new DefaultGraphPath<>() : null;
+                case "isReachable" -> walkable.test((Point) args[1]);
+                case "findRandomAccessibleTile" -> null;
                 default -> throw new UnsupportedOperationException(method);
             });
             IObjectsController objects = proxy(IObjectsController.class, (method, args) -> switch (method) {

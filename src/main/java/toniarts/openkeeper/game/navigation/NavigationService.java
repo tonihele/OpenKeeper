@@ -47,7 +47,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Offers navigation related services
@@ -63,7 +62,7 @@ public final class NavigationService implements INavigationService, IGameLogicUp
     private final MapIndexedGraph pathFindingMap;
     private final MapPathFinder pathFinder;
     private final MapDistance heuristic;
-    private final Map<NavigableKey, Map<Point, ReachableArea>> reachableAreas = new ConcurrentHashMap<>();
+    private final Map<NavigableKey, Map<Point, ReachableArea>> reachableAreas = new HashMap<>();
 
     public NavigationService(IMapController mapController, IEntityPositionLookup entityPositionLookup) {
         this.mapController = mapController;
@@ -206,7 +205,7 @@ public final class NavigationService implements INavigationService, IGameLogicUp
      * The area the entity can get to from the start, filled once a tick
      */
     private ReachableArea getCachedArea(Point start, INavigable navigable) {
-        Map<Point, ReachableArea> areas = reachableAreas.computeIfAbsent(new NavigableKey(navigable), key -> new ConcurrentHashMap<>());
+        Map<Point, ReachableArea> areas = reachableAreas.computeIfAbsent(new NavigableKey(navigable), key -> new HashMap<>());
         ReachableArea area = areas.get(start);
         if (area != null && !area.isSameFor(navigable)) {
 

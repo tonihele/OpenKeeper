@@ -74,6 +74,7 @@ import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.creature.ClaimLair;
 import toniarts.openkeeper.game.task.creature.CollectPay;
 import toniarts.openkeeper.game.task.creature.CollectWinnings;
+import toniarts.openkeeper.game.task.creature.Explore;
 import toniarts.openkeeper.game.task.creature.Gamble;
 import toniarts.openkeeper.game.task.creature.GoToEat;
 import toniarts.openkeeper.game.task.creature.GoToSleep;
@@ -150,6 +151,11 @@ import java.util.stream.Collectors;
 public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private static final Logger logger = System.getLogger(TaskManager.class.getName());
+
+    /**
+     * How many random tiles a creature that explores tries (DK II 0x45A290)
+     */
+    private static final int EXPLORE_TRIES = 20;
 
     private final IMapController mapController;
     private final IGameWorldController gameWorldController;
@@ -1279,6 +1285,27 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             case LEAVE: {
                 return assignLeaveTask(creature, false, assign);
             }
+            case EXPLORE: {
+
+                // Like in DK II (0x45A290), the first of up to 20 random tiles of the map that nobody has claimed, that
+                // isn't solid and that it can get to
+                IMapDataInformation<IMapTileController> mapData = mapController.getMapData();
+                for (int i = 0; i < EXPLORE_TRIES && mapData.getWidth() > 0 && mapData.getHeight() > 0; i++) {
+                    Point p = new Point(Utils.getRandom().nextInt(mapData.getWidth()), Utils.getRandom().nextInt(mapData.getHeight()));
+                    IMapTileController tile = mapData.getTile(p);
+                    if (tile != null && tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID && !mapController.isSolid(p)) {
+                        Explore task = new Explore(navigationService, mapController, p, creature.getOwnerId());
+                        if (task.isReachable(creature)) {
+                            if (assign) {
+                                task.assign(creature, true);
+                                tasksByIds.put(task.getId(), task);
+                            }
+                            return true;
+                        }
+                    }
+                }
+                return false;
+            }
             case REBEL: {
 
                 // Like in DK II, a rebel walks out through a portal, and turns on its keeper when it can't get to one
@@ -1384,7 +1411,16 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
         // The creatures in the original don't seem to make anykind of reservations on the food items, I've seen them "fight over food", first come first serve
         // Hmm, is this a good way to find the food, performance-wise...?
-        List<EntityId> foods = new ArrayList<>(entityData.findEntities(new FieldFilter(Owner.class, "ownerId", creature.getOwnerId()), Food.class, Owner.class, Position.class));
+        // Not filtered by the owner field: that would go through the owner of every entity, map tiles included
+        // The tiles come from the food's own position: the position lookup learns of food made earlier in this tick
+        // only on its next update
+        short ownerId = creature.getOwnerId();
+        Map<EntityId, Point> foods = new HashMap<>();
+        for (EntityId food : entityData.findEntities(null, Food.class, Owner.class, Position.class)) {
+            if (entityData.getComponent(food, Owner.class).ownerId == ownerId) {
+                foods.put(food, WorldUtils.vectorToPoint(entityData.getComponent(food, Position.class).position));
+            }
+        }
         if (foods.isEmpty()) {
 
             // DK II's search for food asks for a Hatchery when there is none (0x4DED00)
@@ -1393,21 +1429,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
 
         // Sort by manhattan distance in relation to the creature
-        Collections.sort(foods, new Comparator<EntityId>() {
-
-            private final Point currentLocation = creature.getCreatureCoordinates();
-
-            @Override
-            public int compare(EntityId entityId, EntityId entityId1) {
-                int result = Integer.compare(WorldUtils.calculateDistance(currentLocation, entityPositionLookup.getEntityLocation(entityId).getLocation()), WorldUtils.calculateDistance(currentLocation, entityPositionLookup.getEntityLocation(entityId1).getLocation()));
-                return result;
-            }
-
-        });
+        Point currentLocation = creature.getCreatureCoordinates();
+        List<EntityId> sortedFoods = new ArrayList<>(foods.keySet());
+        sortedFoods.sort(Comparator.comparingInt(food -> WorldUtils.calculateDistance(currentLocation, foods.get(food))));
 
         // Pick closest we can actually access
-        for (EntityId food : foods) {
-            Point target = entityPositionLookup.getEntityLocation(food).getLocation();
+        for (EntityId food : sortedFoods) {
+            Point target = foods.get(food);
             if (navigationService.isReachable(creature.getCreatureCoordinates(), target, creature)) {
                 GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
                 task.assign(creature, true);

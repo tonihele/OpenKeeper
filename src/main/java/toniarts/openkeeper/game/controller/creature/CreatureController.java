@@ -54,6 +54,7 @@ import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
+import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
@@ -83,6 +84,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.component.WithdrawnFrom;
 import toniarts.openkeeper.game.controller.GameWorldController;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -172,6 +174,16 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int FLEE_DISTANCE = 7;
     /**
+     * The bridges, which a keeper's creature never withdraws to: the Wooden,
+     * Stone and Hero Stone Bridge (DK II 0x4C63D0 skips room types 8, 0x11
+     * and 0x16)
+     */
+    private static final Set<Short> BRIDGE_ROOM_IDS = Set.of((short) 8, (short) 17, (short) 22);
+    /**
+     * How many random rooms a withdrawing creature tries (DK II 0x4611D0)
+     */
+    private static final int WITHDRAW_ROOM_TRIES = 3;
+    /**
      * How far, in tiles, a recuperating hero wanders on its own land (DK II
      * 0x461B50 asks 0x461BB0 for a tile this far)
      */
@@ -205,6 +217,10 @@ public final class CreatureController extends EntityController implements ICreat
      * How long an idle hero does nothing before it tries its objective again, as in DK II (DKII.EXE 0x477850)
      */
     private static final int HERO_IDLE_TICKS = 12;
+    /**
+     * How long after a withdraw a creature still goes back to where it fought, as in DK II (DKII.EXE 0x4773D0)
+     */
+    private static final int RETURN_TO_FIGHT_TICKS = 500;
 
     /**
      * Every creature's work modifier, which the attack recharges are divided
@@ -301,32 +317,37 @@ public final class CreatureController extends EntityController implements ICreat
     public boolean shouldFleeOrAttack() {
         checkSurroundings();
 
-        // Check fleeing, TODO: Always flee?
+        // A non-fighter (imp) only hits back at an enemy in reach and otherwise keeps working
         boolean fighter = creature.getFightStyle() != Creature.FightStyle.NON_FIGHTER;
-        boolean inDHeart = false;
-        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter() && isThreatTooHigh()) {
+        IEntityController enemyInReach = fighter ? null : getAttackTarget();
+        // DK II gives it a reach of one tile (0x45BDF0)
+        if (enemyInReach != null && !isInRange(WorldUtils.TILE_WIDTH, enemyInReach.getEntityId())) {
+            setAttackTarget(null);
+            enemyInReach = null;
+        }
 
-            // No longer flee from DHeart, our own one that still stands. A non-fighter stands its ground
-            // near it, where DK II's take on an enemy in reach instead of withdrawing (0x45BDF0)
-            IRoomController roomController = mapController.getRoomControllerByCoordinates(getCreatureCoordinates());
-            if (fighter ? roomController == null || !roomController.isDungeonHeart()
-                    || roomController.getOwnerId() != getOwnerId() || roomController.isDestroyed() : !isNearOwnHeart()) {
-                if (!stateMachine.isInState(CreatureState.FLEE)) {
+        // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
+        // its target, wherever it is (0x45EC80)
+        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
+                && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
 
-                    stateMachine.changeState(CreatureState.FLEE);
+            // Fighters no longer flee from DHeart, our own one that still stands
+            IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;
+            if (roomController == null || !roomController.isDungeonHeart()
+                    || roomController.getOwnerId() != getOwnerId() || roomController.isDestroyed()) {
+                // With nowhere to withdraw to, it carries on as if nothing was after it (0x45BDF0, 0x45CB00)
+                if (stateMachine.isInState(CreatureState.FLEE) || flee()) {
+                    return true;
                 }
-                return true;
-            } else {
-                inDHeart = true;
             }
         }
 
         // Should we attack, try to avoid i.e. imps engaging in a fight. Near their own heart they
-        // only hit back at an enemy in reach, which DK II makes one tile, and otherwise keep working
-        IEntityController attackTarget = fighter || inDHeart ? getAttackTarget() : null;
-        if (attackTarget != null && (fighter || isInRange(WorldUtils.TILE_WIDTH, attackTarget.getEntityId()))
-                && (stateMachine.isInState(CreatureState.FIGHT) || isNearCallToArms())) {
-            if (!stateMachine.isInState(CreatureState.FIGHT)) {
+        // hit back at an enemy in reach. An enemy Imp in reach they take on anywhere (0x45BDF0)
+        IEntityController attackTarget = fighter ? getAttackTarget()
+                : isNearOwnHeart() && enemyInReach != null ? enemyInReach : getEnemyImpInReach();
+        if (attackTarget != null && (stateMachine.isInState(CreatureState.FIGHT) || isNearCallToArms())) {
+            if (!stateMachine.isInState(CreatureState.FIGHT) && !stateMachine.isInState(CreatureState.MELEE_ATTACK)) {
                 stateMachine.changeState(CreatureState.FIGHT);
             }
             return true;
@@ -391,6 +412,28 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
+     * Finds an enemy Imp in reach of a non-fighter. DK II's non-fighters take
+     * on an enemy Imp wherever they are, other enemies only near their own
+     * heart. One that runs away counts too, as DK II only asks whether it
+     * can be attacked (0x45BDF0)
+     *
+     * @return the enemy Imp to fight, or {@code null} if there is none
+     */
+    private IEntityController getEnemyImpInReach() {
+        short impId = levelInfo.getLevelData().getImp().getCreatureId();
+        for (EntityId entity : getEntitiesInNoticeRange()) {
+            CreatureComponent other = entityData.getComponent(entity, CreatureComponent.class);
+            if (other != null && other.creatureId == impId && creaturesController.isValidEntity(entity)
+                    && isEnemy(entity) && !(isIncapacitated(entity) || isCaptive(entity))
+                    && isNoticed(entity) && isInRange(WorldUtils.TILE_WIDTH, entity)) {
+                setAttackTarget(entity);
+                return creaturesController.createController(entity);
+            }
+        }
+        return null;
+    }
+
+    /**
      * DK II's non-fighters fight an enemy in reach within 13 square tiles of the
      * centre of their own Dungeon Heart (0xD000 in 0x45BDF0), as long as it stands
      */
@@ -445,6 +488,18 @@ public final class CreatureController extends EntityController implements ICreat
                 convertCreature(entity, ownerId);
             }
         }
+    }
+
+    private boolean isTargetedByEnemyFighter() {
+
+        // Whoever is after us counts, an archer shoots from farther than a worker senses
+        for (EntityId entity : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class)) {
+            if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
@@ -815,9 +870,20 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
+    /**
+     * Whether a worker counts as full. As in DK II (0x464360), that is the
+     * level's margin short of the gold it can carry, so an Imp takes its gold
+     * home once it holds 1060 of its 1400, after the fourth swing at a seam
+     *
+     * @return true if a worker should take its gold home
+     */
     @Override
     public boolean isTooMuchGold() {
-        return getGold() >= getMaxGold() && isWorker();
+        return getGold() >= getFullGold() && isWorker();
+    }
+
+    private int getFullGold() {
+        return getMaxGold() - (int) gameSettings.get(Variable.MiscVariable.MiscType.WORKER_FULL_GOLD_MARGIN).getValue();
     }
 
     @Override
@@ -2067,10 +2133,13 @@ public final class CreatureController extends EntityController implements ICreat
         if (ourPosition == null) {
             return true;
         }
-        for (EntityId banner : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", getOwnerId()), CallToArms.class, Owner.class)) {
+        // Not filtered by the owner field: that would go through the owner of every entity, map tiles included
+        short ownerId = getOwnerId();
+        for (EntityId banner : entityData.findEntities(null, CallToArms.class)) {
             CallToArms callToArms = entityData.getComponent(banner, CallToArms.class);
             Position bannerPosition = entityData.getComponent(banner, Position.class);
-            if (callToArms != null && callToArms.isUp() && bannerPosition != null
+            Owner owner = entityData.getComponent(banner, Owner.class);
+            if (callToArms != null && callToArms.isUp() && bannerPosition != null && owner != null && owner.ownerId == ownerId
                     && bannerPosition.position.distance(ourPosition) > gameSettings.get(Variable.MiscVariable.MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES).getValue() * WorldUtils.TILE_WIDTH) {
                 return false;
             }
@@ -2132,11 +2201,26 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public void flee() {
+    public boolean flee() {
+
+        // A keeper's creature withdraws from a fight to its home (DK II 0x4611D0). Finding nowhere to go, it doesn't
+        // withdraw at all, and the fight or work it was in goes on, as it does when 0x4611D0 returns 0
+        if (getOwnerId() >= Player.KEEPER1_ID) {
+            Point home = findWithdrawalTile();
+            if (home == null) {
+                return false;
+            }
+            changeToFlee();
+            createNavigation(getCreatureCoordinates(), home, null);
+            rememberWhereWeWithdrewFrom();
+            return true;
+        }
+
+        changeToFlee();
         Point threat = findThreatLocation();
         if (threat != null) {
             fleeFrom(threat);
-            return;
+            return true;
         }
 
         // Nothing to run from, just go to the dungeon heart or random tiles
@@ -2147,6 +2231,110 @@ public final class CreatureController extends EntityController implements ICreat
         } else {
             navigateToRandomPoint();
         }
+        return true;
+    }
+
+    /**
+     * Remembers the tile we withdraw from and when, to go back there once we
+     * are well again. DK II does it for every creature but the Imp (0x4611D0).
+     * DK II stores the tile as (x, x), a bug; we keep the intended (x, y)
+     */
+    private void rememberWhereWeWithdrewFrom() {
+        if (creature.getId() != levelInfo.getLevelData().getImp().getId()) {
+            entityData.setComponent(entityId, new WithdrawnFrom(getCreatureCoordinates(), gameTimer.getGameTime()));
+        }
+    }
+
+    @Override
+    public boolean goBackToWhereWeFought() {
+        WithdrawnFrom withdrawnFrom = entityData.getComponent(entityId, WithdrawnFrom.class);
+        if (withdrawnFrom == null) {
+            return false;
+        }
+
+        // Within 500 turns of the withdraw, once we have over three quarters of our health (DK II 0x4773D0)
+        if (gameTimer.getGameTime() >= withdrawnFrom.time + RETURN_TO_FIGHT_TICKS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()) {
+            entityData.removeComponent(entityId, WithdrawnFrom.class);
+            return false;
+        }
+        Health health = entityData.getComponent(entityId, Health.class);
+        if (health == null || health.health <= health.maxHealth * 3 / 4
+                || createNavigation(getCreatureCoordinates(), withdrawnFrom.tile, null)) {
+            return false;
+        }
+        entityData.removeComponent(entityId, WithdrawnFrom.class);
+        return true;
+    }
+
+    private void changeToFlee() {
+        if (!stateMachine.isInState(CreatureState.FLEE)) {
+            stateMachine.changeState(CreatureState.FLEE);
+        }
+    }
+
+    /**
+     * Where a keeper's creature withdraws to from a fight, as DK II does
+     * (0x4611D0): its lair and nowhere else, when it has one. Without a lair a
+     * corner of its keeper's Dungeon Heart, two tiles off the heart's
+     * reference tile (CRoom+0x27) on both axes, the sides picked at random,
+     * else one of three tries at a random room of its keeper, the bridges left
+     * out (0x4C63D0). When all three rooms are out of reach, a nearby tile
+     * away from the creature it fights (5 tries, then 2 next to it), or one
+     * next to it (5 tries) when it fights nobody. Only tiles it can walk to
+     * count. An imp has no lair, so it goes back to the heart however far it
+     * is
+     *
+     * @return the tile to withdraw to, null if there is none
+     */
+    private Point findWithdrawalTile() {
+        Point ourLocation = getCreatureCoordinates();
+
+        // DK II doesn't look for a route to the lair first, but walking there fails without one (0x4611D0 then
+        // returns 0, it doesn't try the heart)
+        Point lair = getLairLocation();
+        if (lair != null) {
+            return navigationService.findPath(ourLocation, lair, this) != null ? lair : null;
+        }
+
+        List<IRoomController> rooms = new ArrayList<>();
+        IRoomController heart = null;
+        for (IRoomController room : mapController.getRoomControllers()) {
+            if (room.getRoomInstance().getOwnerId() == getOwnerId() && !room.getRoomInstance().isDestroyed()
+                    && !BRIDGE_ROOM_IDS.contains(room.getRoomInstance().getRoom().getRoomId())) {
+                rooms.add(room);
+                if (room.isDungeonHeart()) {
+                    heart = room;
+                }
+            }
+        }
+        ThreadLocalRandom random = ThreadLocalRandom.current();
+        if (heart != null) {
+            Point reference = heart.getRoomInstance().getReferenceTile();
+            Point corner = new Point(reference.x + (random.nextBoolean() ? -2 : 2), reference.y + (random.nextBoolean() ? -2 : 2));
+            if (navigationService.findPath(ourLocation, corner, this) != null) {
+                return corner;
+            }
+        }
+        if (rooms.isEmpty()) {
+            return null;
+        }
+        for (int i = 0; i < WITHDRAW_ROOM_TRIES; i++) {
+            Point reference = rooms.get(random.nextInt(rooms.size())).getRoomInstance().getReferenceTile();
+            if (navigationService.findPath(ourLocation, reference, this) != null) {
+                return reference;
+            }
+        }
+
+        // DK II drops a tile found away from the enemy for the 2 tries next to the creature, which looks like a slip,
+        // so we keep the one away from it
+        FleeDestinationFinder finder = createFleeDestinationFinder(ourLocation);
+        AttackTarget target = entityData.getComponent(entityId, AttackTarget.class);
+        Position targetPosition = target != null ? entityData.getComponent(target.entityId, Position.class) : null;
+        Optional<Point> destination = targetPosition != null
+                ? finder.findRunningFrom(ourLocation, WorldUtils.vectorToPoint(targetPosition.position), 5)
+                        .or(() -> finder.findAround(ourLocation, 1, 2))
+                : finder.findAround(ourLocation, 1, 5);
+        return destination.orElse(null);
     }
 
     /**
@@ -2175,14 +2363,18 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private void fleeFrom(Point threat) {
         Point ourLocation = getCreatureCoordinates();
-        FleeDestinationFinder finder = new FleeDestinationFinder(mapController.getMapData().getWidth(),
+        FleeDestinationFinder finder = createFleeDestinationFinder(ourLocation);
+        finder.findAwayFrom(ourLocation, threat, FLEE_DISTANCE)
+                .or(() -> finder.findAround(ourLocation))
+                .ifPresent(destination -> createNavigation(ourLocation, destination, null));
+    }
+
+    private FleeDestinationFinder createFleeDestinationFinder(Point ourLocation) {
+        return new FleeDestinationFinder(mapController.getMapData().getWidth(),
                 mapController.getMapData().getHeight(),
                 (x, y) -> navigationService.isReachable(ourLocation, new Point(x, y), this),
                 (x, y) -> mapController.getMapData().getTile(x, y).getOwnerId() == getOwnerId() && !mapController.isSolid(new Point(x, y)),
                 ThreadLocalRandom.current());
-        finder.findAwayFrom(ourLocation, threat, FLEE_DISTANCE)
-                .or(() -> finder.findAround(ourLocation))
-                .ifPresent(destination -> createNavigation(ourLocation, destination, null));
     }
 
     @Override
@@ -2377,6 +2569,10 @@ public final class CreatureController extends EntityController implements ICreat
                     || room.hasObjectControl(AbstractRoomController.ObjectType.GAMBLER))) {
                 return;
             }
+        } else if (gold.gold >= getFullGold()) {
+
+            // A keeper's worker that counts as full picks up no more (0x488930)
+            return;
         }
         EntityId pile = GameWorldController.findLooseGoldPile(entityData, entityPositionLookup, tile);
         if (pile != null) {
@@ -2767,6 +2963,35 @@ public final class CreatureController extends EntityController implements ICreat
         return false;
     }
 
+    @Override
+    public boolean isCornered() {
+        Point location = getCreatureCoordinates();
+        for (int x = -1; x <= 1; x++) {
+            for (int y = -1; y <= 1; y++) {
+                Point tile = new Point(location.x + x, location.y + y);
+                if ((x != 0 || y != 0) && navigationService.findPath(location, tile, this) != null && !isHeldAgainstUs(tile)) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Whether an enemy that fights us stands on the tile
+     */
+    private boolean isHeldAgainstUs(Point tile) {
+        for (EntityId entity : entityPositionLookup.getEntitiesInLocation(tile)) {
+            AttackTarget target = entityData.getComponent(entity, AttackTarget.class);
+            if (target != null && entityId.equals(target.entityId) && isEnemy(entity)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     private int getThreat(EntityId entity) {
         Threat threat = entityData.getComponent(entity, Threat.class);
         if (threat != null) {
@@ -2779,12 +3004,16 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean isScared() {
 
-        // It takes three fight turns in a row with the threat over our fear (DK II 0x45EC80)
+        // It takes three fight turns in a row with the threat over our fear (DK II 0x45EC80), a non-fighter is
+        // scared at once when an enemy fighter turns on it (0x45EC10)
         BackOff backOff = entityData.getComponent(entityId, BackOff.class);
         int overThreatChecks = 0;
-        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
-                && getFightThreat() > entityData.getComponent(entityId, CreatureComponent.class).fear) {
-            overThreatChecks = Math.min(backOff != null ? backOff.overThreatChecks + 1 : 1, SCARED_OVER_THREAT_CHECKS);
+        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()) {
+            if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && isTargetedByEnemyFighter()) {
+                overThreatChecks = SCARED_OVER_THREAT_CHECKS;
+            } else if (getFightThreat() > entityData.getComponent(entityId, CreatureComponent.class).fear) {
+                overThreatChecks = Math.min(backOff != null ? backOff.overThreatChecks + 1 : 1, SCARED_OVER_THREAT_CHECKS);
+            }
         }
         if (backOff == null || backOff.overThreatChecks != overThreatChecks) {
             entityData.setComponent(entityId, new BackOff(overThreatChecks, backOff != null ? backOff.endTime : 0));
@@ -2814,8 +3043,11 @@ public final class CreatureController extends EntityController implements ICreat
             AttackTarget enemyTarget = entityData.getComponent(enemy, AttackTarget.class);
             int shares = (enemyTarget != null && entityId.equals(enemyTarget.entityId) ? 1 : 0)
                     + (ourTarget != null && enemy.equals(ourTarget.entityId) ? 1 : 0);
-            if (shares > 0 && isEnemy(enemy) && isThreat(enemy)) {
-                int opponents = entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", enemy), AttackTarget.class).size()
+            if (shares > 0 && isEnemy(enemy) && isThreat(enemy) && !isFleeing(enemy)) {
+
+                // A creature that walked away has left the fight, it takes no share (DK II 0x4602E0)
+                int opponents = (int) entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", enemy), AttackTarget.class)
+                        .stream().filter(attacker -> !isFleeing(attacker)).count()
                         + (enemyTarget != null ? 1 : 0);
                 threat += shares * (getThreat(enemy) / opponents);
             }
@@ -2834,23 +3066,35 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void startBackOff() {
+        BackOff backOff = entityData.getComponent(entityId, BackOff.class);
+        entityData.setComponent(entityId, new BackOff(backOff != null ? backOff.overThreatChecks : 0,
+                gameTimer.getGameTime() + getBackOffTurns() / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+    }
 
-        // The more we are scared, the sooner we withdraw. We don't back off from one that would catch us (DK II 0x45F030)
+    @Override
+    public boolean canStepBack() {
+        return getBackOffTurns() > 0;
+    }
+
+    /**
+     * Gets how many turns we step back from our target before we walk away.
+     * The more we are scared, the sooner we walk away. We don't step back from
+     * one that would catch us (DK II 0x45F030)
+     *
+     * @return the turns, the durations are in turns despite their names
+     */
+    private int getBackOffTurns() {
         int fear = entityData.getComponent(entityId, CreatureComponent.class).fear;
         AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
         CreatureComponent targetCreature = attackTarget != null ? entityData.getComponent(attackTarget.entityId, CreatureComponent.class) : null;
-        int turns = 0;
         if (fear > 0 && attackTarget != null && creature.getFightStyle() != Creature.FightStyle.NON_FIGHTER
                 && (targetCreature == null || targetCreature.runSpeed <= entityData.getComponent(entityId, CreatureComponent.class).runSpeed)) {
             int minimum = (int) gameSettings.get(Variable.MiscVariable.MiscType.BACK_OFF_MINIMUM_DURATION_SECONDS).getValue();
             int maximum = (int) gameSettings.get(Variable.MiscVariable.MiscType.BACK_OFF_MAXIMUM_DURATION_SECONDS).getValue();
-            turns = minimum + (maximum - minimum) * (4 - Math.min(getFightThreat() / fear, 4));
+            return minimum + (maximum - minimum) * (4 - Math.min(getFightThreat() / fear, 4));
         }
 
-        // The durations are in turns, despite the names
-        BackOff backOff = entityData.getComponent(entityId, BackOff.class);
-        entityData.setComponent(entityId, new BackOff(backOff != null ? backOff.overThreatChecks : 0,
-                gameTimer.getGameTime() + turns / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+        return 0;
     }
 
     @Override
@@ -2900,23 +3144,43 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean withdrawToHeroLair() {
-
-        // Below a sixth of its health, unless it is fearless (DK II 0x45EDA0)
-        Health health = entityData.getComponent(entityId, Health.class);
         if (getOwnerId() != Player.GOOD_PLAYER_ID || entityData.getComponent(entityId, ReturnToHeroLair.class) == null
-                || entityData.getComponent(entityId, Fearless.class) != null || isCombatPitFighter()
-                || health == null || health.health >= health.maxHealth / 6) {
+                || !isBadlyHurt()) {
             return false;
         }
 
         // To the first hero lair action point we can get to, else we fight on (DK II 0x4611D0)
         for (ActionPoint actionPoint : levelInfo.getActionPoints()) {
             if (actionPoint.getFlags().contains(Thing.ActionPoint.ActionPointFlag.HERO_LAIR) && !createNavigation(getCreatureCoordinates(), actionPoint.getStart(), null)) {
+                rememberWhereWeWithdrewFrom();
                 return true;
             }
         }
 
         return false;
+    }
+
+    @Override
+    public boolean shouldWithdrawToHeart() {
+
+        // More than 5 tiles from our heart, along either axis (DK II 0x45EDA0, the heroes' check is the lair one)
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
+        Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
+        if (getOwnerId() == Player.GOOD_PLAYER_ID || heart == null || !isBadlyHurt()) {
+            return false;
+        }
+        Point tile = getCreatureCoordinates();
+        return Math.max(Math.abs(tile.x - heart.x), Math.abs(tile.y - heart.y)) > 5;
+    }
+
+    /**
+     * Below a sixth of its health, unless it is fearless or fighting in the
+     * Combat Pit (DK II 0x45EDA0, 0x48F250)
+     */
+    private boolean isBadlyHurt() {
+        Health health = entityData.getComponent(entityId, Health.class);
+        return entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
+                && health != null && health.health < health.maxHealth / 6;
     }
 
     @Override
@@ -3141,6 +3405,20 @@ public final class CreatureController extends EntityController implements ICreat
                 && entityData.getComponent(entityId, CasinoBigWinner.class) == null && getGold() > Math.abs(
                 gameSettings.get(Variable.MiscVariable.MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND).getValue())
                 && taskManager.assignTask(this, Creature.JobType.DRINK);
+    }
+
+    @Override
+    public boolean goGamblingAfterPay() {
+        if (entityData.getComponent(entityId, GamblingAfterPay.class) == null) {
+            return false;
+        }
+        entityData.removeComponent(entityId, GamblingAfterPay.class);
+
+        // Only the duties that fatigue interrupts too, not what the creature has to see through
+        Task task = getAssignedTask();
+        return task != null && (task.getTaskType() == TaskType.TRAIN || task.getTaskType() == TaskType.RESEARCH
+                || task.getTaskType() == TaskType.COLLECT_PAY)
+                && goGambling();
     }
 
     @Override
