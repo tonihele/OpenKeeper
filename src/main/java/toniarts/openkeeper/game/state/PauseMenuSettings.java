@@ -21,6 +21,7 @@ import com.jme3.system.AppSettings;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.NiftyIdCreator;
 import de.lessvoid.nifty.builder.ControlBuilder;
+import de.lessvoid.nifty.builder.EffectBuilder;
 import de.lessvoid.nifty.builder.PanelBuilder;
 import de.lessvoid.nifty.controls.CheckBox;
 import de.lessvoid.nifty.controls.CheckBoxStateChangedEvent;
@@ -41,6 +42,7 @@ import toniarts.openkeeper.game.sound.AudioOutput;
 import toniarts.openkeeper.game.sound.AudioOutputMode;
 import de.lessvoid.nifty.controls.Label;
 import toniarts.openkeeper.gui.nifty.table.TableRow;
+import toniarts.openkeeper.gui.nifty.ListBoxScrollbarControl;
 import toniarts.openkeeper.utils.DisplayMode;
 import toniarts.openkeeper.utils.DisplayModeUtils;
 
@@ -258,7 +260,7 @@ final class PauseMenuSettings {
     // ------------------------------------------------------------ controls
 
     void buildControls(Element left, Element right) {
-        new ControlBuilder("keyboardSetup", "table") {
+        Element keyboardSetup = new ControlBuilder("keyboardSetup", "table") {
             {
                 parameter("vertical", "on");
                 parameter("displayItems", "8");
@@ -269,6 +271,7 @@ final class PauseMenuSettings {
                 width("90%");
             }
         }.build(left);
+        ListBoxScrollbarControl.enableFor(keyboardSetup);
 
         addSlider(right, "${menu.1466}", "mouseSensitivity", null, 0.5f, 2f, 0.1f);
         addSlider(right, "${menu.1469}", "gameSpeed", null, 0.25f, 4f, 0.25f);
@@ -360,6 +363,9 @@ final class PauseMenuSettings {
             {
                 width(width);
                 valignCenter();
+                if ("audioOutputMode".equals(id)) {
+                    onClickEffect(optionClickSound());
+                }
             }
         }.build(row);
     }
@@ -369,6 +375,7 @@ final class PauseMenuSettings {
         new CheckboxBuilder(id) {
             {
                 valignCenter();
+                onClickEffect(optionClickSound());
             }
         }.build(row);
         new LabelBuilder("label-" + NiftyIdCreator.generate(), label) {
@@ -392,6 +399,7 @@ final class PauseMenuSettings {
         }.build(row);
         new SliderBuilder(id, false) {
             {
+                parameter("soundCategory", "OPTIONS");
                 min(min);
                 max(max);
                 initial(max);
@@ -406,8 +414,19 @@ final class PauseMenuSettings {
                 {
                     valignCenter();
                     marginLeft("10px");
+                    onClickEffect(optionClickSound());
                 }
             }.build(row);
         }
+    }
+
+    private static EffectBuilder optionClickSound() {
+        return new EffectBuilder("engineSound") {
+            {
+                effectParameter("category", "OPTIONS");
+                effectParameter("event", "0x30A");
+                neverStopRendering(true);
+            }
+        };
     }
 }
