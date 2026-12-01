@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -42,6 +43,7 @@ import toniarts.openkeeper.game.sound.FootstepSounds;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -98,6 +100,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
         components.add(CreatureComponent.class);
+        components.add(TaskComponent.class);
         return components;
     }
 
@@ -348,9 +351,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
         // Play immediately
         if (!Objects.equals(currentState, targetState)) {
+            // Task and animation changes can arrive in the same client update.
+            super.controlUpdate(0);
             playAnimation(state);
             if (spatial != null && spatial.getCullHint() != Spatial.CullHint.Always) {
-                int handle = ThingSounds.playCreature(getDataObject(), state, spatial.getWorldTranslation());
+                // Dummy training shares the melee animation, but has its own voice.
+                TaskComponent task = getEntity().get(TaskComponent.class);
+                Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
+                        && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
+                        ? Creature.AnimationType.TRAINING : state;
+                int handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
                 digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
                 playResearchSound(state);
