@@ -675,10 +675,12 @@ class KeeperAiSystemTest {
         entityData.setComponent(worker, workerComponent);
         createCreature(PLAYER_ID, new Point(12, 8), 50, 100, CreatureState.IDLE);
         createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.SLEEPING);
-        EntityId first = createCreature(PLAYER_ID, new Point(12, 8), 51, 100, CreatureState.IDLE);
-        EntityId second = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK);
-        EntityId third = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+
+        // The newest are looked at first
         createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        EntityId third = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        EntityId second = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK);
+        EntityId first = createCreature(PLAYER_ID, new Point(12, 8), 51, 100, CreatureState.IDLE);
 
         // On the map from before the computer player started, so none of them just came
         KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
