@@ -2476,6 +2476,26 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void keepsTheRoomItMinesGoldForPlannedSoOnlyAnAskForThatRoomIsLetGo() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 9 * ROOM_COST - 1);
+        roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
+        roomControl.setTypeAvailable(rooms.get(LAIR), true, true);
+        for (int tick = 0; tick < 3; tick++) {
+            system.processTick(0.25f);
+        }
+        assertEquals(KeeperAi.Task.GO_TO_GOLD, getKeeperAi().task);
+        assertEquals(TREASURY, getKeeperAi().roomId);
+
+        // On the gold trip an ask for the Treasury is seen to without being held, so the Lair asked for next is
+        EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.GOLD));
+        EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.LAIR));
+        system.processTick(0.25f);
+
+        assertEquals(LAIR, getKeeperAi().wantedRoomId);
+        assertEquals(List.of(), getWaitingRoomAsks());
+    }
+
+    @Test
     void headsForTheSeamOfItsLastLookAndKeepsTheNearestSeamsForTheNextTime() {
         map[2][13] = 'G';
         KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 1000, List.of()), 0);

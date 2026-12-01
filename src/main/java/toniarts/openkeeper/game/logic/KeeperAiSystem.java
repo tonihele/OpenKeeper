@@ -993,13 +993,13 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
             return roomId == ROOM_PORTAL ? "no neutral Portal to dig to" : "can't build room " + roomId;
         }
 
-        // The room at its default size has to be affordable, otherwise mine gold first
+        // The room at its default size has to be affordable, otherwise mine gold first. The room stays planned through
+        // the gold trip, so an ask for it is let go (0x4FC690)
+        keeperAi.roomId = roomId;
         if (room != null && room.getCost() * ai.getDefaultSize() > playerController.getKeeper().getGold()) {
             mineGold(keeperAi, playerController);
             return "room " + roomId + " costs more than its gold and there is no gold to mine";
         }
-
-        keeperAi.roomId = roomId;
 
         // Its first room of the kind grows where it can, without a path to dig. If it can't, another one is built
         if (expand) {
