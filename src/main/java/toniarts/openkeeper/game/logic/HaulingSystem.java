@@ -22,6 +22,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntitySet;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.TaskComponent;
 
 /**
  * Manages hauled entities. Basically moves them as their hauler moves.
@@ -36,7 +37,8 @@ public final class HaulingSystem implements IGameLogicUpdatable {
     public HaulingSystem(EntityData entityData) {
         this.entityData = entityData;
 
-        hauledEntities = entityData.getEntities(HauledBy.class, Position.class);
+        // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
+        hauledEntities = entityData.getEntities(HauledBy.class);
     }
 
     @Override
@@ -48,9 +50,15 @@ public final class HaulingSystem implements IGameLogicUpdatable {
         // Process ticks
         for (Entity entity : hauledEntities) {
             HauledBy hauledBy = entity.get(HauledBy.class);
-            Position position = entity.get(Position.class);
+            Position position = entityData.getComponent(entity.getId(), Position.class);
+            if (position == null) {
+                continue;
+            }
             Position haulerPosition = entityData.getComponent(hauledBy.entityId, Position.class);
-            if (haulerPosition == null) {
+
+            // A hauler that has left its job, like an Imp that runs away, puts it down. Held on to, a knocked out
+            // creature would never bleed out and nobody would pick it up again
+            if (haulerPosition == null || entityData.getComponent(hauledBy.entityId, TaskComponent.class) == null) {
                 entityData.removeComponent(entity.getId(), HauledBy.class);
                 continue;
             }
