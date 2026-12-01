@@ -323,6 +323,9 @@ public final class HealthSystem extends GameTimeCounter {
             if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID) {
                 gameEventService.emit(GameEventType.CHICKEN_KILLED, entityId);
             }
+            if (entityData.getComponent(entityId, TrapComponent.class) != null) {
+                gameEventService.emit(GameEventType.TRAP_DESTROYED, entityId);
+            }
             shatter(entityId);
             triggerDestroyedEffect(entityId);
             entityPositionLookup.getEntityController(entityId).remove();

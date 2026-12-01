@@ -4377,7 +4377,11 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
         Set<Terrain.TerrainFlag> flags = mapController.getTerrain(mapTile).getFlags();
-        if (!flags.contains(Terrain.TerrainFlag.SOLID) || (flags.contains(Terrain.TerrainFlag.IMPENETRABLE) && mapTile.getGold() <= 0)) {
+        if (!flags.contains(Terrain.TerrainFlag.SOLID)) {
+            return false;
+        }
+        if (flags.contains(Terrain.TerrainFlag.IMPENETRABLE) && mapTile.getGold() <= 0) {
+            gameEventService.emit(GameEventType.POSSESSED_DIG_BLOCKED, entityId, position.position);
             return false;
         }
 
