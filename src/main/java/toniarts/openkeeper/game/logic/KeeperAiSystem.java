@@ -440,9 +440,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
             }
 
             // What is in its hand is put down, and now and then idle creatures are picked up to be put to work
-            if (creatures.emptyHand(keeperAi, playerController)) {
-                actions--;
-            }
+            actions = creatures.emptyHand(keeperAi, playerController, actions);
             actions = creatures.pickUpIdleCreatures(keeperAi, playerController, ai, creatureLevel, actions);
         }
 
