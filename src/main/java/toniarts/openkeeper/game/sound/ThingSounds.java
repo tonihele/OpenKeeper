@@ -53,6 +53,7 @@ public final class ThingSounds {
     public static final int CREATURE_HIT = 0xDB;
     public static final int CREATURE_DIE = 0xDA;
     public static final int CREATURE_LAND = 0xF6;
+    public static final int CREATURE_DIG_BLOCKED = 0x335;
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;
@@ -72,6 +73,11 @@ public final class ThingSounds {
 
     // Hand
     public static final int TAG = 0xEC;
+
+    // Cheat input, from the GUI_BUTTON_SIZE bank
+    public static final int CHEAT_ENTER = 0x134;
+    public static final int CHEAT_ACCEPTED = 0x133;
+    public static final int CHEAT_REJECTED = 0x135;
 
     // Front end
     public static final int FRONT_END_HOVER = 0x30F;
