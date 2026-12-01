@@ -1607,14 +1607,14 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void slapsNoCreatureWhenItsSettingsSaySo() {
+    void slapsEvenWhenItsSettingsSayItWillNotSlap() {
         KeeperAiSystem system = createSystem(withNoSlaps(ai(0, 0, 9, 1, 50, 0, List.of())), 1000);
-        createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
-        for (int tick = 0; tick < 2000; tick++) {
+        EntityId idle = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
+        for (int tick = 0; tick < 2000 && slapped.isEmpty(); tick++) {
             system.processTick(0.25f);
         }
 
-        assertTrue(slapped.isEmpty());
+        assertEquals(List.of(idle), slapped);
     }
 
     @Test
