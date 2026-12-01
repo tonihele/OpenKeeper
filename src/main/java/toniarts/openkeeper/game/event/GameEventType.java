@@ -163,5 +163,17 @@ public enum GameEventType {
     CASINO_FIREWORKS,
 
     /** A special was successfully activated; the subject is its object type. */
-    SPECIAL_ACTIVATED
+    SPECIAL_ACTIVATED,
+
+    /** Terrain reached full health and changed type; the subject is its original terrain type. */
+    TERRAIN_CONVERTED,
+
+    /** A worker successfully stored a spellbook or crate; the subject is the worker type. */
+    CREATURE_STORED_ITEM,
+
+    /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
+    DUNGEON_HEART_OPENING,
+    
+    /** A chicken was killed by health depletion; the subject is its object type. */
+    CHICKEN_KILLED
 }
