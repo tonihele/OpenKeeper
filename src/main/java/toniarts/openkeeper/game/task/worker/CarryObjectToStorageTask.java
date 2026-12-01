@@ -24,6 +24,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
@@ -72,11 +73,21 @@ public final class CarryObjectToStorageTask extends AbstractCapacityCriticalRoom
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
-        room.getObjectControl(getRoomObjectType()).addItem(gameObject.getEntityId(), getTaskLocation());
+        if (executed || !isValid(creature)) {
+            return;
+        }
+        var type = getRoomObjectType();
+        var storage = room.getObjectControl(type);
+        boolean alreadyStored = storage.contains(gameObject.getEntityId());
+        boolean accepted = storage.addItem(gameObject.getEntityId(), getTaskLocation()) == null;
         executed = true;
 
         // Set the dragged state
         gameObject.setHaulable(null);
+        if (accepted && !alreadyStored && (type == AbstractRoomController.ObjectType.SPELL_BOOK
+                || type == AbstractRoomController.ObjectType.CRATE)) {
+            creature.fireEvent(GameEventType.CREATURE_STORED_ITEM, creature.getCreatureCoordinates());
+        }
     }
 
     @Override
