@@ -31,6 +31,8 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,10 +53,15 @@ class DungeonHeartConstructionTest {
     private static final int TICKS_PER_SECOND = 4;
 
     private final List<Object[]> effects = new ArrayList<>();
+    private final List<Object[]> openingEvents = new ArrayList<>();
     private final GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(
             GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
                 if (method.getName().equals("emitEffect")) {
                     effects.add(args);
+                    return null;
+                }
+                if (method.getName().equals("emitToPlayer")) {
+                    openingEvents.add(args);
                     return null;
                 }
                 throw new UnsupportedOperationException(method.getName());
@@ -179,6 +186,45 @@ class DungeonHeartConstructionTest {
         runFor(construction, TICK);
 
         assertEquals(new Vector3f(0, WorldUtils.FLOOR_HEIGHT, 0), effects.get(0)[1]);
+    }
+
+    @Test
+    void openingSoundWaitsForTheLevelDelayAndDoesNotRepeat() {
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 5, PLUG_EFFECT_ID,
+                TICKS_PER_SECOND, gameEventService);
+        construction.processTick(4);
+        assertTrue(openingEvents.isEmpty());
+        construction.processTick(1);
+        assertEquals(1, openingEvents.size());
+        Object[] event = openingEvents.getFirst();
+        assertEquals(GameEventType.DUNGEON_HEART_OPENING, event[0]);
+        assertEquals(new Point(0, 0), event[1]);
+        assertEquals(PLAYER_ID, event[2]);
+        runFor(construction, 20);
+        assertEquals(1, openingEvents.size(), "Later construction phases do not replay the opening cue");
+    }
+
+    @Test
+    void eachHeartOpeningGoesToItsOwnKeeperAtItsOwnTile() {
+        entityData.setComponent(plug, new Position(0, new Vector3f(3, 0, 4)));
+        EntityId other = createObject(FiveByFiveRotatedController.OBJECT_PLUG_ID);
+        entityData.setComponents(other, new Owner((short) 4, (short) 4),
+                new Position(0, new Vector3f(7, 0, 8)));
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID,
+                TICKS_PER_SECOND, gameEventService);
+        construction.processTick(TICK);
+        assertEquals(2, openingEvents.size());
+        assertTrue(openingEvents.stream().anyMatch(e -> e[1].equals(new Point(3, 4)) && e[2].equals(PLAYER_ID)));
+        assertTrue(openingEvents.stream().anyMatch(e -> e[1].equals(new Point(7, 8)) && e[2].equals((short) 4)));
+    }
+
+    @Test
+    void removedPlugDoesNotProduceAnOpeningCue() {
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 5, PLUG_EFFECT_ID,
+                TICKS_PER_SECOND, gameEventService);
+        entityData.removeEntity(plug);
+        construction.processTick(5);
+        assertTrue(openingEvents.isEmpty());
     }
 
     private int countEffects(int effectId) {
