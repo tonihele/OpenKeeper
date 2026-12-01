@@ -178,5 +178,8 @@ public enum GameEventType {
     CHICKEN_KILLED,
 
     /** A trap was destroyed by health depletion; the subject is its trap type. */
-    TRAP_DESTROYED
+    TRAP_DESTROYED,
+
+    /** A gambler spun a roulette wheel or reached a gambling reaction interval. */
+    CREATURE_GAMBLED
 }

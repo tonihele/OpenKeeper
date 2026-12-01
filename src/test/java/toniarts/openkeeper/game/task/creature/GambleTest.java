@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.CasinoController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
@@ -80,6 +81,7 @@ class GambleTest {
     private final List<Integer> keeperPayments = new ArrayList<>();
     private final List<int[]> goldPiles = new ArrayList<>();
     private final List<EntityId> spun = new ArrayList<>();
+    private final List<List<Object>> reactions = new ArrayList<>();
     private int keeperGold = 5000;
     private EntityId creatureId;
     private ICreatureController creature;
@@ -262,10 +264,27 @@ class GambleTest {
 
         gamble.executeTask(creature, 3f);
         assertFalse(isSpinning(wheel1) || isSpinning(wheel2));
+        assertTrue(reactions.isEmpty());
 
         gamble.executeTask(creature, 4f);
         assertTrue(isSpinning(wheel1) ^ isSpinning(wheel2));
         assertFalse(isSpinning(otherTable));
+        var cue = List.of(GameEventType.CREATURE_GAMBLED, new Point(5, 6));
+        assertEquals(List.of(cue), reactions);
+
+        gamble.executeTask(creature, 8f);
+        assertEquals(List.of(cue, cue), reactions, "Wheel and timer must not emit two cues on the same step");
+    }
+
+    @Test
+    void gamblingWithoutARouletteWheelReactsEveryEightSeconds() {
+        Gamble gamble = gamble(PayOut.SMILES, NO_JACKPOT);
+        gamble.executeTask(creature, 7f);
+        assertTrue(reactions.isEmpty());
+
+        gamble.executeTask(creature, 8f);
+        gamble.executeTask(creature, 8.5f);
+        assertEquals(List.of(List.of(GameEventType.CREATURE_GAMBLED, new Point(5, 6))), reactions);
     }
 
     private EntityId rouletteWheel(float x, float z) {
@@ -372,6 +391,11 @@ class GambleTest {
                     gold.gold;
                 case "getMaxGold" ->
                     gold.maxGold;
+                case "getCreatureCoordinates" -> new Point(5, 6);
+                case "fireEvent" -> {
+                    reactions.add(List.of(args));
+                    yield null;
+                }
                 case "addGold" -> {
                     entityData.setComponent(creatureId, new Gold(gold.gold + (int) args[0], gold.maxGold));
                     yield null;
