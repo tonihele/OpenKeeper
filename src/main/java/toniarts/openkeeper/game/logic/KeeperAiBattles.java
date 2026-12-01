@@ -212,8 +212,10 @@ final class KeeperAiBattles {
     }
 
     /**
-     * The creatures of a player that are on the map and in its power,
-     * always in the same order
+     * The creatures of a player that are on the map and in its power, the
+     * newest first. DK II's computer player walks the player's creature list
+     * in each of its steps, and a creature goes on the head of that list when
+     * it is made (0x4B4C30)
      */
     List<Entity> getCreatures(short playerId) {
         List<Entity> owned = new ArrayList<>();
@@ -223,7 +225,7 @@ final class KeeperAiBattles {
                 owned.add(entity);
             }
         }
-        owned.sort(Comparator.comparingLong(entity -> entity.getId().getId()));
+        owned.sort(Comparator.comparingLong((Entity entity) -> entity.getId().getId()).reversed());
 
         return owned;
     }
