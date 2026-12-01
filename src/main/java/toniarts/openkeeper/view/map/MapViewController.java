@@ -1003,9 +1003,9 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         handleSlabLight(p, terrain, tile.getOwnerId());
 
-        // Per-tile ambient and explored flag into the texture the shader blends across tile borders
+        // Per-tile ambient and lighting reveal (including Sight of Evil), blended across tile borders
         lightRules.setTileAmbient(p.x, p.y, getVertexAmbient(terrain, tile.getOwnerId()),
-                fogOfWarInformation.isExplored(p));
+                fogOfWarInformation.isLightingRevealed(p));
 
         // Room
         boolean isRoomTile = terrain.getFlags().contains(Terrain.TerrainFlag.ROOM);
@@ -1019,9 +1019,9 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         }
 
         // Torch (see https://github.com/tonihele/OpenKeeper/issues/128). Only on
-        // explored ground: a tile that is merely perceived (claim scan) shows no torches.
+        // lit revealed ground: a tile that is merely perceived (claim scan) shows no torches.
         // After the room is found, as some rooms put their torches between the wall furniture
-        if (torchesEnabled && fogOfWarInformation.isExplored(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
             handleTorch(tile, pageNode, roomInstance);
         }
 
@@ -1592,10 +1592,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // Perceived-but-unexplored, non-room tile: terrains that
         // reveal through fog keep their own light, everything else glows as
         // Claim Scan. The mesh keeps its rock stand-in (see getTerrain()); only
-        // the light looks at the real terrain. Tests explored, not isVisible():
+        // the light looks at the real terrain. Tests lighting reveal, not isVisible():
         // isVisible() is already true for a perceived reveal-through-fog tile
         // (Impenetrable Rock, water, lava), which must glow like any other.
-        if (!isRoomTile && !fogOfWarInformation.isExplored(p) && fogOfWarInformation.isPerceived(p)) {
+        if (!isRoomTile && !fogOfWarInformation.isLightingRevealed(p) && fogOfWarInformation.isPerceived(p)) {
             perceivedUnexplored = true;
             Terrain real = kwdFile.getTerrain(tile.getTerrainId());
             lightingTerrain = real.getFlags().contains(Terrain.TerrainFlag.REVEAL_THROUGH_FOG_OF_WAR)
