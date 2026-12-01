@@ -2202,6 +2202,16 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean flee() {
+        Navigation previousNavigation = entityData.getComponent(entityId, Navigation.class);
+        boolean fleeing = startFleeNavigation();
+        Navigation navigation = entityData.getComponent(entityId, Navigation.class);
+        if (fleeing && navigation != null && navigation != previousNavigation && stateMachine.isInState(CreatureState.FLEE)) {
+            gameEventService.emit(GameEventType.CREATURE_FLED, entityId);
+        }
+        return fleeing;
+    }
+
+    private boolean startFleeNavigation() {
 
         // A keeper's creature withdraws from a fight to its home (DK II 0x4611D0). Finding nowhere to go, it doesn't
         // withdraw at all, and the fight or work it was in goes on, as it does when 0x4611D0 returns 0

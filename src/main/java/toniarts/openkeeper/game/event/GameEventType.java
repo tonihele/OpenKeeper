@@ -178,5 +178,8 @@ public enum GameEventType {
     CHICKEN_KILLED,
 
     /** A trap was destroyed by health depletion; the subject is its trap type. */
-    TRAP_DESTROYED
+    TRAP_DESTROYED,
+
+    /** A creature started moving away from a threat. */
+    CREATURE_FLED
 }

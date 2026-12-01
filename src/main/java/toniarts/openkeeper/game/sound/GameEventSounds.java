@@ -60,7 +60,8 @@ public final class GameEventSounds {
      * The event is not restarted while the previous one of the same entity and type still plays
      */
     public static boolean isExclusive(GameEventType type) {
-        return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL;
+        return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
+                || type == GameEventType.CREATURE_FLED;
     }
 
     /**
@@ -76,6 +77,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MOODS004.getId(), null);
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
+            case CREATURE_FLED ->
+                add(sounds, subject, GlobalType.CREATURE_FLEE.getId(), event.position);
             case GRAVEYARD_VAMPIRE_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.GRAVE001.getId(), null);
             case CREATURE_LEFT ->
