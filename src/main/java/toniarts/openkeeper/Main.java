@@ -36,6 +36,7 @@ import com.jme3.post.filters.TranslucentBucketFilter;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
+import com.jme3.system.lwjgl.LwjglWindow;
 import com.jme3.system.JmeSystem;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.render.batch.BatchRenderConfiguration;
@@ -66,10 +67,14 @@ import java.util.Queue;
 import java.util.ResourceBundle;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
+import org.lwjgl.glfw.GLFW;
+import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.opengl.*;
 import toniarts.openkeeper.audio.plugins.MP2Loader;
 import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
 import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -79,6 +84,7 @@ import toniarts.openkeeper.game.state.MainMenuState;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.game.state.loading.TitleScreenState;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
+import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
 import toniarts.openkeeper.setup.DKConverter;
 import toniarts.openkeeper.setup.DKFolderSelector;
 import toniarts.openkeeper.setup.IFrameClosingBehavior;
@@ -257,6 +263,16 @@ public final class Main extends SimpleApplication {
     }
 
     /**
+     * Was the game started straight into a level with the {@code -level}
+     * argument
+     *
+     * @return true if so
+     */
+    public static boolean isLevelArgumentGiven() {
+        return params != null && params.containsKey("level");
+    }
+
+    /**
      * The user settings, main settings
      *
      * @return the user settings
@@ -385,8 +401,29 @@ public final class Main extends SimpleApplication {
         SoundManager.tick();
     }
 
+    /**
+     * Turns the window into a borderless window that covers the primary
+     * monitor. The monitor's current mode is kept, so there is no video mode
+     * switch and the window is not minimised when it loses the focus.
+     */
+    private void setBorderless() {
+        long window = ((LwjglWindow) context).getWindowHandle();
+        GLFWVidMode mode = GLFW.glfwGetVideoMode(GLFW.glfwGetPrimaryMonitor());
+        if (mode == null) {
+            return;
+        }
+        GLFW.glfwSetWindowAttrib(window, GLFW.GLFW_DECORATED, GLFW.GLFW_FALSE);
+        GLFW.glfwSetWindowPos(window, 0, 0);
+        GLFW.glfwSetWindowSize(window, mode.width(), mode.height());
+    }
+
     @Override
     public void simpleInitApp() {
+
+        // Borderless fullscreen, a monitor sized window without decorations
+        if (Settings.getInstance().getBoolean(Settings.Setting.BORDERLESS)) {
+            setBorderless();
+        }
 
         // Escape opens the game menu (PAUSE_OR_OPTIONS), it must not quit the application
         if (inputManager.hasMapping(INPUT_MAPPING_EXIT)) {
@@ -417,6 +454,9 @@ public final class Main extends SimpleApplication {
                     // Sound
                     getAssetManager().registerLoader(MP2Loader.class, MP2Loader.FILE_EXTENSION);
                     SoundManager.init(Main.this);
+                    AudioOutput.apply(
+                            AudioOutputMode.fromSetting(
+                                    getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
                     applySoundSettings();
                     // Camera sweep files
                     getAssetManager().registerLoader(CameraSweepDataLoader.class, CameraSweepDataLoader.FILE_EXTENSION);
@@ -768,8 +808,8 @@ public final class Main extends SimpleApplication {
             config.disposeImagesBetweenScreens = false;
             config.useHighQualityTextures = true;
 
-            // Init Nifty
-            niftyDisplay = NiftyJmeDisplay.newNiftyJmeDisplay(assetManager,
+            // Init Nifty, the cuts of the HD interface images are in their original's pixels
+            niftyDisplay = new HdImageNiftyJmeDisplay(assetManager,
                     inputManager,
                     getAudioRenderer(),
                     getGuiViewPort(), config);

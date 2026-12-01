@@ -72,7 +72,8 @@ public class Variable {
     // Variable IDs
     public final static int CREATURE_POOL = 1;
     public final static int AVAILABILITY = 2;
-    // 17, 19, 29, 43, 44, 56 - 66, 69, 72, 74, 77, 80, 81, 89 - 92, 99,
+    public final static int RESEARCH_ORDER = 17;
+    // 19, 29, 43, 44, 56 - 66, 69, 72, 74, 77, 80, 81, 89 - 92, 99,
     // 107 - 109, 117 - 124, 137, 153, 171, 172
     public final static int SACRIFICES_ID = 43;
     public final static int CREATURE_STATS_ID = 65;
@@ -80,7 +81,6 @@ public class Variable {
     public final static int PLAYER_ALLIANCE = 66;
 
     public final static int UNKNOWN_0 = 0;
-    public final static int UNKNOWN_17 = 17;
     public final static int UNKNOWN_77 = 77;
 
     public static final class CreaturePool extends Variable {
@@ -516,7 +516,9 @@ public class Variable {
             PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT(239), // value=20
             BOULDER_SLAP_DAMAGE(240), // value=400
 
-            GAME_TICKS(74), // value=4
+            // How far short of the gold it can carry a worker counts as full: it stops mining and takes the gold
+            // home, and picks up no loose gold (DK II's 0x464360, 0x488930)
+            WORKER_FULL_GOLD_MARGIN(74), // value=340
             LEVEL_RATING(241),
             AVERAGE_TIME(242),
             UNKNOWN_233(233), // value=40
@@ -535,7 +537,6 @@ public class Variable {
             private final int id;
         }
 
-        private final static int gameTicks = 1363;
         private MiscType variableId;
         private float value;
         private int unknown1;
@@ -556,9 +557,7 @@ public class Variable {
         // TODO how save int or float values ???
         protected void setValue(int value) {
             float result = value;
-            if (this.variableId == MiscType.GAME_TICKS) {
-                result = MiscVariable.gameTicks / value;
-            } else if (this.variableId == MiscType.LEVEL_RATING) {
+            if (this.variableId == MiscType.LEVEL_RATING) {
                 result = value >> 12; // FIXME Why ???
             } else if (this.variableId == MiscType.BOULDER_DETERIORATION_DAMAGE_PERCENTAGE_PER_SECOND
                     || this.variableId == MiscType.BOULDER_SPEED_TILES_PER_SECOND
@@ -611,6 +610,65 @@ public class Variable {
         @Override
         public String toString() {
             return "MiscVariable{" + "variableId=" + variableId + ", value=" + value + ", unknown_1=" + unknown1 + ", unknown_2=" + unknown2 + '}';
+        }
+    }
+
+    /**
+     * One step of the research order. The keepers research the rooms, doors,
+     * traps and spells in this order, and each one takes the given amount of
+     * research points. What is not in the order is never researched
+     */
+    public static final class ResearchOrder extends Variable {
+
+        public enum ResearchOrderType implements IValueEnum {
+
+            ROOM(1),
+            DOOR(2),
+            TRAP(3),
+            SPELL(4);
+
+            private ResearchOrderType(int id) {
+                this.id = id;
+            }
+
+            @Override
+            public int getValue() {
+                return id;
+            }
+            private final int id;
+        }
+
+        private ResearchOrderType type;
+        private int typeId;
+        private int researchPoints;
+
+        public ResearchOrderType getType() {
+            return type;
+        }
+
+        protected void setType(ResearchOrderType type) {
+            this.type = type;
+        }
+
+        public int getTypeId() {
+            return typeId;
+        }
+
+        protected void setTypeId(int typeId) {
+            this.typeId = typeId;
+        }
+
+        public int getResearchPoints() {
+            return researchPoints;
+        }
+
+        protected void setResearchPoints(int researchPoints) {
+            this.researchPoints = researchPoints;
+        }
+
+        @Override
+        public String toString() {
+            return "ResearchOrder{" + "type=" + type + ", typeId=" + typeId + ", researchPoints=" + researchPoints + '}';
         }
     }
 
