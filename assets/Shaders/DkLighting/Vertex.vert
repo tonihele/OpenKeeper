@@ -66,8 +66,8 @@ void main() {
 #ifdef AMBIENT_MAP
     // Texel centres sit at tile + 0.5, so linear filtering blends the
     // ambient of neighbouring tiles across each tile (stored halved). The
-    // alpha channel holds the tile's explored flag, blended the same way: a
-    // vertex touching an unexplored tile is partly (or wholly) unexplored.
+    // alpha holds the lighting reveal flag (exploration or Sight of Evil): a
+    // vertex touching unrevealed ground is partly (or wholly) darkened.
     // Tile i is centred on world coordinate i (not i + 0.5), hence the shift
     vec4 tileData = textureLod(m_AmbientMap, (worldPos.xz + 0.5) / m_AmbientMapSize, 0.0);
     vec3 tileAmbient = tileData.rgb * 2.0 * m_AmbientScale;
