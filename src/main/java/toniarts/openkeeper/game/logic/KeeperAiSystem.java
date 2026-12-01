@@ -27,7 +27,6 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -295,7 +294,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
      * The news for the computer players since their last turn, the first
      * first. Each takes it into its inbox on its turn
      */
-    private final List<News> news = Collections.synchronizedList(new ArrayList<>());
+    private final List<News> news = new ArrayList<>();
     private final EventListener<RoomWanted> roomListener = (type, event) -> {
         if (type == ServerEvents.ROOM_WANTED || isTooSmall(event)) {
             addNews(event.playerId(), type == ServerEvents.ROOM_WANTED ? KeeperAi.Message.ROOM_WANTED : KeeperAi.Message.ROOM_TOO_SMALL,
@@ -492,7 +491,8 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
             actions = creatures.pickUpIdleCreatures(keeperAi, playerController, ai, creatureLevel, actions);
         }
 
-        // Idle creatures get a slap now and then
+        // Idle creatures get a slap now and then. DKII.EXE (0x4F8750) turns all the AI flags on, so the
+        // level's "will not slap creatures" setting never stops it
         if (actions > 0) {
             actions = creatures.slapIdleCreatures(keeperAi, actions);
         }
@@ -1603,7 +1603,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
                     || !TileWork.canDamageTile(terrain, tile.getOwnerId(), keeperAi.playerId)) {
 
                 // On open land the path is done as soon as a creature can walk the rest
-                if (navigationService.findPath(keeperAi.target, keeperAi.current, getWalker(keeperAi.playerId)) != null) {
+                if (navigationService.isReachable(keeperAi.target, keeperAi.current, getWalker(keeperAi.playerId))) {
                     keeperAi.current = keeperAi.target;
                     finishPath(keeperAi, true, "there is a way to walk from here");
                     return actions;

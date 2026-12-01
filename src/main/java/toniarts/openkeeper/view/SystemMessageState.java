@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014-2015 OpenKeeper
+ * Copyright (C) 2014-2026 OpenKeeper
  *
  * OpenKeeper is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -21,15 +21,11 @@ import com.jme3.app.state.AppStateManager;
 import de.lessvoid.nifty.NiftyIdCreator;
 import de.lessvoid.nifty.builder.ControlBuilder;
 import de.lessvoid.nifty.elements.Element;
-import de.lessvoid.nifty.spi.sound.SoundHandle;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.game.sound.GlobalCategory;
-import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
-import toniarts.openkeeper.gui.nifty.NiftyUtils;
 import toniarts.openkeeper.gui.nifty.message.SystemMessageControl;
 import toniarts.openkeeper.gui.nifty.message.SystemMessageTarget;
 import toniarts.openkeeper.utils.AssetUtils;
@@ -177,7 +173,9 @@ public final class SystemMessageState extends AbstractPauseAwareState {
         HeldMessage message = new HeldMessage(type, text, target, seconds, tabSeconds);
         if (this.app != null) {
             this.app.enqueue(() -> {
-                heldMessages.add(message);
+                if (isEnabled() && isInitialized()) {
+                    heldMessages.add(message);
+                }
             });
         } else {
             heldMessages.add(message);
@@ -208,20 +206,15 @@ public final class SystemMessageState extends AbstractPauseAwareState {
         }
         systemMessage.show();
         message.tab = systemMessage;
-        if (app != null) {
-            SoundHandle soundHandler = NiftyUtils.getSoundHandler(app.getNifty(),
-                    GlobalCategory.GUI_MESSAGE_BAR, GlobalType.GUI_MESSAGE_BAR_SLIDE.getId());
-            if (soundHandler != null) {
-                soundHandler.play();
-            }
-        }
     }
 
     private static void removeTab(HeldMessage message) {
         if (message.tab != null) {
             SystemMessageControl control = message.tab.getControl(SystemMessageControl.class);
-            if (control == null || !control.isDismissed()) {
+            if (control == null) {
                 message.tab.markForRemoval();
+            } else if (!control.isDismissed()) {
+                control.remove();
             }
             message.tab = null;
         }
@@ -265,7 +258,12 @@ public final class SystemMessageState extends AbstractPauseAwareState {
         heldMessages.clear();
         if (systemMessagesQueue != null && systemMessagesQueue.getChildrenCount() > 0) {
             systemMessagesQueue.getChildren().forEach((child) -> {
-                child.markForRemoval();
+                SystemMessageControl control = child.getControl(SystemMessageControl.class);
+                if (control != null) {
+                    control.remove();
+                } else {
+                    child.markForRemoval();
+                }
             });
         }
     }

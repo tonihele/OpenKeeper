@@ -76,6 +76,7 @@ import toniarts.openkeeper.game.component.DungeonHeart;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Food;
+import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GameEnded;
 import toniarts.openkeeper.game.component.Gold;
@@ -156,6 +157,7 @@ import toniarts.openkeeper.game.component.TriggerWave;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.ViewType;
+import toniarts.openkeeper.game.component.WithdrawnFrom;
 import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.Keeper;
@@ -284,6 +286,7 @@ public final class NetworkServer {
             Serializer.registerClass(Fearless.class, new FieldSerializer());
             Serializer.registerClass(FollowTarget.class, new FieldSerializer());
             Serializer.registerClass(Food.class, new FieldSerializer());
+            Serializer.registerClass(GamblingAfterPay.class, new FieldSerializer());
             Serializer.registerClass(Frozen.class, new FieldSerializer());
             Serializer.registerClass(GameEnded.class, new FieldSerializer());
             Serializer.registerClass(Gold.class, new FieldSerializer());
@@ -361,6 +364,7 @@ public final class NetworkServer {
             Serializer.registerClass(TriggerWave.class, new FieldSerializer());
             Serializer.registerClass(Turncoat.class, new FieldSerializer());
             Serializer.registerClass(Unconscious.class, new FieldSerializer());
+            Serializer.registerClass(WithdrawnFrom.class, new FieldSerializer());
         }
     }
 

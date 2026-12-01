@@ -16,14 +16,7 @@
  */
 package toniarts.openkeeper.game.state;
 
-import com.jme3.asset.AssetKey;
-import com.jme3.asset.AssetManager;
-import com.jme3.asset.DesktopAssetManager;
-import com.jme3.asset.TextureKey;
 import com.jme3.math.Vector3f;
-import com.jme3.texture.Texture;
-import com.jme3.texture.Texture2D;
-import com.jme3.texture.plugins.AWTLoader;
 import com.simsilica.es.*;
 import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
@@ -44,9 +37,8 @@ import de.lessvoid.nifty.effects.EffectEventId;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.elements.render.ImageRenderer;
 import de.lessvoid.nifty.elements.render.PanelRenderer;
-import de.lessvoid.nifty.render.NiftyImage;
-import de.lessvoid.nifty.render.image.ImageModeFactory;
-import de.lessvoid.nifty.render.image.ImageModeHelper;
+import de.lessvoid.nifty.render.image.CompoundImageMode;
+import de.lessvoid.nifty.render.image.areaprovider.FullImageAreaProvider;
 import de.lessvoid.nifty.screen.Screen;
 import de.lessvoid.nifty.spi.sound.SoundHandle;
 import de.lessvoid.nifty.tools.Color;
@@ -82,10 +74,7 @@ import toniarts.openkeeper.view.text.RoomIconTextParser;
 import toniarts.openkeeper.view.text.SpellIconTextParser;
 import toniarts.openkeeper.view.text.TrapIconTextParser;
 
-import java.awt.*;
-import java.awt.image.BufferedImage;
 import java.io.File;
-import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;
@@ -376,7 +365,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
         } else if (type == Type.ROOM) {
             this.playButtonSound(GlobalCategory.GUI_BUTTON_TAB_ROOMS);
         } else if (type == Type.SPELL) {
-            this.playButtonSound(GlobalCategory.GUI_BUTTON_TAB_SPELLS);
+            KeeperSpell spell = state.getKwdFile().getKeeperSpellById(Integer.parseInt(id));
+            if (spell != null) {
+                this.playButtonSound(spell.getSoundCategoryGui());
+            }
         } else if (type == Type.TRAP || type == Type.DOOR) {
             this.playButtonSound(GlobalCategory.GUI_BUTTON_TAB_WORKSHOP);
         }
@@ -403,7 +395,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         boolean toggled = element.getUserData("toggle");
         if (toggled) {
             element.setMarginTop(new SizeValue(0, SizeValueType.Pixel));
-            playSound(GlobalCategory.GUI_BUTTON_TAB_ROOMS, String.valueOf(GlobalType.GUI_BUTTON_REVEAL.getId()));
+            playSound(GlobalCategory.GUI_BUTTON_SIZE, String.valueOf(GlobalType.GUI_BUTTON_SIZE_NORMIN.getId()));
         } else {
             element.setMarginTop(new SizeValue(156, SizeValueType.Pixel));
             playSound(GlobalCategory.GUI_BUTTON_SIZE, String.valueOf(GlobalType.GUI_BUTTON_SIZE_HIDE.getId()));
@@ -668,7 +660,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private static void buildSavedGamesList(Element parent) {
         // There is no saved games storage yet, so the list is always empty
-        new ListBoxBuilder("savedGames") {
+        Element list = new ListBoxBuilder("savedGames") {
             {
                 width("60%");
                 displayItems(4);
@@ -677,6 +669,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 hideHorizontalScrollbar();
             }
         }.build(parent);
+        ListBoxScrollbarControl.enableFor(list);
     }
 
     @Override
@@ -906,7 +899,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
                     // Init the HUD items
                     initHud = false;
-                    initHudItems(state.assetManager, entityData);
+                    initHudItems(entityData);
                 }
                 initPayDayRing();
 
@@ -1183,37 +1176,13 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * Initializes the HUD items, such as buildings, spells etc. to level
      * initials
      */
-    private void initHudItems(AssetManager assetManager, EntityData entityData) {
+    private void initHudItems(EntityData entityData) {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
 
-        // Stretch the background image (height-wise) on the background image panel
-        try {
-            BufferedImage img = AssetUtils.readImageFromAsset(assetManager.locateAsset(new AssetKey("Textures/GUI/Windows/Panel-BG.png")));
-
-            // Scale the backgroung image to the panel height, keeping the aspect ratio
-            Element panel = nifty.getCurrentScreen().findElementById("bottomBackgroundPanel");
-            BufferedImage newImage = new BufferedImage(panel.getHeight() * img.getWidth() / img.getHeight(), panel.getHeight(), img.getType());
-            Graphics2D g = newImage.createGraphics();
-            g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BICUBIC);
-            g.drawImage(img, 0, 0, newImage.getWidth(), newImage.getHeight(), 0, 0, img.getWidth(), img.getHeight(), null);
-            g.dispose();
-
-            // Convert the new image to a texture, and add a dummy cached entry to the asset manager
-            AWTLoader loader = new AWTLoader();
-            Texture tex = new Texture2D(loader.load(newImage, false));
-            ((DesktopAssetManager) assetManager).addToCache(new TextureKey("HUDBackground", false), tex);
-
-            // Add the scaled one
-            NiftyImage niftyImage = nifty.createImage("HUDBackground", true);
-            String resizeString = "repeat:0,0," + newImage.getWidth() + "," + newImage.getHeight();
-            String areaProviderProperty = ImageModeHelper.getAreaProviderProperty(resizeString);
-            String renderStrategyProperty = ImageModeHelper.getRenderStrategyProperty(resizeString);
-            niftyImage.setImageMode(ImageModeFactory.getSharedInstance().createImageMode(areaProviderProperty, renderStrategyProperty));
-            ImageRenderer renderer = panel.getRenderer(ImageRenderer.class);
-            renderer.setImage(niftyImage);
-        } catch (IOException ex) {
-            logger.log(Level.ERROR, "Failed to open the background image!", ex);
-        }
+        // Stretch the background image to the height of the panel, and repeat it across the width
+        Element panel = hud.findElementById("bottomBackgroundPanel");
+        panel.getRenderer(ImageRenderer.class).getImage().setImageMode(
+                new CompoundImageMode(new FullImageAreaProvider(), new FitHeightRepeatStrategy()));
 
 //        PlayerManaControl manaControl = state.getPlayer().getManaControl();
 //        if (manaControl != null) {
