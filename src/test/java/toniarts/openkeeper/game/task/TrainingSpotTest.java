@@ -195,7 +195,7 @@ class TrainingSpotTest {
             default -> null;
         });
         Keeper keeper = new Keeper(false, PLAYER_ID);
-        entityData.setComponents(entityData.createEntity(), new KeeperComponent(PLAYER_ID), new Gold(100, 0));
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(PLAYER_ID), new Gold(100, 100));
         PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         IPlayerController player = stub(IPlayerController.class, (name, args) -> switch (name) {
             case "getKeeper" -> keeper;

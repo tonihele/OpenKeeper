@@ -233,15 +233,12 @@ class JobRoomOccupancyTest {
         gameSettings.put(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 10));
         gameSettings.put(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, -1));
         Keeper keeper = new Keeper(false, KEEPER);
-        entityData.setComponents(entityData.createEntity(), new KeeperComponent(KEEPER), new Gold(100, 0));
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(KEEPER), new Gold(100, 100));
         PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         IPlayerController playerController = proxy(IPlayerController.class, (proxy, method, args) -> switch (method.getName()) {
-            case "getKeeper" ->
-                keeper;
-            case "getGoldControl" ->
-                goldControl;
-            default ->
-                null;
+            case "getKeeper" -> keeper;
+            case "getGoldControl" -> goldControl;
+            default -> null;
         });
         return new Train(null, null, new Point(1, 1), KEEPER, room, taskManager(), null, gameSettings, playerController, null, null);
     }

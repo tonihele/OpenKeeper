@@ -37,7 +37,6 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
-import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
 import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
@@ -590,11 +589,13 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
      * Get the current position of an entity
      *
      * @param entityId the entity
-     * @return the position, or {@code null} if the entity no longer exists
+     * @return the position, or {@code null} if the entity has no model to
+     * show
      */
     public Vector3f getEntityPosition(EntityId entityId) {
-        Position position = entityData.getComponent(entityId, Position.class);
-        return position != null ? position.position.clone() : null;
+        PlayerEntityViewState entityViewState = stateManager.getState(GameClientState.class).getEntityViewState();
+        Spatial spatial = entityViewState != null ? entityViewState.getEntitySpatial(entityId) : null;
+        return spatial != null ? spatial.getLocalTranslation().clone() : null;
     }
 
     /**

@@ -2550,6 +2550,29 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
+     * A hero with the DESTROY_ROOMS flag wrecks the keeper's room tiles he
+     * steps on, on his way to wherever he is going (DKII.EXE 0x488930)
+     */
+    private void destroyRoomOnTheWay() {
+        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        Position position = entityData.getComponent(entityId, Position.class);
+        Point tile = roomDestructionTrigger.onTheWay(position != null ? position.position : null, stateMachine.getCurrentState(),
+                creatureComponent != null && creatureComponent.destroysRooms, getOwnerId());
+        if (tile == null || entityData.getComponent(entityId, Possessed.class) != null
+                || !taskManager.assignDestroyRoomTask(this, tile)) {
+            return;
+        }
+
+        // Stop on the tile and swing at it
+        if (stateMachine.isInState(CreatureState.WORK)) {
+            stopCreature();
+            navigateToAssignedTask();
+        } else {
+            stateMachine.changeState(CreatureState.WORK);
+        }
+    }
+
+    /**
      * Picks up the loose gold where we stand, up to what we can carry, as DK
      * II's creatures do on every tick (0x488930). A keeper's worker takes it
      * anywhere, so the gold a full digger leaves at its feet goes with the
@@ -2580,29 +2603,6 @@ public final class CreatureController extends EntityController implements ICreat
         EntityId pile = GameWorldController.findLooseGoldPile(entityData, entityPositionLookup, tile);
         if (pile != null) {
             giveObject(objectsController.createController(pile));
-        }
-    }
-
-    /**
-     * A hero with the DESTROY_ROOMS flag wrecks the keeper's room tiles he
-     * steps on, on his way to wherever he is going (DKII.EXE 0x488930)
-     */
-    private void destroyRoomOnTheWay() {
-        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
-        Position position = entityData.getComponent(entityId, Position.class);
-        Point tile = roomDestructionTrigger.onTheWay(position != null ? position.position : null, stateMachine.getCurrentState(),
-                creatureComponent != null && creatureComponent.destroysRooms, getOwnerId());
-        if (tile == null || entityData.getComponent(entityId, Possessed.class) != null
-                || !taskManager.assignDestroyRoomTask(this, tile)) {
-            return;
-        }
-
-        // Stop on the tile and swing at it
-        if (stateMachine.isInState(CreatureState.WORK)) {
-            stopCreature();
-            navigateToAssignedTask();
-        } else {
-            stateMachine.changeState(CreatureState.WORK);
         }
     }
 

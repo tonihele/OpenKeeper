@@ -57,7 +57,7 @@ class LooseObjectSystemTest {
     private final List<Object> storedInRoom = new ArrayList<>();
     private short roomOwner = Player.GOOD_PLAYER_ID;
 
-    {
+    LooseObjectSystemTest() {
         entityData.setComponents(entityData.createEntity(), new KeeperComponent(Player.GOOD_PLAYER_ID), new Gold(0, 0));
     }
 

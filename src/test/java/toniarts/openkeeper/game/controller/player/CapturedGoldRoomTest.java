@@ -36,9 +36,9 @@ class CapturedGoldRoomTest {
     private static final short KEEPER_ID = 3;
     private static final short ENEMY_ID = 4;
 
+    private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, KEEPER_ID);
     private final Keeper enemy = new Keeper(false, ENEMY_ID);
-    private final EntityData entityData = new DefaultEntityData();
     private final PlayerGoldControl keeperGold = new PlayerGoldControl(keeper, entityData);
     private final PlayerGoldControl enemyGold = new PlayerGoldControl(enemy, entityData);
 

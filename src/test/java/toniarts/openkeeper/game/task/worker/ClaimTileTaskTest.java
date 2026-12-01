@@ -153,7 +153,7 @@ class ClaimTileTaskTest {
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
-        ClaimRoomTask task = new ClaimRoomTask(null, mapController, NO_MESSAGES, new Point(1, 1), PLAYER);
+        ClaimRoomTask task = new ClaimRoomTask(null, mapController, gameWorldController(), new Point(1, 1), PLAYER);
         List<GameEventType> events = new ArrayList<>();
         ICreatureController imp = creature(CreatureSleepFixtures.claimer(Creature.AnimationType.EATING, 11, 20), events);
         task.assign(imp, false);
@@ -202,7 +202,7 @@ class ClaimTileTaskTest {
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
-        ClaimRoomTask task = new ClaimRoomTask(null, mapController, NO_MESSAGES, new Point(1, 1), PLAYER);
+        ClaimRoomTask task = new ClaimRoomTask(null, mapController, gameWorldController(), new Point(1, 1), PLAYER);
         List<GameEventType> events = new ArrayList<>();
         ICreatureController imp = creature(CreatureSleepFixtures.claimer(Creature.AnimationType.EATING, 11, 20), events);
         task.assign(imp, false);
@@ -288,6 +288,11 @@ class ClaimTileTaskTest {
             });
         }
 
+    }
+
+    private static IGameWorldController gameWorldController() {
+        return (IGameWorldController) Proxy.newProxyInstance(IGameWorldController.class.getClassLoader(),
+                new Class<?>[]{IGameWorldController.class}, (proxy, method, args) -> null);
     }
 
 }

@@ -60,7 +60,14 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
  */
 class RoomWantedTest {
 
-    private final TaskManager taskManager = createTaskManager(List.of());
+    private final TaskManager taskManager = new TaskManager(new DefaultEntityData(), stub(IGameWorldController.class, java.util.Collections.singletonMap("getRoomAttackMessages", null)),
+            stub(IMapController.class, Map.of("getMapData", stub(IMapDataInformation.class, Map.of("getWidth", 0, "getHeight", 0)),
+                    "getRoomsByFunction", List.of())),
+            stub(IObjectsController.class, Map.of()), stub(ICreaturesController.class, Map.of()), stub(INavigationService.class, Map.of()),
+            List.of(stub(IPlayerController.class, Map.of("getKeeper", new Keeper(false, Player.KEEPER1_ID)))),
+            stub(ILevelInfo.class, Map.of("getLevelData", stub(IKwdFile.class, Map.of()))), stub(IEntityPositionLookup.class, Map.of()),
+            Map.of(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
+                    CasinoVariableFixtures.miscVariable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, -8)));
     private final List<RoomWanted> asked = new ArrayList<>();
     private final List<RoomWanted> tooSmall = new ArrayList<>();
     private final EventListener<RoomWanted> listener = (type, event) -> (type == ServerEvents.ROOM_WANTED ? asked : tooSmall).add(event);

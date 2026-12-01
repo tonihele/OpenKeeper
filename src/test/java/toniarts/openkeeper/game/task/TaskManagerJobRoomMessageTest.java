@@ -133,6 +133,8 @@ class TaskManagerJobRoomMessageTest {
         settings = Map.of(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
                 CreatureSleepFixtures.variable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, -10));
         buildable = List.of(casino);
+        settings = Map.of(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
+                CreatureSleepFixtures.variable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, -10));
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.DRINK));
         assertEquals(List.of(1508), speeches);
 

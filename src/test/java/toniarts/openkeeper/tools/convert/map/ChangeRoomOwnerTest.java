@@ -96,16 +96,19 @@ class ChangeRoomOwnerTest {
                 controller.changeRoomOwner(new Point(-1, 0), Player.KEEPER1_ID);
                 assertTrue(sent.isEmpty());
                 controller.changeRoomOwner(new Point(1, 1), Player.KEEPER1_ID);
-                // A neutral room is claimed, an enemy room taken over and lost by its owner (DKII.EXE 0x4E5650)
+
+                // One announcement per room, not per tile: a neutral room is claimed, an enemy one taken over and lost
+                int announced;
                 if (previousOwner == Player.NEUTRAL_PLAYER_ID) {
-                    assertEquals(1, sent.size(), "One announcement per room, not per tile");
+                    announced = 1;
+                    assertEquals(1, sent.size());
                     assertArrayEquals(new Object[]{GameEventType.ROOM_CAPTURED, GameEvent.ThingFlag.ROOM, 42, Player.KEEPER1_ID}, sent.getFirst());
                 } else {
-                    assertEquals(2, sent.size(), "One announcement per room and keeper, not per tile");
-                    assertArrayEquals(new Object[]{GameEventType.ROOM_TAKEN_OVER, GameEvent.ThingFlag.ROOM, 42, Player.KEEPER1_ID}, sent.getFirst());
-                    assertArrayEquals(new Object[]{GameEventType.ROOM_LOST, GameEvent.ThingFlag.ROOM, 42, Player.KEEPER2_ID}, sent.get(1));
+                    announced = 2;
+                    assertEquals(2, sent.size());
+                    assertArrayEquals(new Object[]{GameEventType.ROOM_TAKEN_OVER, GameEvent.ThingFlag.ROOM, 42, Player.KEEPER1_ID}, sent.get(0));
+                    assertArrayEquals(new Object[]{GameEventType.ROOM_LOST, GameEvent.ThingFlag.ROOM, 42, previousOwner}, sent.get(1));
                 }
-                int announced = sent.size();
                 for (Point point : instance.getCoordinates()) {
                     assertEquals(Player.KEEPER1_ID, controller.getMapData().getTile(point).getOwnerId());
                     assertEquals(100, controller.getMapData().getTile(point).getHealth());
