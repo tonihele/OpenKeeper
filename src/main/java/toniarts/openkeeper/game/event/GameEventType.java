@@ -178,5 +178,8 @@ public enum GameEventType {
     CHICKEN_KILLED,
 
     /** A trap was destroyed by health depletion; the subject is its trap type. */
-    TRAP_DESTROYED
+    TRAP_DESTROYED,
+
+    /** A worker started repairing a damaged wall. */
+    CREATURE_REPAIR_WALL
 }

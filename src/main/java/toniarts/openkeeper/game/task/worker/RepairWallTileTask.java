@@ -63,14 +63,12 @@ public final class RepairWallTileTask extends DigTileTask {
      */
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+        boolean firstBlow = getExecutionDuration(creature) == 0;
         if (isBlowDue(creature, executionDuration, Creature.AnimationType.SLEEPING)) {
-
-            mapController.applyClaimTile(getTaskLocation(), playerId, creature);
-
-            // The work is done, let it be heard
-            if (!isValid(creature)) {
-                creature.fireEvent(GameEventType.CREATURE_REINFORCE_WALL, getTaskLocation());
+            if (firstBlow) {
+                creature.fireEvent(GameEventType.CREATURE_REPAIR_WALL, creature.getCreatureCoordinates());
             }
+            mapController.applyClaimTile(getTaskLocation(), playerId, creature);
         }
     }
 
