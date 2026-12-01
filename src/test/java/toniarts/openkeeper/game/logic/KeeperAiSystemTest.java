@@ -60,6 +60,7 @@ import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
 import toniarts.openkeeper.game.component.KeeperAiEnemy;
 import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
+import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -171,7 +172,9 @@ class KeeperAiSystemTest {
     private static final short HORNY = 9;
     private static final short EATER = 8;
     private static final short THUNDERBOLT = 6;
+    private static final short INFERNO = 9;
     private static final short HEAL = 10;
+    private static final short CHICKEN = 11;
     private static final int ROOM_COST = 10;
     private static final Point HEART = new Point(3, 6);
     /**
@@ -277,8 +280,10 @@ class KeeperAiSystemTest {
     private Room dungeonHeartTileRoom;
     private final List<EntityId> slapped = new ArrayList<>();
     private final List<IRoomController> neutralRooms = new ArrayList<>();
-    private final KeeperSpell thunderbolt = battleSpell(THUNDERBOLT, 100, KeeperSpell.KeeperSpellFlag.ATTACKING);
-    private final KeeperSpell heal = battleSpell(HEAL, 100, KeeperSpell.KeeperSpellFlag.DEFENSIVE);
+    private final KeeperSpell thunderbolt = battleSpell(THUNDERBOLT, 100, 0, KeeperSpell.KeeperSpellFlag.ATTACKING);
+    private final KeeperSpell inferno = battleSpell(INFERNO, 100, 60, KeeperSpell.KeeperSpellFlag.ATTACKING);
+    private final KeeperSpell heal = battleSpell(HEAL, 100, 0, KeeperSpell.KeeperSpellFlag.DEFENSIVE);
+    private final KeeperSpell chicken = battleSpell(CHICKEN, 100, 60, KeeperSpell.KeeperSpellFlag.ATTACKING);
     private final Map<Short, EntityId> battleCasts = new HashMap<>();
     private PlayerRoomControl enemyRoomControl;
     private boolean reachable;
@@ -789,6 +794,30 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertEquals(Map.of(THUNDERBOLT, enemy), battleCasts);
+    }
+
+    @Test
+    void passesOverAFightSpellThatIsStillRecharging() {
+        KeeperAiSystem system = createSystem(withBattleSpells(ai(0, 0, 9, 1, 50, 0, List.of()), 0, 0, 4), 1000);
+        spellControl.setTypeAvailable(inferno, true, true);
+        spellControl.setTypeAvailable(chicken, true, true);
+        EntityId fighter = createCreature(PLAYER_ID, new Point(5, 4), 40, 100, CreatureState.FIGHT);
+        EntityId enemy = createCreature(ENEMY_ID, new Point(6, 4), 100, 100, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new AttackTarget(enemy));
+        gameTime = 100;
+        entityData.setComponent(entityData.createEntity(), new KeeperSpellCast(PLAYER_ID, INFERNO, 90));
+
+        system.processTick(0.25f);
+
+        // Inferno comes first by id, but it was cast 10 seconds ago
+        assertEquals(Map.of(CHICKEN, enemy), battleCasts);
+
+        // Once it has recharged it is the one again
+        battleCasts.clear();
+        gameTime = 150;
+        system.processTick(0.25f);
+
+        assertEquals(Map.of(INFERNO, enemy), battleCasts);
     }
 
     @Test
@@ -2742,7 +2771,7 @@ class KeeperAiSystemTest {
         handControl = new PlayerHandControl(keeper, 8, entityData);
         trapControl = new PlayerTrapControl(keeper, List.of(sentry));
         doorControl = new PlayerDoorControl(keeper, List.of(woodenDoor));
-        spellControl = new PlayerSpellControl(keeper, List.of(createImp, callToArms, thunderbolt, heal, sightOfEvil, createGold));
+        spellControl = new PlayerSpellControl(keeper, List.of(createImp, callToArms, thunderbolt, inferno, heal, chicken, sightOfEvil, createGold));
         spellControl.setTypeAvailable(createImp, true, true);
         Keeper enemyKeeper = new Keeper(false, enemyId);
         enemyKeeper.setPlayer(new Player());
@@ -2781,7 +2810,7 @@ class KeeperAiSystemTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getGameLevel" -> gameLevel(4);
-            case "getKeeperSpells" -> List.of(createImp, heal, thunderbolt);
+            case "getKeeperSpells" -> List.of(createImp, heal, thunderbolt, inferno, chicken);
             case "getCreature" -> ((Number) args[0]).shortValue() == EATER ? creatureWithJobs(EATER, Creature.JobType.RESEARCH, Creature.JobType.EAT)
                     : ((Number) args[0]).shortValue() == HORNY
                     ? CombatExperienceFixtures.creature(HORNY, Creature.CreatureFlag.IS_HORNY) : CombatExperienceFixtures.creature((short) 0);
@@ -2827,7 +2856,7 @@ class KeeperAiSystemTest {
                                 keeper.setMana(keeper.getMana() - 100);
                                 return null;
                             }
-                            if ((short) args[0] == HEAL || (short) args[0] == THUNDERBOLT) {
+                            if (List.of(HEAL, THUNDERBOLT, INFERNO, CHICKEN).contains((short) args[0])) {
                                 battleCasts.put((short) args[0], (EntityId) args[1]);
                                 keeper.setMana(keeper.getMana() - 100);
                                 return null;
