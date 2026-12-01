@@ -101,7 +101,7 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
 
     /**
      * The viewer's fog. The shader hides coloured light over unexplored
-     * ground (a tile's explored flag is in the ambient texture); this is only
+     * ground (its lighting reveal mask is in the ambient texture); this is only
      * used to mark which lights are exempt: terrain lights owned by an
      * unexplored tile, i.e. the claim-scan glow.
      */
@@ -243,7 +243,7 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
 
     /**
      * Fog gates the whole lighting pass: a tile-owned torch, terrain or slab
-     * light on a tile the viewer has neither explored nor perceived is not
+     * light on a tile neither revealed for lighting nor perceived is not
      * submitted at all (rather than being submitted and hidden by the shader).
      * Perceived tiles stay, which keeps the claim-scan / gold-seam glow.
      * Thing, portal and cursor lights are not tile-gated.
@@ -251,13 +251,13 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
     private boolean hiddenByFog(LightSource light) {
         return light.getKind().isTileOwned()
                 && light.getOwner() instanceof Point owner
-                && !fogOfWar.isExplored(owner)
+                && !fogOfWar.isLightingRevealed(owner)
                 && !fogOfWar.isPerceived(owner);
     }
 
     /**
      * Whether a light may shine on unexplored ground: the cursor light (the
-     * keeper's hand) and terrain lights owned by an unexplored tile (the
+     * keeper's hand) and terrain lights owned by an unrevealed tile (the
      * claim-scan sweep). Coloured light from
      * torches, creatures, effects and explored terrain must not reveal it.
      */
@@ -267,14 +267,14 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
         }
         return light.getKind() == LightSource.Kind.TERRAIN
                 && light.getOwner() instanceof Point owner
-                && !fogOfWar.isExplored(owner);
+                && !fogOfWar.isLightingRevealed(owner);
     }
 
     /**
      * Creates the map-sized ambient texture (one texel per tile, centre at
      * {@code tile + 0.5}). The vertex shader samples it with bilinear
      * filtering at the vertex's world position, so the per-terrain vertex
-     * ambient and the explored flag fade from one tile to
+     * ambient and the lighting reveal flag fade from one tile to
      * the next instead of stepping at the tile border. Values are stored
      * halved so over-bright ambient (up to 2.0) fits 8 bits.
      */
@@ -291,11 +291,11 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
     }
 
     /**
-     * Sets one tile's vertex ambient and explored flag in the ambient texture. Safe to call
+     * Sets one tile's vertex ambient and lighting reveal flag. Safe to call
      * from the map loader thread: it only writes bytes and flags the image
      * for re-upload, which the render thread performs.
      */
-    public void setTileAmbient(int x, int y, ColorRGBA ambient, boolean explored) {
+    public void setTileAmbient(int x, int y, ColorRGBA ambient, boolean lightingRevealed) {
         Texture2D texture = ambientMap;
         if (texture == null || x < 0 || y < 0 || x >= ambientMapWidth || y >= ambientMapHeight) {
             return;
@@ -305,7 +305,7 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
         data.put(index, toByte(ambient.r / 2f));
         data.put(index + 1, toByte(ambient.g / 2f));
         data.put(index + 2, toByte(ambient.b / 2f));
-        data.put(index + 3, (byte) (explored ? 255 : 0)); // explored flag, blended like the colour
+        data.put(index + 3, (byte) (lightingRevealed ? 255 : 0)); // reveal flag, blended like the colour
         texture.getImage().setUpdateNeeded();
     }
 
