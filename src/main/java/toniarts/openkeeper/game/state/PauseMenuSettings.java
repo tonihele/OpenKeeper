@@ -21,6 +21,7 @@ import com.jme3.system.AppSettings;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.NiftyIdCreator;
 import de.lessvoid.nifty.builder.ControlBuilder;
+import de.lessvoid.nifty.builder.EffectBuilder;
 import de.lessvoid.nifty.builder.PanelBuilder;
 import de.lessvoid.nifty.controls.CheckBox;
 import de.lessvoid.nifty.controls.CheckBoxStateChangedEvent;
@@ -41,12 +42,14 @@ import toniarts.openkeeper.game.sound.AudioOutput;
 import toniarts.openkeeper.game.sound.AudioOutputMode;
 import de.lessvoid.nifty.controls.Label;
 import toniarts.openkeeper.gui.nifty.table.TableRow;
+import toniarts.openkeeper.gui.nifty.ListBoxScrollbarControl;
 import toniarts.openkeeper.utils.DisplayMode;
 import toniarts.openkeeper.utils.DisplayModeUtils;
 
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -64,6 +67,7 @@ final class PauseMenuSettings {
     private final Nifty nifty;
     private final Main app;
     private final Screen screen;
+    private final List<Element> rows = new ArrayList<>();
 
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> resolutionSubscriber = this::onResolutionChanged;
     private final EventTopicSubscriber<CheckBoxStateChangedEvent> fullscreenSubscriber = this::onFullscreenChanged;
@@ -114,14 +118,18 @@ final class PauseMenuSettings {
 
         DropDown refresh = find("refreshRate", DropDown.class);
         DropDown bitDepths = find("bitDepth", DropDown.class);
-        if (resolutionSelectedIndex >= 0) {
-            refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
-            refresh.selectItem(settings.getFrequency());
-            bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
-            bitDepths.selectItem(settings.getDepthBits());
-        } else {
-            refresh.addAllItems(mdm.getRefreshRates());
-            bitDepths.addAllItems(mdm.getBitDepths());
+        DisplayMode mode = resolutionSelectedIndex >= 0 ? resolutions.get(resolutionSelectedIndex) : mdm;
+        refresh.addAllItems(mode.getRefreshRates());
+        refresh.selectItem(settings.getFrequency());
+        bitDepths.addAllItems(mode.getBitDepths());
+        bitDepths.selectItem(settings.getDepthBits());
+
+        // The stored values aren't always listed, OK needs a selection
+        if (refresh.getSelection() == null) {
+            refresh.selectItemByIndex(refresh.itemCount() - 1);
+        }
+        if (bitDepths.getSelection() == null) {
+            bitDepths.selectItemByIndex(bitDepths.itemCount() - 1);
         }
         if (!settings.isFullscreen()) {
             refresh.disable();
@@ -252,7 +260,7 @@ final class PauseMenuSettings {
     // ------------------------------------------------------------ controls
 
     void buildControls(Element left, Element right) {
-        new ControlBuilder("keyboardSetup", "table") {
+        Element keyboardSetup = new ControlBuilder("keyboardSetup", "table") {
             {
                 parameter("vertical", "on");
                 parameter("displayItems", "8");
@@ -263,6 +271,7 @@ final class PauseMenuSettings {
                 width("90%");
             }
         }.build(left);
+        ListBoxScrollbarControl.enableFor(keyboardSetup);
 
         addSlider(right, "${menu.1466}", "mouseSensitivity", null, 0.5f, 2f, 0.1f);
         addSlider(right, "${menu.1469}", "gameSpeed", null, 0.25f, 4f, 0.25f);
@@ -304,20 +313,31 @@ final class PauseMenuSettings {
     }
 
     private <T extends de.lessvoid.nifty.controls.NiftyControl> T find(String id, Class<T> type) {
+
+        // The previous page is only marked for removal, until the end of the frame
+        // the screen still has its controls with the same ids
+        for (Element row : rows) {
+            T control = row.findNiftyControl(id, type);
+            if (control != null) {
+                return control;
+            }
+        }
         return screen.findNiftyControl(id, type);
     }
 
-    private static Element addRow(Element parent) {
-        return new PanelBuilder("row-" + NiftyIdCreator.generate()) {
+    private Element addRow(Element parent) {
+        Element row = new PanelBuilder("row-" + NiftyIdCreator.generate()) {
             {
                 childLayoutHorizontal();
                 width("100%");
                 paddingBottom("4px");
             }
         }.build(parent);
+        rows.add(row);
+        return row;
     }
 
-    private static void addLabel(Element parent, String text) {
+    private void addLabel(Element parent, String text) {
         new LabelBuilder("label-" + NiftyIdCreator.generate(), text) {
             {
                 style(LABEL_STYLE);
@@ -329,7 +349,7 @@ final class PauseMenuSettings {
         }.build(parent);
     }
 
-    private static void addDropDown(Element parent, String label, String id, String width) {
+    private void addDropDown(Element parent, String label, String id, String width) {
         Element row = addRow(parent);
         new LabelBuilder("label-" + NiftyIdCreator.generate(), label) {
             {
@@ -343,15 +363,19 @@ final class PauseMenuSettings {
             {
                 width(width);
                 valignCenter();
+                if ("audioOutputMode".equals(id)) {
+                    onClickEffect(optionClickSound());
+                }
             }
         }.build(row);
     }
 
-    private static void addCheckBox(Element parent, String label, String id) {
+    private void addCheckBox(Element parent, String label, String id) {
         Element row = addRow(parent);
         new CheckboxBuilder(id) {
             {
                 valignCenter();
+                onClickEffect(optionClickSound());
             }
         }.build(row);
         new LabelBuilder("label-" + NiftyIdCreator.generate(), label) {
@@ -363,7 +387,7 @@ final class PauseMenuSettings {
         }.build(row);
     }
 
-    private static void addSlider(Element parent, String label, String id, String checkBoxId, float min, float max, float step) {
+    private void addSlider(Element parent, String label, String id, String checkBoxId, float min, float max, float step) {
         Element row = addRow(parent);
         new LabelBuilder("label-" + NiftyIdCreator.generate(), label) {
             {
@@ -375,6 +399,7 @@ final class PauseMenuSettings {
         }.build(row);
         new SliderBuilder(id, false) {
             {
+                parameter("soundCategory", "OPTIONS");
                 min(min);
                 max(max);
                 initial(max);
@@ -389,8 +414,19 @@ final class PauseMenuSettings {
                 {
                     valignCenter();
                     marginLeft("10px");
+                    onClickEffect(optionClickSound());
                 }
             }.build(row);
         }
+    }
+
+    private static EffectBuilder optionClickSound() {
+        return new EffectBuilder("engineSound") {
+            {
+                effectParameter("category", "OPTIONS");
+                effectParameter("event", "0x30A");
+                neverStopRendering(true);
+            }
+        };
     }
 }
