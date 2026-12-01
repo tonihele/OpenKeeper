@@ -66,6 +66,26 @@ class PoseTrackTest {
     }
 
     @Test
+    void duplicatedTerminalKeyInOlderConvertedAssetsKeepsItsPosition() {
+        PoseTrack track = new PoseTrack(
+                new Geometry("terminal-key", newMesh()),
+                new float[]{TIMES[0]},
+                new PoseTrack.PoseFrame[]{frame(new int[]{1},
+                    new float[][]{{-2f, 4f, 6f}},
+                    new float[][]{{-2f, 4f, 6f}}, Float.NaN)},
+                PoseTrackEvaluator.standard());
+
+        track.getDataAtTime(1d, null);
+
+        assertArrayEquals(new float[]{
+            0f, 0f, 0f,
+            -2f, 4f, 6f,
+            2f, 2f, 2f,
+            3f, 3f, 3f
+        }, positionData(track), 0.000001f);
+    }
+
+    @Test
     void evaluatorCanBeInjectedAndIsInvokedForEachTrackEvaluation() {
         AtomicInteger evaluations = new AtomicInteger();
         PoseTrackEvaluator evaluator = (mesh, times, frames, time) -> evaluations.incrementAndGet();

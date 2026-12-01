@@ -355,7 +355,10 @@ public final class KmfModelLoader implements AssetLoader {
                     var animGeometries = anim.getGeometries();
                     short frameBase = animGeometries.get(geomIndex).getFrameBase();
                     short nextFrameBase = animGeometries.get(geomIndex + 1).getFrameBase();
-                    float geomFactor = (float) ((frame & 0x7f) - frameBase) / (float) (nextFrameBase - frameBase);
+                    // The KMF reader duplicates the final geometry for lookahead.
+                    // That terminal key is a fixed position, not a 0/0 interpolation.
+                    float geomFactor = nextFrameBase == frameBase ? 0f
+                            : (float) ((frame & 0x7f) - frameBase) / (float) (nextFrameBase - frameBase);
                     var coord = animGeometries.get(geomIndex).getGeometry();
 
                     // Store the frame zero coord

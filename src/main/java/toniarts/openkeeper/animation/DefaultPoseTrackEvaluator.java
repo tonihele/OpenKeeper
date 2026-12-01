@@ -101,6 +101,14 @@ final class DefaultPoseTrackEvaluator implements PoseTrackEvaluator {
             int destinationIndex = indices[i] * 3;
             Vector3f start = startOffsets[i];
             Vector3f end = endOffsets[i];
+            // Older converted assets contain NaN weights for a duplicated
+            // terminal key. Preserve its fixed position without reconversion.
+            if (Float.isNaN(weight) && start.equals(end)) {
+                destination.put(destinationIndex, start.x);
+                destination.put(destinationIndex + 1, start.y);
+                destination.put(destinationIndex + 2, start.z);
+                continue;
+            }
             destination.put(destinationIndex, start.x + (end.x - start.x) * weight);
             destination.put(destinationIndex + 1, start.y + (end.y - start.y) * weight);
             destination.put(destinationIndex + 2, start.z + (end.z - start.z) * weight);
