@@ -109,6 +109,7 @@ import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoodCare;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withNeutralRoomRange;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withPrisonerFate;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSightOfEvil;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSpeed;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoreSpace;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withTraps;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withRetreatHealth;
@@ -118,7 +119,6 @@ import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
-import toniarts.openkeeper.tools.convert.map.HeroGateFixtures;
 import static toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.variable;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
@@ -275,8 +275,7 @@ class KeeperAiSystemTest {
     private final Map<EntityId, EntityId> droppedOn = new HashMap<>();
     private final Map<Point, List<EntityId>> hatcheryFood = new HashMap<>();
     private final List<Point> dropAttempts = new ArrayList<>();
-    private boolean rejectPreferredHeartDrop;
-    private Room dungeonHeartTileRoom;
+    private final Set<Point> refusedDrops = new HashSet<>();
     private final List<EntityId> slapped = new ArrayList<>();
     private final List<IRoomController> neutralRooms = new ArrayList<>();
     private final KeeperSpell thunderbolt = battleSpell(THUNDERBOLT, 100, KeeperSpell.KeeperSpellFlag.ATTACKING);
@@ -829,37 +828,45 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void dropsWhatElseIsLeftInItsHandAtTheDungeonHeart() {
-        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+    void keepsACreatureItHasNoRoomForInItsHandAndSpendsItsTurnOnIt() {
+        KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
+        roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
         roomControl.onBuild(createRoom(LAIR, new Point(2, 4)));
         EntityId creature = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
         handControl.push(creature, 0.0);
 
         system.processTick(0.25f);
 
-        assertEquals(Map.of(creature, HEART_DROP), dropped);
+        // DK II's computer player drops nothing else, and trying takes the rest of its turn, so nothing is planned
+        assertTrue(dropAttempts.isEmpty());
+        assertEquals(creature, handControl.peek());
+        assertEquals(KeeperAi.Task.PLAN, getKeeperAi().task);
     }
 
     @Test
-    void dropsCreatureOnNearbyOwnLandWhenThePreferredHeartTileRejectsIt() {
-        for (int y = HEART.y - 1; y <= HEART.y + 1; y++) {
-            for (int x = HEART.x - 1; x <= HEART.x + 1; x++) {
-                map[y][x] = 'H';
-            }
+    void triesToPutDownWhatIsOnTopOfItsHandWithEachAction() {
+        KeeperAiSystem system = createSystem(withSpeed(ai(0, 0, 9, 1, 50, 0, List.of()), 3), 1000);
+        roomControl.onBuild(createRoom(LIBRARY, new Point(2, 4)));
+        refusedDrops.add(new Point(2, 4));
+        List<EntityId> held = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            EntityId creature = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
+            CreatureComponent creatureComponent = new CreatureComponent();
+            creatureComponent.creatureId = EATER;
+            entityData.setComponent(creature, creatureComponent);
+            handControl.push(creature, 0.0);
+            held.add(creature);
         }
-        map[HEART_DROP.y][HEART_DROP.x] = 'X';
-        dungeonHeartTileRoom = HeroGateFixtures.heroGateRoom(DUNGEON_HEART, "Dungeon Heart", Room.TileConstruction._5_BY_5_ROTATED);
-        rejectPreferredHeartDrop = true;
-        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
-        EntityId creature = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
-        handControl.push(creature, 0.0);
 
+        // The room doesn't take the top one, it tries again with every action and tries no other tile
         system.processTick(0.25f);
+        assertEquals(List.of(new Point(2, 4), new Point(2, 4), new Point(2, 4)), dropAttempts);
+        assertTrue(dropped.isEmpty());
 
-        assertEquals(HEART_DROP, dropAttempts.get(0));
-        assertEquals(2, dropAttempts.size());
-        assertNotEquals(HEART, dropped.get(creature));
-        assertNull(handControl.peek());
+        // Then both go down in one turn
+        refusedDrops.clear();
+        system.processTick(0.25f);
+        assertEquals(Map.of(held.get(0), new Point(2, 4), held.get(1), new Point(2, 4)), dropped);
     }
 
     @Test
@@ -2826,7 +2833,7 @@ class KeeperAiSystemTest {
             case "getDoors" -> List.of(woodenDoor);
             case "getVariables" -> variables;
             case "getRoomById" -> rooms.getOrDefault(((Number) args[0]).shortValue(), bridges.get(((Number) args[0]).shortValue()));
-            case "getRoomByTerrain" -> dungeonHeartTileRoom != null && ((Number) args[0]).shortValue() == DUNGEON_HEART ? dungeonHeartTileRoom : null;
+            case "getRoomByTerrain" -> null;
             case "getKeeperSpellById" -> ((Number) args[0]).shortValue() == CALL_TO_ARMS ? callToArms
                     : ((Number) args[0]).shortValue() == SIGHT_OF_EVIL ? sightOfEvil
                     : ((Number) args[0]).shortValue() == CREATE_GOLD ? createGold : null;
@@ -2896,7 +2903,7 @@ class KeeperAiSystemTest {
                         case "drop" -> {
                             Point tile = (Point) args[1];
                             dropAttempts.add(tile);
-                            if (!rejectPreferredHeartDrop || !HEART_DROP.equals(tile)) {
+                            if (!refusedDrops.contains(tile)) {
                                 dropped.put(handControl.pop(), tile);
                                 if (args[3] != null) {
                                     droppedOn.put((EntityId) args[0], (EntityId) args[3]);

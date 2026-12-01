@@ -87,6 +87,18 @@ public final class AiFixtures {
     }
 
     /**
+     * Sets how many actions the computer player has a turn
+     *
+     * @param ai the computer player settings
+     * @param speed its actions a turn
+     * @return the same settings
+     */
+    public static AI withSpeed(AI ai, int speed) {
+        ai.setSpeed((short) speed);
+        return ai;
+    }
+
+    /**
      * Sets how far the computer player digs to claim a neutral room
      *
      * @param ai the computer player settings
