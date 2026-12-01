@@ -696,6 +696,8 @@ public final class MapController extends Container implements IMapController {
             if (TileWork.convertsAtFullHealth(terrain)) {
                 changeTerrain(tile, terrain.getMaxHealthTypeTerrainId());
                 tile.setOwnerId(playerId);
+                gameEventService.emit(GameEventType.TERRAIN_CONVERTED, ThingFlag.TERRAIN,
+                        terrain.getTerrainId(), point);
             }
             if (terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
                 reinforceCorners(point, playerId);
