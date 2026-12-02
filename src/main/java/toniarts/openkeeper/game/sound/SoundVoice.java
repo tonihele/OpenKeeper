@@ -237,7 +237,7 @@ public class SoundVoice {
         return switch (backend.getStatus()) {
             case STOPPED -> true;
             case PLAYING -> {
-                if (event.getBehaviour() == Behaviour.REPEAT_LOOP_EACH) {
+                if (event.getBehaviour() == Behaviour.LOOP_EACH) {
                     yield false;
                 }
                 float duration = backend.getDuration();
@@ -297,13 +297,25 @@ public class SoundVoice {
      * Playback strategy of a single voice, derived from the event flags.
      */
     public enum Behaviour {
-
         ONE_SHOT,
         PLAY_ONCE_SEGMENTED,
         REPEAT,
-        REPEAT_LOOP_EACH,
+        SEGMENTED_LOOP,
+        LOOP_EACH,
         LINEAR_SEQUENCE,
-        BACKEND_EVENT
+        LINEAR_SEQUENCE_LOOP,
+        BACKEND_EVENT;
+
+        /**
+         * Whether an unrealised voice may wait for audibility or a free backend.
+         * Segmented loops retain their existing transient admission policy.
+         */
+        public boolean isPersistent() {
+            return switch (this) {
+                case REPEAT, LOOP_EACH, LINEAR_SEQUENCE_LOOP -> true;
+                default -> false;
+            };
+        }
     }
 
     /**
