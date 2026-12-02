@@ -84,6 +84,7 @@ class CreatureCombatTest {
     private Map<Point, EntityId> doors;
     private EntityId us;
     private boolean noPath;
+    private double time = 10.0;
     private final List<GameEventType> events = new ArrayList<>();
 
     @BeforeEach
@@ -225,6 +226,20 @@ class CreatureCombatTest {
 
         controller.setWillFight(true);
         assertTrue(controller.attackAdjacentDoor());
+        assertEquals(100, entityData.getComponent(door, Damage.class).damage);
+    }
+
+    @Test
+    void doorHitLandsTheShotDelayIntoTheSwing() {
+        EntityId door = createDoor(WOODEN_DOOR, new Point(5, 5));
+        CombatCreatureFixtures.withShotDelay(creatures.get(FIGHTER), 0.5f);
+        CreatureController controller = createController(us);
+
+        assertTrue(controller.attackAdjacentDoor());
+        assertNull(entityData.getComponent(door, Damage.class));
+
+        time += 0.5;
+        controller.releaseMeleeHit();
         assertEquals(100, entityData.getComponent(door, Damage.class).damage);
     }
 
@@ -574,7 +589,7 @@ class CreatureCombatTest {
             case "getPlayer" -> keepers.get((Short) args[0]);
             default -> null;
         });
-        IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? 10.0 : null);
+        IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? time : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> switch (name) {
             case "getSensedEntities" -> sensed.getOrDefault((EntityId) args[0], Set.of());
             case "getBlockingDoor" -> doors.get(new Point((Integer) args[0], (Integer) args[1]));
