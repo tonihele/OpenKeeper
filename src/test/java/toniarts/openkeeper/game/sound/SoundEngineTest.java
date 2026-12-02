@@ -476,6 +476,7 @@ class SoundEngineTest {
 
         RecordingBackend backend = backends.get(0);
         assertTrue(backend.spec.looping());
+        assertFalse(backend.spec.streamed(), "Looping MP2 clips must be buffered so OpenAL can repeat them");
         backend.playbackTime = Float.MAX_VALUE;
         engine.tick();
         assertTrue(engine.isPlaying(handle));

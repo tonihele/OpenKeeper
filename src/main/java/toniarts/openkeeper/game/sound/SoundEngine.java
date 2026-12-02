@@ -621,7 +621,8 @@ public class SoundEngine {
         }
 
         boolean looping = voice.getEvent().getBehaviour() == Behaviour.LOOP_EACH;
-        boolean streamed = looping || sample.getDurationMs() > 20_000;
+        // MP2 streams cannot seek back to the start; looping clips need buffered audio.
+        boolean streamed = !looping && sample.getDurationMs() > 20_000;
         AudioSpec spec = AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(AssetsConverter.SOUNDS_FOLDER + '/' + path),
                 1.0f, looping, streamed)
                 .withPitch(pitch);
