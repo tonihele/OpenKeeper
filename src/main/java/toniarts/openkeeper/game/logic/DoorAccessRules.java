@@ -11,7 +11,6 @@ final class DoorAccessRules {
     }
 
     static boolean isFriendlyOwner(short doorOwner, short creatureOwner, ILevelInfo levelInfo) {
-        // Native door tick 0x4A5E9E calls the owner's alliance check at 0x4BF3D0.
         if (doorOwner == creatureOwner) {
             return true;
         }
