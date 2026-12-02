@@ -22,6 +22,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * Simple task manager for creatures
@@ -59,6 +60,15 @@ public interface ITaskManager {
     boolean assignObjectiveTask(ICreatureController creature, Thing.HeroParty.Objective objective);
 
     /**
+     * Assigns a hero the wrecking of the keeper's room tile he has stepped on
+     *
+     * @param creature the hero with the DESTROY_ROOMS flag
+     * @param tile the tile the hero is on
+     * @return true if there is a room tile to wreck and the task was assigned
+     */
+    boolean assignDestroyRoomTask(ICreatureController creature, Point tile);
+
+    /**
      * Assigns a go to sleep task to the player if the lair is accessible
      *
      * @param creature the creature wanting to go to sleep
@@ -76,7 +86,8 @@ public interface ITaskManager {
     boolean assignTask(ICreatureController creature, Creature.JobType jobType);
 
     /**
-     * Test if a given task type is available
+     * Test if a given task type is available. Like when the task is assigned,
+     * the keeper is told when the room for the job is missing or full.
      *
      * @param creature the creature asking for the task
      * @param jobType the job type to ask for
