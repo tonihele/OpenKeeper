@@ -1616,6 +1616,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 }
             }
         }
+        unaffordableRooms.clear();
+        updateRoomAffordability(state.getPlayer().getGold());
     }
 
     private void pulseRoomButton(Element button) {
@@ -1638,8 +1640,6 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 pulseRoomButton(button);
             }
         }
-        unaffordableRooms.clear();
-        updateRoomAffordability(state.getPlayer().getGold());
     }
 
     /**
