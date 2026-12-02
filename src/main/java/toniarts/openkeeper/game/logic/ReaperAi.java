@@ -185,7 +185,7 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
         float meleeRange = entityData.getComponent(reaper, CreatureMeleeAttack.class).range;
         for (EntityId heart : hearts) {
             Point attackTile = DungeonHeartTarget.getAttackTile(from, heartTile(heart), meleeRange,
-                    tile -> tile.equals(from) || navigationService.findPath(from, tile, reaperController) != null);
+                    tile -> tile.equals(from) || navigationService.isReachable(from, tile, reaperController));
             if (attackTile != null) {
                 entityData.setComponent(reaper, new AttackTarget(heart));
                 reaperController.getStateMachine().changeState(CreatureState.FIGHT);
