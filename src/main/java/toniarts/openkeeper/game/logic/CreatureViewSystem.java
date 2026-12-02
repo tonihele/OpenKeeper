@@ -307,6 +307,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
             case CLAIM_WALL:
                 return Creature.AnimationType.SLEEPING;
             case DESTROY_ROOM_TILE:
+
+                // The blows are timed from the melee attack animation
+                return Creature.AnimationType.MELEE_ATTACK;
             case DIG_TILE:
                 return Creature.AnimationType.DIG;
             case TRAIN:
