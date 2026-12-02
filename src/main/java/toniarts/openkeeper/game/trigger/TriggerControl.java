@@ -208,8 +208,8 @@ public class TriggerControl extends Control {
                 short playerId = trigger.getUserData("playerId", short.class);
                 short level = trigger.getUserData("level", short.class);
                 EnumSet<Creature.CreatureFlag> flags = ConversionUtils.parseFlagValue(trigger.getUserData("flag", short.class), Creature.CreatureFlag.class);
-                Point p = new Point(trigger.getUserData("posX", int.class) - 1,
-                        trigger.getUserData("posY", int.class) - 1);
+                Point p = new Point(trigger.getUserData("posX", int.class),
+                        trigger.getUserData("posY", int.class));
                 // TODO: flags!
                 creaturesController.spawnCreature(creatureId, playerId, level, WorldUtils.pointToVector2f(p), ICreaturesController.SpawnType.PLACE);
                 break;
@@ -310,6 +310,16 @@ public class TriggerControl extends Control {
                         trigger.getUserData("posY", int.class) - 1);
                 break;
 
+            case SET_MUSIC_LEVEL:
+                // Not implemented in the reference DKII executable either.
+                break;
+
+            case TOGGLE_EFFECT_GENERATOR:
+                short generatorId = trigger.getUserData("generatorId", short.class);
+                available = trigger.getUserData("available", short.class) == 1;
+                gameController.setEffectGeneratorEnabled(generatorId, available);
+                break;
+
             case SET_CREATURE_MOODS:
                 // TODO this
                 available = trigger.getUserData("available", short.class) != 0;
@@ -321,10 +331,10 @@ public class TriggerControl extends Control {
                 break;
 
             case CHANGE_ROOM_OWNER:
-                // TODO this
                 playerId = trigger.getUserData("playerId", short.class);
                 p = new Point(trigger.getUserData("posX", int.class) - 1,
                         trigger.getUserData("posY", int.class) - 1);
+                mapController.changeRoomOwner(p, playerId);
                 break;
 
             case SET_SLAPS_LIMIT:

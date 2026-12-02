@@ -79,7 +79,7 @@ class KmfModelMarkersTest {
     void olderModelsRequireReconversionButCurrentModelsDoNot() {
         var settings = new AppSettings(false);
         var models = AssetsConverter.ConvertProcess.MODELS;
-        settings.putInteger(models.getSettingName(), 12);
+        settings.putInteger(models.getSettingName(), 15);
         assertTrue(AssetsConverter.isConversionNeeded(models, settings));
         assertTrue(AssetsConverter.getConversionNeeded(settings).contains(models));
         settings.putInteger(models.getSettingName(), models.getVersion());
