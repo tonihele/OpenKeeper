@@ -1812,9 +1812,12 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
         assertTrue(dropped.isEmpty());
 
-        // Once the first is content again, the second is news
+        // The second one's news was turned away and is not posted again when the first is content again
         tellMood(justDropped, 0);
         system.processTick(0.25f);
+        assertTrue(dropped.isEmpty());
+
+        // Only once its own mood changes again is it news
         tellMood(creature, 0);
         tellMood(creature, 1);
         system.processTick(0.25f);
