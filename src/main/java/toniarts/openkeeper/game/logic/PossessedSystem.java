@@ -92,7 +92,9 @@ public final class PossessedSystem extends GameTimeCounter {
                 // Keep the attack that the session thread may have written meanwhile
                 Possessed live = entityData.getComponent(entity.getId(), Possessed.class);
                 if (live != null) {
-                    entityData.setComponent(entity.getId(), new Possessed(possessed.manaDrain, timeElapsed, live.attackHeld, live.attackPressTime, live.attackSpell));
+                    Possessed checked = new Possessed(possessed.manaDrain, timeElapsed, live.attackHeld, live.attackPressTime, live.attackSpell);
+                    checked.attackGroup = live.attackGroup;
+                    entityData.setComponent(entity.getId(), checked);
                 }
             }
         }
