@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CastShot;
+import toniarts.openkeeper.game.component.ChaseBackOff;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -197,6 +198,20 @@ public final class CreatureController extends EntityController implements ICreat
     private static final float SPEED_MULTIPLIER = 2f;
     // DK II's 0xD000, under 13 square tiles from the heart's centre
     private static final float NEAR_OWN_HEART_DISTANCE_SQUARED = 13 * WorldUtils.TILE_WIDTH * WorldUtils.TILE_WIDTH;
+
+    /**
+     * A creature picks its target again this often, in game turns, an Imp
+     * more often (0x45E9F0)
+     */
+    private static final int TARGET_PICK_TURNS = 10;
+    private static final int IMP_TARGET_PICK_TURNS = 4;
+
+    /**
+     * How long a creature that gave up a chase leaves those that run away
+     * alone, in game turns (0x488930)
+     */
+    private static final int CHASE_BACK_OFF_TURNS = 60;
+
     /**
      * An enemy of the other alignment counts as this much nearer when we look
      * for one to fight. DK II takes 7/8 of the squared distance (0x45B140).
@@ -1132,43 +1147,105 @@ public final class CreatureController extends EntityController implements ICreat
             return null;
         }
         AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
-        if (attackTarget != null && DungeonHeartTarget.isDungeonHeart(entityData, attackTarget.entityId)) {
-            if (isHeartToAttack(attackTarget.entityId)) {
-                return getTargetWhileAttackingHeart(attackTarget.entityId);
+        EntityId target = attackTarget != null && isTargetToKeep(attackTarget.entityId) ? attackTarget.entityId : null;
+
+        // The original picks its target again when it steps onto another tile or every 10 turns, and keeps the one it
+        // has when it finds none (0x45E9F0). Chasing a creature, it drops it and picks again every turn, so it only
+        // chases on while it picks the same one (0x470E30), except a Horned Reaper, who hunts his prey over the
+        // whole map (0x45E1B0). Fighting a creature or a heart's pillar in reach, it keeps
+        // it: 0x45E9F0 does not pick in the fight states, and the fight state picks only when it has no target, between
+        // swings it just waits (0x45F030, 0x48C9B0). Hitting a heart with a spell from further away, it picks again on
+        // every turn its spell is still recharging (0x45F030 calls 0x45CB00 while 0x48C800 says the spell isn't ready).
+        // A support creature picks again on every turn of the fight state that isn't in the middle of a swing or a cast
+        // (0x45F030 with fight style 4)
+        boolean inReach = target != null && isWithinAttackDistance(target);
+        boolean chasing = target != null && !inReach && !DungeonHeartTarget.isDungeonHeart(entityData, target);
+        boolean fighting = inReach && (stateMachine.isInState(CreatureState.FIGHT) || stateMachine.isInState(CreatureState.MELEE_ATTACK));
+        boolean waitingToCast = target != null && !inReach && stateMachine.isInState(CreatureState.FIGHT) && isWaitingToCast(target);
+        boolean supporting = target != null && stateMachine.isInState(CreatureState.FIGHT)
+                && creature.getFightStyle() == Creature.FightStyle.SUPPORT;
+        boolean picked = target == null || chasing || waitingToCast || supporting || !fighting && isTimeToPickTarget(attackTarget);
+        if (picked) {
+            EntityId enemy = pickAttackTarget();
+            if (enemy != null || chasing && !creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+                target = enemy;
             }
-            attackTarget = null;
         }
-        IEntityController attackTargetController = null;
+        if (target == null) {
+            setAttackTarget(null);
+            return null;
+        }
 
-        // A Horned Reaper picks his prey over the whole map and hunts it down even when it runs (DKII.EXE 0x45E1B0)
-        if (attackTarget == null || isIncapacitated(attackTarget.entityId)
-                || isFleeing(attackTarget.entityId) && !creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
-                || isCaptive(attackTarget.entityId) || isInvisible(attackTarget.entityId)
-                || !isEnemy(attackTarget.entityId)
-                || isUnreachable(attackTarget.entityId)) {
-
-            // Pick a new target, the nearest enemy already attacking us comes first
-            // TODO: creatures only now
-            EntityId nearestEnemy = getNearestEnemy(false);
-
-            // With no one but workers to fight, go for an enemy heart in sight
-            EntityId heart = null;
-            if (getNearestEnemy(true) == null) {
-                heart = getNearestEnemyHeart(nearestEnemy != null ? getDistanceToCreature(nearestEnemy) : Float.MAX_VALUE);
-            }
-            if (heart != null) {
-                attackTargetController = objectsController.createController(heart);
-                setAttackTarget(heart);
-            } else if (nearestEnemy != null) {
-                attackTargetController = creaturesController.createController(nearestEnemy);
-                setAttackTarget(nearestEnemy);
-            } else {
+        // It counts how long it chases one that runs away, and gives up on it after the chase duration of its side
+        // (0x470E30). Then it leaves those that run away alone for a while. A Horned Reaper hunts his prey down even when
+        // it runs (0x45E1B0), so he never gives up
+        double chaseStartTime = Double.NaN;
+        if (isFleeing(target)) {
+            chaseStartTime = attackTarget != null && !Double.isNaN(attackTarget.chaseStartTime) ? attackTarget.chaseStartTime
+                    : isWithinAttackDistance(target) ? Double.NaN : gameTimer.getGameTime();
+            if (gameTimer.getGameTime() - chaseStartTime >= getChaseDuration() && !isWithinAttackDistance(target)
+                    && !creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+                entityData.setComponent(entityId, new ChaseBackOff(gameTimer.getGameTime()));
                 setAttackTarget(null);
+                return null;
             }
-        } else {
-            attackTargetController = creaturesController.createController(attackTarget.entityId);
         }
-        return attackTargetController;
+        if (picked) {
+            entityData.setComponent(entityId, new AttackTarget(target, gameTimer.getGameTime(), getCreatureCoordinates(), chaseStartTime));
+        } else if (Double.compare(chaseStartTime, attackTarget.chaseStartTime) != 0) {
+            entityData.setComponent(entityId, new AttackTarget(target, attackTarget.time, attackTarget.tile, chaseStartTime));
+        }
+
+        return DungeonHeartTarget.isDungeonHeart(entityData, target) ? objectsController.createController(target)
+                : creaturesController.createController(target);
+    }
+
+    private boolean isTargetToKeep(EntityId target) {
+        if (DungeonHeartTarget.isDungeonHeart(entityData, target)) {
+            return isHeartToAttack(target);
+        }
+        return isEnemy(target) && !(isIncapacitated(target) || isCaptive(target) || isInvisible(target) || isUnreachable(target));
+    }
+
+    private boolean isTimeToPickTarget(AttackTarget attackTarget) {
+        int turns = creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER ? IMP_TARGET_PICK_TURNS : TARGET_PICK_TURNS;
+        return !getCreatureCoordinates().equals(attackTarget.tile) || gameTimer.getGameTime() - attackTarget.time >= getTurns(turns);
+    }
+
+    /**
+     * How long we chase an enemy that runs away, 3 seconds for a good creature
+     * and 7 for an evil one
+     */
+    private double getChaseDuration() {
+        Variable.MiscVariable chaseDuration = gameSettings.get(getOwnerId() == Player.GOOD_PLAYER_ID
+                ? Variable.MiscVariable.MiscType.GOOD_CREATURES_CHASE_ENEMY_DURATION_SECONDS
+                : Variable.MiscVariable.MiscType.EVIL_CREATURES_CHASE_ENEMY_DURATION_SECONDS);
+        return chaseDuration != null ? chaseDuration.getValue() : 0;
+    }
+
+    private boolean isBackingOff() {
+        ChaseBackOff backOff = entityData.getComponent(entityId, ChaseBackOff.class);
+        return backOff != null && gameTimer.getGameTime() - backOff.time < getTurns(CHASE_BACK_OFF_TURNS);
+    }
+
+    private double getTurns(int turns) {
+        return (double) turns / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+    }
+
+    /**
+     * Picks the enemy to attack. A fighter always comes before an enemy heart,
+     * a worker only while the heart's nearest pillar isn't strictly nearer, so
+     * on a tie the worker is kept (0x45CB00).
+     *
+     * @return the enemy to attack, {@code null} if there is none
+     */
+    private EntityId pickAttackTarget() {
+        EntityId enemy = getNearestEnemy();
+        if (enemy != null && !creaturesController.createController(enemy).isWorker()) {
+            return enemy;
+        }
+        EntityId heart = getNearestEnemyHeart(enemy != null ? getDistanceToCreature(enemy) : Float.MAX_VALUE);
+        return heart != null ? heart : enemy;
     }
 
     /**
@@ -1235,52 +1312,28 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Picks a target while we are hitting a heart
-     *
-     * @param heart the heart we are hitting
-     * @return the new target, or the heart if we go on hitting it
-     */
-    private IEntityController getTargetWhileAttackingHeart(EntityId heart) {
-
-        // The original picks a target again while hitting a heart, leave it for any fighter that shows up,
-        // or for a worker nearer than the heart
-        EntityId enemy = getNearestEnemy(true);
-        if (enemy == null) {
-            enemy = getNearestEnemy(false);
-            if (enemy != null && getDistanceToCreature(enemy) >= getDistanceToCreature(heart)) {
-                enemy = null;
-            }
-        }
-        if (enemy == null) {
-            return objectsController.createController(heart);
-        }
-        setAttackTarget(enemy);
-        return creaturesController.createController(enemy);
-    }
-
-    /**
      * Finds the enemy creature we sense and can fight, the nearest enemy
      * already attacking us first
      *
-     * @param fightersOnly leave the workers out
      * @return the creature, or {@code null} if there is none
      */
-    private EntityId getNearestEnemy(boolean fightersOnly) {
+    private EntityId getNearestEnemy() {
         EntityId nearestEnemy = null;
-        float nearestDistance = Float.MAX_VALUE;
+        float bestScore = Float.MAX_VALUE;
         EntityId nearestAttacker = null;
         float nearestAttackerDistance = Float.MAX_VALUE;
         for (EntityId entity : getEntitiesInNoticeRange()) {
             if (creaturesController.isValidEntity(entity)
                     && isEnemy(entity)
-                    && !(isIncapacitated(entity) || isFleeing(entity) || isCaptive(entity) || isInvisible(entity))
-                    && !(fightersOnly && creaturesController.createController(entity).isWorker())
+                    && !(isIncapacitated(entity) || isCaptive(entity) || isInvisible(entity))
+                    && !(isFleeing(entity) && isBackingOff() && !isWithinAttackDistance(entity))
                     && isNoticed(entity)
                     && hasRoomForAttacker(entity)
                     && (hasPathToEntity(entity) || isWithinAttackDistance(entity))) {
-                float distance = getDistanceToCreature(entity);
-                if (distance < nearestDistance) {
-                    nearestDistance = distance;
+                float distance = getTargetDistance(entity);
+                float score = distance + getFightStyleScore(entity);
+                if (score < bestScore) {
+                    bestScore = score;
                     nearestEnemy = entity;
                 }
                 if (distance < nearestAttackerDistance && isAttacking(entity, entityId)) {
@@ -1291,6 +1344,48 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         return nearestAttacker != null ? nearestAttacker : nearestEnemy;
+    }
+
+    /**
+     * The squared distance to a target, 7/8 of it for a natural enemy: a good
+     * creature against an evil one and the other way round (0x45C640)
+     */
+    private float getTargetDistance(EntityId target) {
+        float distance = getDistanceToCreature(target);
+        return distance * distance * (isOfOtherAlignment(target) ? 7f / 8 : 1);
+    }
+
+    /**
+     * What our fight style adds to a target's squared distance, in our sight
+     * squared. A blocker takes the nearest (0x45B140), a blitzer goes for
+     * the support creatures (0x45B800), and flankers and support creatures go
+     * for an enemy a blocker or a blitzer already holds (0x45BAD0, 0x45B500)
+     */
+    private float getFightStyleScore(EntityId target) {
+        Creature.FightStyle fightStyle = creature.getFightStyle();
+        int holders = 0;
+        int supporters = 0;
+        if (fightStyle == Creature.FightStyle.FLANKER || fightStyle == Creature.FightStyle.SUPPORT) {
+            for (EntityId attacker : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", target), AttackTarget.class)) {
+                Creature.FightStyle attackerStyle = getEntityFightingStyle(attacker);
+                if (attackerStyle == Creature.FightStyle.BLITZER || attackerStyle == Creature.FightStyle.BLOCKER) {
+                    holders++;
+                } else if (attackerStyle == Creature.FightStyle.SUPPORT) {
+                    supporters++;
+                }
+            }
+        }
+
+        int sightSquares = 0;
+        if (fightStyle == Creature.FightStyle.BLITZER) {
+            sightSquares = getEntityFightingStyle(target) == Creature.FightStyle.SUPPORT ? 0 : 1;
+        } else if (fightStyle == Creature.FightStyle.FLANKER) {
+            sightSquares = holders > 0 ? holders : supporters > 0 ? supporters + 8 : 17;
+        } else if (fightStyle == Creature.FightStyle.SUPPORT) {
+            sightSquares = holders > 0 ? holders : 9;
+        }
+        float sight = creature.getAttributes().getDistanceCanSee();
+        return sightSquares * sight * sight;
     }
 
     /**
@@ -1305,7 +1400,7 @@ public final class CreatureController extends EntityController implements ICreat
         for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
             if (DungeonHeartTarget.isDungeonHeart(entityData, entity) && isHeartToAttack(entity)
                     && getHeartAttackTile(entity) != null) {
-                float distance = getDistanceToCreature(entity);
+                float distance = getDistanceToHeart(entity);
                 if (distance < nearestDistance) {
                     nearestDistance = distance;
                     nearestHeart = entity;
@@ -1324,6 +1419,15 @@ public final class CreatureController extends EntityController implements ICreat
         Health health = entityData.getComponent(heart, Health.class);
         return health != null && health.health > 0 && isEnemy(heart)
                 && creature.getFightStyle() != Creature.FightStyle.NON_FIGHTER;
+    }
+
+    /**
+     * How far the heart's nearest pillar is, the original goes for the pillars
+     */
+    private float getDistanceToHeart(EntityId heart) {
+        Vector3f position = getPosition();
+        Vector2f ourPosition = new Vector2f(position.x, position.z);
+        return DungeonHeartTarget.getNearestPillar(ourPosition, getHeartTile(heart)).distance(ourPosition);
     }
 
     private Point getHeartTile(EntityId heart) {
@@ -1512,7 +1616,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (entity == null) {
             entityData.removeComponent(entityId, AttackTarget.class);
         } else {
-            entityData.setComponent(entityId, new AttackTarget(entity));
+            entityData.setComponent(entityId, new AttackTarget(entity, gameTimer.getGameTime(), getCreatureCoordinates(), Double.NaN));
         }
     }
 
@@ -1565,6 +1669,24 @@ public final class CreatureController extends EntityController implements ICreat
         return distanceNeeded;
     }
 
+    /**
+     * Is the target in the range of one of our attack spells, with none of
+     * those that reach it recharged yet
+     */
+    private boolean isWaitingToCast(EntityId target) {
+        boolean inSpellRange = false;
+        for (CreatureSpell attack : getCreatureSpells()) {
+            if (levelInfo.getLevelData().getCreatureSpellById(attack.creatureSpellId).getFlags().contains(CreatureSpellFlag.IS_ATTACKING)
+                    && isInRange(attack.range, target)) {
+                if (isAttackRecharged(attack)) {
+                    return false;
+                }
+                inSpellRange = true;
+            }
+        }
+        return inSpellRange;
+    }
+
     private Optional<Float> getShortestAttackSpellDistanceNeeded() {
         Float shortestDistance = null;
         for (CreatureSpell attack : getCreatureSpells()) {
@@ -1609,6 +1731,29 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public boolean turnToAttackTarget(EntityId attackTarget) {
+        if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)) {
+            return true;
+        }
+        Position position = entityData.getComponent(entityId, Position.class);
+        Vector3f targetPosition = getPosition(entityData, attackTarget);
+        if (position == null || targetPosition == null) {
+            return true;
+        }
+
+        // The original turns a creature by its turn speed every turn and starts an attack only once it faces the target
+        // (0x45F030, 0x4B2AE0). The turn speed is in 2048ths of a full circle per second
+        float turn = (float) Math.IEEEremainder(-position.rotation - SteeringUtils.calculateVectorToAngle(
+                new Vector2(targetPosition.x - position.position.x, targetPosition.z - position.position.z)), FastMath.TWO_PI);
+        float maxTurn = creature.getTurnSpeed() * 2 * FastMath.TWO_PI / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+        if (turn != 0) {
+            entityData.setComponent(entityId, new Position(position.rotation + FastMath.clamp(turn, -maxTurn, maxTurn),
+                    position.position.clone()));
+        }
+        return Math.abs(turn) <= maxTurn;
+    }
+
+    @Override
     public void executeAttack(EntityId attackTarget) {
 
         // TODO: how to apply the damage? Create a component for THIS creature that adds the damage to enemy after the countdown is finished?
@@ -1631,6 +1776,7 @@ public final class CreatureController extends EntityController implements ICreat
                 double hitDelay = (int) (creature.getShotDelay() * ticksPerSec) / (double) ticksPerSec;
                 entityData.setComponent(entityId, new MeleeHit(attackTarget, gameTimer.getGameTime() + hitDelay));
                 releaseMeleeHit();
+                turnOnUs(attackTarget);
             }
         } else {
             Optional<CreatureSpell> attack = getPreferredAttackSpell(attackTarget);
@@ -1648,8 +1794,32 @@ public final class CreatureController extends EntityController implements ICreat
                 // The shot leaves during the cast, after the spell's shot delay (0x4984D0)
                 entityData.setComponent(entityId, new CastShot(attack.get().creatureSpellId, attackTarget, attack.get().range,
                         gameTimer.getGameTime() + getShotDelay(attack.get().creatureSpellId)));
+                turnOnUs(attackTarget);
             }
         }
+    }
+
+    /**
+     * A fighting creature we start a swing or a cast at turns on us, unless
+     * its own target is a creature no one else attacks. A heart is not a
+     * creature, so one hitting a heart turns on us (0x45F030 calls 0x45AA20)
+     *
+     * @param target the creature we swing or cast at
+     */
+    private void turnOnUs(EntityId target) {
+        CreatureAi ai = entityData.getComponent(target, CreatureAi.class);
+        if (ai == null || !(ai.getCreatureState() == CreatureState.FIGHT || ai.getCreatureState() == CreatureState.MELEE_ATTACK
+                || ai.getCreatureState() == CreatureState.CAST_SPELL)) {
+            return;
+        }
+        AttackTarget targetsTarget = entityData.getComponent(target, AttackTarget.class);
+        if (targetsTarget != null && (entityId.equals(targetsTarget.entityId)
+                || !DungeonHeartTarget.isDungeonHeart(entityData, targetsTarget.entityId)
+                && entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", targetsTarget.entityId), AttackTarget.class).size() < 2)) {
+            return;
+        }
+        entityData.setComponent(target, new AttackTarget(entityId, gameTimer.getGameTime(),
+                WorldUtils.vectorToPoint(getPosition(entityData, target)), Double.NaN));
     }
 
     @Override
@@ -2957,6 +3127,40 @@ public final class CreatureController extends EntityController implements ICreat
             Keeper keeper = levelInfo.getPlayer(getSideId(entityId, getOwnerId()));
             if (keeper != null) {
                 return keeper.isEnemy(getSideId(entity, otherOwner.ownerId));
+            }
+        }
+
+        return false;
+    }
+
+    @Override
+    public boolean isEnemyAtOurGuardRoom() {
+        short ownerId = getOwnerId();
+        AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
+        if (ownerId == Player.NEUTRAL_PLAYER_ID || ownerId == Player.GOOD_PLAYER_ID || attackTarget == null
+                || entityData.getComponent(attackTarget.entityId, CreatureComponent.class) == null) {
+            return false;
+        }
+        Vector3f targetPosition = getPosition(entityData, attackTarget.entityId);
+        if (targetPosition == null) {
+            return false;
+        }
+
+        Point target = WorldUtils.vectorToPoint(targetPosition);
+        int distance = (int) gameSettings.get(Variable.MiscVariable.MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES).getValue();
+        for (IRoomController guardRoom : mapController.getRoomsByFunction(AbstractRoomController.ObjectType.GUARD, ownerId)) {
+            int minX = Integer.MAX_VALUE;
+            int maxX = Integer.MIN_VALUE;
+            int minY = Integer.MAX_VALUE;
+            int maxY = Integer.MIN_VALUE;
+            for (Point tile : guardRoom.getRoomInstance().getCoordinates()) {
+                minX = Math.min(minX, tile.x);
+                maxX = Math.max(maxX, tile.x);
+                minY = Math.min(minY, tile.y);
+                maxY = Math.max(maxY, tile.y);
+            }
+            if (minX - distance < target.x && target.x < maxX + distance && minY - distance < target.y && target.y < maxY + distance) {
+                return true;
             }
         }
 
