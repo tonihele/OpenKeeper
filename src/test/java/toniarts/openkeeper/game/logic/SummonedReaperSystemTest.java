@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.Creature;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -48,6 +49,7 @@ class SummonedReaperSystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
     private final List<EntityId> removedCreatures = new ArrayList<>();
+    private final List<Creature.AnimationType> playedAnimations = new ArrayList<>();
     private double now = 0;
 
     @Test
@@ -95,6 +97,9 @@ class SummonedReaperSystemTest {
         tickAt(system, 51);
 
         assertTrue(isLeaving(reaper));
+
+        // He roars once as he starts to leave (DK II 0x474CC0)
+        assertEquals(List.of(Creature.AnimationType.ROAR), playedAnimations);
 
         // He doesn't cost anything on his way out, and he doesn't do anything anymore
         assertNull(entityData.getComponent(reaper, Mana.class));
@@ -255,6 +260,10 @@ class SummonedReaperSystemTest {
                         yield null;
                     }
                     case "unassingCurrentTask", "stopCreature" -> null;
+                    case "playAnimation" -> {
+                        playedAnimations.add((Creature.AnimationType) args[0]);
+                        yield null;
+                    }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

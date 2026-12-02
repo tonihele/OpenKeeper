@@ -128,8 +128,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 targetState = getPossessedAnimation(entityId, state);
             } else if (isLeavingReaper(entityId)) {
 
-                // A Horned Reaper that leaves roars (DK II 0x474CC0)
-                targetState = Creature.AnimationType.ROAR;
+                // A Horned Reaper that leaves roars once as it starts to leave (DK II 0x474CC0), then stands
+                targetState = currentState == Creature.AnimationType.ROAR && isPlaying(state, 1)
+                        ? Creature.AnimationType.ROAR : Creature.AnimationType.STAND_STILL;
             } else {
                 TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
                 if (taskComponent != null && taskComponent.taskType == TaskType.GAMBLE) {

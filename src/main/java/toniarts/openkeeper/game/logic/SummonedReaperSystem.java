@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.Creature;
 
 /**
  * Keeps the summoned Horned Reapers. The keeper pays nothing for the first 50
@@ -164,9 +165,10 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
         setSummonedReaper(entityId, summonedReaper, SummonedReaper.NOT_YET, gameTime);
 
-        // He's done, nothing more to do or go to
+        // He's done, nothing more to do or go to. He roars once as he starts to leave (DK II 0x474CC0)
         ICreatureController creatureController = creaturesController.createController(entityId);
         creatureController.unassingCurrentTask();
+        creatureController.playAnimation(Creature.AnimationType.ROAR);
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, Navigation.class);
     }
