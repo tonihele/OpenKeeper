@@ -24,8 +24,10 @@ import java.lang.System.Logger.Level;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicLong;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -65,10 +67,10 @@ public abstract class AbstractTask implements Task {
      * Get the non-stop execution duration of a creature
      *
      * @param creature the executing creature
-     * @return the execution duration
+     * @return the execution duration, 0 if the creature isn't assigned
      */
     protected float getExecutionDuration(ICreatureController creature) {
-        return assignees.get(creature);
+        return assignees.getOrDefault(creature, 0f);
     }
 
     /**
@@ -79,6 +81,26 @@ public abstract class AbstractTask implements Task {
      */
     protected void setExecutionDuration(ICreatureController creature, float duration) {
         assignees.put(creature, duration);
+    }
+
+    /**
+     * Tells whether a creature working on this task is due its next once a
+     * second work step, and if so, marks the step as done. The steps are timed
+     * from the start of the work, so they stay a second apart however often
+     * the task is executed
+     *
+     * @param creature the executing creature
+     * @param executionDuration the non-stop execution duration of the creature
+     * @return true if the creature should do its work step now
+     */
+    protected boolean isWorkStepDue(ICreatureController creature, float executionDuration) {
+        float lastStep = getExecutionDuration(creature);
+        if (executionDuration - lastStep < 1.0f) {
+            return false;
+        }
+
+        setExecutionDuration(creature, lastStep + 1.0f);
+        return true;
     }
 
     @Override
@@ -162,7 +184,18 @@ public abstract class AbstractTask implements Task {
         }
 
         // Path find
-        return (navigationService.findPath(WorldUtils.vectorToPoint(creature.getPosition()), targetTile, creature) != null);
+        return navigationService.isReachable(WorldUtils.vectorToPoint(creature.getPosition()), targetTile, creature);
+    }
+
+    /**
+     * Whether the task can be done from the given tile next to it. Any tile
+     * the creature can stand on will do, unless the task says otherwise
+     *
+     * @param p the tile next to the task location
+     * @return true if the task can be done from there
+     */
+    protected boolean isWorkSpot(Point p) {
+        return true;
     }
 
     /**
@@ -173,21 +206,24 @@ public abstract class AbstractTask implements Task {
      * @return task location next to the wanted tile
      */
     protected Vector2f getAccessibleTargetNextToLocation(ICreatureController creature) {
-        List<Point> accessibleTiles = new ArrayList<>();
+        // The same spot comes up from several sides, each one costs a path search below (#671)
+        Set<Point> accessibleSpots = new LinkedHashSet<>();
         for (Point taskPerformLocation : WorldUtils.getSurroundingTiles(mapController.getMapData(), getTaskLocation(), false)) {
             for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), getTaskLocation(), false)) {
                 if (p.equals(getTaskLocation())) {
                     continue;
                 }
 
-                if (!navigationService.isAccessible(mapController.getMapData().getTile(p), mapController.getMapData().getTile(taskPerformLocation), creature)) {
+                if (!navigationService.isAccessible(mapController.getMapData().getTile(p), mapController.getMapData().getTile(taskPerformLocation), creature)
+                        || !isWorkSpot(p)) {
                     continue;
                 }
 
-                accessibleTiles.add(p);
+                accessibleSpots.add(p);
             }
         }
 
+        List<Point> accessibleTiles = new ArrayList<>(accessibleSpots);
         if (accessibleTiles.isEmpty()) {
             return null;
         }

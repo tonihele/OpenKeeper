@@ -11,6 +11,9 @@ uniform vec4 m_TintOverlay;
 uniform float m_MinLight;
 uniform float m_RockFloor;
 uniform float m_AmbientScale;
+#ifdef MESH_CENTER
+uniform vec3 m_MeshCenter;
+#endif
 #ifdef ANIMATED_TILES
 uniform float g_Time;
 uniform int m_NumberOfTiles;
@@ -45,6 +48,7 @@ attribute vec2 inTexCoord;
 varying vec2 texCoord;
 varying vec3 vVertexColor;
 varying vec3 vOverlay;
+varying vec3 vGlow;
 
 void main() {
     vec4 modelSpacePos = vec4(inPosition, 1.0);
@@ -62,8 +66,8 @@ void main() {
 #ifdef AMBIENT_MAP
     // Texel centres sit at tile + 0.5, so linear filtering blends the
     // ambient of neighbouring tiles across each tile (stored halved). The
-    // alpha channel holds the tile's explored flag, blended the same way: a
-    // vertex touching an unexplored tile is partly (or wholly) unexplored.
+    // alpha holds the lighting reveal flag (exploration or Sight of Evil): a
+    // vertex touching unrevealed ground is partly (or wholly) darkened.
     // Tile i is centred on world coordinate i (not i + 0.5), hence the shift
     vec4 tileData = textureLod(m_AmbientMap, (worldPos.xz + 0.5) / m_AmbientMapSize, 0.0);
     vec3 tileAmbient = tileData.rgb * 2.0 * m_AmbientScale;
@@ -103,7 +107,14 @@ void main() {
         // not reveal unexplored ground; only the claim-scan glow and the
         // cursor do
         float visibility = (flags & 2) != 0 ? 1.0 : explored;
-        vec3 contribution = visibility * dkPointLightContribution(worldPos, worldNormal, posRadius.xyz,
+        vec3 contribution;
+#ifdef MESH_CENTER
+        if ((flags & 32) != 0) {
+            contribution = visibility * dkMeshCenterLightContribution(worldPos, worldNormal, m_MeshCenter,
+                    posRadius.xyz, posRadius.w, colorIntensity.rgb, colorIntensity.w);
+        } else
+#endif
+        contribution = visibility * dkPointLightContribution(worldPos, worldNormal, posRadius.xyz,
                 posRadius.w, colorIntensity.rgb, colorIntensity.w, (flags & 1) != 0);
         if ((flags & 8) != 0) {
             // How far into its own colour this torch lights the vertex, 0..1 (measured before the edge tint)
@@ -139,4 +150,5 @@ void main() {
     }
     vOverlay = m_TintOverlay.rgb;
     vVertexColor = lit;
+    vGlow = vec3(0.0);
 }
