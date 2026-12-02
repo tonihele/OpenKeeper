@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.data.Keeper;
 
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.trigger.TriggerActionData;
@@ -50,6 +51,7 @@ class PlayerTriggerControlAudienceTest {
     private static final int TRIGGER_ID = 10;
 
     private final List<String> calls = new ArrayList<>();
+    private Keeper localKeeper;
 
 
     @Test
@@ -75,6 +77,16 @@ class PlayerTriggerControlAudienceTest {
     }
 
     @Test
+    void aHeroTreeLeavesTheViewOfAKeeperWhoPossessesACreature() {
+        localKeeper = new Keeper(false, Player.KEEPER1_ID);
+        localKeeper.setPossession(true);
+
+        run(Player.GOOD_PLAYER_ID, PresentationActionFixtures.setWidescreen(TRIGGER_ID, true));
+
+        assertEquals(List.of(), calls);
+    }
+
+    @Test
     void speechInAKeepersOwnTreeStaysWithThatKeeper() {
         run(Player.KEEPER1_ID, PresentationActionFixtures.playSpeech(TRIGGER_ID, 55));
 
@@ -93,7 +105,11 @@ class PlayerTriggerControlAudienceTest {
         Map<Integer, Trigger> triggers = new HashMap<>();
         triggers.put(TRIGGER_ID, action);
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> method.getName().equals("getTriggers") ? triggers : null);
-        ILevelInfo levelInfo = stub(ILevelInfo.class, (method, args) -> method.getName().equals("getLevelData") ? kwdFile : null);
+        ILevelInfo levelInfo = stub(ILevelInfo.class, (method, args) -> switch (method.getName()) {
+            case "getLevelData" -> kwdFile;
+            case "getPlayer" -> localKeeper != null && localKeeper.getId() == (Short) args[0] ? localKeeper : null;
+            default -> null;
+        });
         PlayerService playerService = stub(PlayerService.class, (method, args) -> {
             calls.add(method.getName() + ":" + args[args.length - 1]);
             return null;

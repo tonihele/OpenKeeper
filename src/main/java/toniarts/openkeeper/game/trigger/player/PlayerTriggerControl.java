@@ -360,7 +360,7 @@ public class PlayerTriggerControl extends TriggerControl {
 
     private void followCameraPath(TriggerActionData trigger) { // gui part. Only for keeper x
         ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
-        if (ap == null || isPossessing(playerId)) {
+        if (ap == null || isPossessing(getAudienceId())) {
             return;
         }
         playerService.doTransition(trigger.getUserData("pathId", short.class), WorldUtils.ActionPointToVector3f(ap), getAudienceId());
@@ -381,7 +381,7 @@ public class PlayerTriggerControl extends TriggerControl {
 
     private void rotateAroundActionPoint(TriggerActionData trigger) { // AP part
         ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
-        if (ap == null || isPossessing(playerId)) {
+        if (ap == null || isPossessing(getAudienceId())) {
             return;
         }
         boolean isRelative = trigger.getUserData("available", short.class) == 0;
@@ -405,7 +405,7 @@ public class PlayerTriggerControl extends TriggerControl {
     }
 
     private void setWidescreenMode(TriggerActionData trigger) { // Info part
-        if (isPossessing(playerId)) {
+        if (isPossessing(getAudienceId())) {
             return;
         }
         boolean available = trigger.getUserData("available", short.class) != 0;
