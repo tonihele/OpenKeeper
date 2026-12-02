@@ -1550,11 +1550,16 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void updatePlayerInformation() {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
         Element window = hud.findElementById("statistics");
-        if (window == null || !window.isVisible() || keeperCreatures == null) {
+        if (keeperCreatures == null) {
             return;
         }
+
+        // Taken in while the window is hidden too, or the changes pile up in the sets
         keeperCreatures.applyChanges();
         keeperTraps.applyChanges();
+        if (window == null || !window.isVisible()) {
+            return;
+        }
         GameClientState gameState = state.stateManager.getState(GameClientState.class);
         short impId = state.getKwdFile().getImp().getCreatureId();
         List<String[]> rows = new ArrayList<>();
