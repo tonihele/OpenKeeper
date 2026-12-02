@@ -1719,7 +1719,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     /**
      * A worker takes a trap or door blueprint job away from another one only
-     * when no blueprint job is free for it (DKII.EXE 0x464A80)
+     * when no blueprint job is free for it (DKII.EXE 0x464A80). A free one it
+     * can't be given doesn't count
      *
      * @param tasks the tasks left to hand out
      * @param taken the full task the worker wants
@@ -1727,7 +1728,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     private static boolean isFreeBlueprintJobLeft(List<TaskWorkerPriority> tasks, TaskWorkerPriority taken) {
         return isBlueprintJob(taken.task) && tasks.stream().anyMatch(other -> other.creature == taken.creature
-                && isBlueprintJob(other.task) && !other.task.isFull());
+                && isBlueprintJob(other.task) && !other.task.isFull() && other.task.canAssign(other.creature));
     }
 
     private static boolean isBlueprintJob(Task task) {

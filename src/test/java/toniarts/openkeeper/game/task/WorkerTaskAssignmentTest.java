@@ -257,6 +257,28 @@ class WorkerTaskAssignmentTest {
     }
 
     @Test
+    void blueprintJobIsTakenFromAnotherWorkerWhenTheFreeOneCantBeReached() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        Task held = task(new Point(5, 10), creature -> true);
+        TestTask heldHandler = (TestTask) Proxy.getInvocationHandler(held);
+        heldHandler.assignees.set(3);
+        heldHandler.makesRoom = true;
+        heldHandler.taskType = TaskType.FETCH_TRAP_CRATE;
+        Task unreachable = task(new Point(15, 10), creature -> false);
+        ((TestTask) Proxy.getInvocationHandler(unreachable)).taskType = TaskType.FETCH_DOOR_CRATE;
+        taskManager.addTask(PLAYER_ID, held);
+        taskManager.addTask(PLAYER_ID, unreachable);
+        List<Boolean> results = new ArrayList<>();
+        taskManager.addToUnemployedWorkerQueue(imp(new Point(4, 10)), results::add);
+
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(List.of(Boolean.TRUE), results);
+        assertEquals(1, heldHandler.assignees.get());
+    }
+
+    @Test
     void workerOnItsWayClaimsTheFloorThatDiggingHasLeft() {
 
         // An imp walking to its digging steps on dug floor: it claims it there and lets go of the digging, which
