@@ -29,8 +29,8 @@ import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.util.BufferUtils;
 import java.nio.FloatBuffer;
+import java.nio.IntBuffer;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 
 /**
@@ -126,7 +126,8 @@ final class CreatureTrail {
         if (geometry.getParent() != parent) {
             parent.attachChild(geometry);
         }
-        geometry.setMesh(createMesh(history, runLengths, color));
+        fillMesh(geometry.getMesh(), history, runLengths, color);
+        geometry.updateModelBound();
     }
 
     /**
@@ -139,45 +140,63 @@ final class CreatureTrail {
     }
 
     /**
-     * Builds the strips of the trail
+     * Builds the strips of the trail into the mesh. The trail is drawn anew on
+     * every frame, so the buffers of the mesh are refilled while they are big
+     * enough
      *
+     * @param mesh the mesh to fill
      * @param history the positions of the points, the newest frame first
      * @param runLengths how many points each run has, in the order of the
      * points
      * @param color the colour of the trail
-     * @return the mesh
      */
-    static Mesh createMesh(List<Vector3f[]> history, int[] runLengths, ColorRGBA color) {
+    static void fillMesh(Mesh mesh, List<Vector3f[]> history, int[] runLengths, ColorRGBA color) {
         int frames = history.size();
         int count = frames > 0 ? history.getFirst().length : 0;
-        Vector3f[] positions = new Vector3f[frames * count];
-        ColorRGBA[] colors = new ColorRGBA[frames * count];
+        FloatBuffer positions = getFloatBuffer(mesh, VertexBuffer.Type.Position, frames * count * 3);
+        FloatBuffer colors = getFloatBuffer(mesh, VertexBuffer.Type.Color, frames * count * 4);
         for (int frame = 0; frame < frames; frame++) {
             ColorRGBA frameColor = color.mult((frames - frame) / (float) frames * 0.5f);
-            for (int point = 0; point < count; point++) {
-                positions[frame * count + point] = history.get(frame)[point];
-                colors[frame * count + point] = frameColor;
+            for (Vector3f position : history.get(frame)) {
+                positions.put(position.x).put(position.y).put(position.z);
+                colors.put(frameColor.r).put(frameColor.g).put(frameColor.b).put(frameColor.a);
             }
         }
 
-        List<Integer> indices = new ArrayList<>();
+        int indexCount = 0;
+        for (int runLength : runLengths) {
+            indexCount += Math.max(runLength - 1, 0) * Math.max(frames - 1, 0) * 6;
+        }
+        IntBuffer indices = mesh.getBuffer(VertexBuffer.Type.Index) != null
+                ? (IntBuffer) mesh.getBuffer(VertexBuffer.Type.Index).getData() : null;
+        if (indices == null || indices.capacity() < indexCount) {
+            indices = BufferUtils.createIntBuffer(indexCount);
+        }
+        indices.clear();
         int start = 0;
         for (int runLength : runLengths) {
             for (int frame = 0; frame < frames - 1; frame++) {
                 for (int point = start; point < start + runLength - 1; point++) {
                     int corner = frame * count + point;
-                    indices.addAll(Arrays.asList(corner, corner + 1, corner + count + 1, corner, corner + count + 1, corner + count));
+                    indices.put(corner).put(corner + 1).put(corner + count + 1).put(corner).put(corner + count + 1).put(corner + count);
                 }
             }
             start += runLength;
         }
 
-        Mesh mesh = new Mesh();
-        mesh.setBuffer(VertexBuffer.Type.Position, 3, BufferUtils.createFloatBuffer(positions));
-        mesh.setBuffer(VertexBuffer.Type.Color, 4, BufferUtils.createFloatBuffer(colors));
-        mesh.setBuffer(VertexBuffer.Type.Index, 3, BufferUtils.createIntBuffer(indices.stream().mapToInt(Integer::intValue).toArray()));
+        mesh.setBuffer(VertexBuffer.Type.Position, 3, positions.flip());
+        mesh.setBuffer(VertexBuffer.Type.Color, 4, colors.flip());
+        mesh.setBuffer(VertexBuffer.Type.Index, 3, indices.flip());
         mesh.updateBound();
-        return mesh;
+    }
+
+    private static FloatBuffer getFloatBuffer(Mesh mesh, VertexBuffer.Type type, int size) {
+        VertexBuffer buffer = mesh.getBuffer(type);
+        FloatBuffer data = buffer != null ? (FloatBuffer) buffer.getData() : null;
+        if (data == null || data.capacity() < size) {
+            data = BufferUtils.createFloatBuffer(size);
+        }
+        return data.clear();
     }
 
     private Node findAnimation(Spatial creature) {

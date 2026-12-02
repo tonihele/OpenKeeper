@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Mesh;
 import com.jme3.scene.VertexBuffer;
@@ -25,6 +26,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertSame;
 
 /**
  * DK II's trail strips (0x5A14E0)
@@ -35,7 +37,7 @@ class CreatureTrailTest {
     void eachRunIsAStripThroughItsPointsOverTheFrames() {
 
         // A run of three points and a run of two, over three frames
-        Mesh mesh = CreatureTrail.createMesh(frames(3, 5), new int[]{3, 2}, CreatureTrail.SPEED_BLUR);
+        Mesh mesh = mesh(frames(3, 5), new int[]{3, 2}, CreatureTrail.SPEED_BLUR);
 
         // Two quads a frame step for the first run, one for the second, two frame steps
         assertEquals((2 + 1) * 2 * 2, mesh.getTriangleCount());
@@ -44,7 +46,7 @@ class CreatureTrailTest {
 
     @Test
     void theNewestFrameIsTheBrightest() {
-        Mesh mesh = CreatureTrail.createMesh(frames(CreatureTrail.FRAMES, 2), new int[]{2}, CreatureTrail.SPEED_BLUR);
+        Mesh mesh = mesh(frames(CreatureTrail.FRAMES, 2), new int[]{2}, CreatureTrail.SPEED_BLUR);
         FloatBuffer colors = (FloatBuffer) mesh.getBuffer(VertexBuffer.Type.Color).getData();
 
         // (0, 0.35, 0.35) times half of (6 - age) / 6, nothing in red or alpha
@@ -58,7 +60,7 @@ class CreatureTrailTest {
 
     @Test
     void theAttackTrailIsMagenta() {
-        Mesh mesh = CreatureTrail.createMesh(frames(CreatureTrail.FRAMES, 2), new int[]{2}, CreatureTrail.ATTACK);
+        Mesh mesh = mesh(frames(CreatureTrail.FRAMES, 2), new int[]{2}, CreatureTrail.ATTACK);
         FloatBuffer colors = (FloatBuffer) mesh.getBuffer(VertexBuffer.Type.Color).getData();
 
         // (0.5, 0, 0.35) times half of (6 - age) / 6
@@ -70,12 +72,31 @@ class CreatureTrailTest {
 
     @Test
     void oneFrameIsNoTrailYet() {
-        assertEquals(0, CreatureTrail.createMesh(frames(1, 4), new int[]{4}, CreatureTrail.SPEED_BLUR).getTriangleCount());
+        assertEquals(0, mesh(frames(1, 4), new int[]{4}, CreatureTrail.SPEED_BLUR).getTriangleCount());
     }
 
     @Test
     void aRunOfOnePointIsNoStrip() {
-        assertEquals(2 * 2, CreatureTrail.createMesh(frames(3, 3), new int[]{1, 2}, CreatureTrail.SPEED_BLUR).getTriangleCount());
+        assertEquals(2 * 2, mesh(frames(3, 3), new int[]{1, 2}, CreatureTrail.SPEED_BLUR).getTriangleCount());
+    }
+
+    @Test
+    void theMeshIsRefilledInItsOwnBuffersAsTheTrailGrows() {
+        Mesh mesh = mesh(frames(CreatureTrail.FRAMES, 4), new int[]{4}, CreatureTrail.SPEED_BLUR);
+        Object positions = mesh.getBuffer(VertexBuffer.Type.Position).getData();
+
+        // A shorter trail fits the buffers that are there
+        CreatureTrail.fillMesh(mesh, frames(2, 4), new int[]{4}, CreatureTrail.SPEED_BLUR);
+
+        assertSame(positions, mesh.getBuffer(VertexBuffer.Type.Position).getData());
+        assertEquals(3 * 2, mesh.getTriangleCount());
+        assertEquals(8, mesh.getVertexCount());
+    }
+
+    private static Mesh mesh(List<Vector3f[]> history, int[] runLengths, ColorRGBA color) {
+        Mesh mesh = new Mesh();
+        CreatureTrail.fillMesh(mesh, history, runLengths, color);
+        return mesh;
     }
 
     private static List<Vector3f[]> frames(int frames, int points) {
