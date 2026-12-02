@@ -80,6 +80,12 @@ class CreatureFightStartTest {
         stateMachine.changeState(CreatureState.FIGHT);
 
         assertEquals(2, told.size());
+
+        // A Combat Pit bout is no news
+        stateMachine.changeState(CreatureState.COMBAT_PIT);
+        stateMachine.changeState(CreatureState.FIGHT);
+
+        assertEquals(2, told.size());
     }
 
 }

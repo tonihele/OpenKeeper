@@ -387,9 +387,10 @@ public enum CreatureState implements State<ICreatureController> {
 
             // The keeper hears of each fight its creatures start (DK II 0x45EB20). DK II swings and casts within its
             // fight state, so coming back from a swing or a spell is no news. Nor is a spell on a friend or on a dead
-            // body, DK II's fight mode 3 (CCreature+0x529, set by 0x45CB00), which here goes through the spell too
+            // body, DK II's fight mode 3 (CCreature+0x529, set by 0x45CB00), which here goes through the spell too.
+            // A Combat Pit bout is no news either: DK II's pit states never switch to the fight state 0x45EB20 runs
             CreatureState previous = entity.getStateMachine().getPreviousState();
-            if (previous != MELEE_ATTACK && previous != CAST_SPELL) {
+            if (previous != MELEE_ATTACK && previous != CAST_SPELL && previous != COMBAT_PIT) {
                 EventBus.publish(ServerEvents.KEEPER_ATTACKED, new KeeperAttacked(entity.getOwnerId(), KeeperAttacked.Target.CREATURE,
                         entity.getCreatureCoordinates()));
             }
