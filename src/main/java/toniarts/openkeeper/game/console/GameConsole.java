@@ -303,14 +303,11 @@ public final class GameConsole {
         }
 
         Path file = new SaveGameFolder().getFile(name);
-        SaveGame saveGame;
         try {
-            saveGame = SaveGame.read(file);
+            stateManager.getState(PlayerState.class).loadGame(SaveGame.read(file));
         } catch (IOException | RuntimeException ex) {
             console.outputError("Failed to load " + file + ": " + ex);
-            return;
         }
-        stateManager.getState(PlayerState.class).loadGame(saveGame);
     }
 
     private boolean showHelpMessage() {

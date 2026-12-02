@@ -789,15 +789,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     private void loadGame(Path file) {
-        SaveGame saveGame;
         try {
-            saveGame = SaveGame.read(file);
+            state.loadGame(SaveGame.read(file));
         } catch (IOException | RuntimeException ex) {
             logger.log(Level.ERROR, "Failed to load " + file + "!", ex);
             showSystemMessage(ex.getMessage());
-            return;
         }
-        state.loadGame(saveGame);
     }
 
     /**
