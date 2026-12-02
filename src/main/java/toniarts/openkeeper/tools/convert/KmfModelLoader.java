@@ -223,6 +223,11 @@ public final class KmfModelLoader implements AssetLoader {
         for (AnimControl control : controls.stream()
                 .filter(c -> c.getId() >= firstId && c.getId() < firstId + 1000 && spriteChildren.containsKey(c.getSprite()))
                 .sorted(Comparator.comparingInt(AnimControl::getId)).toList()) {
+
+            // An id may be listed more than once, the first one counts, as for the control points
+            if (control.getId() == previousId) {
+                continue;
+            }
             if (!points.isEmpty()) {
                 points.append(control.getId() == previousId + 1 ? ',' : ';');
             }
