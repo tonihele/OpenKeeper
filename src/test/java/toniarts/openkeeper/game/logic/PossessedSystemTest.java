@@ -22,16 +22,26 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.SpeedBlur;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
+import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -44,6 +54,7 @@ class PossessedSystemTest {
     private int swings;
     private int releases;
     private final List<String> possessions = new ArrayList<>();
+    private double gameTime;
 
     private <T> T stub(Class<T> type, Function<String, Object> answer) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[] {type},
@@ -51,6 +62,10 @@ class PossessedSystemTest {
     }
 
     private PossessedSystem system(Runnable onSwing) {
+        return system(onSwing, List.of());
+    }
+
+    private PossessedSystem system(Runnable onSwing, List<IPlayerController> players) {
         ICreatureController controller = stub(ICreatureController.class, name -> {
             if ("setPossession".equals(name)) {
                 releases++;
@@ -67,9 +82,12 @@ class PossessedSystemTest {
                     if ("setPossession".equals(method.getName())) {
                         possessions.add(args[0] + "/" + args[1]);
                     }
+                    if ("getGameTimer".equals(method.getName())) {
+                        return (IGameTimer) () -> gameTime;
+                    }
                     return null;
                 });
-        return new PossessedSystem(List.of(), entityData, game, creatures);
+        return new PossessedSystem(players, entityData, game, creatures);
     }
 
     private EntityId possessed(boolean attackHeld, double attackPressTime) {
@@ -86,6 +104,21 @@ class PossessedSystemTest {
 
         assertEquals(1, swings);
         assertFalse(entityData.getComponent(creature, Possessed.class).isAttackPending());
+    }
+
+    @Test
+    void speedBlurOfAPossessedCreatureWearsOff() {
+        EntityId creature = possessed(false, Double.NaN);
+        entityData.setComponent(creature, new SpeedBlur(10));
+        PossessedSystem system = system(() -> { });
+
+        gameTime = 9;
+        system.processTick(0.1f);
+        assertNotNull(entityData.getComponent(creature, SpeedBlur.class));
+
+        gameTime = 10;
+        system.processTick(0.1f);
+        assertNull(entityData.getComponent(creature, SpeedBlur.class));
     }
 
     @Test
@@ -159,5 +192,27 @@ class PossessedSystemTest {
         system.processTick(0.5f);
 
         assertEquals(1, releases);
+    }
+
+    @Test
+    void groupRequestSurvivesTheManaCheck() {
+        Keeper keeper = new Keeper(false, (short) 2);
+        PlayerManaControl manaControl = new PlayerManaControl(keeper,
+                Map.of(MiscType.MAXIMUM_MANA_THRESHOLD, TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
+        keeper.setMana(1000);
+        IPlayerController player = stub(IPlayerController.class, name -> switch (name) {
+            case "getKeeper" -> keeper;
+            case "getManaControl" -> manaControl;
+            default -> null;
+        });
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new Possessed(10, 0, false, 0.5, true), new Owner((short) 2, (short) 2));
+        List<Boolean> groupAtSwing = new ArrayList<>();
+
+        system(() -> groupAtSwing.add(entityData.getComponent(creature, Possessed.class).attackGroup), List.of(player))
+                .processTick(1f);
+
+        assertEquals(0, releases);
+        assertEquals(List.of(true), groupAtSwing);
     }
 }
