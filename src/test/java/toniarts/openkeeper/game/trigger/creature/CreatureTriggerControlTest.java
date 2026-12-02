@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.trigger.creature;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
@@ -26,11 +28,14 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
+import toniarts.openkeeper.game.trigger.TriggerActionData;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Trigger;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.TriggerFixtures;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -57,6 +62,26 @@ class CreatureTriggerControlTest {
 
         // A dead creature has no Owner component, asking for its owner would throw
         pollEvents(control(), creature(true, (short) -1));
+    }
+
+    @Test
+    void treeStopsWithTheCreatureRemovedFromTheMap() throws Exception {
+        CreatureTriggerControl control = control();
+        List<String> calls = new ArrayList<>();
+        Method setThing = AbstractThingTriggerControl.class.getDeclaredMethod("setThing", Object.class);
+        setThing.setAccessible(true);
+        setThing.invoke(control, proxy(ICreatureController.class, (method, args) -> {
+            calls.add(method.getName());
+            return null;
+        }));
+
+        control.doAction(new TriggerActionData(2, null, TriggerAction.ActionType.REMOVE_FROM_MAP));
+
+        // Not armed, the tree isn't walked again and the creature isn't asked whether it is dead
+        Method isArmed = AbstractThingTriggerControl.class.getDeclaredMethod("isArmed");
+        isArmed.setAccessible(true);
+        assertFalse((Boolean) isArmed.invoke(control));
+        assertEquals(List.of("removeFromMap"), calls);
     }
 
     private CreatureTriggerControl control() {

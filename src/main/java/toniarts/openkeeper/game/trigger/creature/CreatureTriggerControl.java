@@ -258,6 +258,9 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
 
             case REMOVE_FROM_MAP:
                 instanceControl.removeFromMap();
+
+                // The creature is gone, its tree is done with it: no death event and no more actions on it
+                setTreeArmed(false);
                 return true;
 
             case SET_FIGHT_FLAG:
