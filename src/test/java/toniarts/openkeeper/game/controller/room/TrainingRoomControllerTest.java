@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.controller.room;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -49,7 +51,7 @@ class TrainingRoomControllerTest {
 
     @Test
     void dummiesFaceTileSeededRandomDirections() {
-        java.util.Map<Point, Float> rotations = new java.util.HashMap<>();
+        Map<Point, Float> rotations = new HashMap<>();
         EntityData entityData = new DefaultEntityData();
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(),
