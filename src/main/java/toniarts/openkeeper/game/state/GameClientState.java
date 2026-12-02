@@ -762,10 +762,13 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onTileFlash(List<Point> points, boolean enabled, short keeperId) {
+
+            // The list may be the server's own, it is read later on the render thread
+            List<Point> flashed = List.copyOf(points);
             app.enqueue(() -> {
                 PlayerMapViewState mapViewState = playerMapViewState;
                 if (mapViewState != null) {
-                    mapViewState.onTileFlash(points, enabled, keeperId);
+                    mapViewState.onTileFlash(flashed, enabled, keeperId);
                 }
             });
         }

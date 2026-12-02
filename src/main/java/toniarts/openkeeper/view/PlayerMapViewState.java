@@ -363,13 +363,17 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     public void onTilesChange(List<Point> updatedTiles) {
 
         // We are called from the game logic (or network) thread, the fog of
-        // war belongs to the render thread
-        app.enqueue(() -> fogOfWarController.onTileOwnerChanged(updatedTiles));
+        // war belongs to the render thread. In single player the list can be
+        // the room's own, which the logic thread may change before the render
+        // thread gets to it, so it is copied here
+        List<Point> tiles = List.copyOf(updatedTiles);
+        app.enqueue(() -> fogOfWarController.onTileOwnerChanged(tiles));
     }
 
     @Override
     public void onBuild(short keeperId, List<Point> tiles) {
-        app.enqueue(() -> fogOfWarController.onRoomBuilt(keeperId, tiles));
+        List<Point> built = List.copyOf(tiles);
+        app.enqueue(() -> fogOfWarController.onRoomBuilt(keeperId, built));
     }
 
     @Override
@@ -396,7 +400,8 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
-        app.enqueue(() -> fogOfWarController.revealActionPointTiles(points, explore));
+        List<Point> revealed = List.copyOf(points);
+        app.enqueue(() -> fogOfWarController.revealActionPointTiles(revealed, explore));
     }
 
     @Override
