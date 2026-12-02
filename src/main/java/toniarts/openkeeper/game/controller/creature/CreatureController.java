@@ -78,6 +78,7 @@ import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Senses;
+import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -326,6 +327,10 @@ public final class CreatureController extends EntityController implements ICreat
             enemyInReach = null;
         }
 
+        if (fighter && sidestepFromTrap()) {
+            return true;
+        }
+
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
         // its target, wherever it is (0x45EC80)
         if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
@@ -467,6 +472,47 @@ public final class CreatureController extends EntityController implements ICreat
                 || isHealthAtCriticalLevel() ? threat : getOurThreat();
         return threatToUs - threatCaused > fear && (getFellowFighters() == 0
                 || creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE));
+    }
+
+    /**
+     * Outside a fight, a creature scared by a thing that is not a creature, a
+     * trap, takes one random step away from it when it is near, and doesn't
+     * flee or withdraw (DK II 0x488930)
+     *
+     * @return true if we are on the step
+     */
+    private boolean sidestepFromTrap() {
+        if (entityData.getComponent(entityId, Sidestep.class) != null) {
+            if (!isStopped()) {
+                return true;
+            }
+            entityData.removeComponent(entityId, Sidestep.class);
+        }
+        if (entityData.getComponent(entityId, Fearless.class) != null || isCombatPitFighter()
+                || stateMachine.isInState(CreatureState.FIGHT) || getAttackTarget() != null || !isThreatTooHigh()) {
+            return false;
+        }
+
+        // The strongest of what scares us
+        Point ourLocation = getCreatureCoordinates();
+        EntityId strongest = null;
+        for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
+            if (isEnemy(entity) && isThreat(entity) && ThreatSource.isThreateningUs(entityData, entity, entityId)
+                    && (strongest == null || getThreat(entity) > getThreat(strongest))) {
+                strongest = entity;
+            }
+        }
+        IMapTileInformation tile = strongest != null ? entityPositionLookup.getEntityLocation(strongest) : null;
+        if (tile == null || !ThreatSource.isSidestepThreat(entityData, strongest, tile.getLocation().distance(ourLocation))) {
+            return false;
+        }
+        Optional<Point> destination = createFleeDestinationFinder(ourLocation).findRunningFrom(ourLocation, tile.getLocation(), 5);
+        if (destination.isEmpty()) {
+            return false;
+        }
+        createNavigation(ourLocation, destination.get(), null);
+        entityData.setComponent(entityId, new Sidestep(destination.get()));
+        return true;
     }
 
     @Override
