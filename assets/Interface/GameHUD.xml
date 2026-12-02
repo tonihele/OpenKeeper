@@ -234,11 +234,11 @@
                         <panel valign="center" backgroundImage="Textures/GUI/Map/map.png" childLayout="absolute-inside"
                                    imageMode="resize:0,112,0,0,0,112,0,110,0,112,0,0" filter="true">
                             <!-- Query pointer -->
-                            <panel x="0" y="0" width="64px" height="64px" visibleToMouse="true">
-                                <interact onClick="playButtonSound(GUI_BUTTON_INFO)"/>
+                            <panel id="query_0" x="0" y="0" width="64px" height="64px" visibleToMouse="true">
+                                <interact onClick="select(query,0)"/>
                                 <effect>
                                     <onHover name="imageOverlay" filename="Textures/GUI/Map/mapbf-00.png" post="true"/>
-                                    <onClick name="imageOverlay" filename="Textures/GUI/Map/selected-mapbf-00.png" post="true"/>
+                                    <onCustom name="imageOverlay" customKey="select" filename="Textures/GUI/Map/selected-mapbf-00.png" post="true" neverStopRendering="true"/>
                                     <onHover name="hint" hintText="${menu.1803}" hintDelay="200" />
                                     <onHover name="simpleHintEx" hintText="${menu.1804}" targetElement="tooltip" />
                                     <onEndHover name="simpleHintEx" hintText="" targetElement="tooltip" />
