@@ -894,6 +894,21 @@ class ShotsControllerTest {
         assertEquals(100, entityData.getComponent(target, SpeedChange.class).endTime, DELTA);
     }
 
+    @Test
+    void webPassesOverACreaturePickedUpThisTick() {
+        EntityId target = createWalker(ENEMY_ID, 10, 10.5f);
+        // Still in the position lookup, but picked up so it has no position
+        EntityId pickedUp = createWalker(ENEMY_ID, 10, 10);
+        entityData.removeComponent(pickedUp, Position.class);
+        pickedUpThings.add(pickedUp);
+        gameTime = 5;
+
+        hitWithWeb(createWalker(PLAYER_ID, 10, 8), target);
+
+        assertSlowed(target);
+        assertNull(entityData.getComponent(pickedUp, SpeedChange.class));
+    }
+
     private void hitWithWeb(EntityId maiden, EntityId target) {
         shotsController.fireShot(ShotFixtures.WEB_ID, 15, 2, PLAYER_ID, new Vector3f(10, 1, 10), target, maiden, 8);
 
