@@ -38,6 +38,7 @@ import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.CombatPitFixtures.pitRoom;
 
@@ -96,7 +97,12 @@ class CombatPitControllerTest {
         EntityId fighter = creature(entityData, Player.KEEPER2_ID, false);
         pit.addFighter(fighter, new Point(3, 3));
         assertTrue(pit.isFightOn());
-        assertEquals(10, entityData.getComponent(pit.getEntityId(), CombatPitFight.class).lastFightTime);
+        CombatPitFight seen = entityData.getComponent(pit.getEntityId(), CombatPitFight.class);
+        assertEquals(10, seen.lastFightTime);
+
+        // Asked again in the same tick, the fight is not written again
+        assertTrue(pit.isFightOn());
+        assertSame(seen, entityData.getComponent(pit.getEntityId(), CombatPitFight.class));
 
         // Knocked out, the fight is over, but it was seen a moment ago
         entityData.setComponent(fighter, new Unconscious(11));

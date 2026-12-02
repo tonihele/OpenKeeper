@@ -127,7 +127,13 @@ public final class CombatPitController extends DoubleQuadController {
     public boolean isFightOn() {
         for (EntityId fighter : entityData.findEntities(new FieldFilter<>(CombatPitFighter.class, "pit", getEntityId()), CombatPitFighter.class)) {
             if (entityData.getComponent(fighter, Unconscious.class) == null && entityData.getComponent(fighter, InHand.class) == null) {
-                entityData.setComponent(getEntityId(), new CombatPitFight(gameTimer.getGameTime()));
+
+                // Written once a tick at most, the component is sent to the clients
+                double now = gameTimer.getGameTime();
+                CombatPitFight fight = entityData.getComponent(getEntityId(), CombatPitFight.class);
+                if (fight == null || fight.lastFightTime != now) {
+                    entityData.setComponent(getEntityId(), new CombatPitFight(now));
+                }
                 return true;
             }
         }
