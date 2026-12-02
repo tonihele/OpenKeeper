@@ -69,6 +69,7 @@ import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
+import toniarts.openkeeper.game.controller.room.storage.GoldDistribution;
 import toniarts.openkeeper.game.controller.room.storage.RoomGoldControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomLairControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
@@ -112,6 +113,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -263,16 +265,15 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
         } else {
 
-            // Distribute the gold
+            // Distribute the gold evenly over the stores
+            List<IntUnaryOperator> stores = new ArrayList<>();
             for (IRoomController roomController : mapController.getRoomControllers()) {
                 if (roomController.getRoomInstance().getOwnerId() == playerId && roomController.canStoreGold()) {
                     RoomGoldControl control = roomController.getObjectControl(ObjectType.GOLD);
-                    moneyLeft = control.addItem(moneyLeft, p);
-                    if (moneyLeft == 0) {
-                        break;
-                    }
+                    stores.add(gold -> control.addItem(gold, null));
                 }
             }
+            moneyLeft = Math.max(sum - GoldDistribution.distributeEvenly(sum, stores), 0);
         }
 
         // Add to the player
