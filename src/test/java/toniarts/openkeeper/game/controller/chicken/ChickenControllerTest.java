@@ -32,8 +32,8 @@ import toniarts.openkeeper.game.map.IMapData;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Player;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -45,25 +45,33 @@ class ChickenControllerTest {
     private static final short OTHER = 4;
 
     @Test
-    void ownSolidOtherNeutralAndMissingTilesAreChecked() {
-        assertFalse(ChickenController.isLostOnHatch(tile(OWNER), false, OWNER));
-        assertTrue(ChickenController.isLostOnHatch(tile(OTHER), false, OWNER));
-        assertTrue(ChickenController.isLostOnHatch(tile(Player.NEUTRAL_PLAYER_ID), false, OWNER));
-        assertTrue(ChickenController.isLostOnHatch(tile(OWNER), true, OWNER));
-        assertTrue(ChickenController.isLostOnHatch(null, false, OWNER));
+    void eggOnOwnLandHatches() {
+        assertTrue(hatches(tile(OWNER), false));
     }
 
     @Test
-    void eggOnForeignLandIsRemovedWithoutChicken() {
+    void eggOffOwnLandIsRemovedWithoutChicken() {
+        assertFalse(hatches(tile(OTHER), false));
+        assertFalse(hatches(tile(Player.NEUTRAL_PLAYER_ID), false));
+        assertFalse(hatches(tile(OWNER), true));
+        assertFalse(hatches(null, false));
+    }
+
+    /**
+     * Hatches an egg on the given tile
+     *
+     * @return true if the egg turned into a chicken, false if it was removed
+     */
+    private static boolean hatches(IMapTileInformation tile, boolean solid) {
         EntityData entityData = new DefaultEntityData();
         EntityId egg = entityData.createEntity();
         entityData.setComponent(egg, new Position(0, new Vector3f(2.5f, 0, 2.5f)));
         entityData.setComponent(egg, new Owner(OWNER, OWNER));
         List<EntityId> transformed = new ArrayList<>();
-        IMapData mapData = proxy(IMapData.class, (method, args) -> "getTile".equals(method) ? tile(OTHER) : null);
+        IMapData mapData = proxy(IMapData.class, (method, args) -> "getTile".equals(method) ? tile : null);
         IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
             case "getMapData" -> mapData;
-            case "isSolid" -> false;
+            case "isSolid" -> solid;
             default -> null;
         });
         IObjectsController objectsController = proxy(IObjectsController.class, (method, args) -> {
@@ -75,8 +83,9 @@ class ChickenControllerTest {
 
         new ChickenController(egg, entityData, null, null, null, null, objectsController, mapController).growIntoChicken();
 
-        assertTrue(transformed.isEmpty());
-        assertNull(entityData.getComponent(egg, Position.class));
+        boolean hatched = transformed.contains(egg);
+        assertEquals(hatched, entityData.getComponent(egg, Position.class) != null);
+        return hatched;
     }
 
     private static IMapTileInformation tile(short ownerId) {
