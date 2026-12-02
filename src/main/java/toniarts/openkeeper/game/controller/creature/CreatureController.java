@@ -2617,9 +2617,12 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
-        // A teleporting Imp does nothing else until it has landed (states 51 and 52)
+        // A teleporting Imp does nothing else until it has landed (states 51 and 52). One knocked out on the way doesn't
+        // land on the job
         Teleport teleport = entityData.getComponent(entityId, Teleport.class);
-        if (teleport != null) {
+        if (teleport != null && isUnconscious()) {
+            entityData.removeComponent(entityId, Teleport.class);
+        } else if (teleport != null) {
             continueTeleport(teleport);
             return;
         }
@@ -3921,6 +3924,9 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.setComponent(entityId, new Possessed(manaDrain, gameTimer.getGameTime()));
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, Navigation.class);
+
+        // Without its AI a teleporting Imp would never land, it stays where it is
+        entityData.removeComponent(entityId, Teleport.class);
         unassingCurrentTask();
     }
 

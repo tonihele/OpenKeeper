@@ -453,6 +453,19 @@ class CreatureSupportSpellTest {
     }
 
     @Test
+    void anImpPossessedOnTheWayStaysWhereItIs() {
+        assignJob(TaskType.DIG_TILE, new Vector2f(5, 8));
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.IS_DEFENSIVE, CreatureSpellFlag.IMP_TELEPORT,
+                CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.NONE);
+        controller.navigateToAssignedTask();
+
+        controller.setPossession(true);
+
+        assertNull(entityData.getComponent(us, Teleport.class));
+        assertEquals(new Vector3f(5, 0, 5), entityData.getComponent(us, Position.class).position);
+    }
+
+    @Test
     void anImpWalksToAJobTwoTilesAway() {
         assignJob(TaskType.DIG_TILE, new Vector2f(7, 7));
 
