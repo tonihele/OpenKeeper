@@ -585,6 +585,9 @@ public final class CreatureController extends EntityController implements ICreat
         if (assignedTask != null) {
             assignedTask.unassign(this);
             entityData.removeComponent(entityId, TaskComponent.class);
+
+            // The blow at a Training Dummy belongs to the task, so the next Train task can swing again
+            entityData.removeComponent(entityId, TrainingBlow.class);
         }
     }
 
