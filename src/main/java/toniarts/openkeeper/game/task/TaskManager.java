@@ -1358,7 +1358,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     @Override
     public boolean isTaskAvailable(ICreatureController creature, Creature.JobType jobType) {
-        return assignTask(creature, jobType, false);
+        boolean available = assignTask(creature, jobType, false);
+        if (!available) {
+            tellJobRoomMissing(creature.getOwnerId(), jobType);
+        }
+        return available;
     }
 
     @Override
