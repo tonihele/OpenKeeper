@@ -332,7 +332,9 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     @Override
     public void update(float tpf) {
         if (targetSpatial != null) {
-            boolean moving = axisValue(moveForward, moveBackward) != 0 || axisValue(moveLeft, moveRight) != 0;
+            // A frozen or praying creature doesn't move, so it takes no steps either
+            boolean moving = (axisValue(moveForward, moveBackward) != 0 || axisValue(moveLeft, moveRight) != 0)
+                    && (watchedTarget == null || watchedTarget.get(Frozen.class) == null) && !isPraying();
             walkCycle.update(tpf, moving);
             updateCameraLocation();
             playFootsteps(walkCycle.takeSteps());
