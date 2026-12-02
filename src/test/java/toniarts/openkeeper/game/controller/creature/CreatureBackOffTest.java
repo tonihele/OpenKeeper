@@ -339,16 +339,14 @@ class CreatureBackOffTest {
                 new AtomicReference<>(true));
         enemyAtGuardRoom.set(true);
 
-        // The back-off time is up, but it stays, and fights again once it isn't scared
+        // The back-off time is up. Still scared, it doesn't walk away: it is back in the fight, as in DK II, where
+        // the state ends without a withdrawal (0x4602E0)
         CreatureState.BACK_OFF.update(creature);
-        assertEquals(CreatureState.BACK_OFF, state.get());
+        assertEquals(CreatureState.FIGHT, state.get());
 
-        // Nor does it walk away when it can't step back
+        // The same when it can't step back
+        state.set(CreatureState.BACK_OFF);
         canBackOff.set(false);
-        CreatureState.BACK_OFF.update(creature);
-        assertEquals(CreatureState.BACK_OFF, state.get());
-
-        scared.set(false);
         CreatureState.BACK_OFF.update(creature);
         assertEquals(CreatureState.FIGHT, state.get());
     }
