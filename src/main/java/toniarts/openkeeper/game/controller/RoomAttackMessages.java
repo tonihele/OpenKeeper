@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomMessageShown;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -566,7 +567,8 @@ public final class RoomAttackMessages {
     }
 
     private void show(Message message, short ownerId, short roomId, Point tile, int speechId, short namedPlayerId) {
-        if (playerService == null || speechId == 0
+        // Only the keepers hear the messages, the hero and neutral players would only fill the queue
+        if (playerService == null || speechId == 0 || ownerId < Player.KEEPER1_ID
                 || entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", ownerId), KeeperComponent.class, GameEnded.class) != null) {
             return;
         }
