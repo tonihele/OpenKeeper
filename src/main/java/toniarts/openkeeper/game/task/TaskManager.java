@@ -516,6 +516,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             Point p = WorldUtils.vectorToPoint(entity.get(Position.class).position);
             IMapTileInformation tile = mapController.getMapData().getTile(p);
             short playerId = tile.getOwnerId();
+
+            // Nobody owns water, the imps of every keeper fetch what lies on it (DKII.EXE 0x46B9C0)
+            if (mapController.isWater(p)) {
+                for (short keeperId : taskQueues.keySet()) {
+                    createFetchObjectTask(entity, keeperId);
+                }
+                continue;
+            }
             if (!taskQueues.containsKey(playerId)) {
                 continue;
             }
