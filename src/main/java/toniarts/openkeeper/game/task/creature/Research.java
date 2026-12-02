@@ -29,13 +29,13 @@ import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.AbstractLibraryStorageControl;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.game.controller.room.storage.AbstractLibraryStorageControl;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -131,7 +131,8 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
 
             // Create a spell book
             EntityId entityId = objectsController.addRoomSpellBook((short) 0, getTaskLocation().x, getTaskLocation().y, researchableEntity);
-            entityId = (EntityId) getRoomObjectControl().addItem(entityId, ((AbstractLibraryStorageControl) getRoomObjectControl()).findRandomStartSlot(Utils.getRandom()));
+            AbstractLibraryStorageControl library = (AbstractLibraryStorageControl) getRoomObjectControl();
+            entityId = library.addItem(entityId, library.findRandomStartSlot(Utils.getRandom()));
             if (entityId != null) {
 
                 // No room, the research stays complete and the book is tried again later
