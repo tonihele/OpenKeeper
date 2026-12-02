@@ -2261,8 +2261,9 @@ public final class CreatureController extends EntityController implements ICreat
             if (destination != null && !destination.equals(ourPosition)) {
                 createNavigation(ourPosition, destination, null);
 
-                // The call is made when setting off, not on every change of the target's tile
-                if (currentNavigation == null) {
+                // The call is made when setting off, not on every change of the target's tile. Without a path, or at a
+                // door to break, the creature doesn't set off
+                if (currentNavigation == null && entityData.getComponent(entityId, Navigation.class) != null) {
                     gameEventService.emit(GameEventType.CREATURE_BATTLE_CALL, ThingFlag.CREATURE, creature.getCreatureId(),
                             getPosition());
                 }
