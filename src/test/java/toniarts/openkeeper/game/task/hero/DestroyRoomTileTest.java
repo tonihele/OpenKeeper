@@ -96,25 +96,36 @@ class DestroyRoomTileTest {
     }
 
     @Test
-    void theOwnersComputerPlayerHearsOfTheBlowsThatLeaveTheTile() {
+    void theOwnersComputerPlayerHearsOnceThatTheHeroStartsOnTheTile() {
 
-        // DK II's destroying rooms state posts message 0x22 to the room's owner (0x466080), the computer player
-        // reads it from the same list (0x4FA400)
+        // DK II's destroying rooms state posts message 0x22 to the room's owner as it starts (0x466080), the computer
+        // player reads it from the same list (0x4FA400)
+        assertEquals(List.of(new KeeperAttacked(world.ownerId, KeeperAttacked.Target.ROOM, RoomTileWorld.TILE)),
+                attacksWhileStriking(RoomTileWorld.TICKS_PER_SEC, 0f, 1.0f, 2.0f));
+        assertEquals(List.of(RoomTileWorld.TILE), world.destroyedTiles);
+    }
+
+    @Test
+    void theOwnersComputerPlayerHearsOfATileThatOneBlowTakes() {
+        assertEquals(List.of(new KeeperAttacked(world.ownerId, KeeperAttacked.Target.ROOM, RoomTileWorld.TILE)),
+                attacksWhileStriking(1, 0f));
+        assertEquals(List.of(RoomTileWorld.TILE), world.destroyedTiles);
+    }
+
+    private List<KeeperAttacked> attacksWhileStriking(int ticksPerSec, float... executionDurations) {
         List<KeeperAttacked> attacks = new ArrayList<>();
         EventListener<KeeperAttacked> listener = (type, event) -> attacks.add(event);
         EventBus.addListener(ServerEvents.KEEPER_ATTACKED, listener);
         try {
-            DestroyRoomTile task = createTask(RoomTileWorld.TICKS_PER_SEC);
+            DestroyRoomTile task = createTask(ticksPerSec);
             task.assign(hero, false);
-            task.executeTask(hero, 0f);
-            task.executeTask(hero, 1.0f);
-            task.executeTask(hero, 2.0f);
+            for (float executionDuration : executionDurations) {
+                task.executeTask(hero, executionDuration);
+            }
         } finally {
             EventBus.removeListener(ServerEvents.KEEPER_ATTACKED, listener);
         }
-
-        KeeperAttacked attack = new KeeperAttacked(world.ownerId, KeeperAttacked.Target.ROOM, RoomTileWorld.TILE);
-        assertEquals(List.of(attack, attack), attacks);
+        return attacks;
     }
 
     @Test
