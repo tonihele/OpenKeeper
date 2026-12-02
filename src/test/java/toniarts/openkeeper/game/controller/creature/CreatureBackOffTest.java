@@ -334,11 +334,17 @@ class CreatureBackOffTest {
     void scaredCreatureDoesNotWithdrawFromAnEnemyAtItsGuardRoom() {
         AtomicReference<CreatureState> state = new AtomicReference<>(CreatureState.BACK_OFF);
         AtomicReference<Boolean> scared = new AtomicReference<>(true);
-        ICreatureController creature = creature(state, scared, new AtomicReference<>(true), new AtomicReference<>(true),
+        AtomicReference<Boolean> canBackOff = new AtomicReference<>(true);
+        ICreatureController creature = creature(state, scared, new AtomicReference<>(true), canBackOff,
                 new AtomicReference<>(true));
         enemyAtGuardRoom.set(true);
 
         // The back-off time is up, but it stays, and fights again once it isn't scared
+        CreatureState.BACK_OFF.update(creature);
+        assertEquals(CreatureState.BACK_OFF, state.get());
+
+        // Nor does it walk away when it can't step back
+        canBackOff.set(false);
         CreatureState.BACK_OFF.update(creature);
         assertEquals(CreatureState.BACK_OFF, state.get());
 
