@@ -134,7 +134,7 @@ public final class GraveyardController extends NormalRoomController {
             Position position = ed.getComponent(body, Position.class);
             Point tile = WorldUtils.vectorToPoint(position.position);
             if (control.getAvailableCoordinates().contains(tile) && control.addItem(body, tile) == null) {
-                ed.setComponent(body, new Position(position.rotation, WorldUtils.pointToVector3f(tile)));
+                ed.setComponent(body, new Position(position.rotation, WorldUtils.pointToVector3f(tile).setY(position.position.y)));
             }
         }
     }

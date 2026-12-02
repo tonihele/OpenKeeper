@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller.room;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -96,7 +97,7 @@ class GraveyardControllerBodyTakeoverTest {
             if (s != null) {
                 stored++;
                 assertEquals(room, s.room);
-                assertEquals(WorldUtils.pointToVector3f(new Point(5, 5)), ed.getComponent(id, Position.class).position);
+                assertEquals(new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 5), ed.getComponent(id, Position.class).position);
             }
         }
         assertEquals(1, stored);
@@ -104,7 +105,7 @@ class GraveyardControllerBodyTakeoverTest {
 
     private static EntityId body(EntityData ed, int owner, Point tile) {
         EntityId id = ed.createEntity();
-        ed.setComponents(id, new CreatureComponent(), new Death(0), new Position(0, WorldUtils.pointToVector3f(tile)),
+        ed.setComponents(id, new CreatureComponent(), new Death(0), new Position(0, new Vector3f(tile.x + 0.2f, WorldUtils.FLOOR_HEIGHT, tile.y - 0.3f)),
                 new Owner((short) owner, (short) owner));
         return id;
     }
