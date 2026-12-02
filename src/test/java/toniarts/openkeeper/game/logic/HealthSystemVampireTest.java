@@ -35,12 +35,14 @@ import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -75,6 +77,8 @@ class HealthSystemVampireTest {
     private final List<List<Object>> levelChanges = new ArrayList<>();
     private final List<CreatureState> states = new ArrayList<>();
     private int graveyardPlaces = 1;
+    private final EntityId prison = entityData.createEntity();
+    private final List<EntityId> releasedPrisoners = new ArrayList<>();
 
     @Test
     void killedVampireComesBackInTheGraveyardALevelLower() {
@@ -96,12 +100,15 @@ class HealthSystemVampireTest {
     @Test
     void imprisonedVampireComesBackFree() {
         EntityId vampire = createVampire(2, new Owner(KEEPER, ENEMY));
-        entityData.setComponents(vampire, new CreatureImprisoned(0, 0), new Damage(500));
+        entityData.setComponents(vampire, new CreatureImprisoned(0, 0), new Stored(prison, AbstractRoomController.ObjectType.PRISONER),
+                new Damage(500));
 
         createHealthSystem().processTick(0.25f);
 
         assertEquals(List.of(List.of(vampire, 1, 0)), levelChanges);
         assertNull(entityData.getComponent(vampire, CreatureImprisoned.class));
+        assertNull(entityData.getComponent(vampire, Stored.class));
+        assertEquals(List.of(vampire), releasedPrisoners);
         assertEquals(KEEPER, entityData.getComponent(vampire, Owner.class).controlId);
     }
 
@@ -172,8 +179,17 @@ class HealthSystemVampireTest {
             case "getRoomInstance" -> roomInstance;
             default -> null;
         });
+        IRoomObjectControl<?> prisoners = proxy(IRoomObjectControl.class, (method, args) -> {
+            if (method.equals("removeItem")) {
+                releasedPrisoners.add((EntityId) args[0]);
+            }
+            return null;
+        });
+        IRoomController prisonRoom = proxy(IRoomController.class,
+                (method, args) -> method.equals("getObjectControl") && args[0] == AbstractRoomController.ObjectType.PRISONER ? prisoners : null);
         IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
             case "getRoomsByFunction" -> KEEPER == (Short) args[1] ? List.of(graveyard) : List.of();
+            case "getRoomController" -> prison.equals(args[0]) ? prisonRoom : null;
             default -> null;
         });
         StateMachine<?, ?> stateMachine = proxy(StateMachine.class, (method, args) -> {

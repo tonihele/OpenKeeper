@@ -53,6 +53,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Regeneration;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ObjectsController;
@@ -400,6 +401,13 @@ public final class HealthSystem extends GameTimeCounter {
             return false;
         }
 
+        // Out of the Prison or the Torture Chamber, the room lets go of it first
+        Stored stored = entityData.getComponent(entityId, Stored.class);
+        IRoomController room = stored != null ? mapController.getRoomController(stored.room) : null;
+        if (room != null && room.getObjectControl(stored.objectType) != null) {
+            room.getObjectControl(stored.objectType).removeItem(entityId);
+        }
+        entityData.removeComponent(entityId, Stored.class);
         entityData.removeComponent(entityId, CreatureImprisoned.class);
         entityData.removeComponent(entityId, CreatureTortured.class);
         entityData.removeComponent(entityId, AttackTarget.class);
