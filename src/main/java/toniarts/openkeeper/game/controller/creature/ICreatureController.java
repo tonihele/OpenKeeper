@@ -91,6 +91,18 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean goToSleep();
 
     /**
+     * Takes on the job of the room the keeper dropped the creature into, as
+     * in DK II. Right after the drop the job comes first, later only when
+     * the creature has no need to see to, or when its needs couldn't be seen
+     * to. A job that can't be done any more is forgotten
+     *
+     * @param needsFirst whether a need of the creature (lair, sleep, food)
+     * comes before the job, {@code false} once the needs have been tried
+     * @return {@code true} if the creature took on the job
+     */
+    public boolean doDroppedJob(boolean needsFirst);
+
+    /**
      * Handles the manual rest target after landing and getting up. Rest can be
      * assigned without fatigue debt, provided the creature's bed is in that Lair.
      * Also sends a hurt creature to bed right after it has made its home.
