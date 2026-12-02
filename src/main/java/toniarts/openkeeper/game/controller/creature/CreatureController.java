@@ -3498,7 +3498,7 @@ public final class CreatureController extends EntityController implements ICreat
         List<IRoomController> casinos = mapController.getRoomsByFunction(AbstractRoomController.ObjectType.GAMBLER, getOwnerId());
         casinos.sort(Comparator.comparing(IRoomController::getEntityId));
         IRoomController room = CasinoController.findDiscoCasino(entityData, casinos, casino -> casino.getRoomInstance().getCoordinates().stream()
-                .anyMatch(p -> casino.isTileAccessible(null, p) && navigationService.findPath(getCreatureCoordinates(), p, this) != null));
+                .anyMatch(p -> casino.isTileAccessible(null, p) && navigationService.isReachable(getCreatureCoordinates(), p, this)));
         if (room != null) {
             List<Point> coordinates = new ArrayList<>(room.getRoomInstance().getCoordinates());
             coordinates.removeIf(p -> !room.isTileAccessible(null, p));
