@@ -97,6 +97,7 @@ import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
+import toniarts.openkeeper.game.controller.room.CasinoController;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
@@ -3493,14 +3494,16 @@ public final class CreatureController extends EntityController implements ICreat
         if (isAtDisco()) {
             return true;
         }
-        for (EntityId casino : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", getOwnerId()), CasinoDisco.class, Owner.class)) {
-            IRoomController room = mapController.getRoomController(casino);
-            if (room != null) {
-                List<Point> coordinates = new ArrayList<>(room.getRoomInstance().getCoordinates());
-                coordinates.removeIf(p -> !room.isTileAccessible(null, p));
-                Point destination = Utils.getRandomItem(coordinates);
-                return destination != null && !createNavigation(getCreatureCoordinates(), destination, null);
-            }
+        // The oldest Casino in disco mode that can be reached and has room, entity ids grow with age
+        List<IRoomController> casinos = mapController.getRoomsByFunction(AbstractRoomController.ObjectType.GAMBLER, getOwnerId());
+        casinos.sort(Comparator.comparing(IRoomController::getEntityId));
+        IRoomController room = CasinoController.findDiscoCasino(entityData, casinos, casino -> casino.getRoomInstance().getCoordinates().stream()
+                .anyMatch(p -> casino.isTileAccessible(null, p) && navigationService.isReachable(getCreatureCoordinates(), p, this)));
+        if (room != null) {
+            List<Point> coordinates = new ArrayList<>(room.getRoomInstance().getCoordinates());
+            coordinates.removeIf(p -> !room.isTileAccessible(null, p));
+            Point destination = Utils.getRandomItem(coordinates);
+            return destination != null && !createNavigation(getCreatureCoordinates(), destination, null);
         }
 
         return false;
