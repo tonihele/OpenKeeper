@@ -114,8 +114,8 @@ public final class ObjectController extends EntityController implements IObjectC
     }
 
     @Override
-    public short getObjectId() {
-        return object.getObjectId();
+    public GameObject getObject() {
+        return object;
     }
 
     @Override

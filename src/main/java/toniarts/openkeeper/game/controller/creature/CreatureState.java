@@ -19,8 +19,12 @@ package toniarts.openkeeper.game.controller.creature;
 import com.badlogic.gdx.ai.fsm.State;
 import com.badlogic.gdx.ai.msg.Telegram;
 import java.util.function.Consumer;
+import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Thing;
 
 /**
  * State machine for creature AI. TODO: needs to be hierarchial so that this
@@ -44,21 +48,59 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // An enemy trap in sight, when there is no enemy creature to fight
+            if (entity.attackVisibleTrap()) {
+                return;
+            }
+
+            // An enemy door right next to us
+            if (entity.attackAdjacentDoor()) {
+                return;
+            }
+
             // Idling is the last resort
             entity.unassingCurrentTask();
             findStuffToDo(entity, (foundWork) -> {
                 if (!foundWork) {
-                    entity.navigateToRandomPoint();
+                    wander(entity);
                 }
             });
         }
 
+        /**
+         * Walks an idle creature that found nothing to do to a random spot. A
+         * hero stays where it is: in DK II a hero whose objective can't start
+         * does nothing until it tries again (hero idle state 0x477850)
+         *
+         * @param entity the idle creature
+         */
+        private static void wander(ICreatureController entity) {
+            if (entity.getOwnerId() != Player.GOOD_PLAYER_ID) {
+                entity.navigateToRandomPoint();
+            }
+        }
+
         private static void findStuffToDo(ICreatureController entity, Consumer<Boolean> workResult) {
+
+            // Back to where we withdrew from, before anything else (DK II's idle state 0x4773D0)
+            if (entity.goBackToWhereWeFought()) {
+                workResult.accept(true);
+                return;
+            }
 
             // See if we should just follow
             if (entity.getParty() != null && !entity.getParty().isPartyLeader(entity)) {
                 entity.setFollowTarget(entity.getParty().getPartyLeader().getEntityId());
                 entity.getStateMachine().changeState(CreatureState.FOLLOW);
+                workResult.accept(true);
+                return;
+            }
+
+            // A creature told to wait, or sent to an action point when there is none (it has passed its
+            // last waypoint), stays where it is. The original only shuffles about on the creature's own tile
+            Thing.HeroParty.Objective objective = entity.getObjective();
+            if (objective == Thing.HeroParty.Objective.WAIT || (objective == Thing.HeroParty.Objective.SEND_TO_ACTION_POINT
+                    && entity.getObjectiveTargetActionPointId() == 0)) {
                 workResult.accept(true);
                 return;
             }
@@ -143,6 +185,16 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // An enemy trap in sight, when there is no enemy creature to fight
+            if (entity.attackVisibleTrap()) {
+                return;
+            }
+
+            // An enemy door right next to us
+            if (entity.attackAdjacentDoor()) {
+                return;
+            }
+
             // Native hunger is checked every tick, not only when re-evaluating
             if (entity.isHungry() && entity.goToEat()) {
                 entity.getStateMachine().changeState(CreatureState.WORK);
@@ -159,7 +211,7 @@ public enum CreatureState implements State<ICreatureController> {
                 entity.resetReEvaluationTimer();
                 findStuffToDo(entity, (foundWork) -> {
                     if (!foundWork && entity.isStopped()) {
-                        entity.navigateToRandomPoint();
+                        wander(entity);
                     }
                 });
             }
@@ -258,26 +310,38 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
-            // Native hunger and fatigue can interrupt compatible room work, including travel to it.
-            Task task = entity.getAssignedTask();
-            if (task != null && (task.getTaskType() == TaskType.TRAIN
-                    || task.getTaskType() == TaskType.RESEARCH
-                    || task.getTaskType() == TaskType.GAMBLE)
-                    && ((entity.isHungry() && entity.goToEat())
-                    || (entity.hasLair() && entity.isNeedForSleep() && entity.goToSleep()))) {
-                // setAssignedTask released the previous job. Keep WORK so its exit cannot
-                // unassign the newly selected eat or sleep task.
+            // A creature that has just taken its pay goes gambling with it, as in the original
+            if (entity.goGamblingAfterPay()) {
                 entity.navigateToAssignedTask();
                 return;
             }
 
-            // Pay day takes a creature out of any room job, the Workshop included
-            if (task != null && (task.getTaskType() == TaskType.TRAIN
-                    || task.getTaskType() == TaskType.RESEARCH
-                    || task.getTaskType() == TaskType.MANUFACTURE)
-                    && entity.goToCollectPay()) {
+            // Hunger, then fatigue, then pay day interrupt a room job, including travel to it. DK II gives the three
+            // one mask of job groups (0x800A3C3B, set in 0x4798F0 and checked in 0x477C20): research, the Workshop,
+            // guard duty, the Temple, training and the Casino, but not the Prison, the Torture Chamber or a fight
+            Task task = entity.getAssignedTask();
+            boolean interruptible = task != null && switch (task.getTaskType()) {
+                case RESEARCH, MANUFACTURE, GUARD, PRAY, TRAIN, GAMBLE -> true;
+                default -> false;
+            };
+            if (interruptible && ((entity.isHungry() && entity.goToEat())
+                    || (entity.hasLair() && entity.isNeedForSleep() && entity.goToSleep())
+                    || entity.goToCollectPay())) {
+                // setAssignedTask released the previous job. Keep WORK so its exit cannot
+                // unassign the newly selected eat, sleep or pay task.
                 entity.navigateToAssignedTask();
                 return;
+            }
+
+            // A guard never finishes its duty, so a creature that took it up while no lair was
+            // to be had (a Dark Elf prefers it) looks for a home now and then
+            if (task != null && task.getTaskType() == TaskType.GUARD && entity.needsLair() && !entity.hasLair()
+                    && entity.isTimeToReEvaluate()) {
+                entity.resetReEvaluationTimer();
+                if (entity.findLair()) {
+                    entity.navigateToAssignedTask();
+                    return;
+                }
             }
 
             // Check validity
@@ -321,15 +385,33 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void update(ICreatureController entity) {
-            ICreatureController attackTarget = entity.getAttackTarget();
+            IEntityController attackTarget = entity.getAttackTarget();
             if (attackTarget == null) {
                 entity.getStateMachine().changeState(entity.isCombatPitFighter() ? COMBAT_PIT : IDLE); // Nothing to do
                 return;
             }
 
-            // A scared creature backs off from its target for a while (DK II 0x45F030)
-            if (entity.isScared()) {
-                entity.getStateMachine().changeState(BACK_OFF);
+            // DK II checks first whether we are cornered (0x45F030 calls 0x460C50). Only one that isn't may withdraw,
+            // a badly hurt hero to the hero lair and a keeper's badly hurt creature far from its heart towards the
+            // heart (0x45EDA0, 0x4611D0), and then weigh its fear: a scared creature backs off from its target for a
+            // while, then withdraws (0x45EC80)
+            if (!entity.isCornered()) {
+                if (entity.withdrawToHeroLair()) {
+                    entity.getStateMachine().changeState(HERO_RECUPERATING);
+                    return;
+                }
+                // Finding nowhere to withdraw to, it goes on to weigh its fear (0x45F030)
+                if (entity.shouldWithdrawToHeart() && entity.flee()) {
+                    return;
+                }
+                if (entity.isScared()) {
+                    entity.getStateMachine().changeState(BACK_OFF);
+                    return;
+                }
+            }
+
+            // Our own creatures come first
+            if (entity.castSupportSpell()) {
                 return;
             }
 
@@ -409,6 +491,7 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
             if (entity.isStateTimeExceeded()) {
+                entity.completeDungeonEntrance();
                 entity.getStateMachine().changeState(IDLE);
             }
         }
@@ -450,13 +533,26 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void enter(ICreatureController entity) {
+
+            // ICreatureController.flee() picks where to go before it comes here, as DK II's 0x4611D0 does
             entity.unassingCurrentTask();
-            entity.flee();
         }
 
         @Override
         public void update(ICreatureController entity) {
-            if (entity.isStateTimeExceeded() && !entity.shouldFleeOrAttack()) {
+
+            // A worker's withdraw ends once it gets there (DK II's 0xCA), then it goes back to
+            // work, or withdraws again if an enemy is still after it and it finds somewhere to go
+            if (entity.getCreature().getFightStyle() == Creature.FightStyle.NON_FIGHTER && entity.isStopped()) {
+                if (!entity.shouldFleeOrAttack()
+                        || (entity.getStateMachine().isInState(FLEE) && !entity.flee())) {
+                    entity.getStateMachine().changeState(IDLE);
+                }
+                return;
+            }
+
+            // The withdrawal home is walked to its end, as DK II's (0x4611D0, state 0xCA once there)
+            if (entity.isStateTimeExceeded() && entity.isStopped() && !entity.shouldFleeOrAttack()) {
                 entity.getStateMachine().changeState(IDLE);
             }
         }
@@ -481,13 +577,20 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0)
+            // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0).
+            // Finding nowhere to withdraw to, we stay backing off and try again on the next tick
             if (entity.isBackOffOver()) {
-                entity.getStateMachine().changeState(FLEE);
+                entity.flee();
             } else if (!entity.isScared() || entity.getAttackTarget() == null) {
                 entity.getStateMachine().changeState(FIGHT);
             } else if (!entity.backOff()) {
-                entity.getStateMachine().changeState(FLEE);
+
+                // Cornered, with no way back, it fights on (0x4602E0)
+                if (entity.isCornered()) {
+                    entity.getStateMachine().changeState(FIGHT);
+                } else {
+                    entity.flee();
+                }
             }
         }
 
@@ -506,6 +609,9 @@ public enum CreatureState implements State<ICreatureController> {
         public void enter(ICreatureController entity) {
             entity.stopCreature();
             entity.unassingCurrentTask();
+
+            // A knocked out creature drops its gold at once, even if it is rescued later (0x4596D0)
+            entity.dropLoot();
         }
 
         @Override
@@ -708,14 +814,23 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void update(ICreatureController entity) {
-            if (entity.isStateTimeExceeded()) {
+
+            // The fear is checked during the swing too. Stepping back keeps the swing going, so its hit still lands,
+            // but walking away at once cuts it short (DK II 0x45F030, 0x4602E0, 0x471890)
+            if (!entity.isCornered() && entity.isScared() && !entity.canStepBack()) {
+                entity.getStateMachine().changeState(BACK_OFF);
+                return;
+            }
+            // The swing lasts until both the animation is over and the hit has landed
+            entity.releaseMeleeHit();
+            if (entity.isStateTimeExceeded() && !entity.hasPendingMeleeHit()) {
                 entity.getStateMachine().changeState(FIGHT);
             }
         }
 
         @Override
         public void exit(ICreatureController entity) {
-
+            entity.cancelMeleeHit();
         }
 
         @Override
@@ -732,9 +847,9 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // The fear is checked during the cast too, and a scared caster backs off at once, cutting its cast short
-            // (DK II 0x45F030, 0x471890)
-            if (entity.isScared()) {
+            // The fear is checked during the cast too. Stepping back keeps the cast going, but walking away at once
+            // cuts it short (DK II 0x45F030, 0x4602E0, 0x471890)
+            if (!entity.isCornered() && entity.isScared() && !entity.canStepBack()) {
                 entity.getStateMachine().changeState(BACK_OFF);
                 return;
             }
@@ -948,6 +1063,65 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
             entity.resetFollowTarget();
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, HERO_RECUPERATING {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // A wounded hero walks to the hero lair, then about its own land until its health is back,
+            // and fights what it meets on the way (DK II state 0x10A, 0x461B50)
+            if (entity.shouldFleeOrAttack()) {
+                return;
+            }
+            if (entity.isStopped()) {
+                if (entity.isFullHealth()) {
+                    entity.getStateMachine().changeState(IDLE);
+                } else {
+                    entity.wanderOnOwnLand();
+                }
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, TELLING_OFF {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // Disturbed at its work in the Library or the Training Room, it swings at the creature in its way, then
+            // goes back to work (DK II states 59 and 109, 0x478F00)
+            if (entity.isStateTimeExceeded()) {
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
         }
 
         @Override

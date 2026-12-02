@@ -20,6 +20,7 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 
 /**
  * Controls game object entities
@@ -34,7 +35,7 @@ public interface IObjectController extends IEntityController {
     /** Ends only this creature's use; other users retain their interaction. */
     public void endUse(EntityId creatureId);
 
-    public short getObjectId();
+    public GameObject getObject();
 
     public int getPickUpPriority();
 
