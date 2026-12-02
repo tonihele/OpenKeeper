@@ -23,6 +23,7 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.es.filter.FieldFilter;
 import com.simsilica.event.EventBus;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
@@ -2839,7 +2840,12 @@ class KeeperAiSystemTest {
                     callToArmsCancels++;
                     return null;
                 });
-        entityData.setComponents(entityData.createEntity(), new KeeperComponent(PLAYER_ID), new Gold(0, Integer.MAX_VALUE));
+        // One player entity, also for a test that sets the system up again
+        EntityId keeperEntity = entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", PLAYER_ID), KeeperComponent.class);
+        if (keeperEntity == null) {
+            keeperEntity = entityData.createEntity();
+        }
+        entityData.setComponents(keeperEntity, new KeeperComponent(PLAYER_ID), new Gold(0, Integer.MAX_VALUE));
         goldControl = new PlayerGoldControl(keeper, entityData);
         goldControl.addGold(gold);
         keeper.setMana(1000);
