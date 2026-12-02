@@ -19,13 +19,16 @@ package toniarts.openkeeper.game.controller.room;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.Casino.PayOut;
+import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
@@ -86,6 +89,29 @@ public final class CasinoController extends NormalRoomController {
     @Override
     protected RoomObjectLayout getRoomObjectLayout() {
         return RoomObjectLayout.ALLOW_DIAGONAL_NEIGHBOUR_ONLY;
+    }
+
+    /**
+     * Picks the Casino a creature goes to dance in while a disco is running
+     * (DK II 0x4D75F0). Only Casinos in disco mode that are standing, reachable
+     * and have room for one more gambler count. There is no fallback to a Casino
+     * that is not in disco mode
+     *
+     * @param entityData the entity data
+     * @param casinosOldestFirst the Casinos of the keeper, oldest first
+     * @param reachable tells whether the creature can reach the Casino
+     * @return the Casino, or {@code null} if none qualifies
+     */
+    public static IRoomController findDiscoCasino(EntityData entityData, Collection<IRoomController> casinosOldestFirst,
+            Predicate<IRoomController> reachable) {
+        for (IRoomController casino : casinosOldestFirst) {
+            if (entityData.getComponent(casino.getEntityId(), CasinoDisco.class) != null && !casino.isDestroyed()
+                    && reachable.test(casino)
+                    && casino.getUsedCapacity(ObjectType.GAMBLER) + 1 <= casino.getMaxCapacity(ObjectType.GAMBLER)) {
+                return casino;
+            }
+        }
+        return null;
     }
 
     /**
