@@ -1360,7 +1360,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public boolean isTaskAvailable(ICreatureController creature, Creature.JobType jobType) {
         boolean available = assignTask(creature, jobType, false);
         if (!available) {
-            tellJobRoomMissing(creature.getOwnerId(), jobType);
+            tellJobRoomMissing(creature, jobType);
         }
         return available;
     }
@@ -1369,7 +1369,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public boolean assignTask(ICreatureController creature, Creature.JobType jobType) {
         boolean assigned = assignTask(creature, jobType, true);
         if (!assigned) {
-            tellJobRoomMissing(creature.getOwnerId(), jobType);
+            tellJobRoomMissing(creature, jobType);
         }
         return assigned;
     }
@@ -1383,17 +1383,20 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * reasons, a room that can't be reached (0x2B) and one that doesn't work
      * yet (0x2C), are not told
      *
-     * @param playerId the keeper
+     * @param creature the creature that wanted the job
      * @param jobType the job the creature wanted
      */
-    private void tellJobRoomMissing(short playerId, Creature.JobType jobType) {
+    private void tellJobRoomMissing(ICreatureController creature, Creature.JobType jobType) {
+        short playerId = creature.getOwnerId();
         RoomAttackMessages messages = gameWorldController.getRoomAttackMessages();
         ObjectType objectType = switch (jobType) {
             case RESEARCH -> ObjectType.RESEARCHER;
             case TRAIN -> ObjectType.TRAINEE;
             case TORTURE -> ObjectType.TORTUREE;
             case PRAY -> ObjectType.WORSHIPPER;
-            case DRINK -> ObjectType.GAMBLER;
+
+            // A creature without the gold for the stake doesn't look for a Casino, so it doesn't ask for one
+            case DRINK -> hasGamblingStake(creature) ? ObjectType.GAMBLER : null;
             default -> null;
         };
         if (messages == null || objectType == null || !playerControllers.containsKey(playerId)) {
@@ -1415,6 +1418,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
         }
         messages.roomTooSmall(playerId, rooms.get(0).getRoom());
+    }
+
+    /**
+     * DK II's Drink job (0x4560F0) only looks for a Casino when the creature
+     * holds more gold than the stake
+     */
+    private boolean hasGamblingStake(ICreatureController creature) {
+        return creature.getGold() > Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND).getValue());
     }
 
     private boolean assignTask(ICreatureController creature, Creature.JobType jobType, boolean assign) {
@@ -1449,8 +1460,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
                 // DK II's Drink job (0x4560F0) only looks for a Casino, and so only asks for one, when the creature
                 // holds more gold than the stake
-                return creature.getGold() > Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND).getValue())
-                        && assignClosestRoomTask(creature, ObjectType.GAMBLER, null, assign);
+                return hasGamblingStake(creature) && assignClosestRoomTask(creature, ObjectType.GAMBLER, null, assign);
             }
             case SULK: {
 

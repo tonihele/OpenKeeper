@@ -149,6 +149,16 @@ class TaskManagerJobRoomMessageTest {
     }
 
     @Test
+    void aCreatureWithoutTheStakeDoesNotAskForACasino() {
+        buildable = List.of(casino);
+        settings = Map.of(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
+                CreatureSleepFixtures.variable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, -100));
+
+        assertFalse(createTaskManager().assignTask(creature, Creature.JobType.DRINK));
+        assertEquals(List.of(), speeches);
+    }
+
+    @Test
     void aKeeperWithTooLittleGoldForTrainingIsToldItCanNotAffordIt() {
 
         // DK II's training state 0x47B2D0: message 0x37 variant 5, speech 1343, held 240 seconds
