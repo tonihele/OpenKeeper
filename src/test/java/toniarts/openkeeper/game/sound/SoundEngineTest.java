@@ -469,6 +469,29 @@ class SoundEngineTest {
     }
 
     @Test
+    void higherPriorityVoiceWinsOverLouderVoicesWhenAudibleSlotsAreFull() {
+        engine.setThrottleEnabled(false);
+        SoundEventGroup sampleGroup = group(24);
+        SoundEventGroup loud = new SoundEventGroup(127, 127, 0, 0, 0, 0,
+                0, 0, 0, 0, 100, 24, sampleGroup.getSamples(), List.of());
+        SoundEventGroup quiet = new SoundEventGroup(1, 1, 0, 0, 0, 0,
+                0, 0, 0, 0, 100, 24, sampleGroup.getSamples(), List.of());
+        SoundCategory lowPriority = new SoundCategory("LOW", 0b11, Map.of(EVENT,
+                new SoundEvent(EVENT, 1, EnumSet.noneOf(SoundEventFlag.class), List.of(loud))));
+        SoundCategory highPriority = new SoundCategory("HIGH", 0b11, Map.of(EVENT,
+                new SoundEvent(EVENT, 2, EnumSet.noneOf(SoundEventFlag.class), List.of(quiet))));
+        for (int i = 0; i < SoundEngine.MAX_AUDIBLE_VOICES; i++) {
+            assertNotEquals(SoundEngine.NO_HANDLE, engine.play(lowPriority, EVENT));
+        }
+        int handle = engine.play(highPriority, EVENT);
+        assertNotEquals(SoundEngine.NO_HANDLE, handle);
+        engine.tick();
+
+        assertEquals(SoundEngine.MAX_AUDIBLE_VOICES, backends.size());
+        assertTrue(voiceOf(handle).isRealised(), "Event priority must outweigh clip volume");
+    }
+
+    @Test
     void standaloneLoopEachLoopsTheClipUntilStopped() {
         category = categoryWithFlags(0x08);
         int handle = engine.play(category, EVENT);
@@ -626,7 +649,7 @@ class SoundEngineTest {
         private float gain;
         private float x;
         private boolean played;
-        private float playbackTime;
+        private float playbackTime = 0.0f;
 
         RecordingBackend(AudioSpec spec) {
             this.spec = spec;

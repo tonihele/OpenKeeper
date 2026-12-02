@@ -209,7 +209,8 @@ public class SoundVoice {
      * louder and more important and closer wins.
      */
     public long getRank() {
-        long rank = (long) event.getPriority() << 40;
+        long rank = event.getPriority();
+        rank <<= 40;
         rank += (long) volume << 24;
         rank -= (long) (distanceToListener * 16.0f);
         return rank;
