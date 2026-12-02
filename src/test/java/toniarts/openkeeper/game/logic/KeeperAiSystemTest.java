@@ -174,6 +174,7 @@ class KeeperAiSystemTest {
     private static final short PRISON = 11;
     private static final short TORTURE_CHAMBER = 12;
     private static final short TEMPLE = 13;
+    private static final short GRAVEYARD = 14;
     private static final short COMBAT_PIT = 16;
     private static final short WOODEN_BRIDGE = 8;
     private static final short STONE_BRIDGE = 17;
@@ -257,6 +258,7 @@ class KeeperAiSystemTest {
             Map.entry(TRAINING_ROOM, room(TRAINING_ROOM, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_LAND, Room.RoomFlag.BUILDABLE)),
             Map.entry(TORTURE_CHAMBER, room(TORTURE_CHAMBER, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_LAND)),
             Map.entry(TEMPLE, room(TEMPLE, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_LAND)),
+            Map.entry(GRAVEYARD, room(GRAVEYARD, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_LAND, Room.RoomFlag.BUILDABLE)),
             Map.entry(COMBAT_PIT, room(COMBAT_PIT, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_LAND)),
             Map.entry(HERO_PORTAL, room(HERO_PORTAL, 0, Room.RoomFlag.PLACEABLE_ON_LAND)));
     private final KeeperSpell createImp = keeperSpell("Create Imp", 100, KeeperSpell.KeeperSpellFlag.CREATE_WORKER);
@@ -2908,6 +2910,20 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void growsAFullGraveyard() {
+        KeeperAiSystem system = createSystem(withMoreSpace(ai(0, 0, 9, 1, 50, 0, List.of(GRAVEYARD)), AI.RoomExpandPolicy.EXPAND_EXISTING, false), 1000);
+        roomControl.setTypeAvailable(rooms.get(GRAVEYARD), true, true);
+        roomControl.onBuild(createRoom(GRAVEYARD, new Point(9, 2), new Point(11, 4)));
+        gameTime = 5;
+        EventBus.publish(ServerEvents.ROOM_TOO_SMALL, new RoomWanted(PLAYER_ID, ObjectType.CORPSE));
+
+        system.processTick(0.25f);
+
+        assertEquals(KeeperAi.Task.TAG_ROOM, getKeeperAi().task);
+        assertEquals(GRAVEYARD, getKeeperAi().roomId);
+    }
+
+    @Test
     void growsAFullTrainingRoomOnceItWorksAndHasHeldItsSizeForFourSeconds() {
         KeeperAiSystem system = createSystem(withMoreSpace(ai(0, 0, 9, 1, 50, 0, List.of(TRAINING_ROOM)), AI.RoomExpandPolicy.EXPAND_EXISTING, false), 1000);
         roomControl.setTypeAvailable(rooms.get(TRAINING_ROOM), true, true);
@@ -3387,7 +3403,7 @@ class KeeperAiSystemTest {
                             return neutralRooms;
                         }
                         case "getRoomsByFunction" -> {
-                            short roomId = args[0] == ObjectType.LAIR ? LAIR : TRAINING_ROOM;
+                            short roomId = args[0] == ObjectType.LAIR ? LAIR : args[0] == ObjectType.CORPSE ? GRAVEYARD : TRAINING_ROOM;
                             return roomControl.getRoomControllers().values().stream().flatMap(Set::stream)
                                     .filter(room -> room.getRoom().getRoomId() == roomId).toList();
                         }
