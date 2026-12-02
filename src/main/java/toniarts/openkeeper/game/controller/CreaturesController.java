@@ -782,20 +782,23 @@ public final class CreaturesController implements ICreaturesController {
         if (creatureComponent == null) {
             throw new RuntimeException("Entity " + entityId + " doesn't represent a creature!");
         }
-        ICreatureController creatureController = creatureControllersByEntityId.computeIfAbsent(entityId, (id) -> {
-            return new WeakReference<>(createCreatureController(id, creatureComponent));
-        }).get();
+        // Held for the whole lookup, so that two threads that find a collected controller don't each make one
+        synchronized (creatureControllersByEntityId) {
+            ICreatureController creatureController = creatureControllersByEntityId.computeIfAbsent(entityId, (id) -> {
+                return new WeakReference<>(createCreatureController(id, creatureComponent));
+            }).get();
 
-        // The map holds its keys weakly, so the key has to be the controller's own entity ID. Under an older copy of
-        // the ID the entry would go when that copy is collected, while the controller is still in use, and the next
-        // caller would get a second controller with a state machine of its own
-        if (creatureController == null) {
-            creatureController = createCreatureController(entityId, creatureComponent);
-            creatureControllersByEntityId.remove(entityId);
-            creatureControllersByEntityId.put(entityId, new WeakReference<>(creatureController));
+            // The map holds its keys weakly, so the key has to be the controller's own entity ID. Under an older copy
+            // of the ID the entry would go when that copy is collected, while the controller is still in use, and the
+            // next caller would get a second controller with a state machine of its own
+            if (creatureController == null) {
+                creatureController = createCreatureController(entityId, creatureComponent);
+                creatureControllersByEntityId.remove(entityId);
+                creatureControllersByEntityId.put(entityId, new WeakReference<>(creatureController));
+            }
+
+            return creatureController;
         }
-
-        return creatureController;
     }
 
     private ICreatureController createCreatureController(EntityId id, CreatureComponent creatureComponent) {
