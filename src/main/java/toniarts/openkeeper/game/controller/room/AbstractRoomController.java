@@ -98,7 +98,30 @@ public abstract class AbstractRoomController extends AbstractRoomInformation imp
         /**
          * No touching!
          */
-        ISOLATED;
+        ISOLATED,
+        /**
+         * Inside tiles on a chessboard pattern of absolute tile coordinates
+         * (DK II 0x454110, Guard Room, Workshop and Casino)
+         */
+        CHESSBOARD_INSIDE;
+
+        /**
+         * DK II shifts the chessboard per room with room byte +0x80, whose
+         * source is unknown, so 0 is used for now
+         */
+        private static final int CHESSBOARD_PARITY = 0;
+
+        /**
+         * Is this absolute map tile on the room's furniture chessboard
+         * (DK II 0x454110)? The caller makes sure it is an inside tile.
+         *
+         * @param x absolute tile x
+         * @param y absolute tile y
+         * @return true if furniture may stand on the tile
+         */
+        public static boolean isChessboardTile(int x, int y) {
+            return (x + y + CHESSBOARD_PARITY) % 2 == 0;
+        }
     }
 
     private static final float WALL_OBJECT_DISTANCE = 0x700 / 4096f;
@@ -218,6 +241,10 @@ public abstract class AbstractRoomController extends AbstractRoomInformation imp
                         NW = hasSameTile(objectMap, x - 1, y - 1);
                         if (getRoomObjectLayout() == RoomObjectLayout.ALLOW_DIAGONAL_NEIGHBOUR_ONLY
                                 && (N || E || S || W)) {
+                            continue;
+                        }
+                        if (getRoomObjectLayout() == RoomObjectLayout.CHESSBOARD_INSIDE
+                                && !RoomObjectLayout.isChessboardTile(start.x + x, start.y + y)) {
                             continue;
                         }
                         if (getRoomObjectLayout() == RoomObjectLayout.ISOLATED

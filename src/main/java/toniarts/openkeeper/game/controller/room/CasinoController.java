@@ -85,7 +85,7 @@ public final class CasinoController extends NormalRoomController {
 
     @Override
     protected RoomObjectLayout getRoomObjectLayout() {
-        return RoomObjectLayout.ALLOW_DIAGONAL_NEIGHBOUR_ONLY;
+        return RoomObjectLayout.CHESSBOARD_INSIDE;
     }
 
     /**
