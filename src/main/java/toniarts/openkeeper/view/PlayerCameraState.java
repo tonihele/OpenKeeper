@@ -162,7 +162,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     /**
      * Does the camera move now, or in initialize() if the state is not
      * initialized yet. A level script can start a camera path or a zoom on the
-     * same frame the state is attached.
+     * same frame the state is attached. Render thread only.
      */
     private void whenInitialized(Runnable cameraMove) {
         if (isInitialized()) {

@@ -747,7 +747,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onRotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-            playerState.rotateViewAroundPoint(point, relative, angle, time);
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f center = point.clone();
+            app.enqueue(() -> playerState.rotateViewAroundPoint(center, relative, angle, time));
         }
 
         @Override
@@ -757,7 +760,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onZoomViewToPoint(Vector3f point) {
-            playerState.zoomToPoint(point);
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f target = point.clone();
+            app.enqueue(() -> playerState.zoomToPoint(target));
         }
 
         @Override
