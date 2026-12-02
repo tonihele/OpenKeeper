@@ -264,6 +264,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * {@link KmfModelLoader#FRAMES_PER_SECOND}
      */
     float getWalkSpeed(float dx, float dz, float tpf) {
+
+        // A chicken has only its walk, standing it holds still on it
+        if (drawnAsChicken && currentState == Creature.AnimationType.STAND_STILL) {
+            return 0;
+        }
         ArtResource animation = getAnimationData(currentState);
         if ((currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.RUN) || animation == null) {
             return 1;
