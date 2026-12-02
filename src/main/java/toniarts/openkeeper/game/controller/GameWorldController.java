@@ -791,8 +791,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         } else {
             buildRoomInstance(List.of(p), room, playerId, new ArrayList<>());
         }
-        gameEventService.emitEffect(ALTER_TERRAIN_EFFECT_ID,
-                new Vector3f(p.x + 0.5f, WorldUtils.FLOOR_HEIGHT, p.y + 0.5f), 0);
+        gameEventService.emitEffect(ALTER_TERRAIN_EFFECT_ID, WorldUtils.pointToVector3f(p).setY(WorldUtils.FLOOR_HEIGHT), 0);
     }
 
     @Override

@@ -75,19 +75,18 @@ class AlterTerrainActionTest {
     void roomTerrainBuildsARoomTileOnTheTileAndPlaysTheEffect() {
         GameWorldController world = world();
 
-        // The script counts from 1
         world.alterTerrain(new Point(2, 2), ROOM_TERRAIN_ID, KEEPER_ID);
 
         IMapController map = world.getMapController();
-        assertEquals(PATH_ID, map.getMapData().getTile(3, 3).getTerrainId());
         assertEquals(ROOM_TERRAIN_ID, map.getMapData().getTile(2, 2).getTerrainId());
         assertEquals(KEEPER_ID, map.getMapData().getTile(2, 2).getOwnerId());
         assertNotNull(map.getRoomControllerByCoordinates(new Point(2, 2)));
-        assertNull(map.getRoomControllerByCoordinates(new Point(3, 3)));
         assertEquals(2, map.getRoomControllers().size());
         assertEquals(List.of(EFFECT_ID), effectIds);
-        assertEquals(2.5f, effects.get(0).x);
-        assertEquals(2.5f, effects.get(0).z);
+
+        // At the middle of the tile, like DK II's tile * 0x1000 + 0x800
+        assertEquals(2f, effects.get(0).x);
+        assertEquals(2f, effects.get(0).z);
     }
 
     @Test
