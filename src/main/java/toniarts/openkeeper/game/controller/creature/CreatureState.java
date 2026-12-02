@@ -418,9 +418,13 @@ public enum CreatureState implements State<ICreatureController> {
             // If we have reached the target, stop and fight!
             if (entity.isWithinAttackDistance(attackTarget.getEntityId())) {
 
-                // Attack!!
+                // Attack!! The original stops chasing and attacks from the next turn on, once it faces the target
+                // (0x470E30, 0x45F030)
+                boolean arriving = !entity.isStopped();
                 entity.stopCreature();
-                entity.executeAttack(attackTarget.getEntityId());
+                if (!arriving && entity.turnToAttackTarget(attackTarget.getEntityId())) {
+                    entity.executeAttack(attackTarget.getEntityId());
+                }
             } else {
                 entity.navigateToAttackTarget(attackTarget.getEntityId());
             }
@@ -578,10 +582,14 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
 
             // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0).
-            // Finding nowhere to withdraw to, we stay backing off and try again on the next tick
-            if (entity.isBackOffOver()) {
+            // Finding nowhere to withdraw to, we stay backing off and try again on the next tick.
+            // With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50). Once our time is up the
+            // backing off ends there, and we are back in the fight, which weighs our fear again (0x4602E0 fails, so
+            // 0x476FC0 leaves the state)
+            boolean backOffOver = entity.isBackOffOver();
+            if (backOffOver && !entity.isEnemyAtOurGuardRoom()) {
                 entity.flee();
-            } else if (!entity.isScared() || entity.getAttackTarget() == null) {
+            } else if (backOffOver || !entity.isScared() || entity.getAttackTarget() == null) {
                 entity.getStateMachine().changeState(FIGHT);
             } else if (!entity.backOff()) {
 
