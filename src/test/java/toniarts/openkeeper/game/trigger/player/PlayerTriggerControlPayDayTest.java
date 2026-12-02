@@ -48,6 +48,7 @@ class PlayerTriggerControlPayDayTest {
 
     private final PlayerStatsControl stats = new PlayerStatsControl();
     private final int[] flags = new int[16];
+    private int repeat = 1;
 
     @Test
     void nothingHappensBeforeThePayDay() {
@@ -70,6 +71,9 @@ class PlayerTriggerControlPayDayTest {
 
     @Test
     void aPayDayIsOneEventNotAState() {
+
+        // Actions that may run again, so that only the event can hold them back
+        repeat = 255;
         PlayerTriggerControl control = buildControl();
 
         stats.payDay();
@@ -78,11 +82,17 @@ class PlayerTriggerControlPayDayTest {
         control.update(0.25f);
 
         assertEquals(0, flags[FLAG_ID]);
+
+        // The next pay day is a new event
+        stats.payDay();
+        control.update(0.25f);
+
+        assertEquals(1, flags[FLAG_ID]);
     }
 
     private PlayerTriggerControl buildControl() {
         Map<Integer, Trigger> triggers = new HashMap<>();
-        triggers.put(ROOT_TRIGGER_ID, PayDayTriggerFixtures.payDay(ROOT_TRIGGER_ID, ACTION_TRIGGER_ID));
+        triggers.put(ROOT_TRIGGER_ID, PayDayTriggerFixtures.payDay(ROOT_TRIGGER_ID, ACTION_TRIGGER_ID, repeat));
         triggers.put(ACTION_TRIGGER_ID, PayDayTriggerFixtures.setFlagOnPayDay(ACTION_TRIGGER_ID, FLAG_ID, 1));
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> method.getName().equals("getTriggers") ? triggers : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (method, args) -> switch (method.getName()) {

@@ -31,13 +31,14 @@ public final class PayDayTriggerFixtures {
      *
      * @param id the trigger id
      * @param child the id of the first child
+     * @param repeat how many times the actions run, level1 has 1
      * @return the condition
      */
-    public static TriggerGeneric payDay(int id, int child) {
+    public static TriggerGeneric payDay(int id, int child, int repeat) {
         TriggerGeneric trigger = new TriggerGeneric(null);
         trigger.setId(id);
         trigger.setIdChild(child);
-        trigger.setRepeatTimes((short) 1);
+        trigger.setRepeatTimes((short) repeat);
         trigger.setType(TriggerGeneric.TargetType.LEVEL_PAY_DAY);
         return trigger;
     }
