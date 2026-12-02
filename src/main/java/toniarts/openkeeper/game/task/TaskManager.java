@@ -1611,10 +1611,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 workerTasks.add(new TaskWorkerPriority(task, creature, points, dropRing, sameWork, workResult));
             }
 
-            // A worker whose digging is done brings home the gold it carries before it takes other work
+            // A worker whose digging is done brings home the gold it carries before it takes other work. It still
+            // remembers its digging and its last gold tile when it is back
             boolean bringsGoldHome = digging && creature.getGold() > 0 && !hasMoreDigging(taskQueue, creature);
             if (bringsGoldHome && assignGoldToTreasuryTask(creature)) {
-                setCurrentWork(creature, TaskType.CARRY_GOLD_TO_TREASURY, null);
                 workResult.accept(Boolean.TRUE);
                 goingHome.add(creature);
                 continue;
