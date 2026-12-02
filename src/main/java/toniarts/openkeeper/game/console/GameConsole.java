@@ -279,7 +279,12 @@ public final class GameConsole {
             return;
         }
 
-        Path file = new SaveGameFolder().getFile(name);
+        SaveGameFolder saveGameFolder = new SaveGameFolder();
+        if (!saveGameFolder.isValidName(name)) {
+            console.outputError("Not a valid save name: " + name);
+            return;
+        }
+        Path file = saveGameFolder.getFile(name);
         console.output("Saving to " + file);
         gameServerState.save(file, stateManager.getState(PlayerState.class).getClientSave()).whenComplete((result, ex) -> stateManager.getApplication().enqueue(() -> {
             if (ex != null) {
