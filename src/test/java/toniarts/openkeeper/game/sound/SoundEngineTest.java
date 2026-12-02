@@ -128,6 +128,96 @@ class SoundEngineTest {
     }
 
     @Test
+    void linearSequencePlaysGroupsInOrderAndTerminates() {
+        SoundEvent event = new SoundEvent(EVENT, 100,
+                EnumSet.of(
+                        SoundEventFlag.REPEATING,
+                        SoundEventFlag.SEGMENTED,
+                        SoundEventFlag.LINEAR_SEQUENCE),
+                List.of(group(20), group(40), group(60)));
+
+        category = new SoundCategory("TEST", 0b11, Map.of(EVENT, event));
+
+        int handle = engine.play(category, EVENT, new Point(0, 0));
+        engine.tick();
+
+        SoundVoice voice = voiceOf(handle);
+
+        assertEquals(1, backends.size());
+        assertEquals(10.0f, backends.get(0).spec.maxDistance());
+
+        backends.get(0).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(2, backends.size());
+        assertEquals(20.0f, backends.get(1).spec.maxDistance());
+
+        backends.get(1).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(3, backends.size());
+        assertEquals(30.0f, backends.get(2).spec.maxDistance());
+
+        backends.get(2).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+        engine.tick();
+
+        assertEquals(3, backends.size());
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(0, engine.getActiveVoiceCount());
+
+        for (RecordingBackend backend : backends) {
+            assertFalse(backend.spec.looping());
+        }
+    }
+
+    @Test
+    void loopingLinearSequenceReturnsToFirstGroup() {
+        SoundEvent event = new SoundEvent(EVENT, 100,
+                EnumSet.of(
+                        SoundEventFlag.REPEATING,
+                        SoundEventFlag.SEGMENTED,
+                        SoundEventFlag.LINEAR_SEQUENCE,
+                        SoundEventFlag.LOOP_EACH),
+                List.of(group(20), group(40), group(60)));
+
+        category = new SoundCategory("TEST", 0b11, Map.of(EVENT, event));
+
+        int handle = engine.play(category, EVENT, new Point(0, 0));
+        engine.tick();
+
+        SoundVoice voice = voiceOf(handle);
+
+        float[] expectedRanges = {10, 20, 30, 10, 20, 30, 10};
+
+        for (int i = 0; i < expectedRanges.length; i++) {
+            assertEquals(i + 1, backends.size());
+
+            RecordingBackend backend = backends.get(i);
+
+            assertEquals(expectedRanges[i], backend.spec.maxDistance());
+            assertFalse(backend.spec.looping(),
+                    "Individual clips must not loop independently");
+            assertTrue(engine.isPlaying(handle));
+
+            if (i + 1 < expectedRanges.length) {
+                backend.stop();
+                voice.setChainNextAt(0);
+                engine.tick();
+            }
+        }
+
+        engine.stop(handle);
+        engine.tick();
+
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(0, engine.getActiveVoiceCount());
+    }
+
+    @Test
     void emptyEventDoesNotLeakVoiceSlots() {
         SoundEvent event = new SoundEvent(EVENT, 100,
                 EnumSet.noneOf(SoundEventFlag.class),
@@ -150,6 +240,71 @@ class SoundEngineTest {
 
         assertEquals(SoundEngine.MAX_VOICES,
                 engine.getActiveVoiceCount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void stoppingLinearSequenceStopsAllClips(boolean looping) {
+        EnumSet<SoundEventFlag> flags = EnumSet.of(
+                SoundEventFlag.REPEATING,
+                SoundEventFlag.SEGMENTED,
+                SoundEventFlag.LINEAR_SEQUENCE);
+        if (looping) {
+            flags.add(SoundEventFlag.LOOP_EACH);
+        }
+        SoundEvent event = new SoundEvent(EVENT, 100, flags,
+                List.of(group(20), group(40), group(60)));
+
+        category = new SoundCategory("TEST", 0b11, Map.of(EVENT, event));
+
+        int handle = engine.play(category, EVENT, new Point(0, 0));
+        engine.tick();
+
+        SoundVoice voice = voiceOf(handle);
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(2, backends.size());
+
+        for (RecordingBackend backend : backends) {
+            assertEquals(AudioBackend.Status.PLAYING, backend.getStatus());
+        }
+
+        engine.stop(handle);
+        engine.tick();
+
+        for (RecordingBackend backend : backends) {
+            assertEquals(AudioBackend.Status.STOPPED, backend.getStatus());
+        }
+
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(0, engine.getActiveVoiceCount());
+        assertEquals(2, backends.size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0x16, false", "0x1E, true"})
+    void singleGroupSequenceEndsOrWraps(String mask, boolean looping) {
+        category = categoryWithFlags(Integer.decode(mask));
+        int handle = engine.play(category, EVENT);
+        engine.tick();
+        SoundVoice voice = voiceOf(handle);
+        backends.get(0).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(looping ? 2 : 1, backends.size());
+        assertEquals(looping, engine.isPlaying(handle));
+        assertEquals(looping ? 1 : 0, engine.getActiveVoiceCount());
+        for (RecordingBackend backend : backends) {
+            assertFalse(backend.spec.looping());
+        }
+        engine.stop(handle);
+        engine.tick();
+        assertEquals(0, engine.getActiveVoiceCount());
+        for (RecordingBackend backend : backends) {
+            assertEquals(AudioBackend.Status.STOPPED, backend.getStatus());
+        }
     }
 
     @Test

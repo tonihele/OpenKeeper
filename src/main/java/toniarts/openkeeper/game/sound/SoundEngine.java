@@ -418,7 +418,7 @@ public class SoundEngine {
         }
 
         return switch (event.getBehaviour()) {
-            case REPEAT, SEGMENTED_LOOP -> true;
+            case REPEAT, SEGMENTED_LOOP, LINEAR_SEQUENCE, LINEAR_SEQUENCE_LOOP -> true;
             default -> false;
         };
     }
@@ -449,9 +449,11 @@ public class SoundEngine {
             return;
         }
 
-        List<SoundEventGroup> groups = voice.getEvent().getGroups();
-        SoundEventGroup group = groups.size() > 1
-                ? SoundRng.pick(groups, SoundEventGroup::getCumulativeWeight) : groups.get(0);
+        SoundEventGroup group = selectNextGroup(voice, behaviour);
+        if (group == null) {
+            voice.setChainEnded(true);
+            return;
+        }
         SoundSample sample = group.pickSample();
         if (sample == null) {
             voice.setChainEnded(true);
@@ -494,6 +496,36 @@ public class SoundEngine {
             gain *= channelVolume[channel] / 100.0f;
         }
         return Math.max(0.0f, Math.min(1.0f, gain));
+    }
+
+    @Nullable
+    private static SoundEventGroup selectNextGroup(SoundVoice voice, Behaviour behaviour) {
+        List<SoundEventGroup> groups = voice.getEvent().getGroups();
+
+        if (groups.isEmpty()) {
+            return null;
+        }
+
+        return switch (behaviour) {
+            case LINEAR_SEQUENCE, LINEAR_SEQUENCE_LOOP -> {
+                int nextIndex = voice.getChainGroupIndex() + 1;
+
+                if (nextIndex >= groups.size()) {
+                    if (behaviour == Behaviour.LINEAR_SEQUENCE) {
+                        yield null;
+                    }
+
+                    nextIndex = 0;
+                }
+
+                voice.setChainGroupIndex(nextIndex);
+                yield groups.get(nextIndex);
+            }
+            case REPEAT, SEGMENTED_LOOP -> groups.size() > 1
+                    ? SoundRng.pick(groups, SoundEventGroup::getCumulativeWeight)
+                    : groups.get(0);
+            default -> null;
+        };
     }
 
     private void realisePending(long now) {

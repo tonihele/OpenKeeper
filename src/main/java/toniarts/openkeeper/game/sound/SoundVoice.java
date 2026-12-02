@@ -50,10 +50,11 @@ public class SoundVoice {
     private AudioBackend backend;
 
     /**
-     * A chained voice (a repeater or a segmented loop) plays one clip after another, the clips that follow the
-     * first one are here.
+     * A chained voice (a repeater, segmented loop or linear sequence) plays one clip after another.
+     * The clips that follow the first one are here.
      */
     private final List<Child> children = new ArrayList<>();
+    private int chainGroupIndex;
     private boolean chained;
     private boolean chainEnded;
     private long chainNextAt;
@@ -224,7 +225,7 @@ public class SoundVoice {
             return true;
         }
         if (chained) {
-            // never ends by itself, unless the chain has been told to end
+            // Wait for the chain and all of its clips to finish.
             return chainEnded && children.isEmpty() && isBackendFinished();
         }
         return isBackendFinished();
@@ -245,6 +246,14 @@ public class SoundVoice {
             }
             default -> false;
         };
+    }
+
+    int getChainGroupIndex() {
+        return chainGroupIndex;
+    }
+
+    void setChainGroupIndex(int chainGroupIndex) {
+        this.chainGroupIndex = chainGroupIndex;
     }
 
     boolean isChained() {
