@@ -80,10 +80,11 @@ public final class ObjectController extends EntityController implements IObjectC
         }
 
         // In the keeper's hand the object has no position, the creatures can't get to it
-        // The imps also fetch what lies on water, whoever owns it (DKII.EXE 0x46B9C0)
         if (getPosition() == null) {
             return false;
         }
+
+        // The imps also fetch what lies on water, whoever owns it (DKII.EXE 0x46B9C0)
         IMapTileInformation tile = getTile();
         return tile.getOwnerId() == playerId || mapController.isWater(tile.getLocation());
     }
