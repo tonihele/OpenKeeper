@@ -39,4 +39,27 @@ public final class CreatureMoodFixtures {
         return creature;
     }
 
+    /**
+     * Makes a creature type emotionless, a flag no stock creature has
+     *
+     * @param creature the creature type
+     * @return the creature type
+     */
+    public static Creature emotionless(Creature creature) {
+        creature.setFlags2(EnumSet.of(Creature.CreatureFlag2.IS_EMOTIONLESS));
+        return creature;
+    }
+
+    /**
+     * A creature type with the first of its unhappy and of its angry mentor
+     * speeches
+     */
+    public static Creature creature(short creatureId, String name, short lairObjectId,
+            short angerNoLair, short unhappyThreshold, int unhappySpeechId, int angrySpeechId) {
+        Creature creature = creature(creatureId, name, lairObjectId, angerNoLair, unhappyThreshold);
+        creature.setAngerStringIdLair(unhappySpeechId);
+        creature.setAngerStringIdFood(angrySpeechId);
+        return creature;
+    }
+
 }
