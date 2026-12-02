@@ -121,6 +121,17 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
         }
     }
 
+    /**
+     * How near its last point a walker has to come to finish its walk
+     *
+     * @param worker whether it walks like a worker
+     * @param boundingRadius the radius of the walker
+     * @return the distance in tiles
+     */
+    public static float getFinishDistance(boolean worker, float boundingRadius) {
+        return worker ? WORKER_FINISH_DISTANCE : FINISH_RADII * boundingRadius;
+    }
+
     @Override
     protected SteeringAcceleration<Vector2> calculateRealSteering(SteeringAcceleration<Vector2> steering) {
         steering.setZero();
@@ -136,7 +147,7 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
         }
         Vector2 target = waypoints.get(waypoint);
         float distance = position.dst(target);
-        if (waypoint == last && distance < (worker ? WORKER_FINISH_DISTANCE : FINISH_RADII * owner.getBoundingRadius())) {
+        if (waypoint == last && distance < getFinishDistance(worker, owner.getBoundingRadius())) {
             finished = true;
             return steering;
         }

@@ -111,6 +111,7 @@ import toniarts.openkeeper.game.logic.MovementSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.steering.CreatureSizing;
+import toniarts.openkeeper.game.navigation.steering.FollowWaypoints;
 import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
@@ -1105,8 +1106,9 @@ public final class CreatureController extends EntityController implements ICreat
         }
         Vector3f currentPos = getPosition();
 
-        // Within the arrival tolerance the path following uses (EntitySteeringFactory)
-        return navigation.navigationPath.getLast().dst2(currentPos.x, currentPos.z) < 0.1f * 0.1f;
+        // Within the distance the path following finishes at, a tenth of a tile at least
+        float tolerance = Math.max(0.1f, FollowWaypoints.getFinishDistance(isWorker(), CreatureSizing.getBodyRadius(creature)));
+        return navigation.navigationPath.getLast().dst2(currentPos.x, currentPos.z) < tolerance * tolerance;
     }
 
     private boolean isNear(Vector2f target) {
