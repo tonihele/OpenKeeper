@@ -153,6 +153,7 @@ public class SoundEngine {
 
         SoundEventGroup group = selectGroup(event, property);
         if (group == null) {
+            releaseSlot(slot);
             return null;
         }
         SoundSample sample = group.pickSample();

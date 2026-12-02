@@ -126,6 +126,31 @@ class SoundEngineTest {
     }
 
     @Test
+    void emptyEventDoesNotLeakVoiceSlots() {
+        SoundEvent event = new SoundEvent(EVENT, 100,
+                EnumSet.noneOf(SoundEventFlag.class),
+                List.of());
+
+        SoundCategory emptyCategory = new SoundCategory(
+                "EMPTY", 0b11, Map.of(EVENT, event));
+
+        for (int i = 0; i < SoundEngine.MAX_VOICES; i++) {
+            assertEquals(SoundEngine.NO_HANDLE,
+                    engine.play(emptyCategory, EVENT));
+        }
+
+        assertEquals(0, engine.getActiveVoiceCount());
+
+        for (int i = 0; i < SoundEngine.MAX_VOICES; i++) {
+            assertNotEquals(SoundEngine.NO_HANDLE,
+                    engine.play(category, EVENT));
+        }
+
+        assertEquals(SoundEngine.MAX_VOICES,
+                engine.getActiveVoiceCount());
+    }
+
+    @Test
     void handleOfTheSameSlotIsNotValidAfterRestart() {
         int first = engine.play(category, EVENT);
         engine.tick();
