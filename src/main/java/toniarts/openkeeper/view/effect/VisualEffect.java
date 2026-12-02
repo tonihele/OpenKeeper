@@ -393,6 +393,14 @@ public class VisualEffect {
     }
 
     private ParticleEmitter createParticleElement(EffectElement element, ArtResource resource) {
+        if (effect.getEffectId() == 102) {
+            ParticleEmitter emitter = new ChosenCreatureEmitter(effect, element);
+            emitter.setMaterial(AssetUtils.createParticleMaterial(resource, assetManager));
+            emitter.setImagesX(AssetUtils.getAnimationFrameCount(resource, assetManager));
+            emitter.setImagesY(1);
+            emitter.setSelectRandomImage(resource.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_START_FRAME));
+            return emitter;
+        }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
         ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
