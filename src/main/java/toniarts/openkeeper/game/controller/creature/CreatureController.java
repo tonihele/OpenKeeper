@@ -2232,7 +2232,9 @@ public final class CreatureController extends EntityController implements ICreat
                 return false;
             }
             changeToFlee();
-            createNavigation(getCreatureCoordinates(), home, null);
+
+            // The walk may end inside the heart's obstacle (DK II's withdraw 0x4611D0 asks for it with 0x20 / 0x40)
+            createNavigation(getCreatureCoordinates(), home, null, null, false, true);
             rememberWhereWeWithdrewFrom();
             return true;
         }
