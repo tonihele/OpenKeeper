@@ -493,8 +493,39 @@ public abstract class Thing {
     // Contains in GlobalVariables.kwd only
     public static final class Camera extends Thing {
 
-        public static int ID_POSSESION = 2;
-        public static int ID_GAME = 3;
+        public enum CameraMode implements IValueEnum {
+
+            UNKNOWN_1(1), // FIXME unknown, DK II groups it with 2, 10 and 11
+            POSSESSION(2),
+            GAME(3),
+            FAR(4), // F3, far away with a narrow lens
+            OVERHEAD(5), // F2, straight down
+            UNKNOWN_6(6), // FIXME unknown
+            UNKNOWN_7(7), // FIXME unknown, DK II groups it on its own
+            UNKNOWN_8(8), // FIXME unknown
+            UNKNOWN_9(9), // FIXME unknown, DK II groups it with 3, 4 and 5
+            UNKNOWN_10(10), // FIXME unknown, DK II groups it with 1, 2 and 11
+            UNKNOWN_11(11), // FIXME unknown, DK II groups it with 1, 2 and 10
+            UNKNOWN_12(12), // FIXME unknown, DK II switches to it from 0x442DE0
+            UNKNOWN_13(13), // FIXME unknown, reads a fixed slot, DK II groups it with 3, 4 and 5
+            UNKNOWN_14(14), // FIXME unknown, reads a fixed slot, DK II groups it with 3, 4 and 5
+            UNKNOWN_15(15), // FIXME unknown, reads a fixed slot, DK II groups it with 3, 4 and 5
+            UNKNOWN_16(16), // FIXME unknown
+            UNKNOWN_17(17), // FIXME unknown
+            UNKNOWN_18(18), // FIXME unknown, DK II groups it on its own, switched to from 0x44A370
+            DEFAULT(-1);
+
+            private CameraMode(int value) {
+                this.value = value;
+            }
+
+            @Override
+            public int getValue() {
+                return value;
+            }
+
+            private final int value;
+        }
 
         public enum CameraFlag implements IFlagEnum {
 
@@ -502,8 +533,8 @@ public abstract class Thing {
             DISABLE_ROLL(0x02), // fixed angleYZ ?
             DISABLE_PITCH(0x04), // fixed angleXZ ?
             DISABLE_ZOOM(0x08),
-            UNKNOWN_10(0x10), // fixed ViewDistance, Lens
-            UNKNOWN_20(0x20), // fixed ViewDistance, Lens
+            DISABLE_VIEW_DISTANCE(0x10), // fixed ViewDistance, Lens
+            DISABLE_LENS(0x20), // fixed ViewDistance, Lens
             DISABLE_MOVE(0x40), // fixed Position
             DISABLE_CHANGE(0x80); // Never used. camera not enter and leave possession.
 
@@ -540,7 +571,7 @@ public abstract class Thing {
          * 3 - game camera
          * other never used ?
          */
-        private short id;
+        private CameraMode id;
 
         public Vector3f getPosition() {
             return position;
@@ -670,11 +701,11 @@ public abstract class Thing {
             this.anglePitch = angle;
         }
 
-        public short getId() {
+        public CameraMode getId() {
             return id;
         }
 
-        protected void setId(short id) {
+        protected void setId(CameraMode id) {
             this.id = id;
         }
 
@@ -1008,10 +1039,10 @@ public abstract class Thing {
         private int posY; // 0-based coordinate
         private int x08;
         private int x0c;
-        private int x10;
-        private int x12;
-        private List<Integer> effectIds; // 4
-        private short frequency;
+        private int width;
+        private int height;
+        private List<Integer> effectIds; // Four slots, including empty (zero) slots.
+        private short frequency; // Seconds between successful emissions.
         private short id;
         private short pad[];
 
@@ -1047,20 +1078,20 @@ public abstract class Thing {
             this.x0c = x0c;
         }
 
-        public int getX10() {
-            return x10;
+        public int getWidth() {
+            return width;
         }
 
-        protected void setX10(int x10) {
-            this.x10 = x10;
+        protected void setWidth(int width) {
+            this.width = width;
         }
 
-        public int getX12() {
-            return x12;
+        public int getHeight() {
+            return height;
         }
 
-        protected void setX12(int x12) {
-            this.x12 = x12;
+        protected void setHeight(int height) {
+            this.height = height;
         }
 
         public List<Integer> getEffectIds() {
