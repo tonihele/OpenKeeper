@@ -139,6 +139,7 @@ class HealthSystemDyingTest {
         assertEquals(1, owner.getOwnCreaturesKilled());
     }
 
+    @Test
     void creatureThatDiesFrozenShattersAndLeavesNoBody() {
         entityData.setComponents(creature, new Frozen(0, DYING_SECONDS + 1), new Position(0, new Vector3f(3, 0, 4)));
 
