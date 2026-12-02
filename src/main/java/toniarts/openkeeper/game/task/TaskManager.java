@@ -1623,7 +1623,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         goingHome.forEach(unemployedWorkers::remove);
 
-        // Go through the tasks and assign workers
+        // Go through the tasks and assign workers. A task handed out in this pass isn't taken back from the worker
+        // that just got it
+        Set<Task> handedOut = new HashSet<>();
         while (!unemployedWorkers.isEmpty() && !priorizedTasks.isEmpty()) {
 
             // With each iteration we sort to fill the jobs as even as possible (assignee count changes)
@@ -1635,7 +1637,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
                 // See if the task is full or the worker is not unemployed anymore or that the task can't actually be handled by this creature
                 if (!unemployedWorkers.containsKey(taskWorkerPriority.creature)
-                        || taskWorkerPriority.task.isFull() && (isFreeBlueprintJobLeft(priorizedTasks, taskWorkerPriority)
+                        || taskWorkerPriority.task.isFull() && (handedOut.contains(taskWorkerPriority.task)
+                        || isFreeBlueprintJobLeft(priorizedTasks, taskWorkerPriority)
                         || !taskWorkerPriority.task.makeRoomFor(taskWorkerPriority.creature))
                         || !taskWorkerPriority.task.canAssign(taskWorkerPriority.creature)) {
                     iter.remove();
@@ -1644,6 +1647,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
                 // Assign task
                 taskWorkerPriority.task.assign(taskWorkerPriority.creature, true);
+                handedOut.add(taskWorkerPriority.task);
                 setCurrentWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType(),
                         isMiningGold(taskWorkerPriority.task) ? taskWorkerPriority.task.getTaskLocation() : null);
                 taskWorkerPriority.workResult.accept(Boolean.TRUE);
