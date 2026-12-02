@@ -121,8 +121,10 @@ public final class CreaturesController implements ICreaturesController {
      * an CreatureController. That is probably wrong (should be inside a system instead). But while it is in
      * there, we should share the instances for it to function properly.<br>
      * The value needs to be weak reference also since it references the key
+     * The map is synchronized: the logic loop, the steering loop (possessed
+     * movement) and the render thread (possession input) all come here
      */
-    private final Map<EntityId, WeakReference<ICreatureController>> creatureControllersByEntityId = new WeakHashMap<>();
+    private final Map<EntityId, WeakReference<ICreatureController>> creatureControllersByEntityId = Collections.synchronizedMap(new WeakHashMap<>());
     private final IGameTimer gameTimer;
     private final IGameController gameController;
     private final IMapController mapController;
@@ -780,18 +782,23 @@ public final class CreaturesController implements ICreaturesController {
         if (creatureComponent == null) {
             throw new RuntimeException("Entity " + entityId + " doesn't represent a creature!");
         }
-        ICreatureController creatureController = creatureControllersByEntityId.computeIfAbsent(entityId, (id) -> {
-            return new WeakReference<>(createCreatureController(id, creatureComponent));
-        }).get();
+        // Held for the whole lookup, so that two threads that find a collected controller don't each make one
+        synchronized (creatureControllersByEntityId) {
+            ICreatureController creatureController = creatureControllersByEntityId.computeIfAbsent(entityId, (id) -> {
+                return new WeakReference<>(createCreatureController(id, creatureComponent));
+            }).get();
 
-        // Hmm, the entity IDs seem to be referenced somewhere, they outlast the controllers
-        // So maybe this is all very unnecessary...
-        if (creatureController == null) {
-            creatureController = createCreatureController(entityId, creatureComponent);
-            creatureControllersByEntityId.put(entityId, new WeakReference<>(creatureController));
+            // The map holds its keys weakly, so the key has to be the controller's own entity ID. Under an older copy
+            // of the ID the entry would go when that copy is collected, while the controller is still in use, and the
+            // next caller would get a second controller with a state machine of its own
+            if (creatureController == null) {
+                creatureController = createCreatureController(entityId, creatureComponent);
+                creatureControllersByEntityId.remove(entityId);
+                creatureControllersByEntityId.put(entityId, new WeakReference<>(creatureController));
+            }
+
+            return creatureController;
         }
-
-        return creatureController;
     }
 
     private ICreatureController createCreatureController(EntityId id, CreatureComponent creatureComponent) {
