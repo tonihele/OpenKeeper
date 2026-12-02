@@ -68,8 +68,8 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
-import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.controller.room.storage.GoldDistribution;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomGoldControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomLairControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
@@ -273,13 +273,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                     stores.add(gold -> control.addItem(gold, null));
                 }
             }
-            moneyLeft = Math.max(sum - GoldDistribution.distributeEvenly(sum, stores), 0);
+            // The last share can store a little more than the sum (0x4BA420), the player gets all that is stored
+            moneyLeft = sum - GoldDistribution.distributeEvenly(sum, stores);
         }
 
         // Add to the player
         playerControllers.get(playerId).getGoldControl().addGold(sum - moneyLeft);
 
-        return moneyLeft;
+        return Math.max(moneyLeft, 0);
     }
 
     /**
