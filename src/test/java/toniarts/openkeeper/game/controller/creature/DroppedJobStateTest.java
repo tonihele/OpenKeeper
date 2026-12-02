@@ -21,6 +21,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,7 +40,7 @@ class DroppedJobStateTest {
         List<String> calls = new ArrayList<>();
         AtomicReference<CreatureState> currentState = new AtomicReference<>();
 
-        CreatureState.IDLE.enter(creature(true, calls, currentState));
+        CreatureState.IDLE.enter(creature(needsFirst -> true, false, calls, currentState));
 
         assertEquals(CreatureState.WORK, currentState.get());
         assertTrue(calls.contains("doDroppedJob"));
@@ -51,12 +52,26 @@ class DroppedJobStateTest {
         List<String> calls = new ArrayList<>();
         AtomicReference<CreatureState> currentState = new AtomicReference<>();
 
-        CreatureState.IDLE.enter(creature(false, calls, currentState));
+        CreatureState.IDLE.enter(creature(needsFirst -> false, false, calls, currentState));
 
         assertTrue(calls.contains("findWork"));
     }
 
-    private static ICreatureController creature(boolean droppedJob, List<String> calls, AtomicReference<CreatureState> currentState) {
+    @Test
+    void hungryCreatureThatCantEatDoesItsDroppedJob() {
+        List<String> calls = new ArrayList<>();
+        AtomicReference<CreatureState> currentState = new AtomicReference<>();
+
+        // The job waits for the need, but there is no food to be had
+        CreatureState.IDLE.enter(creature(needsFirst -> !needsFirst, true, calls, currentState));
+
+        assertEquals(CreatureState.WORK, currentState.get());
+        assertTrue(calls.contains("goToEat"));
+        assertFalse(calls.contains("findWork"));
+    }
+
+    private static ICreatureController creature(Predicate<Boolean> droppedJob, boolean hungry, List<String> calls,
+            AtomicReference<CreatureState> currentState) {
         StateMachine<ICreatureController, CreatureState> stateMachine = (StateMachine<ICreatureController, CreatureState>) Proxy.newProxyInstance(
                 StateMachine.class.getClassLoader(), new Class<?>[]{StateMachine.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "changeState" -> {
@@ -70,7 +85,8 @@ class DroppedJobStateTest {
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> {
                     calls.add(method.getName());
                     return switch (method.getName()) {
-                        case "doDroppedJob" -> droppedJob;
+                        case "doDroppedJob" -> droppedJob.test((Boolean) args[0]);
+                        case "isHungry" -> hungry;
                         case "getStateMachine" -> stateMachine;
                         default -> defaultValue(method.getReturnType());
                     };
