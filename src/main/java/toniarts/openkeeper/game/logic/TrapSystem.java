@@ -197,11 +197,16 @@ public final class TrapSystem implements IGameLogicUpdatable {
         if (gameTime >= firing.threatEndTime && entityData.getComponent(trapEntity.getId(), Threat.class) != null) {
             entityData.removeComponent(trapEntity.getId(), Threat.class);
         }
+        Trap trap = kwdFile.getTrapById(trapEntity.get(TrapComponent.class).trapId);
         if (gameTime < firing.rechargedTime) {
+
+            // DK II (0x4A84E0) aims a sight trap at its victim on every tick, recharging or not, so it keeps the victim
+            if (trap.getTriggerType() == Trap.TriggerType.LINE_OF_SIGHT) {
+                findTargetInSight(trapEntity, trap.getTriggerData(), gameTime, tpf);
+            }
             return;
         }
 
-        Trap trap = kwdFile.getTrapById(trapEntity.get(TrapComponent.class).trapId);
         if (trap.getShotTypeId() == 0) {
 
             // Nothing to fire, the Guard Post for one

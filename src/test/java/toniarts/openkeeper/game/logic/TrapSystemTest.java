@@ -176,6 +176,22 @@ class TrapSystemTest {
     }
 
     @Test
+    void sentryKeepsItsVictimThroughItsRecharge() {
+        addTrap(SENTRY, TRAP_TILE);
+        EntityId first = addCreature(IMP, ENEMY, 14, 10);
+        tick();
+
+        // Just as near and found first, but the sentry keeps aiming at its victim while it recharges
+        addCreature(IMP, ENEMY, 6, 10);
+        for (int i = 0; i < 100 && shots.size() < 2; i++) {
+            gameTime += 0.25;
+            tick();
+        }
+
+        assertEquals(List.of(new Fired(SENTRY, first), new Fired(SENTRY, first)), shots);
+    }
+
+    @Test
     void sentryKeepsItsVictimAtTheEdgeOfItsRange() {
         keeper.setMana(0);
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
