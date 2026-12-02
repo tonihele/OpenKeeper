@@ -139,7 +139,8 @@ class WorkerTaskAssignmentTest {
     @Test
     void droppedWorkerLooksForWorkPastTheFourOfATick() {
 
-        // DK II's idle imp state (0x463DF0) lets a just dropped imp (+0x99) look without counting it
+        // DK II's idle imp state (0x463DF0) lets a just dropped imp (+0x99) look without counting it. The dropped one
+        // looks first, so the four after it still get work and only the sixth doesn't
         addLand(0, 20, 10);
         TaskManager taskManager = taskManager();
         List<Task> tasks = new ArrayList<>();
@@ -152,7 +153,7 @@ class WorkerTaskAssignmentTest {
         for (int i = 0; i < results.length; i++) {
             int worker = i;
             ICreatureController imp = imp(new Point(i, 10));
-            if (i == 4) {
+            if (i == 0) {
                 entityData.setComponent(imp.getEntityId(), new DropArea(new Point(i, 10)));
             }
             taskManager.addToUnemployedWorkerQueue(imp, gotWork -> results[worker] = gotWork);
