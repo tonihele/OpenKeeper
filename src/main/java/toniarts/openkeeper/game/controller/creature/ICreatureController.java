@@ -38,7 +38,25 @@ import toniarts.openkeeper.tools.convert.map.Thing;
  */
 public interface ICreatureController extends IGameLogicUpdatable, INavigable, IEntityController {
 
+    /** Move to the authored end position after a completed Portal entrance animation. */
+    public void completeDungeonEntrance();
+
     public boolean shouldFleeOrAttack();
+
+    /**
+     * A fighter with no enemy creature to fight goes for the nearest enemy
+     * trap it sees, as DKII.EXE does
+     *
+     * @return true if there is such a trap and we are on it
+     */
+    public boolean attackVisibleTrap();
+
+    /**
+     * An idle fighter hits an enemy door that is next to it, as DKII.EXE does
+     *
+     * @return true if there is such a door and we are on it
+     */
+    public boolean attackAdjacentDoor();
 
     /**
      * Checks what the creature sees and hears
@@ -75,6 +93,7 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     /**
      * Handles the manual rest target after landing and getting up. Rest can be
      * assigned without fatigue debt, provided the creature's bed is in that Lair.
+     * Also sends a hurt creature to bed right after it has made its home.
      *
      * @return whether a sleep task was assigned
      */
@@ -100,13 +119,71 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean isAssignedTaskValid();
 
-    public ICreatureController getAttackTarget();
+    /**
+     * Gets the creature, or the enemy Dungeon Heart, we are fighting. Picks a
+     * new target if we don't have a valid one.
+     *
+     * @return the target to attack, or {@code null} if there is none
+     */
+    public IEntityController getAttackTarget();
 
     public boolean isWithinAttackDistance(EntityId attackTarget);
+
+    /**
+     * Does the creature have an attacking spell it can cast now
+     *
+     * @return has a ranged attack ready
+     */
+    public boolean hasRangedAttackReady();
+
+    /**
+     * Casts the first attacking spell that is ready at the target, without
+     * hurting it, like a trainee at a wall target
+     *
+     * @param target what to cast at
+     */
+    public void castTrainingShot(EntityId target);
 
     public void stopCreature();
 
     public void executeAttack(EntityId attackTarget);
+
+    /**
+     * Casts a spell on one of our own creatures in the fight, if we have one
+     * ready and somebody needs it
+     *
+     * @return true if we cast a spell
+     */
+    public boolean castSupportSpell();
+
+    /**
+     * Lets the shot of the spell being cast leave once the cast has reached
+     * the spell's shot delay
+     */
+    public void releaseCastShot();
+
+    /**
+     * Drops the shot of an interrupted cast
+     */
+    public void cancelCastShot();
+
+    /**
+     * Lands the hit of the melee swing once the swing has reached the
+     * creature's shot delay
+     */
+    public void releaseMeleeHit();
+
+    /**
+     * Is the hit of the melee swing still to land
+     *
+     * @return true while the swing hasn't hit yet
+     */
+    public boolean hasPendingMeleeHit();
+
+    /**
+     * Drops the hit of an interrupted melee swing
+     */
+    public void cancelMeleeHit();
 
     public void navigateToAttackTarget(EntityId attackTarget);
 
@@ -120,7 +197,90 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public void resetFollowTarget();
 
-    public void flee();
+    /**
+     * Withdraws, going to the flee state first. A keeper's creature withdraws
+     * home, as DK II's withdraw (0x4611D0) does, and one that finds nowhere to
+     * go doesn't withdraw at all and stays in its state. Any other creature
+     * runs from its threat.
+     *
+     * @return true if we withdrew
+     */
+    public boolean flee();
+
+    /**
+     * After a withdraw, a creature other than an Imp walks back to where it
+     * withdrew from once it has over three quarters of its health, if that was
+     * less than 500 turns ago (DK II 0x4773D0). Starts the walk if so
+     *
+     * @return true if we walk back
+     */
+    public boolean goBackToWhereWeFought();
+
+    /**
+     * Weighs the threat of the enemies we fight against our fear. Call once on
+     * every turn of a fight, it takes a few turns in a row to scare us
+     *
+     * @return true if we are scared and should back off
+     */
+    public boolean isScared();
+
+    /**
+     * Whether we are cornered: no tile next to us that we can walk to is free
+     * of an enemy that fights us. A cornered creature doesn't back off or
+     * withdraw, it fights on (DK II 0x460C50)
+     *
+     * @return true if we are cornered
+     */
+    public boolean isCornered();
+
+    /**
+     * Starts backing off from the attack target, sets how long we back off
+     */
+    public void startBackOff();
+
+    /**
+     * Tells whether a back-off would step back from the attack target, rather
+     * than walk away at once
+     *
+     * @return true if we would step back
+     */
+    public boolean canStepBack();
+
+    /**
+     * Checks if our time to back off is over
+     *
+     * @return true if the back-off is over
+     */
+    public boolean isBackOffOver();
+
+    /**
+     * Backs away from the attack target, or stands if it is far enough
+     *
+     * @return false if we can't back away
+     */
+    public boolean backOff();
+
+    /**
+     * A hero set to return to the hero lair withdraws there from a fight when
+     * it is badly hurt. Starts the walk to the hero lair if so
+     *
+     * @return true if we withdraw to the hero lair
+     */
+    public boolean withdrawToHeroLair();
+
+    /**
+     * A keeper's creature withdraws from a fight towards its Dungeon Heart when
+     * it is badly hurt and far from the heart
+     *
+     * @return true if we should withdraw to our heart
+     */
+    public boolean shouldWithdrawToHeart();
+
+    /**
+     * Walks to a tile of our own land some way off, as a recuperating hero
+     * does until its health is back
+     */
+    public void wanderOnOwnLand();
 
     public boolean isAttacked();
 
@@ -149,6 +309,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean isUnconscious();
 
+    /**
+     * Wakes up a knocked out creature, like when it is carried to a Lair. It
+     * keeps the health that was left of its dying time
+     */
+    public void wakeUp();
+
     public Point getCreatureCoordinates();
 
     public void setAssignedTask(Task task);
@@ -166,6 +332,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void fireEvent(GameEventType type, Point location);
 
     public void addGold(int amount);
+
+    /**
+     * The keeper pays the creature by hand, by dropping gold on it. The
+     * creature keeps half of the gold, up to what it can carry, and the rest
+     * is gone. However little it got, it is owed nothing more
+     *
+     * @param amount the gold dropped on the creature
+     */
+    public void takePay(int amount);
 
     public int getObjectiveTargetActionPointId();
 
@@ -273,6 +448,23 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean goGambling();
 
     /**
+     * Sends the creature that has just taken its pay gambling, from the
+     * training or research duty it is on (DKII.EXE 0x472740). The wish
+     * is used up whether it succeeds or not.
+     *
+     * @return {@code true} if the creature was given a place to gamble
+     */
+    public boolean goGamblingAfterPay();
+
+    /**
+     * Sends the creature to collect the pay it is owed, if it is owed any and
+     * it is time to try. A try that finds no gold to collect is counted
+     *
+     * @return true if the creature is on its way to a gold room
+     */
+    public boolean goToCollectPay();
+
+    /**
      * Makes the creature eat the target
      *
      * @param target the devouree
@@ -285,24 +477,57 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void sate();
 
     /**
+     * Sends the creature to collect its jackpot, if it is the big winner of a
+     * Casino
+     *
+     * @return true if the creature was assigned to collect its winnings
+     */
+    public boolean collectWinnings();
+
+    /**
+     * Sends the creature to dance in its keeper's Casino, if one is in disco
+     * mode
+     *
+     * @return true if the creature is in the disco or on its way there
+     */
+    public boolean goToDisco();
+
+    /**
+     * Is the creature standing in its keeper's Casino while it is in disco mode
+     *
+     * @return true if the creature is at the disco
+     */
+    public boolean isAtDisco();
+
+    /**
      * Makes the creature hungry
      */
     public void makeHungry();
 
     /**
-     * Get the research points the creature makes on each game tick in the
-     * library
+     * Sets whether the creature will fight. One that won't doesn't start or
+     * join a fight and drops the one it is in, but it can still be attacked
      *
-     * @return research points per tick
+     * @param willFight true if the creature may fight
+     */
+    public void setWillFight(boolean willFight);
+
+    /**
+     * Get the research points the creature makes on this game tick in the
+     * library. A slapped creature makes extra points on the first tick of
+     * every second.
+     *
+     * @return research points of this tick
      */
     public int getResearchPerTick();
 
     /**
-     * Get manufacture per second attribute
+     * Get the manufacture points the creature makes on each game tick in the
+     * workshop
      *
-     * @return manufacture per second
+     * @return manufacture points per tick
      */
-    public int getManufacturePerSecond();
+    public int getManufacturePerTick();
 
     /**
      * Gives object to creature
@@ -319,6 +544,21 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if recuperating
      */
     public boolean isRecuperating();
+
+    /**
+     * Turns the creature into a chicken for a while, as by the Chicken spell.
+     * Creatures immune to the spell stay as they are
+     *
+     * @param duration how long, in seconds
+     */
+    public void turnIntoChicken(double duration);
+
+    /**
+     * Plays an animation once from its start, such as an outburst
+     *
+     * @param animation the animation
+     */
+    public void playAnimation(Creature.AnimationType animation);
 
     /**
      * Sets creature possession on/off
@@ -358,5 +598,21 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @param playerId the new player ID
      */
     public void convertCreature(short playerId);
+
+    /**
+     * Makes the creature fight for another player for a while, as by the
+     * Turncoat spell. It stays owned by its keeper. Creatures immune to the
+     * spell stay as they are
+     *
+     * @param playerId the player the creature fights for
+     * @param duration how long, in seconds
+     */
+    public void turncoat(short playerId, double duration);
+
+    /**
+     * Turns on the keeper. Like in DK II, the creature joins the heroes and
+     * goes after the keeper it served
+     */
+    public void rebel();
 
 }

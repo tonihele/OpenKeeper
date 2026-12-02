@@ -16,32 +16,39 @@
  */
 package toniarts.openkeeper.game.task.creature;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
+import toniarts.openkeeper.game.controller.ManufactureOrders;
+import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.player.PlayerManufactureControl;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
-import toniarts.openkeeper.game.data.ResearchableType;
+import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
-import toniarts.openkeeper.tools.convert.map.Trap;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
- * Manufacture traps for the keeper's blueprints in the workshop. The
- * finished trap is a crate in the workshop.
+ * Manufacture traps and doors for the keeper's blueprints in the workshop. The
+ * finished trap or door is a crate in the workshop.
  */
 public final class Manufacture extends AbstractCapacityCriticalRoomTask {
 
     private final PlayerManufactureControl manufactureControl;
     private final IObjectsController objectsController;
-    private Vector2f workPlace;
+    private final int manufactureRounds = 6 + Utils.getRandom().nextInt(7);
+    private Vector2f workPosition;
 
     public Manufacture(final INavigationService navigationService, final IMapController mapController, Point p, short playerId, IRoomController room,
             TaskManager taskManager, PlayerManufactureControl manufactureControl, IObjectsController objectsController) {
@@ -56,18 +63,15 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
 
         // The workshop is there and has room for another crate, without a creature only that is asked
         return super.isValid(creature)
-                && (creature == null || creature.getManufacturePerSecond() > 0)
-                && manufactureControl.getTrapToManufacture() != null;
+                && (creature == null || creature.getManufacturePerTick() > 0)
+                && manufactureControl.getOrder() != null;
     }
 
     @Override
     public Vector2f getTarget(ICreatureController creature) {
 
-        // Next to the workbench, it takes up the middle of its tile. Looked up once, the target is asked every tick
-        if (workPlace == null) {
-            workPlace = getAccessibleTargetNextToLocation(creature);
-        }
-        return workPlace;
+        // The tile the creature stands on
+        return WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(getWorkPosition(creature)));
     }
 
     @Override
@@ -78,16 +82,21 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
     @Override
     public Vector2f getWorkPosition(ICreatureController creature) {
 
-        // Halfway from the middle of the tile next to the workbench to the workbench
-        Vector2f target = getTarget(creature);
-        if (target == null) {
-            return null;
+        // DK II puts the creature half the furniture's width plus half its own from the furniture. On the floor the
+        // direction is a random number seeded by the tile, so a piece is always worked from the same side. At a piece
+        // on the wall the creature stands into the room, a sixteenth of a turn off square (0x470110). Picked once,
+        // the position is asked every tick
+        if (workPosition == null) {
+            IObjectController furniture = getFurniture(objectsController);
+            if (furniture == null) {
+                workPosition = WorldUtils.pointToVector2f(getTaskLocation());
+            } else {
+                float angle = isOnWall(furniture) ? getAngleIntoRoom(furniture) - FastMath.PI / 8
+                        : AbstractRoomController.getTileRandom(getTaskLocation(), 2048) * FastMath.TWO_PI / 2048;
+                workPosition = getPositionAt(furniture.getPosition(), angle, getDistanceToFurniture(furniture, creature));
+            }
         }
-        return getWorkPosition(target, getTaskLocation());
-    }
-
-    static Vector2f getWorkPosition(Vector2f nextToWorkbench, Point workbench) {
-        return WorldUtils.pointToVector2f(workbench).addLocal(nextToWorkbench).multLocal(0.5f);
+        return workPosition;
     }
 
     @Override
@@ -96,26 +105,29 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
     }
 
     @Override
+    public boolean moveToOtherSpot(ICreatureController creature, float executionDuration) {
+
+        // DK II works for 6 to 12 rounds of the work animation at a piece of furniture (0x470470), then goes to the
+        // closest piece nobody is at if there is one (0x470560). Without the animation the creature stays where it is
+        double roundTime = CreatureController.getAnimationTime(creature.getCreature(),
+                CreatureViewSystem.getManufactureAnimation(creature.getCreature()));
+        return roundTime > 0 && executionDuration >= manufactureRounds * roundTime
+                && taskManager.assignFreeRoomTask(creature, getRoom(), ObjectType.MANUFACTURER);
+    }
+
+    @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
-        // Work a second at a time, the logic runs several ticks a second
-        if (executionDuration - getExecutionDuration(creature) < 1.0f) {
-            return;
-        }
-        setExecutionDuration(creature, getExecutionDuration(creature) + 1.0f);
-
-        Trap trap = manufactureControl.getTrapToManufacture();
-        if (trap == null || !manufactureControl.manufacture(creature.getManufacturePerSecond(), trap.getManufToBuild())) {
+        // DK II adds the creature's manufacture points per tick on every game tick
+        ManufactureOrders.Order order = manufactureControl.getOrder();
+        if (order == null || !manufactureControl.manufacture(creature.getManufacturePerTick(), order.manufToBuild())) {
             return;
         }
 
-        // The trap is done, put its crate into the workshop
-        EntityId crate = objectsController.addRoomCrate(trap.getManufCrateObjectId(), playerId, getTaskLocation().x, getTaskLocation().y,
-                ResearchableType.TRAP, trap.getTrapId());
-        if (getRoomObjectControl().addItem(crate, null) != null) {
-
-            // No room for it after all
-            objectsController.createController(crate).remove();
-        }
+        // The trap or door is done. Like DK II (0x4F5240) the crate is nobody's until the workshop takes it, and without
+        // room in the workshop it stays on the floor
+        EntityId crate = objectsController.addRoomCrate(order.crateObjectId(), Player.NEUTRAL_PLAYER_ID, getTaskLocation().x, getTaskLocation().y,
+                order.type(), order.typeId());
+        getRoomObjectControl().addItem(crate, null);
     }
 
     @Override

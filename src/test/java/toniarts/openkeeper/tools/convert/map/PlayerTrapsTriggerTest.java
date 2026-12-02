@@ -25,6 +25,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -376,6 +377,7 @@ class PlayerTrapsTriggerTest {
         Trap trap = new Trap();
         trap.setTrapId(id);
         trap.setOrderInEditor(id);
+        trap.setFlags(EnumSet.noneOf(Trap.TrapFlag.class));
         return trap;
     }
     @FunctionalInterface private interface Call {Object invoke(String method,Object[] args);}
