@@ -1367,14 +1367,20 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             if (!pit.isFightOn()) {
                 continue;
             }
-            for (Point spot : spots) {
+            // Nearest first, so that the path is only searched until a free spot can be reached
+            List<Point> spotsByDistance = new ArrayList<>(spots);
+            spotsByDistance.sort(Comparator.comparingInt(spot -> WorldUtils.calculateDistance(location, spot)));
+            for (Point spot : spotsByDistance) {
                 int distance = WorldUtils.calculateDistance(location, spot);
-                if (distance < nearestDistance
-                        && entityPositionLookup.getEntityTypesInLocation(spot, ICreatureController.class).isEmpty()
+                if (distance >= nearestDistance) {
+                    break;
+                }
+                if (entityPositionLookup.getEntityTypesInLocation(spot, ICreatureController.class).isEmpty()
                         && navigationService.findPath(location, spot, creature) != null) {
                     nearestPit = pit;
                     nearestSpot = spot;
                     nearestDistance = distance;
+                    break;
                 }
             }
         }
