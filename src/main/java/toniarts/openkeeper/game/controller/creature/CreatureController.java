@@ -3925,7 +3925,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // Nothing to hit, a worker digs but others don't swing at all
-        EntityId target = getPossessedAttackTarget(position);
+        EntityId target = getPossessedAttackTarget(position, false);
         if (target != null) {
             hitWithMelee(target, meleeAttack, firstPersonAttack.damage);
             revealTo(target);
@@ -3993,11 +3993,12 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Frightens what our melee attack would hit for 20 game ticks (0x40FA90,
-     * 0x514470). Using it again starts the time over.
+     * Frightens the creature our melee attack would hit for 20 game ticks
+     * (0x40FA90, 0x514470). Using it again starts the time over. Doors and
+     * traps can't be frightened, so they are passed over.
      */
     private void frightenTarget() {
-        EntityId target = getPossessedAttackTarget(entityData.getComponent(entityId, Position.class));
+        EntityId target = getPossessedAttackTarget(entityData.getComponent(entityId, Position.class), true);
         if (target != null) {
             double duration = FEAR_ATTACK_TICKS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec();
             entityData.setComponent(target, new Frightened(entityId, FEAR_ATTACK_SEVERITY, gameTimer.getGameTime() + duration));
@@ -4435,15 +4436,17 @@ public final class CreatureController extends EntityController implements ICreat
      * creature doesn't matter here.
      *
      * @param position the position of the possessed creature
+     * @param creaturesOnly whether to pass over the doors and the traps
      * @return the target to hit, or {@code null} if there is nothing to hit
      */
-    private EntityId getPossessedAttackTarget(Position position) {
+    private EntityId getPossessedAttackTarget(Position position, boolean creaturesOnly) {
         EntityId nearestTarget = null;
         float nearestDistance = Float.MAX_VALUE;
         for (Point tile : WorldUtils.getSurroundingTiles(mapController.getMapData(), WorldUtils.vectorToPoint(position.position), true)) {
             for (EntityId entity : entityPositionLookup.getEntitiesInLocation(tile)) {
                 float distance = getDistanceToCreature(entity);
-                if (distance < nearestDistance && isPossessedAttackTarget(entity) && isInFront(position, entity)) {
+                if (distance < nearestDistance && isPossessedAttackTarget(entity) && isInFront(position, entity)
+                        && (!creaturesOnly || creaturesController.isValidEntity(entity))) {
                     nearestDistance = distance;
                     nearestTarget = entity;
                 }

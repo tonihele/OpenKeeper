@@ -126,6 +126,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     private float sentRotation;
     private float sentPitch;
     private byte sentSpeedMode;
+    private boolean sentPraying;
     private float timeSinceSend;
 
     private static final String POSSESSION = "POSSESSION_";
@@ -331,7 +332,9 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     @Override
     public void update(float tpf) {
         if (targetSpatial != null) {
-            boolean moving = axisValue(moveForward, moveBackward) != 0 || axisValue(moveLeft, moveRight) != 0;
+            // A frozen or praying creature doesn't move, so it takes no steps either
+            boolean moving = (axisValue(moveForward, moveBackward) != 0 || axisValue(moveLeft, moveRight) != 0)
+                    && (watchedTarget == null || watchedTarget.get(Frozen.class) == null) && !isPraying();
             walkCycle.update(tpf, moving);
             updateCameraLocation();
             playFootsteps(walkCycle.takeSteps());
@@ -444,8 +447,15 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         }
     }
 
+    private boolean isPraying() {
+        PossessedAbility possessedAbility = watchedTarget != null ? watchedTarget.get(PossessedAbility.class) : null;
+        return possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.PRAY;
+    }
+
     /**
-     * Tell the server where we want to go, only when something changes
+     * Tell the server where we want to go, only when something changes. The
+     * server stops a praying creature, so the keys are sent again when the
+     * prayer starts or ends.
      */
     private void sendMovement(float tpf) {
         timeSinceSend += tpf;
@@ -454,8 +464,9 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         float rotation = getFacing();
         float pitch = getPitch();
         byte speedMode = getSpeedMode();
+        boolean praying = isPraying();
 
-        boolean changed = hasMovementChanged(direction, speedMode);
+        boolean changed = hasMovementChanged(direction, speedMode) || praying != sentPraying;
         boolean rotated = Math.abs(rotation - sentRotation) > ROTATION_SEND_THRESHOLD
                 || Math.abs(pitch - sentPitch) > ROTATION_SEND_THRESHOLD;
         if (changed || (rotated && timeSinceSend >= ROTATION_SEND_INTERVAL)) {
@@ -464,6 +475,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
             sentRotation = rotation;
             sentPitch = pitch;
             sentSpeedMode = speedMode;
+            sentPraying = praying;
             timeSinceSend = 0;
         }
     }

@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Disguised;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frightened;
@@ -567,6 +568,20 @@ class PossessedAbilityTest {
         controller.usePossessedAbility(1);
 
         assertEquals(17, entityData.getComponent(knight, Frightened.class).endTime);
+    }
+
+    @Test
+    void fearPassesOverADoorToTheCreatureBehindIt() {
+        PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.FEAR_ATTACK, Creature.SpecialAbility.NONE);
+        EntityId door = entityData.createEntity();
+        entityData.setComponents(door, new DoorComponent((short) 1, false, false), new Owner(HERO, HERO),
+                new Health(1000, 1000), new Position(0, new Vector3f(10, 0, 2.4f)));
+        EntityId knight = createCreature(HERO, new Vector3f(10, 0, 2.8f));
+
+        createController().usePossessedAbility(1);
+
+        assertNull(entityData.getComponent(door, Frightened.class));
+        assertNotNull(entityData.getComponent(knight, Frightened.class));
     }
 
     @Test
