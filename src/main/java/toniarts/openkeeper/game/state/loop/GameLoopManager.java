@@ -161,8 +161,10 @@ public final class GameLoopManager {
                 new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values()),
                 new PlayerManufactureSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
                         gameController.getGameTimer()),
-                new CreatureMoodSwitchSystem(entityData, levelInfo::isCreatureMoodsEnabled),
                 (IGameLogicUpdatable) gameController,
+
+                // Right after the level script, so a switch it flips holds for the rest of the tick
+                new CreatureMoodSwitchSystem(entityData, levelInfo::isCreatureMoodsEnabled),
                 Settings.getInstance().getBoolean(Settings.Setting.COMPUTER_PLAYER)
                 ? new KeeperAiSystem(entityData, level, playerControllers, gameWorldController, gameController.getNavigationService(),
                         gameController.getGameTimer(),
