@@ -70,12 +70,14 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private final Map<Short, Keeper> keepers;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
+    private final double leaveFadeSeconds;
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer) {
+            ICreaturesController creaturesController, IGameTimer gameTimer, int ticksPerSec) {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
+        leaveFadeSeconds = LEAVE_FADE_TICKS / (double) ticksPerSec;
         keepers = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             Keeper keeper = playerController.getKeeper();
@@ -96,7 +98,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
             short ownerId = entity.get(Owner.class).ownerId;
 
             if (summonedReaper.isLeaving()) {
-                if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + LEAVE_FADE_TICKS * tpf) {
+                if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + leaveFadeSeconds) {
                     creaturesController.createController(entityId).remove();
                 }
             } else if (isDismissed(entityId, ownerId, summonedReaper, gameTime) || hasNothingLeftToAttack(entityId)) {

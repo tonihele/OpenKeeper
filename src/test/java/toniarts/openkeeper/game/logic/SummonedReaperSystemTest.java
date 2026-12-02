@@ -119,6 +119,21 @@ class SummonedReaperSystemTest {
     }
 
     @Test
+    void aSlowTickDoesNotHoldBackTheFade() {
+        keeper.setMana(0);
+        EntityId reaper = addReaper(0, MANA_DRAIN);
+        SummonedReaperSystem system = system();
+        tickAt(system, 50);
+        tickAt(system, 51);
+
+        // The fade is eight of the level's ticks, however long the loop took this time
+        now = 59;
+        system.processTick(1f);
+
+        assertEquals(List.of(reaper), removedCreatures);
+    }
+
+    @Test
     void leavingReaperGivesBackTheOtherManaFlow() {
         keeper.setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
@@ -217,7 +232,7 @@ class SummonedReaperSystemTest {
                     }
                     return keeper;
                 });
-        return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now);
+        return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now, 4);
     }
 
     private ICreaturesController creaturesController() {
