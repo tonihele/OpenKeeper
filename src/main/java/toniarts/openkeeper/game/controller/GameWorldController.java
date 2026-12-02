@@ -284,6 +284,30 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
+     * Fills the player's gold rooms one after another instead of evenly, the
+     * way the Increase Gold special does (DKII.EXE 0x4A4710)
+     *
+     * @param playerId for the player
+     * @param sum the gold sum
+     * @return the gold that did not fit
+     */
+    private int addGoldRoomByRoom(short playerId, int sum) {
+        int moneyLeft = sum;
+        for (IRoomController roomController : mapController.getRoomControllers()) {
+            if (roomController.getRoomInstance().getOwnerId() == playerId && roomController.canStoreGold()) {
+                RoomGoldControl control = roomController.getObjectControl(ObjectType.GOLD);
+                moneyLeft = control.addItem(moneyLeft, null);
+                if (moneyLeft == 0) {
+                    break;
+                }
+            }
+        }
+        playerControllers.get(playerId).getGoldControl().addGold(sum - moneyLeft);
+
+        return moneyLeft;
+    }
+
+    /**
      * Substract gold from player
      *
      * @param amount the amount to try to substract
@@ -1096,7 +1120,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             case ObjectsController.OBJECT_SPECIAL_DESTROY_WALLS_ID ->
                 destroyEnemyWalls(playerId);
             case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID ->
-                addGold(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
+                addGoldRoomByRoom(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
             case ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID ->
                 playerControllers.get(playerId).getManaControl().addMana((int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_MANA_AMOUNT).getValue());
             case ObjectsController.OBJECT_SPECIAL_STUN_IMPS_ID ->
