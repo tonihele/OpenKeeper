@@ -101,8 +101,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private final Map<EntitySteeringBehavior, ISteerableEntity> steerableEntitiesBySteeringBehavior = new HashMap<>();
     private final Map<EntitySteeringBehavior, EntityId> entityIdsBySteeringBehavior = new HashMap<>();
 
-    // For tracking the changes in navigation itself, for now it might be enough to just see that if the target has been changed
-    private final Map<EntityId, Point> targetPointsByEntityId = new HashMap<>();
+    // For tracking the changes in navigation itself: the walk being followed, a new one is a new component
+    private final Map<EntityId, Navigation> navigationsByEntityId = new HashMap<>();
 
     /**
      * This is for saving in object creation
@@ -382,7 +382,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         steeringBehaviors.add(~index, steeringBehavior);
         steeringOutputsBySteeringBehaviors.put(steeringBehavior, new SteeringAcceleration<>(new Vector2()));
         entityIdsBySteeringBehavior.put(steeringBehavior, entity.getId());
-        targetPointsByEntityId.put(entity.getId(), navigation.target);
+        navigationsByEntityId.put(entity.getId(), navigation);
     }
 
     private Creature getCreature(EntityId entityId) {
@@ -406,7 +406,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         }
         steeringOutputsBySteeringBehaviors.remove(steeringBehavior);
         entityIdsBySteeringBehavior.remove(steeringBehavior);
-        targetPointsByEntityId.remove(entity.getId());
+        navigationsByEntityId.remove(entity.getId());
     }
 
     private void processChangedEntities(Set<Entity> changedEntities) {
@@ -415,14 +415,16 @@ public final class MovementSystem implements IGameLogicUpdatable {
             // Dirty trick to try to see if the navigation has changed. A walk
             // to the tile the creature only turned on needs path following too,
             // and so does a new walk to the same tile after the last one ended:
-            // the logic tick asks for it before we see the old one removed
+            // the logic tick asks for it before we see the old one removed. A
+            // walker that only turns at the end of the walk it follows keeps it
             Navigation navigation = entity.get(Navigation.class);
+            Navigation followed = navigationsByEntityId.get(entity.getId());
             ISteerableEntity steerableEntity = steerableEntitiesByEntityId.get(entity.getId());
             // A walk with nothing to do was dropped without any steering
             EntitySteeringBehavior steeringBehavior = steeringBehaviorsBySteerableEntity.get(steerableEntity);
             FollowWaypoints pathFollowing = steeringBehavior != null ? steeringBehavior.getPathFollowing() : null;
-            if (!navigation.target.equals(targetPointsByEntityId.get(entity.getId()))
-                    || navigation.navigationPath.size() > 1 && (pathFollowing == null || pathFollowing.isFinished())) {
+            if (followed == null || !navigation.target.equals(followed.target)
+                    || navigation != followed && navigation.navigationPath.size() > 1 && (pathFollowing == null || pathFollowing.isFinished())) {
                 deleteEntity(entity);
                 addEntity(entity);
                 continue;
@@ -587,7 +589,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         steeringBehaviorsBySteerableEntity.clear();
         steeringOutputsBySteeringBehaviors.clear();
         entityIdsBySteeringBehavior.clear();
-        targetPointsByEntityId.clear();
+        navigationsByEntityId.clear();
     }
 
 }

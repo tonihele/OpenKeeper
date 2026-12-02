@@ -221,6 +221,30 @@ class MovementSystemTest {
     }
 
     /**
+     * A creature at the end of its walk that still turns to face its target
+     * keeps the walk it has, it isn't started over on every tick
+     */
+    @Test
+    void aWalkerTurningAtTheEndOfItsWalkStaysWhereItStopped() {
+        EntityData data = new DefaultEntityData();
+        EntityId id = data.createEntity();
+        data.setComponents(id, new Position((float) (Math.PI / 2), new Vector3f(3, 0, 3)), new Mobile(false, false, false, 1),
+                new Navigation(new Point(4, 3), new Point(1, 3), List.of(new Vector2(3, 3), new Vector2(4, 3))));
+        MovementSystem movement = new MovementSystem(data, map(false, false));
+        try {
+            float furthest = 0;
+            for (int frame = 0; frame < 600 && data.getComponent(id, Navigation.class) != null; frame++) {
+                movement.processTick(1 / 60f);
+                furthest = Math.max(furthest, data.getComponent(id, Position.class).position.x);
+            }
+            assertNull(data.getComponent(id, Navigation.class), "still turning after 10 seconds");
+            assertEquals(furthest, data.getComponent(id, Position.class).position.x, .05f, "it walked back while turning");
+        } finally {
+            movement.stop();
+        }
+    }
+
+    /**
      * A creature standing on 15,23 turns on the spot to face 16,25. Facing is
      * (sin r, cos r) on x, z for the Position rotation r.
      */
