@@ -17,8 +17,6 @@
 package toniarts.openkeeper.view.map.construction.room;
 
 import com.jme3.asset.AssetManager;
-import toniarts.openkeeper.game.controller.room.AbstractRoomController.RoomObjectLayout;
-import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.map.construction.NormalConstructor;
 
 /**
@@ -37,8 +35,7 @@ public final class WorkshopConstructor extends NormalConstructor {
 
         // The big tile is where the furniture stands (DK II 0x454110)
         // There is also catch, not always the big tile (a grill), sometimes normal + saw table (0x444970)
-        Point p = roomInstance.localCoordinateToWorldCoordinate(x, y);
-        return RoomObjectLayout.isChessboardTile(p.x, p.y);
+        return roomInstance.isOnFurnitureChessboard(roomInstance.localCoordinateToWorldCoordinate(x, y));
     }
 
 }
