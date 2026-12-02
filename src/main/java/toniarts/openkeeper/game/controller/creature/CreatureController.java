@@ -707,9 +707,9 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public boolean doDroppedJob() {
+    public boolean doDroppedJob(boolean needsFirst) {
         DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
-        if (!DroppedJobs.isDue(droppedJob, droppedJob != null && !droppedJob.justDropped && hasNeedBeforeDroppedJob())) {
+        if (!DroppedJobs.isDue(droppedJob, needsFirst && droppedJob != null && !droppedJob.justDropped && hasNeedBeforeDroppedJob())) {
             return false;
         }
         if (droppedJob.justDropped) {
