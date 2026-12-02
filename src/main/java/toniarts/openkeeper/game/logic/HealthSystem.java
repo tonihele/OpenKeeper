@@ -358,7 +358,10 @@ public final class HealthSystem extends GameTimeCounter {
         for (EntityId attacker : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class, Owner.class)) {
             return entityData.getComponent(attacker, Owner.class).ownerId;
         }
-        return 0;
+
+        // A prisoner or torture victim has no attacker, the kill goes to the keeper holding it
+        Owner owner = entityData.getComponent(entityId, Owner.class);
+        return owner != null && owner.controlId != owner.ownerId ? owner.controlId : 0;
     }
 
     /**

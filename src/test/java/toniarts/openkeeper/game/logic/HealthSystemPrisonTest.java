@@ -66,6 +66,7 @@ class HealthSystemPrisonTest {
     private final EntityData entityData = new DefaultEntityData();
     private final List<Short> skeletonsFor = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
+    private final Keeper keeper = new Keeper(false, KEEPER);
 
     @Test
     void prisonerThatRisesAsASkeletonIsToldToTheKeeperOfThePrison() {
@@ -83,6 +84,9 @@ class HealthSystemPrisonTest {
 
         assertEquals(List.of(KEEPER), skeletonsFor);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
+
+        // The prisoner has no attacker, the kill goes to the keeper of the Prison
+        assertEquals(1, keeper.getEnemyCreaturesKilled());
     }
 
     private HealthSystem createHealthSystem() {
@@ -110,7 +114,6 @@ class HealthSystemPrisonTest {
             }
             return null;
         });
-        Keeper keeper = new Keeper(false, KEEPER);
         PlayerCreatureControl creatureControl = new PlayerCreatureControl(keeper, null, List.of());
         PlayerStatsControl stats = new PlayerStatsControl(keeper);
         IPlayerController player = proxy(IPlayerController.class, (method, args) -> switch (method) {
