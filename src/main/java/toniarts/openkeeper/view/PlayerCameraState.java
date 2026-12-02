@@ -34,6 +34,7 @@ import com.jme3.renderer.Camera;
 import com.jme3.scene.Spatial;
 import toniarts.openkeeper.utils.Point;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.Cinematic;
@@ -79,7 +80,8 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     private static final float ZOOM_SPEED = 20f;
     private static final float MOVE_SPEED = 10f;
     private static final float SPEED_SCROLL_FACTOR = 8f;
-    private static final Set<Integer> SHIFT_KEYS = Set.of(KeyInput.KEY_LSHIFT, KeyInput.KEY_RSHIFT);
+    private static final List<Set<Integer>> SPECIAL_KEY_PAIRS = List.of(Set.of(KeyInput.KEY_LSHIFT, KeyInput.KEY_RSHIFT),
+            Set.of(KeyInput.KEY_LCONTROL, KeyInput.KEY_RCONTROL), Set.of(KeyInput.KEY_LMENU, KeyInput.KEY_RMENU));
     private static final float ROTATION_SPEED = 4f;
     private static final float EDGE_SCROLL_MARGIN = 5f;
     private static final float CAMERA_MODE_BLEND_TIME = 0.5f;
@@ -638,7 +640,21 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
      * the other special keys do, it speeds them up
      */
     private boolean isScrollKeyPressed(String name, Setting s) {
-        return isCombinationPressed(name, s) || speedScroll && name.equals(s.name()) && SHIFT_KEYS.containsAll(keys);
+        return isCombinationPressed(name, s) || speedScroll && name.equals(s.name()) && getSpeedScrollKeys().containsAll(keys);
+    }
+
+    /**
+     * The special keys held down while the speed scroll key is, both of the
+     * pair when it is bound to Shift, Ctrl or Alt, and none for another key
+     */
+    private static Set<Integer> getSpeedScrollKeys() {
+        int key = Main.getUserSettings().getInteger(Setting.SPEED_SCROLL);
+        for (Set<Integer> pair : SPECIAL_KEY_PAIRS) {
+            if (pair.contains(key)) {
+                return pair;
+            }
+        }
+        return Set.of();
     }
 
     /**
