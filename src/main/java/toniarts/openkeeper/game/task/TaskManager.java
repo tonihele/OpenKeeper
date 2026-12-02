@@ -956,7 +956,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * tells its keeper that the Lair is too small (DKII.EXE 0x46F4F0, message
      * 0x2A for the Lair). When a Lair has a free spot but the creature found
      * none, it can't get there, and the keeper is told that (0x4E0470,
-     * message 0x2B for the Lair). A keeper without a Lair isn't told here
+     * message 0x2B for the Lair). A keeper without a Lair isn't told here. The
+     * beds that creatures on their way have taken count as used, as they do
+     * when the creature looks for a spot
      *
      * @param playerId the keeper
      */
@@ -967,7 +969,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             return;
         }
         for (IRoomController lair : lairs) {
-            if (!lair.getObjectControl(ObjectType.LAIR).isFullCapacity()) {
+            IRoomObjectControl control = lair.getObjectControl(ObjectType.LAIR);
+            Map<Long, Point> taskPoints = roomTasks.get(lair);
+            int taken = taskPoints != null ? taskPoints.size() : 0;
+            if (!control.isFullCapacity() && taken + control.getCurrentCapacity() < control.getMaxCapacity()) {
                 messages.roomUnreachable(playerId, lair.getRoom());
                 return;
             }
