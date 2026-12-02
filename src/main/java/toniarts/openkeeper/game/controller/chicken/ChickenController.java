@@ -102,6 +102,17 @@ public final class ChickenController extends EntityController implements IChicke
 
     @Override
     public void growIntoChicken() {
+        // A chicken hatched off its keeper's land is lost, allied or neutral land doesn't keep it (0x4A1CF0)
+        final Position position = entityData.getComponent(entityId, Position.class);
+        final Owner owner = entityData.getComponent(entityId, Owner.class);
+        if (position != null && owner != null) {
+            Point point = WorldUtils.vectorToPoint(position.position);
+            IMapTileInformation tile = mapController.getMapData().getTile(point);
+            if (tile == null || mapController.isSolid(point) || tile.getOwnerId() != owner.ownerId) {
+                remove();
+                return;
+            }
+        }
         objectsController.transformToChicken(entityId);
     }
 
@@ -186,6 +197,9 @@ public final class ChickenController extends EntityController implements IChicke
         }
 
         stateMachine.update();
+        if (isRemoved()) {
+            return;
+        }
 
         // Also change our state component
         ChickenAi chickenAi = entityData.getComponent(entityId, ChickenAi.class);
