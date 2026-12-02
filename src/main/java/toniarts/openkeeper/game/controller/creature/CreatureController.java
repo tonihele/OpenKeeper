@@ -82,6 +82,7 @@ import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
+import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
@@ -1980,6 +1981,12 @@ public final class CreatureController extends EntityController implements ICreat
     public boolean hasRangedAttackReady() {
         return getCreatureSpells().stream().anyMatch(creatureSpell -> isAttackRecharged(creatureSpell)
                 && levelInfo.getLevelData().getCreatureSpellById(creatureSpell.creatureSpellId).getFlags().contains(CreatureSpellFlag.IS_ATTACKING));
+    }
+
+    @Override
+    public boolean hasTrainingBlowLanded() {
+        TrainingBlow blow = entityData.getComponent(entityId, TrainingBlow.class);
+        return blow != null && blow.nextBlowTime == TrainingBlow.LANDED;
     }
 
     @Override
