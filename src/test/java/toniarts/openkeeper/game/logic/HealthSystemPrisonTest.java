@@ -85,8 +85,8 @@ class HealthSystemPrisonTest {
         assertEquals(List.of(KEEPER), skeletonsFor);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
 
-        // The prisoner has no attacker, the kill goes to the keeper of the Prison
-        assertEquals(1, keeper.getEnemyCreaturesKilled());
+        // The Prison's damage isn't the keeper's in DK II, so the kill goes to nobody (0x47B7C0, 0x487C70)
+        assertEquals(0, keeper.getEnemyCreaturesKilled());
     }
 
     private HealthSystem createHealthSystem() {

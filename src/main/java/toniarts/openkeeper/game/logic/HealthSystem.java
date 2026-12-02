@@ -359,9 +359,9 @@ public final class HealthSystem extends GameTimeCounter {
             return entityData.getComponent(attacker, Owner.class).ownerId;
         }
 
-        // A prisoner or torture victim has no attacker, the kill goes to the keeper holding it
-        Owner owner = entityData.getComponent(entityId, Owner.class);
-        return owner != null && owner.controlId != owner.ownerId ? owner.controlId : 0;
+        // A prisoner or torture victim has no attacker, and its kill goes to nobody: DK II names the creature's own
+        // keeper as the one behind the damage of the Prison, the torture and the hunger (0x47B7C0, 0x47B590, 0x477C20)
+        return 0;
     }
 
     /**
