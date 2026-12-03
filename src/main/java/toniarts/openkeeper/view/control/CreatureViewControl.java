@@ -29,6 +29,7 @@ import java.lang.System.Logger;
 import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.Function;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -51,6 +52,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.text.EntityTextParser;
@@ -63,7 +65,6 @@ import toniarts.openkeeper.view.text.EntityTextParser;
 public final class CreatureViewControl extends EntityViewControl<Creature, Creature.AnimationType> {
 
     private static final long IN_HAND_SOUND_INTERVAL_MS = 8000;
-    private static final long DIG_SOUND_RETRY_MS = 250;
     /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
@@ -80,7 +81,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
-    private long nextDigSound;
+    private long digTaskId = -1;
+    private Point digTarget;
+    private int digEvent = -1;
+    private Function<Point, Terrain> terrainLookup = location -> null;
     private static final Logger LOGGER = System.getLogger(CreatureViewControl.class.getName());
 
     private float previousStepTime = -1;
@@ -125,6 +129,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public void setSpatial(Spatial spatial) {
         super.setSpatial(spatial);
+        if (spatial == null) {
+            stopDigSound();
+        }
 
         // Play the starting animation
         if (spatial != null && currentState != null) {
@@ -135,7 +142,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public void cleanup() {
         playResearchSound(null);
-        digSound = SoundEngine.NO_HANDLE;
+        stopDigSound();
         super.cleanup();
     }
 
@@ -191,7 +198,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             nextInHandSound = 0;
         }
 
-        playDigSound();
+        updateDigSound(false);
         playFootsteps();
         playWalk(tpf);
     }
@@ -256,20 +263,62 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
-     * The digging sound is restarted when it ends so that it lasts as long as the work
+     * Request the work voice on entry and at animation boundaries, rather than
+     * restarting it whenever its recording ends. Reuse an active voice instead
+     * of layering another one over the same worker.
      */
-    private void playDigSound() {
-        if (currentState != Creature.AnimationType.DIG || spatial == null
-                || spatial.getCullHint() == Spatial.CullHint.Always) {
-            digSound = SoundEngine.NO_HANDLE;
+    private void updateDigSound(boolean cycleDone) {
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (currentState != Creature.AnimationType.DIG || targetState != Creature.AnimationType.DIG
+                || spatial == null || spatial.getCullHint() == Spatial.CullHint.Always
+                || task == null || task.taskType != TaskType.DIG_TILE || !task.taskStarted
+                || task.targetLocation == null) {
+            stopDigSound();
             return;
         }
-        // A dig that has no sound is not asked again on every frame
-        long now = System.currentTimeMillis();
-        if (now >= nextDigSound && (digSound == SoundEngine.NO_HANDLE || !SoundManager.isPlaying(digSound))) {
-            digSound = ThingSounds.playCreature(getDataObject(), currentState, spatial.getWorldTranslation());
-            nextDigSound = now + DIG_SOUND_RETRY_MS;
+        int event = ThingSounds.getDigEvent(terrainLookup.apply(task.targetLocation));
+        if (event == -1) {
+            stopDigSound();
+            return;
         }
+        boolean changed = task.taskId != digTaskId || !Objects.equals(task.targetLocation, digTarget)
+                || event != digEvent;
+        if (changed) {
+            stopDigSound();
+            digTaskId = task.taskId;
+            digTarget = task.targetLocation;
+            digEvent = event;
+        }
+        if ((changed || cycleDone) && !SoundManager.isPlaying(digSound)) {
+            digSound = ThingSounds.play(getDataObject().getSoundCategory(), event, spatial.getWorldTranslation());
+        }
+    }
+
+    private void stopDigSound() {
+        if (digSound != SoundEngine.NO_HANDLE) {
+            SoundManager.stopSound(digSound);
+            digSound = SoundEngine.NO_HANDLE;
+        }
+        digTaskId = -1;
+        digTarget = null;
+        digEvent = -1;
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        super.onAnimationCycleDone();
+        if (!isStopAnimation()) {
+            updateDigSound(true);
+        }
+    }
+
+    /**
+     * Supplies terrain from the replicated client map, without entity lookups.
+     *
+     * @param terrainLookup the definition at a work target, or null if unavailable
+     */
+    public void setTerrainLookup(Function<Point, Terrain> terrainLookup) {
+        this.terrainLookup = terrainLookup;
     }
 
     /**
@@ -359,12 +408,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
                         && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
                         ? Creature.AnimationType.TRAINING : state;
-                int handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
-                digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
-                nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
+                if (state != Creature.AnimationType.DIG) {
+                    ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+                }
                 playResearchSound(state);
             }
         }
+        updateDigSound(false);
     }
 
     @Override
