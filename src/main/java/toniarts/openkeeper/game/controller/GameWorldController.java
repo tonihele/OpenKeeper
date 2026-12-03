@@ -68,7 +68,6 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
-import toniarts.openkeeper.game.controller.room.storage.GoldDistribution;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomGoldControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomLairControl;
@@ -113,7 +112,6 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import java.util.function.Consumer;
-import java.util.function.IntUnaryOperator;
 import java.util.stream.Collectors;
 
 /**
@@ -265,22 +263,53 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
         } else {
 
-            // Distribute the gold evenly over the stores
-            List<IntUnaryOperator> stores = new ArrayList<>();
-            for (IRoomController roomController : mapController.getRoomControllers()) {
-                if (roomController.getRoomInstance().getOwnerId() == playerId && roomController.canStoreGold()) {
-                    RoomGoldControl control = roomController.getObjectControl(ObjectType.GOLD);
-                    stores.add(gold -> control.addItem(gold, null));
-                }
-            }
-            // The last share can store a little more than the sum (0x4BA420), the player gets all that is stored
-            moneyLeft = sum - GoldDistribution.distributeEvenly(sum, stores);
+            moneyLeft = addGoldEvenly(playerId, sum);
         }
 
         // Add to the player
         playerControllers.get(playerId).getGoldControl().addGold(sum - moneyLeft);
 
         return Math.max(moneyLeft, 0);
+    }
+
+    /**
+     * Spreads the gold evenly over the player's gold stores the way DKII.EXE
+     * does (0x4BA420): in rounds, each store being offered an equal share per
+     * round, until all is stored or a round stores nothing. As in the original,
+     * a share can be larger than what is left, so slightly more than the sum
+     * can get stored.
+     *
+     * @param playerId for the player
+     * @param sum the gold sum
+     * @return the gold that did not fit, can be negative when the last round
+     * stored more than the sum
+     */
+    private int addGoldEvenly(short playerId, int sum) {
+        List<RoomGoldControl> stores = new ArrayList<>();
+        for (IRoomController roomController : mapController.getRoomControllers()) {
+            if (roomController.getRoomInstance().getOwnerId() == playerId && roomController.canStoreGold()) {
+                stores.add(roomController.getObjectControl(ObjectType.GOLD));
+            }
+        }
+
+        int moneyLeft = sum;
+        boolean stored = !stores.isEmpty();
+        while (stored && moneyLeft >= 1) {
+            stored = false;
+            int share = moneyLeft / stores.size();
+            if (share == 0) {
+                share = moneyLeft;
+            }
+            for (RoomGoldControl store : stores) {
+                int taken = share - store.addItem(share, null);
+                moneyLeft -= taken;
+                stored |= taken > 0;
+                if (moneyLeft < 1) {
+                    break;
+                }
+            }
+        }
+        return moneyLeft;
     }
 
     /**
