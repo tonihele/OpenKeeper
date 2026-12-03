@@ -73,7 +73,11 @@ class SoundCategoryParserTest {
 
         assertEquals("SPEECH_MENTOR", category.getName());
         assertEquals(1, category.getEvents().size());
-        assertEquals(2, category.getChannelMask());
+        assertEquals(0x8009, category.getChannelMask());
+        assertEquals(13, category.getEaxEnvironment());
+        assertEquals(0.15f, category.getEaxVolume());
+        assertEquals(5.0f, category.getEaxDecay());
+        assertEquals(0.8f, category.getEaxDamping());
 
         SoundEvent parsed = category.getEvent(0x1C5);
         assertNotNull(parsed);
@@ -270,12 +274,11 @@ class SoundCategoryParserTest {
         buffer.putInt(1); // entry count
         buffer.putInt(events.length); // event count of the entry
         buffer.putInt(0); // pointer, not interpreted by the parser
-        buffer.put((byte) 2); // channel mask
-        buffer.put((byte) 0);
-        buffer.putShort((short) 1); // eax environment
-        buffer.putFloat(1.0f); // eax volume
-        buffer.putFloat(1.0f); // eax decay
-        buffer.putFloat(1.0f); // eax damping
+        buffer.putShort((short) 0x8009); // channel mask
+        buffer.putShort((short) 13); // eax environment
+        buffer.putFloat(0.15f); // eax volume
+        buffer.putFloat(5.0f); // eax decay
+        buffer.putFloat(0.8f); // eax damping
 
         // every event header of the entry, as one contiguous block
         for (Event event : events) {

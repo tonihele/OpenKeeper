@@ -27,12 +27,12 @@ public final class SfxMapFileEntry {
     // private final static byte SIZE = 24; // 24 bytes
 
     private final SfxMapFile parent;
-    protected int unknown_1;
-    protected int unknown_2;
-    protected int unknown_3;
-    protected float minDistance;
-    protected float maxDistance;
-    protected float scale;
+    protected int eventPointer; // Fixed up by DKII at load time
+    protected int channelMask;
+    protected int eaxEnvironment;
+    protected float eaxVolume;
+    protected float eaxDecay;
+    protected float eaxDamping;
     protected SfxGroupEntry[] groups;
 
     public SfxMapFileEntry(SfxMapFile parent) {
@@ -48,36 +48,54 @@ public final class SfxMapFileEntry {
     }
 
     /**
-     * Sounds are at full volume if closer than this
+     * Bitmask selecting the mixer volume factors applied to this entry.
      *
-     * @return min distance
+     * Bit 0: master volume
+     * Bit 1: music volume
+     * Bit 2: voice volume
+     * Bit 3: sound effects volume
+     *
+     * @return the mixer volume mask
      */
-    public float getMinDistance() {
-        return minDistance;
+    public int getChannelMask() {
+        return channelMask;
+    }
+
+        /**
+     * @return the EAX environment preset identifier
+     */
+    public int getEaxEnvironment() {
+        return eaxEnvironment;
     }
 
     /**
-     * Sounds are muted if further away than this
-     *
-     * @return max distance
+     * @return the EAX reverb volume
      */
-    public float getMaxDistance() {
-        return maxDistance;
+    public float getEaxVolume() {
+        return eaxVolume;
     }
 
     /**
-     * Relative amount to adjust rolloff
-     *
-     * @return
+     * @return the EAX reverb decay time in seconds
      */
-    public float getScale() {
-        return scale;
+    public float getEaxDecay() {
+        return eaxDecay;
+    }
+
+    /**
+     * @return the EAX reverb damping factor
+     */
+    public float getEaxDamping() {
+        return eaxDamping;
     }
 
     @Override
     public String toString() {
-        return "SfxEntry{" + "minDistance=" + minDistance
-                + ", maxDistance=" + maxDistance + ", scale=" + scale
+        return "SfxEntry{" + "channelMask=" + channelMask
+                + ", eaxEnvironment=" + eaxEnvironment
+                + ", eaxVolume=" + eaxVolume
+                + ", eaxDecay=" + eaxDecay
+                + ", eaxDamping=" + eaxDamping
                 + ", entries=" + Arrays.toString(groups) + "}";
     }
 }
