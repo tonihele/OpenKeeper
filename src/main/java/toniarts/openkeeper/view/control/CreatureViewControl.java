@@ -84,6 +84,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private long digTaskId = -1;
     private Point digTarget;
     private int digEvent = -1;
+    private double previousDigTime = -1;
     private Function<Point, Terrain> terrainLookup = location -> null;
     private static final Logger LOGGER = System.getLogger(CreatureViewControl.class.getName());
 
@@ -198,7 +199,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             nextInHandSound = 0;
         }
 
-        updateDigSound(false);
+        updateDigSound();
         playFootsteps();
         playWalk(tpf);
     }
@@ -220,8 +221,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             AnimComposer animComposer = child.getControl(AnimComposer.class);
 
             // A cycling animation keeps the direction it plays in
-            if (animComposer != null && Math.abs(animComposer.getGlobalSpeed()) != speed) {
-                animComposer.setGlobalSpeed(Math.copySign(speed, animComposer.getGlobalSpeed()));
+            if (animComposer != null) {
+                float animationSpeed = currentState == Creature.AnimationType.DIG
+                        ? getDigAnimationSpeed(child, animComposer) : speed;
+                if (Math.abs(animComposer.getGlobalSpeed()) != animationSpeed) {
+                    animComposer.setGlobalSpeed(Math.copySign(animationSpeed, animComposer.getGlobalSpeed()));
+                }
             }
         }
     }
@@ -263,11 +268,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
-     * Request the work voice on entry and at animation boundaries, rather than
-     * restarting it whenever its recording ends. Reuse an active voice instead
-     * of layering another one over the same worker.
+     * The native work animation begins at the strike pose. Sound it when the
+     * main animation reaches that pose, after any wind-up, and when it wraps
+     * back to it. Clip completion alone never requests another sound.
      */
-    private void updateDigSound(boolean cycleDone) {
+    private void updateDigSound() {
         TaskComponent task = getEntity().get(TaskComponent.class);
         if (currentState != Creature.AnimationType.DIG || targetState != Creature.AnimationType.DIG
                 || spatial == null || spatial.getCullHint() == Spatial.CullHint.Always
@@ -289,9 +294,36 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             digTarget = task.targetLocation;
             digEvent = event;
         }
-        if ((changed || cycleDone) && !SoundManager.isPlaying(digSound)) {
+        AnimComposer composer = getAnimComposer();
+        if (composer == null || !composer.isEnabled() || composer.getCurrentAction() == null
+                || composer.getSpatial().getCullHint() == Spatial.CullHint.Always) {
+            previousDigTime = -1;
+            return;
+        }
+        double time = composer.getTime(AnimComposer.DEFAULT_LAYER);
+        boolean strike = previousDigTime < 0 ? time == 0
+                : composer.getGlobalSpeed() >= 0 ? time < previousDigTime : time > previousDigTime;
+        previousDigTime = time;
+        if (strike && !SoundManager.isPlaying(digSound)) {
             digSound = ThingSounds.play(getDataObject().getSoundCategory(), event, spatial.getWorldTranslation());
         }
+    }
+
+    /** The converted clip clock is independent of the authored frames/fps duration. */
+    private float getDigAnimationSpeed(Spatial animationSpatial, AnimComposer composer) {
+        ArtResource art = getAnimationData(Creature.AnimationType.DIG);
+        Number frames = art != null ? art.getData(switch (animationSpatial.getName()) {
+            case "Start" -> ArtResource.KEY_START_AF;
+            case "End" -> ArtResource.KEY_END_AF;
+            default -> ArtResource.KEY_FRAMES;
+        }) : null;
+        Number fps = art != null ? art.getData(ArtResource.KEY_FPS) : null;
+        var clip = composer.getAnimClip(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
+        if (frames == null || fps == null || frames.floatValue() <= 0 || fps.floatValue() <= 0
+                || clip == null || clip.getLength() <= 0) {
+            return 1;
+        }
+        return (float) (clip.getLength() * fps.floatValue() / frames.floatValue());
     }
 
     private void stopDigSound() {
@@ -302,14 +334,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         digTaskId = -1;
         digTarget = null;
         digEvent = -1;
-    }
-
-    @Override
-    public void onAnimationCycleDone() {
-        super.onAnimationCycleDone();
-        if (!isStopAnimation()) {
-            updateDigSound(true);
-        }
+        previousDigTime = -1;
     }
 
     /**
@@ -371,7 +396,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     private AnimComposer getAnimComposer() {
-        ArtResource animation = getDataObject().getAnimation(currentState);
+        ArtResource animation = getAnimationData(currentState);
         if (animation == null || !(spatial instanceof Node node)) {
             return null;
         }
@@ -414,7 +439,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 playResearchSound(state);
             }
         }
-        updateDigSound(false);
+        updateDigSound();
     }
 
     @Override
@@ -444,6 +469,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     protected ArtResource getAnimationData(Creature.AnimationType state) {
+        // Both native excavation actions use the melee work resource (Imp_Dig),
+        // not the separate DIG resource (IMP-Dig2). Keep a fallback for custom definitions.
+        if (state == Creature.AnimationType.DIG) {
+            ArtResource work = getDataObject().getAnimation(Creature.AnimationType.MELEE_ATTACK);
+            if (work != null && work.getType() != ArtResource.ArtResourceType.NONE) {
+                return work;
+            }
+        }
         ArtResource animation = getDataObject().getAnimation(state);
         if (animation == null && state == Creature.AnimationType.TORTURED_CHAIR_SKELETON) {
             return ELECTROCUTE_SKELETONS[ThreadLocalRandom.current().nextInt(ELECTROCUTE_SKELETONS.length)];

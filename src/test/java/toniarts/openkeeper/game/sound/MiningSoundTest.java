@@ -20,6 +20,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -30,6 +31,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
+import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 
@@ -44,6 +46,7 @@ class MiningSoundTest {
     private final Node root = new Node("miner");
     private Map<String, SoundCategory> cache;
     private CreatureViewControl control;
+    private AssetManager assets;
     private Terrain terrain = terrain(3000, false);
     private int terrainReads;
 
@@ -63,9 +66,7 @@ class MiningSoundTest {
         });
         SoundManager.getEngine().setThrottleEnabled(false);
         data.setComponents(id, new CreatureAi(0, CreatureState.WORK, (short) 1), task(1, TARGET, true));
-        Creature creature = SoundFixtures.animatedCreature(CATEGORY, Creature.AnimationType.DIG,
-                new ArtResource("synthetic-mining-work", ArtResource.ArtResourceType.ANIMATING_MESH));
-        AssetManager assets = (AssetManager) Proxy.newProxyInstance(AssetManager.class.getClassLoader(),
+        assets = (AssetManager) Proxy.newProxyInstance(AssetManager.class.getClassLoader(),
                 new Class<?>[]{AssetManager.class}, (proxy, method, args) -> {
                     if (!method.getName().equals("loadModel")) {
                         throw new UnsupportedOperationException(method.getName());
@@ -82,13 +83,22 @@ class MiningSoundTest {
                     container.attachChild(model);
                     return container;
                 });
+        root.setLocalTranslation(2, 1, 3);
+        createControl(TrapFiringFixtures.animation("synthetic-mining-work", 15, 20));
+    }
+
+    private void createControl(ArtResource work) {
+        if (control != null) {
+            control.cleanup();
+            root.removeControl(control);
+        }
+        Creature creature = SoundFixtures.animatedCreature(CATEGORY, Creature.AnimationType.MELEE_ATTACK, work);
         control = new CreatureViewControl(id, data, creature, Creature.AnimationType.DIG, assets, null);
         control.setTerrainLookup(location -> {
             assertNotNull(location);
             terrainReads++;
             return terrain;
         });
-        root.setLocalTranslation(2, 1, 3);
         root.addControl(control);
     }
 
@@ -123,10 +133,41 @@ class MiningSoundTest {
         finishVoice();
         advance(.5f);
         assertEquals(1, backends.size(), "Finishing a recording must not trigger another voice");
-        advance(.6f);
-        assertEquals(2, backends.size(), "The real AnimationLoader cycle callback requests the next voice");
+        advance(.3f);
+        assertEquals(2, backends.size(), "Returning to the main animation's strike pose requests the next voice");
         advance(2);
         assertEquals(2, backends.size(), "A voice still playing at a cycle boundary must not overlap");
+    }
+
+    @Test
+    void nativeWorkResourceUsesItsAuthoredDuration() {
+        update(.01f);
+        var main = root.getChild("synthetic-mining-work");
+        assertNotNull(main, "DIG work must load the native melee work resource");
+        assertEquals(1 / .75f, main.getControl(AnimComposer.class).getGlobalSpeed(), .0001f);
+    }
+
+    @Test
+    void windUpDoesNotProduceAnImpactBeforeTheMainStrikePose() {
+        var art = TrapFiringFixtures.animation("synthetic-mining-wind-up", 15, 20);
+        art.getFlags().add(ArtResource.ArtResourceFlag.HAS_START_ANIMATION);
+        createControl(art);
+        advance(.9f);
+        assertEquals(0, backends.size(), "The start animation raises the tool and must remain silent");
+        advance(.2f);
+        assertEquals(1, backends.size(), "The impact belongs to the main animation's first pose");
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {30, 60, 144})
+    void impactRequestsFollowTheStrikeAtDifferentRenderRates(int fps) {
+        for (int i = 0; i < Math.round(2.4f * fps); i++) {
+            update(1f / fps);
+            if (!backends.isEmpty()) {
+                finishVoice();
+            }
+        }
+        assertEquals(4, backends.size(), "Initial contact and strikes at .75, 1.5 and 2.25 seconds");
     }
 
     @Test
@@ -147,12 +188,15 @@ class MiningSoundTest {
         data.setComponent(id, task(2, new Point(5, 5), true));
         update(.01f);
         assertFalse(SoundManager.isPlaying(first));
+        assertEquals(1, backends.size(), "A changed task must wait for contact instead of sounding mid-swing");
+        advance(.8f);
         assertEquals(2, backends.size());
         assertEquals("Sounds/Global/Synthetic/dig.wav", backends.getLast().spec.assetPath());
         int second = handle();
         data.setComponent(id, task(2, new Point(6, 5), true));
         update(.01f);
         assertFalse(SoundManager.isPlaying(second));
+        advance(.8f);
         assertEquals(3, backends.size());
     }
 
@@ -187,7 +231,7 @@ class MiningSoundTest {
         assertFalse(SoundManager.isPlaying(old));
         assertEquals(1, backends.size());
         root.setCullHint(Spatial.CullHint.Inherit);
-        update(.01f);
+        advance(.3f);
         assertEquals(2, backends.size());
         old = handle();
         control.cleanup();
@@ -205,7 +249,7 @@ class MiningSoundTest {
         assertFalse(SoundManager.isPlaying(old));
         assertEquals(1, backends.size());
         data.setComponent(id, task(3, TARGET, true));
-        update(.01f);
+        advance(.3f);
         old = handle();
         control.setTargetState(null);
         advance(2);
