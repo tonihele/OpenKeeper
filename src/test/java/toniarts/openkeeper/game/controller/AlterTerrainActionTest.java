@@ -57,7 +57,8 @@ class AlterTerrainActionTest {
     private final Terrain path = TerrainFixtures.terrain(PATH_ID, flags(Terrain.TerrainFlag.OWNABLE), 0, 10, 10, PATH_ID);
     private final Terrain roomTerrain = TerrainFixtures.terrain(ROOM_TERRAIN_ID,
             flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 10, 10, ROOM_TERRAIN_ID);
-    private final Room room = room();
+    private final Room room = RoomFixtures.room("Test Room", (short) 12, ROOM_TERRAIN_ID, Room.TileConstruction.NORMAL,
+            Room.RoomFlag.PLACEABLE_ON_LAND);
     private final List<Vector3f> effects = new ArrayList<>();
     private final List<Integer> effectIds = new ArrayList<>();
 
@@ -167,27 +168,6 @@ class AlterTerrainActionTest {
                 })), null, events);
         world.setEntityPositionLookup(lookup);
         return world;
-    }
-
-    private static Room room() {
-        Room room = RoomFixtures.room((short) 12, 0, Room.RoomFlag.PLACEABLE_ON_LAND);
-        try {
-            java.lang.reflect.Field field = Room.class.getDeclaredField("tileConstruction");
-            field.setAccessible(true);
-            field.set(room, Room.TileConstruction.NORMAL);
-            field = Room.class.getDeclaredField("objects");
-            field.setAccessible(true);
-            field.set(room, List.of((short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0));
-            field = Room.class.getDeclaredField("terrainId");
-            field.setAccessible(true);
-            field.set(room, ROOM_TERRAIN_ID);
-            field = Room.class.getDeclaredField("name");
-            field.setAccessible(true);
-            field.set(room, "Test Room");
-        } catch (ReflectiveOperationException e) {
-            throw new IllegalStateException(e);
-        }
-        return room;
     }
 
     @FunctionalInterface
