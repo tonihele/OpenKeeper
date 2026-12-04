@@ -34,6 +34,7 @@ import com.jme3.renderer.Camera;
 import com.jme3.scene.Spatial;
 import toniarts.openkeeper.utils.Point;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.Cinematic;
@@ -72,11 +73,15 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
 
     private final Set<Integer> keys = new HashSet<>();
     private boolean mouseRotating = false;
+    private boolean speedScroll = false;
 
     // Extra keys
     private static final float ZOOM_MOUSE = 0.08f;
     private static final float ZOOM_SPEED = 20f;
     private static final float MOVE_SPEED = 10f;
+    private static final float SPEED_SCROLL_FACTOR = 8f;
+    private static final List<Set<Integer>> SPECIAL_KEY_PAIRS = List.of(Set.of(KeyInput.KEY_LSHIFT, KeyInput.KEY_RSHIFT),
+            Set.of(KeyInput.KEY_LCONTROL, KeyInput.KEY_RCONTROL), Set.of(KeyInput.KEY_LMENU, KeyInput.KEY_RMENU));
     private static final float ROTATION_SPEED = 4f;
     private static final float EDGE_SCROLL_MARGIN = 5f;
     private static final float CAMERA_MODE_BLEND_TIME = 0.5f;
@@ -115,6 +120,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         Setting.ISOMETRIC_CAMERA.name(),
         Setting.TOP_DOWN_CAMERA.name(),
         Setting.OBLIQUE_CAMERA.name(),
+        Setting.SPEED_SCROLL.name(),
         CAMERA_MOUSE_ZOOM_IN,
         CAMERA_MOUSE_ZOOM_OUT,
         CAMERA_MOUSE_ROTATE,
@@ -405,6 +411,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         addKeyMapping(Setting.ISOMETRIC_CAMERA);
         addKeyMapping(Setting.TOP_DOWN_CAMERA);
         addKeyMapping(Setting.OBLIQUE_CAMERA);
+        addKeyMapping(Setting.SPEED_SCROLL);
 
         inputManager.addMapping(SPECIAL_KEY_ALT, new KeyTrigger(KeyInput.KEY_LMENU), new KeyTrigger(KeyInput.KEY_RMENU));
         inputManager.addMapping(SPECIAL_KEY_CONTROL, new KeyTrigger(KeyInput.KEY_LCONTROL), new KeyTrigger(KeyInput.KEY_RCONTROL));
@@ -466,6 +473,10 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
                 setCameraMode(Thing.Camera.CameraMode.FAR);
                 return;
             }
+        }
+
+        if (name.equals(Setting.SPEED_SCROLL.name())) {
+            speedScroll = isPressed;
         }
 
         switch (name) {
@@ -580,14 +591,14 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
             }
             camera.zoom(-value * ZOOM_SPEED);
 
-        } else if (isCombinationPressed(name, Setting.CAMERA_UP)) {
-            camera.move(0, value * getMoveSpeed());
-        } else if (isCombinationPressed(name, Setting.CAMERA_DOWN)) {
-            camera.move(0, -value * getMoveSpeed());
-        } else if (isCombinationPressed(name, Setting.CAMERA_LEFT)) {
-            camera.move(value * getMoveSpeed(), 0);
-        } else if (isCombinationPressed(name, Setting.CAMERA_RIGHT)) {
-            camera.move(-value * getMoveSpeed(), 0);
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_UP)) {
+            camera.move(0, value * getScrollKeySpeed());
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_DOWN)) {
+            camera.move(0, -value * getScrollKeySpeed());
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_LEFT)) {
+            camera.move(value * getScrollKeySpeed(), 0);
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_RIGHT)) {
+            camera.move(-value * getScrollKeySpeed(), 0);
         } else if (isCombinationPressed(name, Setting.CAMERA_ROTATE_LEFT)) {
             camera.rotateAround(-value * ROTATION_SPEED);
         } else if (isCombinationPressed(name, Setting.CAMERA_ROTATE_RIGHT)) {
@@ -622,6 +633,37 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
             }
         }
         return false;
+    }
+
+    /**
+     * The speed scroll key, Shift by default, doesn't stop the scroll keys like
+     * the other special keys do, it speeds them up
+     */
+    private boolean isScrollKeyPressed(String name, Setting s) {
+        return isCombinationPressed(name, s) || speedScroll && name.equals(s.name()) && getSpeedScrollKeys().containsAll(keys);
+    }
+
+    /**
+     * The special keys held down while the speed scroll key is, both of the
+     * pair when it is bound to Shift, Ctrl or Alt, and none for another key
+     */
+    private static Set<Integer> getSpeedScrollKeys() {
+        int key = Main.getUserSettings().getInteger(Setting.SPEED_SCROLL);
+        for (Set<Integer> pair : SPECIAL_KEY_PAIRS) {
+            if (pair.contains(key)) {
+                return pair;
+            }
+        }
+        return Set.of();
+    }
+
+    /**
+     * Like DK II, the scroll keys move the view 8 times as fast while the speed
+     * scroll key is held (0x442140). Scrolling at the screen edges is never
+     * sped up (0x406DF0).
+     */
+    private float getScrollKeySpeed() {
+        return speedScroll ? getMoveSpeed() * SPEED_SCROLL_FACTOR : getMoveSpeed();
     }
 
     private boolean isCombinationPressed(String name, Setting s) {
