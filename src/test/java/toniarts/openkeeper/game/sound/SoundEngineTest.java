@@ -181,19 +181,26 @@ class SoundEngineTest {
         assertEquals(1.0f, engine.effectiveGain(voice), 0.001f);
 
         engine.setChannelVolume(0, 50);
+        assertEquals(50, engine.getMasterVolume());
         assertEquals(0.5f, engine.effectiveGain(voice), 0.001f);
 
         engine.setChannelMuted(0, true);
         assertEquals(0.0f, engine.effectiveGain(voice), 0.001f);
 
         engine.setChannelMuted(0, false);
-        engine.setChannelVolume(0, 100);
+        engine.setMasterVolume(100);
+        assertEquals(100, engine.getChannelVolume(0));
         assertEquals(1.0f, engine.effectiveGain(voice), 0.001f);
 
-        // the master volume is clamped like the volume of a voice
+        // Master volume uses the same clamped value as channel 0.
         engine.setMasterVolume(200);
+        assertEquals(127, engine.getMasterVolume());
+        assertEquals(127, engine.getChannelVolume(0));
+
         engine.setChannelVolume(0, 50);
-        assertEquals(1.27f * 0.5f, engine.effectiveGain(voiceOf(handle)), 0.001f);
+        assertEquals(50, engine.getMasterVolume());
+        assertEquals(0.5f, engine.effectiveGain(voice), 0.001f);
+
         engine.stop(handle);
     }
 
@@ -284,6 +291,54 @@ class SoundEngineTest {
 
         assertEquals(1, backends.size(), "the bed starts once the listener is close enough");
         engine.stop(handle);
+    }
+
+    @Test
+    void categoryMaskSelectsMixerChannels() {
+        engine.setMasterVolume(50);
+        engine.setChannelVolume(1, 80);
+        engine.setChannelVolume(2, 60);
+        engine.setChannelVolume(3, 40);
+
+        int[] masks = {0x00, 0x01, 0x03, 0x05, 0x09};
+        float[] expectedGains = {1.0f, 0.5f, 0.4f, 0.3f, 0.2f};
+
+        for (int i = 0; i < masks.length; i++) {
+            SoundCategory maskedCategory = new SoundCategory(
+                    "TEST", masks[i], category.getEvents());
+
+            int handle = engine.play(maskedCategory, EVENT);
+            assertNotEquals(SoundEngine.NO_HANDLE, handle);
+
+            assertEquals(expectedGains[i],
+                    engine.effectiveGain(voiceOf(handle)), 0.001f,
+                    "Channel mask: " + masks[i]);
+
+            engine.stop(handle);
+        }
+    }
+
+    @Test
+    void masterVolumeOnlyAffectsCategoriesSelectingIt() {
+        engine.setMasterVolume(0);
+
+        SoundCategory effects = new SoundCategory(
+                "TEST", 0x09, category.getEvents());
+        SoundCategory unmasked = new SoundCategory(
+                "TEST", 0x00, category.getEvents());
+
+        int effectsHandle = engine.play(effects, EVENT);
+        int unmaskedHandle = engine.play(unmasked, EVENT);
+
+        assertNotEquals(SoundEngine.NO_HANDLE, effectsHandle);
+        assertNotEquals(SoundEngine.NO_HANDLE, unmaskedHandle);
+
+        assertEquals(0.0f,
+                engine.effectiveGain(voiceOf(effectsHandle)), 0.001f);
+        assertEquals(1.0f,
+                engine.effectiveGain(voiceOf(unmaskedHandle)), 0.001f);
+
+        engine.stopAll();
     }
 
     private static Point distant() {
