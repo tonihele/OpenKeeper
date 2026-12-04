@@ -180,8 +180,8 @@ public final class ShotsController implements IShotsController {
         result.put(POSSESS_CREATURE, request -> creaturesController.createController(request.target()).setPossession(true));
         result.put(MODIFY_HEALTH, request -> {
 
-            // Healing does nothing to a Horned Reaper (0x4ADB30)
-            if (!isHornedReaper(request.target())) {
+            // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
+            if (request.target() != null && !isHornedReaper(request.target())) {
                 EntityController.setDamage(entityData, request.target(), -request.shotData1());
             }
         });

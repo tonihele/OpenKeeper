@@ -154,6 +154,16 @@ class CreatureSupportSpellTest {
     }
 
     @Test
+    void aHealWithNoCreatureLeftToHealDoesNothing() {
+        shot = ShotFixtures.shot(MODIFY_HEALTH_SHOT_ID, Shot.ProcessType.MODIFY_HEALTH, 1, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+
+        // A heal whose creature is gone, say a Heal Instant Shot that went off where it stood (0x4ADB30)
+        createShotsController(shot).createShot(MODIFY_HEALTH_SHOT_ID, HEAL_AMOUNT, 0, KEEPER, new Vector3f(5, 0, 7), null, null);
+
+        assertNull(entityData.getComponent(us, Damage.class));
+    }
+
+    @Test
     void anInstantShotOnItsOwnCasterIsFiredLikeAnyOther() {
         entityData.setComponent(us, new Health(100, 1000));
         CreatureController controller = createController();
