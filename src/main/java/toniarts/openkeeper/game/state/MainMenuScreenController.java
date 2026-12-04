@@ -31,6 +31,7 @@ import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.controls.ListBox;
 import de.lessvoid.nifty.controls.ListBoxSelectionChangedEvent;
 import de.lessvoid.nifty.controls.Slider;
+import de.lessvoid.nifty.controls.SliderChangedEvent;
 import de.lessvoid.nifty.controls.TextField;
 import de.lessvoid.nifty.effects.EffectEventId;
 import de.lessvoid.nifty.elements.Element;
@@ -575,6 +576,10 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
                 removeLobbyListeners();
 
+                break;
+
+            case "optionsSound":
+                Main.restoreSoundSettings(nifty);
                 break;
         }
     }
@@ -1181,6 +1186,19 @@ public final class MainMenuScreenController implements IMainMenuScreenController
                 state.getLobbyState().getLobbyService().changeAIType(clientInfo, index + 1 == types.size() ? types.get(0) : types.get(index + 1));
             }
         }
+    }
+
+    @NiftyEventSubscriber(pattern = "^(masterVolume|musicVolume|voiceVolume|sfxVolume)$")
+    public void onSoundVolumeChanged(String id, SliderChangedEvent event) {
+        if (!"optionsSound".equals(screen.getScreenId())) {
+            return;
+        }
+
+        Main.previewSoundSettings(nifty,
+                screen.findNiftyControl("masterVolume", Slider.class).getValue(),
+                screen.findNiftyControl("musicVolume", Slider.class).getValue(),
+                screen.findNiftyControl("voiceVolume", Slider.class).getValue(),
+                screen.findNiftyControl("sfxVolume", Slider.class).getValue());
     }
 
     private void setSoundSettingsToGUI() {
