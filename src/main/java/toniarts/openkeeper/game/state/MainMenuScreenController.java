@@ -1243,6 +1243,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             AudioOutput.Result result = AudioOutput.apply(mode);
             screen.findElementById("audioOutputStatus").getRenderer(TextRenderer.class).setText(result.applied() ? "" : result.message());
             Main.setupNiftySound(nifty);
+            Main.applySoundSettings();
             Settings.getInstance().save();
             if (result.applied()) {
                 nifty.gotoScreen(SCREEN_OPTIONS_MAIN_ID);
