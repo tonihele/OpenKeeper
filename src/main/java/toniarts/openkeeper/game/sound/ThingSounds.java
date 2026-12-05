@@ -87,6 +87,9 @@ public final class ThingSounds {
     // Terrain
     public static final int TERRAIN_COMPLETE = 0x10C;
 
+    // Keeper spells
+    public static final int TREMOR_START = 0xFB;
+
     // Shots
     public static final int SHOT_LOOP = 0xF2;
 
