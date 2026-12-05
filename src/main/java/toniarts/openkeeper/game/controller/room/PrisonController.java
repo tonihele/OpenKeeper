@@ -18,15 +18,19 @@ package toniarts.openkeeper.game.controller.room;
 
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import toniarts.openkeeper.utils.Point;
 import java.util.Collection;
 import toniarts.openkeeper.common.RoomInstance;
-import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonStatus;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomPrisonerControl;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * Manages prison. Prison has a special door and special navigation for
@@ -40,14 +44,16 @@ public final class PrisonController extends DoubleQuadController {
     private static final short OBJECT_DOORBAR_ID = 116;
 
     private final IGameTimer gameTimer;
+    private final GameEventService gameEventService;
 
     private Point door;
 
     public PrisonController(EntityId entityId, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController,
-            IGameTimer gameTimer) {
+            IGameTimer gameTimer, GameEventService gameEventService) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.PRISONER);
 
         this.gameTimer = gameTimer;
+        this.gameEventService = gameEventService;
     }
 
     /**
@@ -121,6 +127,12 @@ public final class PrisonController extends DoubleQuadController {
 
         // The Prison Door Bar opens and closes the Prison, like in DK II
         setOpen(!isPrisonOpen());
+        Position position = entityData.getComponent(furniture, Position.class);
+        if (position != null) {
+            // DK II uses the Prison's bank, not the bar object's empty category.
+            gameEventService.emitAt(isPrisonOpen() ? GameEventType.PRISON_INTAKE_OPENED : GameEventType.PRISON_INTAKE_CLOSED,
+                    ThingFlag.ROOM, roomInstance.getRoom().getRoomId(), furniture, position.position);
+        }
         return true;
     }
 
