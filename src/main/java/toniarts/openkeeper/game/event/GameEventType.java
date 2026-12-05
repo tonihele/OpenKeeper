@@ -181,5 +181,8 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** A Tremor was initialized; the subject is its keeper-spell definition, at the cast centre. */
+    TREMOR_STARTED
 }
