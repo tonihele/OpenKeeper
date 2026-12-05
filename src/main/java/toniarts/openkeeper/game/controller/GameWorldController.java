@@ -175,8 +175,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Load the doors
         doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, levelInfo);
 
-        // Load the traps
-        trapsController = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        // Load the traps, they go when their tile changes keeper
+        TrapsController traps = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        mapController.addListener(traps);
+        trapsController = traps;
 
         // Init handlers
         shotsController = new ShotsController(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController, gameEventService);
