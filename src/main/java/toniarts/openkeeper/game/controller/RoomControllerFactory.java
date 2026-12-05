@@ -18,8 +18,8 @@ package toniarts.openkeeper.game.controller;
 
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.lang.System.Logger;
 import java.util.Map;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.room.BridgeController;
@@ -43,10 +43,11 @@ import toniarts.openkeeper.game.controller.room.TortureChamberController;
 import toniarts.openkeeper.game.controller.room.TrainingRoomController;
 import toniarts.openkeeper.game.controller.room.TreasuryController;
 import toniarts.openkeeper.game.controller.room.WorkshopController;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
-import toniarts.openkeeper.tools.convert.map.Variable;
-import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
+import toniarts.openkeeper.tools.convert.map.Variable;
 
 /**
  * A factory class you can use to build buildings
@@ -61,7 +62,7 @@ public final class RoomControllerFactory {
         // Nope
     }
 
-    public static IRoomController constructRoom(EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer) {
+    public static IRoomController constructRoom(EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer, GameEventService gameEventService) {
         String roomName = roomInstance.getRoom().getName();
         EntityId entity = entityData.createEntity();
 
@@ -85,7 +86,7 @@ public final class RoomControllerFactory {
                 return constructNormal(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer, gameSettings);
             }
             case DOUBLE_QUAD -> {
-                return constructDoubleQuad(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer);
+                return constructDoubleQuad(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer, gameEventService);
             }
             case QUAD -> {
                 // Only the bridges are built of quads
@@ -100,9 +101,9 @@ public final class RoomControllerFactory {
         }
     }
 
-    private static IRoomController constructDoubleQuad(EntityId entity, EntityData entityData, String roomName, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
+    private static IRoomController constructDoubleQuad(EntityId entity, EntityData entityData, String roomName, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer, GameEventService gameEventService) {
         if (roomName.equalsIgnoreCase("Prison")) {
-            return new PrisonController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer);
+            return new PrisonController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer, gameEventService);
         } else if (roomName.equalsIgnoreCase("Combat Pit")) {
             return new CombatPitController(entity, entityData, kwdFile, roomInstance, objectsController);
         } else if (roomName.equalsIgnoreCase("Temple")) {
