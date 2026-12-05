@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -121,6 +122,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
     private final GameEventService gameEventService;
     private final float triggerSpeed;
     private final EntitySet trapEntities;
+    private final EntitySet trapSites;
     private final EntitySet hiddenTrapEntities;
     private final EntitySet triggerWaves;
     private final EntitySet doorTrapEntities;
@@ -150,6 +152,8 @@ public final class TrapSystem implements IGameLogicUpdatable {
                 Variable.MiscVariable.MiscType.TRIGGER_TRAP_TRIGGER_SPEED_TILES_PER_SECOND).getValue();
 
         trapEntities = entityData.getEntities(TrapComponent.class, TrapViewState.class, Owner.class, Position.class, Health.class);
+        // Blueprints have no Health, but must also disappear when their land is lost.
+        trapSites = entityData.getEntities(TrapComponent.class, TrapViewState.class, Owner.class, Position.class);
         hiddenTrapEntities = entityData.getEntities(new FieldFilter<>(TrapViewState.class, "hidden", true),
                 TrapViewState.class, Owner.class, Position.class, Health.class);
         triggerWaves = entityData.getEntities(TriggerWave.class);
@@ -159,6 +163,15 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
     @Override
     public void processTick(float tpf) {
+        trapSites.applyChanges();
+        for (Entity trap : trapSites) {
+            IMapTileInformation tile = entityPositionLookup.getEntityLocation(trap.getId());
+            // Position lookup may not have indexed a newly placed trap yet.
+            if (tile != null && tile.getOwnerId() != trap.get(Owner.class).ownerId) {
+                // DK II's trap tick (0x4A84E0) removes traps on land their keeper no longer owns.
+                entityData.removeEntity(trap.getId());
+            }
+        }
         trapEntities.applyChanges();
 
         revealHiddenTraps();
@@ -672,6 +685,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         trapEntities.release();
+        trapSites.release();
         hiddenTrapEntities.release();
         triggerWaves.release();
         doorTrapEntities.release();

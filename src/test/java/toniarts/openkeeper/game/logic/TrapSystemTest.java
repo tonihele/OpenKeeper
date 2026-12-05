@@ -48,6 +48,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
@@ -63,6 +64,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TrapSystemTest {
@@ -100,6 +102,7 @@ class TrapSystemTest {
     private final List<EntityId> entities = new ArrayList<>();
     private boolean shotsFly = false;
     private final Keeper keeper = new Keeper(false, KEEPER);
+    private final Map<Point, Short> tileOwners = new HashMap<>();
     private double gameTime = 0;
     private TrapSystem trapSystem;
 
@@ -127,6 +130,61 @@ class TrapSystemTest {
         creatures.put(REAPER, TrapFiringFixtures.creature(REAPER, Creature.CreatureFlag.IS_HORNY));
         creatures.put(THIEF, TrapFiringFixtures.creature(THIEF, Creature.CreatureFlag.REVEALS_ADJACENT_TRAPS));
         keeper.setMana(1000);
+    }
+
+    @Test
+    void blueprintIsRemovedWhenEnemyClaimsItsTile() {
+        EntityId blueprint = addTrap(SENTRY, TRAP_TILE);
+        entityData.setComponent(blueprint, new TrapViewState(SENTRY, true));
+        entityData.removeComponent(blueprint, Health.class);
+        tick();
+
+        tileOwners.put(TRAP_TILE, ENEMY);
+        tick();
+
+        assertNull(entityData.getComponent(blueprint, TrapComponent.class));
+        assertNull(entityData.getComponent(blueprint, TrapViewState.class));
+        assertTrue(shots.isEmpty());
+    }
+
+    @Test
+    void blueprintSurvivesWhileItsTileStillBelongsToItsKeeper() {
+        EntityId blueprint = addTrap(SENTRY, TRAP_TILE);
+        entityData.setComponent(blueprint, new TrapViewState(SENTRY, true));
+        entityData.removeComponent(blueprint, Health.class);
+        tileOwners.put(TRAP_TILE, KEEPER);
+
+        tick();
+        tick();
+
+        assertNotNull(entityData.getComponent(blueprint, TrapComponent.class));
+        assertTrue(entityData.getComponent(blueprint, TrapViewState.class).blueprint);
+        assertTrue(shots.isEmpty());
+    }
+
+    @Test
+    void blueprintIsRemovedWhenItsTileBecomesNeutral() {
+        EntityId blueprint = addTrap(SENTRY, TRAP_TILE);
+        entityData.setComponent(blueprint, new TrapViewState(SENTRY, true));
+        entityData.removeComponent(blueprint, Health.class);
+        tileOwners.put(TRAP_TILE, Player.NEUTRAL_PLAYER_ID);
+
+        tick();
+
+        assertNull(entityData.getComponent(blueprint, TrapComponent.class));
+    }
+
+    @Test
+    void armedTrapOnLostLandIsRemovedBeforeItCanFire() {
+        EntityId trap = addTrap(SENTRY, TRAP_TILE);
+        tileOwners.put(TRAP_TILE, ENEMY);
+        addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+
+        assertNull(entityData.getComponent(trap, TrapComponent.class));
+        assertTrue(shots.isEmpty());
+        assertTrue(launches.isEmpty());
     }
 
     @Test
@@ -718,6 +776,13 @@ class TrapSystemTest {
                     if (method.getName().equals("getEntitiesInLocation")) {
                         Point tile = args.length == 2 ? new Point((Integer) args[0], (Integer) args[1]) : (Point) args[0];
                         return entitiesOn(tile);
+                    }
+                    if (method.getName().equals("getEntityLocation")) {
+                        EntityId id = (EntityId) args[0];
+                        Point tile = WorldUtils.vectorToPoint(entityData.getComponent(id, Position.class).position);
+                        FakeMapTile mapTile = new FakeMapTile(tile);
+                        mapTile.ownerId = tileOwners.getOrDefault(tile, entityData.getComponent(id, Owner.class).ownerId);
+                        return mapTile;
                     }
                     if (method.getName().equals("hasLineOfSight")) {
                         return hasLineOfSight((Vector3f) args[0], (Vector3f) args[1]);
