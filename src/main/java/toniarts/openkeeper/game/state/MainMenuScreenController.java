@@ -1408,15 +1408,21 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         GameLevel gameLevel = level.getGameLevel();
         levelTitle.setText(gameLevel.getTitle());
         CampaignLevel playedLevel = state.getDebriefingCampaignLevel();
-        String objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 0));
-        try {
-            NiftyImage img = nifty.createImage(objectiveImage, true);
-            mainObjectiveImage.show();
-            mainObjectiveImage.getRenderer(ImageRenderer.class).setImage(img);
+        // DK II's skirmish and multiplayer results do not load objective artwork.
+        boolean showObjectiveImages = !gameLevel.getLvlFlags().contains(GameLevel.LevFlag.IS_SKIRMISH_LEVEL)
+                && !gameLevel.getLvlFlags().contains(GameLevel.LevFlag.IS_MULTIPLAYER_LEVEL);
+        mainObjectiveImage.hide();
+        if (showObjectiveImages) {
+            String objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 0));
+            try {
+                NiftyImage img = nifty.createImage(objectiveImage, true);
+                mainObjectiveImage.show();
+                mainObjectiveImage.getRenderer(ImageRenderer.class).setImage(img);
 
-        } catch (Exception e) {
-            logger.log(Logger.Level.WARNING, "Can''t find image {0}", objectiveImage);
-            mainObjectiveImage.hide();
+            } catch (Exception e) {
+                logger.log(Logger.Level.WARNING, "Can''t find image {0}", objectiveImage);
+                mainObjectiveImage.hide();
+            }
         }
 
         Label totalEvilRating = deScreen.findNiftyControl("totalEvilRating", Label.class);
@@ -1424,8 +1430,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         Label specialsFound = deScreen.findNiftyControl("specialsFound", Label.class);
 
         subObjectiveImage.hide();
-        if (playedLevel != null && playedLevel.getType().equals(LevelType.Level)) {
-            objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 1));
+        if (showObjectiveImages && playedLevel != null && playedLevel.getType().equals(LevelType.Level)) {
+            String objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 1));
             try {
                 NiftyImage img = nifty.createImage(objectiveImage, true);
                 subObjectiveImage.getRenderer(ImageRenderer.class).setImage(img);
