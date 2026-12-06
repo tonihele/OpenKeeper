@@ -61,7 +61,7 @@ public final class GameEventSounds {
      */
     public static boolean isExclusive(GameEventType type) {
         return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
-                || type == GameEventType.POSSESSED_DIG_BLOCKED;
+                || type == GameEventType.POSSESSED_DIG_BLOCKED || type == GameEventType.WORKSHOP_FORGE;
     }
 
     /**
@@ -139,6 +139,8 @@ public final class GameEventSounds {
             }
             case TORTURE_WHEEL ->
                 add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
+            case WORKSHOP_FORGE ->
+                add(sounds, subject, ThingSounds.FORGE_HIT, event.position);
             case TORTURE_CONVERTED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.TORTC004.getId(), null);
             case TORTURE_CONVERTED_BY_ENEMY ->
