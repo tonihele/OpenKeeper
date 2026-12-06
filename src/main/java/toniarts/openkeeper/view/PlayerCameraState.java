@@ -323,7 +323,10 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         camera.update(tpf);
 
         updateEdgeScroll(tpf);
+        updateAudioListener();
+    }
 
+    public void updateAudioListener() {
         // Update audio listener position. The camera hovers high up and behind what it looks at, and the more
         // it is zoomed out the further behind. Listen from right above the look at point instead, so that
         // the rooms and creatures on the screen do not get further away as you zoom out.

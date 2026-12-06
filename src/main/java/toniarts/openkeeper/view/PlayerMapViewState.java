@@ -43,6 +43,10 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
+import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.SoundEngine;
+import toniarts.openkeeper.game.sound.SoundManager;
+import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.modelviewer.Debug;
@@ -73,7 +77,7 @@ import java.util.function.Consumer;
 public abstract class PlayerMapViewState extends AbstractAppState implements MapListener, PlayerActionListener, EventListener<GameEvent> {
 
     private static final int CASINO_JACKPOT_EFFECT = 91;
-    private static final int CASINO_FIREWORKS_EFFECT = 320;
+    private static final int FIREWORKS_EFFECT = 320;
 
     private Main app;
     private AppStateManager stateManager;
@@ -91,6 +95,10 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     private final GameEventSoundPlayer gameEventSoundPlayer;
     private final DiscoViewState discoViewState;
     private final EventListener<GameEvent> casinoEffectsListener = this::onCasinoEvent;
+    private Point victoryFireworksPosition;
+    private short victoryFireworksKeeper;
+    private float victoryFireworksDelay;
+    private int victoryFireworksVoice = SoundEngine.NO_HANDLE;
 
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
@@ -265,6 +273,9 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
         // Sounds
         this.gameEventSoundPlayer.unregister();
+        victoryFireworksPosition = null;
+        SoundManager.stopSound(victoryFireworksVoice);
+        victoryFireworksVoice = SoundEngine.NO_HANDLE;
         EventBus.removeListener(ClientEvents.GAME_EVENT, casinoEffectsListener);
         stateManager.detach(discoViewState);
 
@@ -285,6 +296,17 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapTileContainer.update();
         fogOfWarController.update(tpf);
 
+        if (victoryFireworksPosition != null) {
+            victoryFireworksDelay -= tpf;
+            if (victoryFireworksDelay <= 0f) {
+                Point heart = victoryFireworksPosition;
+                victoryFireworksPosition = null;
+                effectManager.load(worldNode, WorldUtils.pointToVector3f(heart).addLocal(0, WorldUtils.TILE_HEIGHT, 0),
+                        FIREWORKS_EFFECT, false, victoryFireworksKeeper);
+                victoryFireworksVoice = SoundManager.playSound(GlobalCategory.EFFECTS, ThingSounds.FIREWORKS, heart);
+            }
+        }
+
         // Lighting: pick up live settings changes, advance modulators
         // (pulse/fade/flicker) and re-upload the terrain materials they
         // touched
@@ -293,6 +315,13 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapLoader.getLightRules().setGlobalAmbient(new ColorRGBA(ambient, ambient, ambient, 1f));
         mapLoader.getLightRules().setCheapLighting(settings.getBoolean(Settings.Setting.CHEAP_LIGHTING));
         mapLoader.getLightRules().update(tpf, app.getCamera());
+    }
+
+    /** Schedules the local keeper's fireworks while the end-game screen is over the map. Render thread only. */
+    public void scheduleVictoryFireworks(Point heart, short keeperId, float delaySeconds) {
+        victoryFireworksPosition = heart;
+        victoryFireworksKeeper = keeperId;
+        victoryFireworksDelay = delaySeconds;
     }
 
     public MapViewController getMapLoader() {
@@ -308,7 +337,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                     CASINO_JACKPOT_EFFECT, false));
         } else if (event.type == GameEventType.CASINO_FIREWORKS) {
             app.enqueue(() -> effectManager.load(worldNode, WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.TILE_HEIGHT, 0),
-                    CASINO_FIREWORKS_EFFECT, false));
+                    FIREWORKS_EFFECT, false));
         }
     }
 
