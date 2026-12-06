@@ -52,13 +52,14 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
         EventBus.addListener(ClientEvents.GAME_EVENT, this);
     }
 
-    public void unregister() {
+    public synchronized void unregister() {
         EventBus.removeListener(ClientEvents.GAME_EVENT, this);
         exclusiveSounds.clear();
     }
 
+    // Local game events can arrive from the logic, animation and steering loops.
     @Override
-    public void newEvent(EventType<GameEvent> type, GameEvent event) {
+    public synchronized void newEvent(EventType<GameEvent> type, GameEvent event) {
         exclusiveSounds.values().removeIf(handle -> !SoundManager.isPlaying(handle));
 
         if (event.type == GameEventType.CASINO_DISCO_START) {

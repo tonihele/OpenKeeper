@@ -61,7 +61,7 @@ public final class GameEventSounds {
      */
     public static boolean isExclusive(GameEventType type) {
         return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
-                || type == GameEventType.POSSESSED_DIG_BLOCKED;
+                || type == GameEventType.POSSESSED_DIG_BLOCKED || type == GameEventType.CHICKEN_FLAPPED;
     }
 
     /**
@@ -161,6 +161,8 @@ public final class GameEventSounds {
                             RoomCaptureSpeech.forRoom(kwdFile.getRoomById(event.subjectId)).getId(), null);
                 }
             }
+            case CHICKEN_FLAPPED ->
+                add(sounds, subject, ThingSounds.CHICKEN_FLAP, event.position);
             case CHICKEN_KILLED, TRAP_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_DESTROYED ->

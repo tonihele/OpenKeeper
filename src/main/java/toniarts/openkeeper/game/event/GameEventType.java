@@ -181,5 +181,8 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** A chicken finished moving and flapped; the subject is its object type. */
+    CHICKEN_FLAPPED
 }

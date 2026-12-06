@@ -32,7 +32,11 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.navigation.steering.EntitySteeringBehavior;
 import toniarts.openkeeper.game.navigation.steering.EntitySteeringFactory;
@@ -66,10 +70,13 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private final EntitySet movableEntities;
     private final EntityData entityData;
     private final IMapInformation mapInformation;
+    private final GameEventService gameEventService;
+    private boolean playNextChickenFlap;
 
-    public MovementSystem(EntityData entityData, IMapInformation mapInformation) {
+    public MovementSystem(EntityData entityData, IMapInformation mapInformation, GameEventService gameEventService) {
         this.entityData = entityData;
         this.mapInformation = mapInformation;
+        this.gameEventService = gameEventService;
         movableEntities = entityData.getEntities(Position.class, Mobile.class, Navigation.class);
 
         processAddedEntities(movableEntities);
@@ -210,7 +217,11 @@ public final class MovementSystem implements IGameLogicUpdatable {
         if (steering.isZero()
                 && steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold())
                 && isZeroAngular(steerableEntity.getAngularVelocity(), steerableEntity.getZeroLinearSpeedThreshold())) {
-            entityData.removeComponent(entityId, Navigation.class);
+            Navigation navigation = entityData.getComponent(entityId, Navigation.class);
+            if (entityData.removeComponent(entityId, Navigation.class)
+                    && navigation != null && navigation.navigationPath.size() > 1) {
+                chickenArrived(entityId);
+            }
             return;
         }
 
@@ -252,6 +263,19 @@ public final class MovementSystem implements IGameLogicUpdatable {
             oldPosition.position.z = steerableEntity.getPosition().y;
             entityData.setComponent(entityId, new Position(-steerableEntity.getOrientation(), oldPosition.position));
         }
+    }
+
+    private void chickenArrived(EntityId entityId) {
+        ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
+        if (object == null || object.objectId != ObjectsController.OBJECT_CHICKEN_ID) {
+            return;
+        }
+
+        // DK II skips the first arrival and sounds every second arrival across all chickens.
+        if (playNextChickenFlap) {
+            gameEventService.emit(GameEventType.CHICKEN_FLAPPED, entityId);
+        }
+        playNextChickenFlap = !playNextChickenFlap;
     }
 
     /**
