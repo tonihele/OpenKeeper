@@ -80,12 +80,15 @@ class StaticTransparencyConversionTest {
         var source = new Mesh();
         source.setName("Static mesh with a control point");
         source.setPos(4, 5, 6);
-        source.setGeometries(List.of(new Vector3f(1, 2, 3)));
+        source.setGeometries(List.of(new Vector3f(1, 2, 3), new Vector3f(2, 3, 4)));
         source.setSprites(List.of());
         var control = new MeshControl();
         control.setUnknown1(0);
         control.setUnknown2(4000);
-        source.setControls(List.of(control));
+        var secondControl = new MeshControl();
+        secondControl.setUnknown1(1);
+        secondControl.setUnknown2(4000);
+        source.setControls(List.of(control, secondControl));
 
         var convert = KmfModelLoader.class.getDeclaredMethod("handleMesh", Mesh.class, Map.class);
         convert.setAccessible(true);
@@ -94,8 +97,9 @@ class StaticTransparencyConversionTest {
         BinaryExporter.getInstance().save(model, binary);
         var reloaded = (Node) new BinaryImporter().load(new ByteArrayInputStream(binary.toByteArray()));
 
-        assertEquals(new com.jme3.math.Vector3f(1, -3, 2),
-                reloaded.getUserData(KmfModelLoader.MESH_CONTROL_POINT + 4000));
+        assertEquals(Map.of(4000, List.of(new com.jme3.math.Vector3f(1, -3, 2),
+                        new com.jme3.math.Vector3f(2, -4, 3))),
+                reloaded.getUserData(KmfModelLoader.MESH_CONTROL_POINTS));
         assertEquals(new com.jme3.math.Vector3f(4, -6, 5), reloaded.getLocalTranslation());
     }
 }

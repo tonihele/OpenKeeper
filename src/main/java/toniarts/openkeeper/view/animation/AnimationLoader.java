@@ -50,7 +50,8 @@ public final class AnimationLoader {
         // No!
     }
 
-    private static void attachResource(final Node root, final AnimationControl animationControl, final ArtResource resource, AssetManager assetManager) {
+    private static void attachResource(final Node root, final AnimationControl animationControl, final ArtResource resource,
+            AssetManager assetManager, LoopMode playbackMode) {
         if (resource != null && (resource.getType() == ArtResource.ArtResourceType.ANIMATING_MESH
                 || resource.getType() == ArtResource.ArtResourceType.MESH
                 || resource.getType() == ArtResource.ArtResourceType.PROCEDURAL_MESH)) {
@@ -89,7 +90,8 @@ public final class AnimationLoader {
                 var animComposer = spat.getControl(AnimComposer.class);
                 if (animComposer != null) {
                     animComposer.setEnabled(false);
-                    animComposer.actionSequence(ANIM_WITH_LISTENERS_NAME, animComposer.action(KmfModelLoader.DUMMY_ANIM_CLIP_NAME), Tweens.callMethod(ANIM_EVENT_LISTENER, "onAnimationDone", animComposer, animationControl, root, resource, getLoopModeOnChannel(spat)));
+                    LoopMode loopMode = playbackMode != null ? playbackMode : getLoopModeOnChannel(spat);
+                    animComposer.actionSequence(ANIM_WITH_LISTENERS_NAME, animComposer.action(KmfModelLoader.DUMMY_ANIM_CLIP_NAME), Tweens.callMethod(ANIM_EVENT_LISTENER, "onAnimationDone", animComposer, animationControl, root, resource, loopMode));
                 }
             } catch (Exception e) {
                 logger.log(Level.WARNING, e.getMessage());
@@ -130,6 +132,14 @@ public final class AnimationLoader {
      * @param endFrame start from the end frame
      */
     public static void playAnimation(Spatial spatial, ArtResource anim, AssetManager assetManager, boolean endFrame) {
+        playAnimation(spatial, anim, assetManager, endFrame, null);
+    }
+
+    /**
+     * Plays an animation with a caller-provided loop mode, or uses the model's mode when it is null.
+     */
+    public static void playAnimation(Spatial spatial, ArtResource anim, AssetManager assetManager, boolean endFrame,
+            LoopMode playbackMode) {
 
         Node root = (Node) spatial;
 
@@ -140,7 +150,7 @@ public final class AnimationLoader {
             }
             child.removeFromParent();
         }
-        attachResource(root, root.getControl(AnimationControl.class), anim, assetManager);
+        attachResource(root, root.getControl(AnimationControl.class), anim, assetManager, playbackMode);
 
         if(anim == null) {
             logger.log(Level.WARNING, "Animation null!");
