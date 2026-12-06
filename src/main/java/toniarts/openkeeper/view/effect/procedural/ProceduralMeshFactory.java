@@ -19,12 +19,15 @@ package toniarts.openkeeper.view.effect.procedural;
 import com.jme3.asset.AssetManager;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
+import com.jme3.math.Quaternion;
+import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.Random;
+import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -48,6 +51,12 @@ public final class ProceduralMeshFactory {
     private static final int THUNDERBOLT_SEGMENTS = 12;
     private static final float THUNDERBOLT_HEIGHT = 3 * WorldUtils.TILE_HEIGHT;
     private static final float THUNDERBOLT_JITTER = 0.2f * WorldUtils.TILE_WIDTH;
+
+    private static final int CHAIR_ARC_SEGMENTS = 8;
+    private static final float CHAIR_ARC_JITTER = 0.07f * WorldUtils.TILE_WIDTH;
+    private static final float CHAIR_ARC_WIDTH_SCALE = 0.3f;
+    // The terminals and seat contacts in the chair's KMF control points.
+    private static final int[][] CHAIR_ARC_CONTACTS = {{4000, 4004}, {4000, 4007}, {4002, 4005}, {4002, 4006}};
 
     private ProceduralMeshFactory() {
         // Nope
@@ -74,8 +83,44 @@ public final class ProceduralMeshFactory {
 
     private static Geometry createThunderbolt(AssetManager assetManager) {
         LightningBoltMesh mesh = new LightningBoltMesh(THUNDERBOLT_SEGMENTS, THUNDERBOLT_HEIGHT, THUNDERBOLT_JITTER);
-        Geometry geometry = new Geometry("Thunderbolt", mesh);
-        geometry.setMaterial(createGlowMaterial(assetManager));
+        return createBoltGeometry("Thunderbolt", mesh, createGlowMaterial(assetManager));
+    }
+
+    /**
+     * Creates arcs in the chair mesh's local space using its converted control points.
+     */
+    public static Node createElectricChairArcs(Node chairMesh, AssetManager assetManager) {
+        Node arcs = new Node("Electric Chair arcs");
+        Material material = null;
+        for (int[] contacts : CHAIR_ARC_CONTACTS) {
+            Vector3f start = chairMesh.getUserData(KmfModelLoader.MESH_CONTROL_POINT + contacts[0]);
+            Vector3f end = chairMesh.getUserData(KmfModelLoader.MESH_CONTROL_POINT + contacts[1]);
+            if (start == null || end == null || start.equals(end)) {
+                continue;
+            }
+            if (material == null) {
+                material = createGlowMaterial(assetManager);
+            }
+
+            Vector3f direction = end.subtract(start);
+            float length = direction.length();
+            // The arc runs along local Y. The billboard rotates around that axis, keeping both contacts fixed.
+            Vector3f up = direction.divideLocal(length);
+            Vector3f right = up.cross(Math.abs(up.z) > 0.9f ? Vector3f.UNIT_X : Vector3f.UNIT_Z).normalizeLocal();
+            Node arc = new Node("Arc contacts");
+            arc.setLocalTranslation(start);
+            arc.setLocalRotation(new Quaternion().fromAxes(right, up, right.cross(up)));
+            LightningBoltMesh mesh = new LightningBoltMesh(CHAIR_ARC_SEGMENTS, length, CHAIR_ARC_JITTER,
+                    CHAIR_ARC_WIDTH_SCALE, true);
+            arc.attachChild(createBoltGeometry("Electric arc", mesh, material));
+            arcs.attachChild(arc);
+        }
+        return arcs;
+    }
+
+    private static Geometry createBoltGeometry(String name, LightningBoltMesh mesh, Material material) {
+        Geometry geometry = new Geometry(name, mesh);
+        geometry.setMaterial(material);
         geometry.setQueueBucket(RenderQueue.Bucket.Transparent);
         geometry.setShadowMode(RenderQueue.ShadowMode.Off);
         geometry.addControl(new LightningBoltControl(mesh, new Random()));

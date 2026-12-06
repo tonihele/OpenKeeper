@@ -67,6 +67,8 @@ public final class LightningBoltMesh extends Mesh {
     private final Vector3f[] path;
     private final float height;
     private final float jitter;
+    private final float widthScale;
+    private final boolean anchoredEnd;
     private final FloatBuffer positions;
     private final FloatBuffer colors;
 
@@ -79,8 +81,14 @@ public final class LightningBoltMesh extends Mesh {
      * @param jitter how far the bolt may wander sideways from the vertical
      */
     public LightningBoltMesh(int segments, float height, float jitter) {
+        this(segments, height, jitter, 1f, false);
+    }
+
+    LightningBoltMesh(int segments, float height, float jitter, float widthScale, boolean anchoredEnd) {
         this.height = height;
         this.jitter = jitter;
+        this.widthScale = widthScale;
+        this.anchoredEnd = anchoredEnd;
 
         path = new Vector3f[segments + 1];
         for (int i = 0; i < path.length; i++) {
@@ -101,7 +109,7 @@ public final class LightningBoltMesh extends Mesh {
 
         // The shape changes all the time, so use one bound that covers every shape the bolt can take, and a hair
         // more for rounding
-        float reach = jitter + LAYER_HALF_WIDTHS[LAYER_HALF_WIDTHS.length - 1] + BOUND_MARGIN;
+        float reach = jitter + widthScale * LAYER_HALF_WIDTHS[LAYER_HALF_WIDTHS.length - 1] + BOUND_MARGIN;
         setBound(new BoundingBox(new Vector3f(0, height / 2, 0), reach, height / 2 + reach, BOUND_MARGIN));
     }
 
@@ -114,7 +122,8 @@ public final class LightningBoltMesh extends Mesh {
     public void randomizePath(Random random) {
         float step = jitter * STEP_SHARE_OF_JITTER;
         float x = 0;
-        for (int i = 1; i < path.length; i++) {
+        int limit = anchoredEnd ? path.length - 1 : path.length;
+        for (int i = 1; i < limit; i++) {
             x = FastMath.clamp(x + (random.nextFloat() * 2 - 1) * step, -jitter, jitter);
             path[i].set(x, getHeightAt(i), 0);
         }
@@ -126,7 +135,8 @@ public final class LightningBoltMesh extends Mesh {
      */
     private void updatePositions() {
         int vertex = 0;
-        for (float halfWidth : LAYER_HALF_WIDTHS) {
+        for (float layerHalfWidth : LAYER_HALF_WIDTHS) {
+            float halfWidth = layerHalfWidth * widthScale;
             for (Vector3f point : path) {
                 putPosition(vertex++, point.x - halfWidth, point.y, point.z);
                 putPosition(vertex++, point.x, point.y, point.z);
@@ -146,7 +156,7 @@ public final class LightningBoltMesh extends Mesh {
         int top = path.length - 1;
         for (ColorRGBA color : LAYER_COLORS) {
             for (int i = 0; i < path.length; i++) {
-                float fade = Math.min(1f, (top - i) / (float) FADING_POINTS_AT_TOP);
+                float fade = anchoredEnd ? 1f : Math.min(1f, (top - i) / (float) FADING_POINTS_AT_TOP);
                 for (int across = 0; across < VERTICES_ACROSS; across++) {
                     float alpha = across == VERTICES_ACROSS / 2 ? color.a * intensity * fade : 0f;
                     putColor(vertex++, color.r, color.g, color.b, alpha);
