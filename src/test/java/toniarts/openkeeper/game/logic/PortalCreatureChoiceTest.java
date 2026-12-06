@@ -20,6 +20,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -73,8 +74,10 @@ class PortalCreatureChoiceTest {
     private final Room library = room((short) 6);
     private final Room trainingRoom = room((short) 7);
     private final Room guardRoom = room((short) 9);
+    private final Room prison = room((short) 11);
     private final Room tortureChamber = room((short) 12);
     private final Room temple = room((short) 13);
+    private final Room combatPit = room((short) 16);
     private final Room heroPortal = room((short) 25);
 
     private final Creature warlock = creature((short) 5, (short) 27, flags(CreatureFlag.AVAILABLE_VIA_PORTAL),
@@ -105,7 +108,7 @@ class PortalCreatureChoiceTest {
     @BeforeEach
     void setUp() {
         Keeper keeper = new Keeper(false, PLAYER_ID);
-        rooms = new PlayerRoomControl(keeper, List.of(lair, portal, library, trainingRoom, guardRoom, tortureChamber, temple, heroPortal));
+        rooms = new PlayerRoomControl(keeper, List.of(lair, portal, library, trainingRoom, guardRoom, prison, tortureChamber, temple, combatPit, heroPortal));
         creatures = new PlayerCreatureControl(keeper, null, List.of(warlock, goblin, salamander, firefly, knight, uniqueGoblin, skeleton));
         player = stub(IPlayerController.class, (method, args) -> switch (method) {
             case "getKeeper" ->
@@ -165,6 +168,19 @@ class PortalCreatureChoiceTest {
         assertEquals(0, PortalCreatureChoice.getAttractionCapacity(build(temple, 16, 0, 0, 0)));
         assertEquals(12, PortalCreatureChoice.getAttractionCapacity(build(guardRoom, 12, 4, 0, 0)));
         assertEquals(0, PortalCreatureChoice.getAttractionCapacity(portalRoom));
+    }
+
+    @Test
+    void prisonAndCombatPitCountTheirInsideTilesOnly() {
+        assertEquals(1, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(3, 3), 0, 0, 0)));
+        assertEquals(6, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(5, 4), 0, 0, 0)));
+        assertEquals(0, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(5, 2), 0, 0, 0)));
+        assertEquals(9, PortalCreatureChoice.getAttractionCapacity(build(prison, rectangle(5, 5), 0, 0, 0)));
+
+        // An L shape, a 3x3 with a 2 tiles wide arm: only the middle of the 3x3 is inside
+        List<Point> tiles = rectangle(3, 3);
+        tiles.addAll(List.of(new Point(3, 0), new Point(4, 0), new Point(3, 1), new Point(4, 1)));
+        assertEquals(1, PortalCreatureChoice.getAttractionCapacity(build(prison, tiles, 0, 0, 0)));
     }
 
     @Test
@@ -370,11 +386,29 @@ class PortalCreatureChoiceTest {
         }
     }
 
+    private static List<Point> rectangle(int width, int height) {
+        List<Point> tiles = new ArrayList<>();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                tiles.add(new Point(x, y));
+            }
+        }
+        return tiles;
+    }
+
     private IRoomController build(Room room, int tiles, int floorFurniture, int maxCapacity, int usedCapacity) {
+        List<Point> row = new ArrayList<>();
+        for (int i = 0; i < tiles; i++) {
+            row.add(new Point(i, rooms.getTypeCount()));
+        }
+        return build(room, row, floorFurniture, maxCapacity, usedCapacity);
+    }
+
+    private IRoomController build(Room room, List<Point> tiles, int floorFurniture, int maxCapacity, int usedCapacity) {
         RoomInstance instance = new RoomInstance(room);
         instance.setOwnerId(PLAYER_ID);
-        for (int i = 0; i < tiles; i++) {
-            instance.addCoordinate(new Point(i, rooms.getTypeCount()));
+        for (Point tile : tiles) {
+            instance.addCoordinate(tile);
         }
         IRoomController controller = stub(IRoomController.class, (method, args) -> switch (method) {
             case "getRoom" ->
