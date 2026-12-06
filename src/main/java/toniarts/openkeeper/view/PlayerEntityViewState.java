@@ -186,6 +186,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final PortalEffectState portalEffects;
     private final HaulingSoundState haulingSounds;
     private final BurningSoundState burningSounds;
+    private final CorpseFliesSoundState corpseFliesSounds;
     private final ShotSoundState shotSounds;
     private final ShotModelContainer shotModelContainer;
     private final EventListener<GameEvent> gameEventListener = this::onGameEvent;
@@ -276,6 +277,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         portalEffects = new PortalEffectState(kwdFile, entityData, rootNode, fogOfWarInformation);
         haulingSounds = new HaulingSoundState(kwdFile, entityData, fogOfWarInformation);
         burningSounds = new BurningSoundState(kwdFile, entityData, fogOfWarInformation);
+        corpseFliesSounds = new CorpseFliesSoundState(kwdFile, entityData, fogOfWarInformation);
         shotSounds = new ShotSoundState(kwdFile, entityData, fogOfWarInformation);
         shotModelContainer = new ShotModelContainer(entityData);
     }
@@ -299,6 +301,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         stateManager.attach(portalEffects);
         stateManager.attach(haulingSounds);
         stateManager.attach(burningSounds);
+        stateManager.attach(corpseFliesSounds);
         stateManager.attach(shotSounds);
         shotModelContainer.start();
         EventBus.addListener(ClientEvents.GAME_EVENT, gameEventListener);
@@ -311,6 +314,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         portalEffects.setEnabled(enabled);
         haulingSounds.setEnabled(enabled);
         burningSounds.setEnabled(enabled);
+        corpseFliesSounds.setEnabled(enabled);
         shotSounds.setEnabled(enabled);
     }
 
@@ -470,6 +474,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         stateManager.detach(portalEffects);
         stateManager.detach(haulingSounds);
         stateManager.detach(burningSounds);
+        stateManager.detach(corpseFliesSounds);
         stateManager.detach(shotSounds);
         shotModelContainer.stop();
         EventBus.removeListener(ClientEvents.GAME_EVENT, gameEventListener);
@@ -530,6 +535,7 @@ public class PlayerEntityViewState extends AbstractAppState {
      * hidden one again
      */
     public void setHiddenEntity(EntityId entityId) {
+        corpseFliesSounds.setPossessed(entityId != null);
         if (hiddenSpatial != null) {
             hiddenSpatial.setCullHint(Spatial.CullHint.Inherit);
         }
