@@ -51,6 +51,7 @@ public final class MessageBoxControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.nifty = nifty;
         this.hud = nifty.getScreen(SCREEN_HUD_ID);
         this.element = element;

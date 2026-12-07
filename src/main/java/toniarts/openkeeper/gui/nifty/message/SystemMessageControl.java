@@ -46,6 +46,7 @@ public final class SystemMessageControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.text = parameter.get("text");
         this.element = element;
         this.nifty = nifty;
