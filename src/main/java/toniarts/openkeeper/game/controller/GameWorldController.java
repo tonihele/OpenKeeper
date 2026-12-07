@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.Mana;
@@ -176,8 +177,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Load the doors
         doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, levelInfo);
 
-        // Load the traps
-        trapsController = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        // Load the traps, they go when their tile changes keeper
+        TrapsController traps = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        mapController.addListener(traps);
+        trapsController = traps;
 
         // Init handlers
         shotsController = new ShotsController(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController, gameEventService);
@@ -1374,9 +1377,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
         PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
+        // A queued drop may arrive after the item was already dropped or the hand changed.
+        EntityId heldEntity = playerHandControl.peek();
+        if (heldEntity == null || !heldEntity.equals(entity)) {
+            return;
+        }
         IMapTileInformation mapTile = mapController.getMapData().getTile(tile);
         Terrain terrain = mapTile != null ? mapController.getTerrain(mapTile) : null;
-        if (playerHandControl.peek().equals(entity) && canDropEntity(entity, playerId, entityData, mapTile, terrain)
+        if (canDropEntity(entity, playerId, entityData, mapTile, terrain)
                 && !isDropBlocked(entity, tile)) {
             playerHandControl.pop();
             Vector3f dropPosition = new Vector3f(coordinates.x, 0, coordinates.y);
@@ -1490,6 +1498,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         restoreDroppedCreatureAi(entity, creatureState, targetState);
+
+        // A dropped worker first looks for work right around it. What it was doing before it was picked up doesn't
+        // carry over to where it lands
+        CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
+        if (creatureComponent.worker) {
+            entityData.setComponent(entity, new JobPicked(null, tortureOrImprisonment ? null : tile));
+        }
 
         // Add the dropping component to the creature
         if (!tortureOrImprisonment) {
