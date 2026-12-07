@@ -145,6 +145,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean hasRangedAttackReady();
 
     /**
+     * Has the creature landed its blow on the Training Dummy, and so should
+     * pick a new spot
+     *
+     * @return true if the blow has landed
+     */
+    public boolean hasTrainingBlowLanded();
+
+    /**
      * Casts the first attacking spell that is ready at the target, without
      * hurting it, like a trainee at a wall target
      *
