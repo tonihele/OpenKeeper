@@ -279,7 +279,12 @@ public final class GameConsole {
             return;
         }
 
-        Path file = new SaveGameFolder().getFile(name);
+        SaveGameFolder saveGameFolder = new SaveGameFolder();
+        if (!saveGameFolder.isValidName(name)) {
+            console.outputError("Not a valid save name: " + name);
+            return;
+        }
+        Path file = saveGameFolder.getFile(name);
         console.output("Saving to " + file);
         gameServerState.save(file, stateManager.getState(PlayerState.class).getClientSave()).whenComplete((result, ex) -> stateManager.getApplication().enqueue(() -> {
             if (ex != null) {
@@ -298,14 +303,11 @@ public final class GameConsole {
         }
 
         Path file = new SaveGameFolder().getFile(name);
-        SaveGame saveGame;
         try {
-            saveGame = SaveGame.read(file);
+            stateManager.getState(PlayerState.class).loadGame(SaveGame.read(file));
         } catch (IOException | RuntimeException ex) {
             console.outputError("Failed to load " + file + ": " + ex);
-            return;
         }
-        stateManager.getState(PlayerState.class).loadGame(saveGame);
     }
 
     private boolean showHelpMessage() {

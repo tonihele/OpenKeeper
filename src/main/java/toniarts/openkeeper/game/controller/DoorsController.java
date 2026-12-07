@@ -33,10 +33,10 @@ import java.util.Set;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.HealthGain;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
-import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.door.DoorController;
@@ -169,9 +169,11 @@ public final class DoorsController implements IDoorsController {
     private void setBuilt(EntityId entity, Door door) {
         entityData.setComponent(entity, new Health(door.getHealth(), door.getHealth()));
 
-        // Regeneration
+        // The door gains its health gain back once a second. DK II starts the timer of every door at
+        // zero, not at the time it is placed (CDoor_init 0x4A5070), so a door placed later gains it on
+        // every tick until the timer catches up with the game time (door tick 0x4A55F0)
         if (door.getHealthGain() > 0) {
-            entityData.setComponent(entity, new Regeneration(door.getHealthGain(), null));
+            entityData.setComponent(entity, new HealthGain(door.getHealthGain(), 0.0));
         }
     }
 

@@ -603,14 +603,18 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     /**
-     * Ends this game and loads a saved one in its place
+     * Ends this game and loads a saved one in its place. If the save can't be
+     * loaded, this game goes on
      *
      * @param saveGame the saved game
+     * @throws RuntimeException if the level or the entities of the save can't
+     * be loaded
      */
     public void loadGame(SaveGame saveGame) {
-        stateManager.getState(GameClientState.class).detach();
-        stateManager.detach(this);
-        LocalGameSession.createLocalGame(saveGame, stateManager, app);
+        LocalGameSession.createLocalGame(saveGame, stateManager, app, () -> {
+            stateManager.getState(GameClientState.class).detach();
+            stateManager.detach(this);
+        });
     }
 
     public void quitToDebriefing() {

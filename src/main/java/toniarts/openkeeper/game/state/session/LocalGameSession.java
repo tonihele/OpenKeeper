@@ -123,8 +123,11 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
      * @param saveGame the saved game
      * @param stateManager state manager instance for setting up the game
      * @param app the main app
+     * @param endOldGame ends the game that is running, if any. It is run once
+     * the level and the entities are loaded, so a save that can't be loaded
+     * leaves the running game as it is
      */
-    public static void createLocalGame(SaveGame saveGame, AppStateManager stateManager, Main app) {
+    public static void createLocalGame(SaveGame saveGame, AppStateManager stateManager, Main app, Runnable endOldGame) {
         IKwdFile kwdFile = KwdFile.load(saveGame.getLevel());
         LocalGameSession gameSession = new LocalGameSession(saveGame.createEntityData());
 
@@ -133,6 +136,7 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
         if (clientSave == null) {
             clientSave = new PlayerState.ClientSave();
         }
+        endOldGame.run();
         stateManager.attach(new GameClientState(kwdFile, PLAYER_ID, List.of(createClientInfo(new Keeper(false, PLAYER_ID))), gameSession, app,
                 saveGame.getCampaignLevel(), clientSave));
         stateManager.attach(new GameServerState(kwdFile, saveGame, gameSession));

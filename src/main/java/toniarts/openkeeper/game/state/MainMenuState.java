@@ -576,7 +576,8 @@ public final class MainMenuState extends AbstractAppState {
      * @param saveGame the saved game
      */
     public void loadGame(SaveGame saveGame) {
-        LocalGameSession.createLocalGame(saveGame, stateManager, app);
+        LocalGameSession.createLocalGame(saveGame, stateManager, app, () -> {
+        });
         setEnabled(false);
     }
 

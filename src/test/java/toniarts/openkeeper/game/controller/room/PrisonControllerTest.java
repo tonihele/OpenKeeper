@@ -24,10 +24,12 @@ import java.util.Collections;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.task.worker.CarryEnemyCreatureToPrison;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -84,6 +86,31 @@ class PrisonControllerTest {
     }
 
     @Test
+    void doorBarGoesDownAndUpWithThePrison() {
+        EntityData entityData = new DefaultEntityData();
+        PrisonController prison = buildPrison(entityData, 3);
+        EntityId doorBar = getDoorBar(entityData, prison);
+
+        assertEquals(GameObject.State.NONE, entityData.getComponent(doorBar, ObjectViewState.class).state);
+        prison.switchFurniture(doorBar);
+        assertEquals(GameObject.State.CLOSE_PRISON_DOOR_BAR, entityData.getComponent(doorBar, ObjectViewState.class).state);
+        prison.switchFurniture(doorBar);
+        assertEquals(GameObject.State.OPEN_PRISON_DOOR_BAR, entityData.getComponent(doorBar, ObjectViewState.class).state);
+    }
+
+    @Test
+    void doorBarStaysDownWhenAClosedPrisonGrows() {
+        EntityData entityData = new DefaultEntityData();
+        PrisonController prison = buildPrison(entityData, 3);
+        prison.setOpen(false);
+
+        prison.construct();
+
+        assertEquals(GameObject.State.CLOSE_PRISON_DOOR_BAR,
+                entityData.getComponent(getDoorBar(entityData, prison), ObjectViewState.class).state);
+    }
+
+    @Test
     void otherFurnitureIsNoSwitch() {
         EntityData entityData = new DefaultEntityData();
         PrisonController prison = buildPrison(entityData, 3);
@@ -132,6 +159,12 @@ class PrisonControllerTest {
         assertEquals(1, prison.getUsedCapacity(ObjectType.PRISONER));
     }
 
+    private static EntityId getDoorBar(EntityData entityData, PrisonController prison) {
+        return prison.getFloorFurniture().stream()
+                .filter(object -> entityData.getComponent(object, ObjectComponent.class).objectId == 116)
+                .findFirst().orElseThrow();
+    }
+
     private static PrisonController buildPrison(int size) {
         return buildPrison(new DefaultEntityData(), size);
     }
@@ -140,7 +173,16 @@ class PrisonControllerTest {
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class},
-                (proxy, method, args) -> method.getName().equals("loadObject") ? entityData.createEntity() : null);
+                (proxy, method, args) -> {
+                    if (!method.getName().equals("loadObject")) {
+                        return null;
+                    }
+                    EntityId object = entityData.createEntity();
+                    entityData.setComponent(object, new ObjectComponent((short) args[0], null));
+                    entityData.setComponent(object, new ObjectViewState((short) args[0], GameObject.State.NONE,
+                            ObjectViewState.GameObjectAnimState.MESH_RESOURCE, true));
+                    return object;
+                });
 
         // Prison objects in DK II: Skull, Bone and Lavatory
         RoomInstance roomInstance = new RoomInstance(roomWithObjects((short) 11, (short) 49, (short) 50, (short) 51, (short) 0, (short) 0, (short) 0));

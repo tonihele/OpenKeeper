@@ -163,10 +163,12 @@ public final class GameLoop {
                 long delta = time - lastTime;
 
                 if (delta + frameRate >= updateRate) {
-                    lastTime = time;
                     frameRate += delta - updateRate;
                     frameLock.lock();
                     try {
+                        // The time a hold() kept this frame waiting isn't part of the next one
+                        time = System.nanoTime();
+                        lastTime = time;
                         gameLoopManager.processTick(delta / 1_000_000_000f);
                     } finally {
                         frameLock.unlock();
