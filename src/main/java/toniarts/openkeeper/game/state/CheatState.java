@@ -26,10 +26,11 @@ import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.function.IntConsumer;
 import javax.annotation.Nonnull;
 import toniarts.openkeeper.game.sound.GlobalCategory;
-import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.sound.SoundManager;
+import toniarts.openkeeper.game.sound.ThingSounds;
 
 /**
  * State for handling cheats
@@ -41,8 +42,8 @@ public abstract class CheatState extends AbstractPauseAwareState implements RawI
     private static final Logger logger = System.getLogger(CheatState.class.getName());
     
     private final Application app;
+    private final IntConsumer playSound;
     private String cheat = "";
-    private boolean success = false;
 
     public enum CheatType {
 
@@ -88,13 +89,13 @@ public abstract class CheatState extends AbstractPauseAwareState implements RawI
     }
 
     public CheatState(final Application app) {
-        this.app = app;
-        super.setEnabled(false);
+        this(app, event -> SoundManager.playSound(GlobalCategory.GUI_BUTTON_SIZE, event));
     }
 
-    private void playSound(boolean enabled) {
-        SoundManager.playSound(GlobalCategory.OPTIONS,
-                enabled ? GlobalType.OPTIONS_CLICK_1.getId() : GlobalType.OPTIONS_CLICK_2.getId());
+    CheatState(Application app, IntConsumer playSound) {
+        this.app = app;
+        this.playSound = playSound;
+        super.setEnabled(false);
     }
 
     @Override
@@ -104,44 +105,45 @@ public abstract class CheatState extends AbstractPauseAwareState implements RawI
 
     @Override
     public void setEnabled(boolean enabled) {
+        if (isEnabled() == enabled) {
+            return;
+        }
         super.setEnabled(enabled);
-        this.playSound(enabled);
         if (enabled) {
+            playSound.accept(ThingSounds.CHEAT_ENTER);
             logger.log(Level.INFO, "Cheat mode activated. Please enter your cheat code");
             this.app.getInputManager().addRawInputListener(this);
         } else {
             this.app.getInputManager().removeRawInputListener(this);
-            if (!this.success) {
-                logger.log(Level.INFO, "Wrong cheat code. You entered {0}", this.cheat);
-            }
             this.cheat = "";
         }
-        this.success = false;
     }
 
     @Override
     public void cleanup() {
         this.app.getInputManager().removeRawInputListener(this);
         this.cheat = "";
-        this.success = false;
         super.cleanup();
     }
 
     @Override
     public void onKeyEvent(KeyInputEvent evt) {
-        if (evt.isPressed() && evt.getKeyChar() != 0) {
+        if (isEnabled() && evt.isPressed() && evt.getKeyChar() != 0) {
             this.cheat += evt.getKeyChar();
 
             // Leave cheat mode if message was incorrect
             if (!CheatType.hasCheat(this.cheat)) {
+                playSound.accept(ThingSounds.CHEAT_REJECTED);
+                logger.log(Level.INFO, "Wrong cheat code. You entered {0}", this.cheat);
                 this.setEnabled(false);
+                return;
             }
 
             // Check if cheat code is completely entered
             CheatType cheatCode = CheatType.getCheatType(this.cheat);
             if (cheatCode != null) {
+                playSound.accept(ThingSounds.CHEAT_ACCEPTED);
                 executeCheat(cheatCode);
-                this.success = true;
                 this.setEnabled(false);
             }
         }

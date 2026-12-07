@@ -899,6 +899,19 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public boolean claimDugFloorOnTheWay() {
+        if (taskManager.assignDugFloorOnTheWay(this)) {
+
+            // It is still on its way to its old work
+            stopCreature();
+            navigateToAssignedTask();
+            return true;
+        }
+
+        return false;
+    }
+
+    @Override
     public boolean isStopped() {
         return entityData.getComponent(entityId, Navigation.class) == null;
     }
@@ -3766,7 +3779,11 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
         Set<Terrain.TerrainFlag> flags = mapController.getTerrain(mapTile).getFlags();
-        if (!flags.contains(Terrain.TerrainFlag.SOLID) || (flags.contains(Terrain.TerrainFlag.IMPENETRABLE) && mapTile.getGold() <= 0)) {
+        if (!flags.contains(Terrain.TerrainFlag.SOLID)) {
+            return false;
+        }
+        if (flags.contains(Terrain.TerrainFlag.IMPENETRABLE) && mapTile.getGold() <= 0) {
+            gameEventService.emit(GameEventType.POSSESSED_DIG_BLOCKED, entityId, position.position);
             return false;
         }
 
