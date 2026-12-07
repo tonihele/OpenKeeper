@@ -42,6 +42,7 @@ tasks.register("modelViewer", JavaExec) {
     group = ApplicationPlugin.APPLICATION_GROUP
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'toniarts.openkeeper.tools.modelviewer.ModelViewer'
+    jvmArgs = application.applicationDefaultJvmArgs
 }
 
 tasks.register("benchmarkCeilingBuild", JavaExec) {
