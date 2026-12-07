@@ -42,6 +42,7 @@ public final class FlowLayoutControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.nifty = nifty;
         this.screen = screen;
         this.parameters = parameter;

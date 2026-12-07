@@ -257,6 +257,8 @@ class JobRoomOccupancyTest {
                 1;
             case "getGold" ->
                 100;
+            case "hasTrainingBlowLanded" ->
+                false;
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->
