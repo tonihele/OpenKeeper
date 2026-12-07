@@ -16,11 +16,18 @@
  */
 package toniarts.openkeeper.game.task;
 
+import com.simsilica.es.EntityId;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.task.worker.ArmTrapTask;
+import toniarts.openkeeper.game.task.worker.BuildDoorTask;
+import toniarts.openkeeper.game.task.worker.ClaimTileTask;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -45,6 +52,18 @@ class WorkerTaskOrderTest {
         TaskManager.TaskWorkerPriority farFloor = pair(TaskType.CLAIM_TILE, 0, 106);
 
         assertEquals(List.of(takenFloor, farFloor, wall), sorted(wall, takenFloor, farFloor));
+    }
+
+    @Test
+    void blueprintsAreServedInTheOrderTheyWerePlaced() {
+
+        // A far crate for the first blueprint, a door's, comes before a near one for a trap placed later (0x464A80)
+        TaskManager.TaskWorkerPriority laterNear = new TaskManager.TaskWorkerPriority(new ArmTrapTask(null, null, null, null, null, null,
+                new EntityId(9), new Point(1, 1), new EntityId(10), (short) 3), null, 10, Integer.MAX_VALUE, false, null);
+        TaskManager.TaskWorkerPriority firstFar = new TaskManager.TaskWorkerPriority(new BuildDoorTask(null, null, null, null, null, null,
+                new EntityId(5), new Point(1, 1), new EntityId(6), (short) 3), null, 50, Integer.MAX_VALUE, false, null);
+
+        assertEquals(List.of(firstFar, laterNear), sorted(laterNear, firstFar));
     }
 
     @Test
@@ -144,6 +163,40 @@ class WorkerTaskOrderTest {
         TaskManager.TaskWorkerPriority gold = pair(TaskType.CARRY_GOLD_TO_TREASURY, 0, 5);
 
         assertEquals(nextDig, sorted(claim, gold, nextDig).getFirst());
+    }
+
+    @Test
+    void cratesForTheBlueprintsComeAfterTheSameWorkAndDugFloorIsClaimedInItsTurn() {
+
+        // On the original's work list (DKII.EXE 0x698658) the crates for the blueprints come before digging and
+        // claiming, however near those are. An imp that is digging digs on first (0x463DF0). The floor that digging
+        // has left heads the list, but the list never hands it out (0x468520 has no case for it), so it is claimed
+        // like the other floor here. Workers walking over it claim it (0x464170)
+        TaskManager.TaskWorkerPriority dugFloor = new TaskManager.TaskWorkerPriority(dugFloorTask(), null, 108, Integer.MAX_VALUE, false, null);
+        TaskManager.TaskWorkerPriority dig = pair(TaskType.DIG_TILE, 0, 11);
+        TaskManager.TaskWorkerPriority claim = pair(TaskType.CLAIM_TILE, 0, 101);
+        TaskManager.TaskWorkerPriority crate = pair(TaskType.FETCH_OBJECT, 0, 110);
+        TaskManager.TaskWorkerPriority trapCrate = pair(TaskType.FETCH_TRAP_CRATE, 0, 120);
+        TaskManager.TaskWorkerPriority nextDig = sameWorkPair(TaskType.DIG_TILE, 0, 130);
+
+        assertEquals(List.of(nextDig, trapCrate, dig, claim, dugFloor, crate), sorted(claim, crate, trapCrate, dig, dugFloor, nextDig));
+    }
+
+    private static Task dugFloorTask() {
+        IMapTileInformation tile = (IMapTileInformation) Proxy.newProxyInstance(IMapTileInformation.class.getClassLoader(),
+                new Class<?>[]{IMapTileInformation.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isSelected" ->
+                false;
+            case "getLocation" ->
+                new Point(5, 5);
+            default ->
+                throw new UnsupportedOperationException(method.getName());
+        });
+        IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(IMapDataInformation.class.getClassLoader(),
+                new Class<?>[]{IMapDataInformation.class}, (proxy, method, args) -> tile);
+        IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
+                new Class<?>[]{IMapController.class}, (proxy, method, args) -> mapData);
+        return new ClaimTileTask(null, mapController, new Point(5, 5), (short) 3, 4, true);
     }
 
     @Test
