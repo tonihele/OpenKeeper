@@ -19,8 +19,8 @@ public final class KmfModelMarkers {
 
     public static void addStatic(Node model, toniarts.openkeeper.tools.convert.kmf.Mesh mesh) {
         for (var control : mesh.getControls()) {
-            if (control.getUnknown2() == PORTAL_GEM) {
-                addMarker(model, convert(mesh.getGeometries().get(control.getUnknown1())));
+            if (control.getControlPointId() == PORTAL_GEM) {
+                addMarker(model, convert(mesh.getGeometries().get(control.getGeometryIndex())));
             }
         }
     }
@@ -30,15 +30,15 @@ public final class KmfModelMarkers {
         var clip = composer.getAnimClip(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
         var tracks = new ArrayList<AnimTrack>(Arrays.asList(clip.getTracks()));
         for (var control : anim.getControls()) {
-            if (control.getId() != PORTAL_GEM || control.getSprite() != 0) {
+            if (control.getControlPointId() != PORTAL_GEM) {
                 continue;
             }
+            var sprite = anim.getSprites().get(control.getSpriteIndex());
+            int itabIndex = sprite.getVertices().get(control.getVertexIndex()).getItabIndex();
             float[] times = new float[anim.getFrames()];
             Vector3f[] positions = new Vector3f[times.length];
             for (int frame = 0; frame < times.length; frame++) {
-                // CTRL's second field addresses the same ITAB/OFFS stream used
-                // for mesh vertices. The final field is the native marker ID.
-                positions[frame] = sample(anim, control.getVertex(), frame);
+                positions[frame] = sample(anim, itabIndex, frame);
                 times[frame] = (frame + 1) / 30f;
             }
             Node marker = addMarker(model, positions[0]);
@@ -47,8 +47,8 @@ public final class KmfModelMarkers {
         clip.setTracks(tracks.toArray(AnimTrack[]::new));
     }
 
-    public static Vector3f sample(Anim anim, int index, int frame) {
-        int geom = anim.getItab()[frame >> 7][index] + anim.getOffsets()[index][frame];
+    private static Vector3f sample(Anim anim, int itabIndex, int frame) {
+        int geom = anim.getItab()[frame >> 7][itabIndex] + anim.getOffsets()[itabIndex][frame];
         var start = anim.getGeometries().get(geom);
         var end = anim.getGeometries().get(geom + 1);
         int span = end.getFrameBase() - start.getFrameBase();

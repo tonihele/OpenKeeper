@@ -273,8 +273,8 @@ public final class KmfFile {
         //Read the controls
         for (int i = 0; i < controlCount; i++) {
             MeshControl control = new MeshControl();
-            control.setUnknown1(rawKmf.readUnsignedInteger());
-            control.setUnknown2(rawKmf.readUnsignedInteger());
+            control.setGeometryIndex(rawKmf.readUnsignedInteger());
+            control.setControlPointId(rawKmf.readUnsignedInteger());
             controls.add(control);
         }
 
@@ -492,9 +492,9 @@ public final class KmfFile {
         //Read the controls
         for (int i = 0; i < controlCount; i++) {
             AnimControl control = new AnimControl();
-            control.setSprite(rawKmf.readUnsignedShort());
-            control.setVertex(rawKmf.readUnsignedShort());
-            control.setId(rawKmf.readUnsignedInteger());
+            control.setSpriteIndex(rawKmf.readUnsignedShort());
+            control.setVertexIndex(rawKmf.readUnsignedShort());
+            control.setControlPointId(rawKmf.readUnsignedInteger());
             controls.add(control);
         }
 
