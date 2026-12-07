@@ -512,10 +512,10 @@ public final class KmfModelLoader implements AssetLoader {
 
         // The control points follow a vertex of a sprite, an id may be listed more than once, the first one counts
         for (AnimControl control : anim.getControls()) {
-            String key = ANIM_CONTROL_POINT + control.getUnknown3();
-            int sprite = control.getUnknown1();
+            String key = ANIM_CONTROL_POINT + control.getControlPointId();
+            int sprite = control.getSpriteIndex();
             if (sprite < geometryIndices.size() && geometryIndices.get(sprite) >= 0 && node.getUserData(key) == null) {
-                node.setUserData(key, geometryIndices.get(sprite) + " " + control.getUnknown2());
+                node.setUserData(key, geometryIndices.get(sprite) + " " + control.getVertexIndex());
             }
         }
         if (frontPoint != null) {
