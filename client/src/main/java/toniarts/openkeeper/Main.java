@@ -62,6 +62,7 @@ import java.util.Properties;
 import java.util.Queue;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
+import org.apache.logging.log4j.jul.Log4jBridgeHandler;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.opengl.*;
@@ -117,6 +118,12 @@ public final class Main extends SimpleApplication {
 
     public static void main(String[] args) throws InvocationTargetException, InterruptedException {
 
+        // The start scripts set Log4j's java.util.logging manager, without it (e.g. IDE runs) bridge JUL instead
+        if (System.getProperty("java.util.logging.manager") == null) {
+            Log4jBridgeHandler.install(true, null, true);
+        }
+        Thread.setDefaultUncaughtExceptionHandler((thread, t) -> logger.log(Level.ERROR, "Uncaught exception in " + thread.getName(), t));
+
         // Create main application instance
         parseArguments(args);
         debug = params.containsKey("debug");
@@ -129,23 +136,12 @@ public final class Main extends SimpleApplication {
         if (debug)
             app.settings.putBoolean("RendererDebug", true); // create a debug GL context
 
-        // set a better logging format
-        System.setProperty("java.util.logging.SimpleFormatter.format", "%1$tF %1$tT %4$s %2$s - %5$s%6$s%n");
-        suppressMissingAssetWarnings();
-
         // Finally start it if everything went ok
         if (checkSetup(app)) {
             app.start();
         } else {
             logger.log(Level.WARNING, "Application setup not complete!!");
         }
-    }
-
-    private static void suppressMissingAssetWarnings() {
-        java.util.logging.Logger assetManagerLogger = java.util.logging.Logger.getLogger(AssetManager.class.getName());
-        java.util.logging.Filter existingFilter = assetManagerLogger.getFilter();
-        assetManagerLogger.setFilter(record -> !"Cannot locate resource: {0}".equals(record.getMessage())
-                && (existingFilter == null || existingFilter.isLoggable(record)));
     }
 
     /**

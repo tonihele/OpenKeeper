@@ -5,6 +5,7 @@ plugins {
 
 ext {
     jmonkeyengine_version = '3.9.0-stable'
+    log4j_version = '2.26.1'
     license = file("$rootDir/license.txt")
 }
 

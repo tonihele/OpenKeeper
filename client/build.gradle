@@ -15,6 +15,9 @@ application {
     else {
         applicationDefaultJvmArgs = ["-Dvisualvm.display.name=OpenKeeper"]
     }
+
+    // Send java.util.logging (jME, SpiderMonkey, Nifty) to Log4j, this must be set before JUL starts
+    applicationDefaultJvmArgs += ["-Djava.util.logging.manager=org.apache.logging.log4j.jul.LogManager"]
 }
 
 // The game finds its assets and settings from the folder it is started in
@@ -26,6 +29,7 @@ tasks.register("modelViewer", JavaExec) {
     group = ApplicationPlugin.APPLICATION_GROUP
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'toniarts.openkeeper.tools.modelviewer.ModelViewer'
+    jvmArgs = application.applicationDefaultJvmArgs
     workingDir = rootProject.projectDir
 }
 
@@ -53,11 +57,23 @@ dependencies {
     implementation "org.jmonkeyengine:jme3-lwjgl3:${rootProject.ext.jmonkeyengine_version}"
     implementation "org.jmonkeyengine:jme3-niftygui:${rootProject.ext.jmonkeyengine_version}"
 
+    // Log4j gets System.Logger (jpl), java.util.logging (jul) and SLF4J 1.x (slf4j-impl)
+    implementation platform("org.apache.logging.log4j:log4j-bom:${rootProject.ext.log4j_version}")
+    implementation "org.apache.logging.log4j:log4j-jul"
+    runtimeOnly "org.apache.logging.log4j:log4j-core"
+    runtimeOnly "org.apache.logging.log4j:log4j-jpl"
+    runtimeOnly "org.apache.logging.log4j:log4j-slf4j-impl"
+
     // The fakes and fixtures of the game logic tests
     testImplementation(testFixtures(project(':core')))
 
     // Assets sub-project
     runtimeOnly project(':assets')
+}
+
+// Tests read OpenKeeper's System.Logger output through java.util.logging handlers, so keep it on JUL there
+configurations.testRuntimeClasspath {
+    exclude group: 'org.apache.logging.log4j', module: 'log4j-jpl'
 }
 
 jar {

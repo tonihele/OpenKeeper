@@ -14,6 +14,9 @@ dependencies {
     api "com.simsilica:sio2:1.8.0"
     api "com.simsilica:sim-ethereal:1.8.0"
 
+    // Raises the Log4j that SiO2 brings along to the version the client logs with
+    implementation platform("org.apache.logging.log4j:log4j-bom:${rootProject.ext.log4j_version}")
+
     // The @Nullable and @Nonnull annotations, they came along with Nifty before the split
     compileOnly "com.google.code.findbugs:jsr305:2.0.2"
 }
