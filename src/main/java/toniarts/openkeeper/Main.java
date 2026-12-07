@@ -67,12 +67,15 @@ import java.util.Queue;
 import java.util.ResourceBundle;
 import javax.imageio.ImageIO;
 import javax.swing.JFrame;
+import org.apache.logging.log4j.jul.Log4jBridgeHandler;
 import org.lwjgl.glfw.GLFW;
 import org.lwjgl.glfw.GLFWVidMode;
 import org.lwjgl.opengl.*;
 import toniarts.openkeeper.audio.plugins.MP2Loader;
 import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
 import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -82,6 +85,7 @@ import toniarts.openkeeper.game.state.MainMenuState;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.game.state.loading.TitleScreenState;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
+import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
 import toniarts.openkeeper.setup.DKConverter;
 import toniarts.openkeeper.setup.DKFolderSelector;
 import toniarts.openkeeper.setup.IFrameClosingBehavior;
@@ -118,6 +122,12 @@ public final class Main extends SimpleApplication {
 
     public static void main(String[] args) throws InvocationTargetException, InterruptedException {
 
+        // The start scripts set Log4j's java.util.logging manager, without it (e.g. IDE runs) bridge JUL instead
+        if (System.getProperty("java.util.logging.manager") == null) {
+            Log4jBridgeHandler.install(true, null, true);
+        }
+        Thread.setDefaultUncaughtExceptionHandler((thread, t) -> logger.log(Level.ERROR, "Uncaught exception in " + thread.getName(), t));
+
         // Create main application instance
         parseArguments(args);
         debug = params.containsKey("debug");
@@ -130,23 +140,12 @@ public final class Main extends SimpleApplication {
         if (debug)
             app.settings.putBoolean("RendererDebug", true); // create a debug GL context
 
-        // set a better logging format
-        System.setProperty("java.util.logging.SimpleFormatter.format", "%1$tF %1$tT %4$s %2$s - %5$s%6$s%n");
-        suppressMissingAssetWarnings();
-
         // Finally start it if everything went ok
         if (checkSetup(app)) {
             app.start();
         } else {
             logger.log(Level.WARNING, "Application setup not complete!!");
         }
-    }
-
-    private static void suppressMissingAssetWarnings() {
-        java.util.logging.Logger assetManagerLogger = java.util.logging.Logger.getLogger(AssetManager.class.getName());
-        java.util.logging.Filter existingFilter = assetManagerLogger.getFilter();
-        assetManagerLogger.setFilter(record -> !"Cannot locate resource: {0}".equals(record.getMessage())
-                && (existingFilter == null || existingFilter.isLoggable(record)));
     }
 
     /**
@@ -257,6 +256,16 @@ public final class Main extends SimpleApplication {
 
         // Init the user settings (which in JME are app settings)
         app.settings = Settings.getInstance().getAppSettings();
+    }
+
+    /**
+     * Was the game started straight into a level with the {@code -level}
+     * argument
+     *
+     * @return true if so
+     */
+    public static boolean isLevelArgumentGiven() {
+        return params != null && params.containsKey("level");
     }
 
     /**
@@ -441,6 +450,9 @@ public final class Main extends SimpleApplication {
                     // Sound
                     getAssetManager().registerLoader(MP2Loader.class, MP2Loader.FILE_EXTENSION);
                     SoundManager.init(Main.this);
+                    AudioOutput.apply(
+                            AudioOutputMode.fromSetting(
+                                    getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
                     applySoundSettings();
                     // Camera sweep files
                     getAssetManager().registerLoader(CameraSweepDataLoader.class, CameraSweepDataLoader.FILE_EXTENSION);
@@ -792,8 +804,8 @@ public final class Main extends SimpleApplication {
             config.disposeImagesBetweenScreens = false;
             config.useHighQualityTextures = true;
 
-            // Init Nifty
-            niftyDisplay = NiftyJmeDisplay.newNiftyJmeDisplay(assetManager,
+            // Init Nifty, the cuts of the HD interface images are in their original's pixels
+            niftyDisplay = new HdImageNiftyJmeDisplay(assetManager,
                     inputManager,
                     getAudioRenderer(),
                     getGuiViewPort(), config);
