@@ -20,6 +20,7 @@ import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
@@ -59,6 +60,7 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.tools.convert.KmfModelMarkers;
 import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
@@ -931,6 +933,35 @@ public class PlayerEntityViewState extends AbstractAppState {
             stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
+        } else if (event.type == GameEventType.LAVA_SPILL && event.entity != null) {
+            stateManager.getApplication().enqueue(() -> showLavaSpill(event.entity, event.subjectId));
+        }
+    }
+
+    /**
+     * Like the original (DKII.EXE 0x470860, 0x4F4B20), a Steel Bucket's own effect pours from the bucket's lava
+     * spill point, facing away from the bucket's centre. Nothing if the model has no such point. Not shown in the
+     * fog of war.
+     */
+    private void showLavaSpill(EntityId entityId, int objectId) {
+        Spatial bucket = isInitialized() ? getEntitySpatial(entityId) : null;
+        int effectId = kwdFile.getObject(objectId).getMiscEffectId();
+        if (bucket == null || effectId == 0) {
+            return;
+        }
+        Vector3f[] point = new Vector3f[1];
+        bucket.depthFirstTraversal(child -> {
+            if (Integer.valueOf(ControlPointType.LAVA_SPILL.getFirstId()).equals(child.getUserData(KmfModelMarkers.MARKER_ID))) {
+                point[0] = child.getWorldTranslation().clone();
+            }
+        });
+        if (point[0] == null || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(point[0]))) {
+            return;
+        }
+        VisualEffect visual = stateManager.getState(EffectManagerState.class).load(root, point[0], effectId, false);
+        if (visual != null) {
+            Vector3f out = point[0].subtract(bucket.getWorldTranslation());
+            visual.getEffectNode().rotate(0, FastMath.atan2(out.x, out.z), 0);
         }
     }
 

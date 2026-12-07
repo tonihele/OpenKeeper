@@ -27,6 +27,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.WorkshopSteam;
@@ -38,6 +39,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
@@ -47,13 +49,15 @@ import toniarts.openkeeper.utils.WorldUtils;
 /**
  * The steam of the Workshop: DK II puts the room's "Workshop Steam" effect on a
  * furniture tile every 8 to 24 seconds and plays the steam sound there, with
- * nobody at work (DKII.EXE 0x4F4B20).
+ * nobody at work (DKII.EXE 0x4F4B20). On a timer of its own a Steel Bucket
+ * spills lava.
  */
 public class WorkshopSteamSystemTest {
 
     private static final int TICKS_PER_SECOND = 4;
     private static final short WORKSHOP = 10;
     private static final int WORKSHOP_STEAM = 50;
+    private static final short STEEL_BUCKET = 16;
 
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final List<String> effects = new ArrayList<>();
@@ -92,6 +96,34 @@ public class WorkshopSteamSystemTest {
     }
 
     @Test
+    public void aBucketSpillsLavaEveryEightToTwentyFourSeconds() {
+        EntityId room = entityData.createEntity();
+        entityData.setComponent(room, new RoomComponent(WORKSHOP, false, new Point(5, 5)));
+        entityData.setComponents(furniture, new ObjectComponent(STEEL_BUCKET, null), new Position(0, new Vector3f(5, 1.2f, 6)));
+
+        List<Double> spillTimes = new ArrayList<>();
+        for (int tick = 0; tick < 200 * TICKS_PER_SECOND; tick++) {
+            gameTime += 1d / TICKS_PER_SECOND;
+            int before = events.size();
+            system.processTick(1f / TICKS_PER_SECOND);
+            if (events.subList(before, events.size()).contains(GameEventType.LAVA_SPILL + " " + furniture)) {
+                spillTimes.add(gameTime);
+            }
+        }
+
+        assertTrue(spillTimes.size() >= 200 / 24, "A spill at least every 24 seconds, got " + spillTimes);
+        assertTrue(spillTimes.get(0) < 4.5, "The first spill comes within four seconds, got " + spillTimes);
+        for (int i = 1; i < spillTimes.size(); i++) {
+            double interval = spillTimes.get(i) - spillTimes.get(i - 1);
+            assertTrue(interval >= 8 && interval < 24, "8 to 24 seconds apart, got " + interval);
+        }
+
+        // The view pours the effect from the bucket's model, the hiss is at the bucket
+        String hiss = GameEventType.WORKSHOP_STEAM + " " + ThingFlag.ROOM + " " + WORKSHOP + " at " + new Vector3f(5, 1.2f, 6);
+        assertEquals(spillTimes.size(), events.stream().filter(hiss::equals).count());
+    }
+
+    @Test
     public void onlyAStandingWorkshopWithFurnitureSteams() {
         EntityId destroyed = entityData.createEntity();
         entityData.setComponent(destroyed, new RoomComponent(WORKSHOP, true, new Point(5, 5)));
@@ -127,10 +159,14 @@ public class WorkshopSteamSystemTest {
     private IKwdFile kwdFile() {
         GameLevel level = CreatureSleepFixtures.level(TICKS_PER_SECOND);
         return (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (proxy, method, args) -> {
-                    assertEquals("getGameLevel", method.getName());
-                    return level;
-                });
+                (proxy, method, args) -> switch (method.getName()) {
+            case "getGameLevel" ->
+                level;
+            case "getObject" ->
+                GameObjectFixtures.objectWithEffect(STEEL_BUCKET, 69);
+            default ->
+                throw new UnsupportedOperationException(method.getName());
+        });
     }
 
     private IMapController mapController() {
@@ -157,6 +193,8 @@ public class WorkshopSteamSystemTest {
                 (proxy, method, args) -> {
                     if (method.getName().equals("emitEffect")) {
                         effects.add(args[0] + " at " + args[1]);
+                    } else if (args.length == 2) {
+                        events.add(args[0] + " " + args[1]);
                     } else {
                         events.add(args[0] + " " + args[1] + " " + args[2] + " at " + args[3]);
                     }

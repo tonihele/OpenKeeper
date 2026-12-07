@@ -184,5 +184,8 @@ public enum GameEventType {
     POSSESSED_DIG_BLOCKED,
 
     /** A Workshop lets off steam; the subject is the room and the place where the steam rises. */
-    WORKSHOP_STEAM
+    WORKSHOP_STEAM,
+
+    /** A Workshop Steel Bucket spills lava; the entity is the bucket, the view pours the bucket's own effect. */
+    LAVA_SPILL
 }

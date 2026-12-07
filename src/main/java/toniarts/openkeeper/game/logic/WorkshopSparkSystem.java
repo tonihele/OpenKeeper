@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -35,33 +36,37 @@ import toniarts.openkeeper.utils.WorldUtils;
  * original (DKII.EXE 0x470860) the anvil gives off its own effect, "Sparks for
  * Forge" in the object data, on every fourth second the creature has worked at
  * it. The sparks go by the time worked, not by the hammer strikes of the
- * animation.
+ * animation. On the same seconds a Steel Bucket the creature works at spills
+ * its own effect, the "Lava Spill", from a point of its model.
  */
 public final class WorkshopSparkSystem implements IGameLogicUpdatable {
 
     /**
-     * The Anvil, the original has it hard coded
+     * The Anvil and the Steel Bucket, the original has them hard coded
      */
     private static final short ANVIL_OBJECT_ID = 15;
+    private static final short STEEL_BUCKET_OBJECT_ID = 16;
     private static final int SPARK_INTERVAL_SECONDS = 4;
 
     private final IKwdFile kwdFile;
     private final GameEventService gameEventService;
     private final EntitySet workers;
-    private final EntitySet anvils;
+    private final EntitySet furniture;
 
     public WorkshopSparkSystem(EntityData entityData, IKwdFile kwdFile, GameEventService gameEventService) {
         this.kwdFile = kwdFile;
         this.gameEventService = gameEventService;
         workers = entityData.getEntities(TaskComponent.class, CreatureAi.class);
-        anvils = entityData.getEntities(Filters.fieldEquals(ObjectComponent.class, "objectId", ANVIL_OBJECT_ID),
+        furniture = entityData.getEntities(Filters.or(ObjectComponent.class,
+                Filters.fieldEquals(ObjectComponent.class, "objectId", ANVIL_OBJECT_ID),
+                Filters.fieldEquals(ObjectComponent.class, "objectId", STEEL_BUCKET_OBJECT_ID)),
                 ObjectComponent.class, Position.class);
     }
 
     @Override
     public void processTick(float tpf) {
         workers.applyChanges();
-        anvils.applyChanges();
+        furniture.applyChanges();
 
         int ticksPerSecond = kwdFile.getGameLevel().getTicksPerSec();
         for (Entity worker : workers) {
@@ -76,12 +81,17 @@ public final class WorkshopSparkSystem implements IGameLogicUpdatable {
             if (ticks == 0 || ticks % (SPARK_INTERVAL_SECONDS * ticksPerSecond) != 0) {
                 continue;
             }
-            for (Entity anvil : anvils) {
-                Position position = anvil.get(Position.class);
+            for (Entity piece : furniture) {
+                Position position = piece.get(Position.class);
                 if (task.targetLocation.equals(WorldUtils.vectorToPoint(position.position))) {
-                    int effectId = kwdFile.getObject(ANVIL_OBJECT_ID).getMiscEffectId();
-                    if (effectId != 0) {
+                    short objectId = piece.get(ObjectComponent.class).objectId;
+                    int effectId = kwdFile.getObject(objectId).getMiscEffectId();
+                    if (effectId != 0 && objectId == ANVIL_OBJECT_ID) {
                         gameEventService.emitEffect(effectId, position.position.clone(), 0);
+                    } else if (effectId != 0) {
+
+                        // The bucket's point is on its model (DKII.EXE 0x470860), the view knows where
+                        gameEventService.emit(GameEventType.LAVA_SPILL, piece.getId());
                     }
                     break;
                 }
@@ -97,7 +107,7 @@ public final class WorkshopSparkSystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         workers.release();
-        anvils.release();
+        furniture.release();
     }
 
 }

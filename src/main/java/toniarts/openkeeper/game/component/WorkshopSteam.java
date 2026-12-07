@@ -20,18 +20,20 @@ import com.simsilica.es.EntityComponent;
 
 /**
  * The steam of a Workshop: the game time the room lets off its next cloud of
- * steam.
+ * steam, and the game time one of its Steel Buckets spills lava next.
  */
 public final class WorkshopSteam implements EntityComponent {
 
     public double nextTime;
+    public double nextSpillTime;
 
     public WorkshopSteam() {
         // For serialization
     }
 
-    public WorkshopSteam(double nextTime) {
+    public WorkshopSteam(double nextTime, double nextSpillTime) {
         this.nextTime = nextTime;
+        this.nextSpillTime = nextSpillTime;
     }
 
 }

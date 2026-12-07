@@ -24,6 +24,7 @@ import com.simsilica.es.EntitySet;
 import java.util.List;
 import java.util.Random;
 import java.util.Set;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.WorkshopSteam;
@@ -41,7 +42,9 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Lets the Workshops steam, whether anybody works in them or not. As in the
  * original (DKII.EXE 0x4F4B20) a Workshop puts its "Workshop Steam" effect, the
  * third effect of the room data, on one of its furniture tiles every 8 to 24
- * seconds and hisses from there.
+ * seconds and hisses from there. On a timer of its own, one of its Steel
+ * Buckets spills its own effect, the "Lava Spill", from a point of its model
+ * and hisses there.
  */
 public final class WorkshopSteamSystem implements IGameLogicUpdatable {
 
@@ -49,6 +52,7 @@ public final class WorkshopSteamSystem implements IGameLogicUpdatable {
      * Which of the room's effects is the steam
      */
     private static final int STEAM_EFFECT_INDEX = 2;
+    private static final short STEEL_BUCKET_OBJECT_ID = 16;
     private static final int FIRST_INTERVAL_RANGE_SECONDS = 4;
     private static final int MIN_INTERVAL_SECONDS = 8;
     private static final int INTERVAL_RANGE_SECONDS = 16;
@@ -83,15 +87,26 @@ public final class WorkshopSteamSystem implements IGameLogicUpdatable {
                 continue;
             }
 
-            // The original counts whole game ticks, a new Workshop waits less than four seconds for its first steam
-            WorkshopSteam steam = entityData.getComponent(entity.getId(), WorkshopSteam.class);
-            if (steam == null) {
-                entityData.setComponent(entity.getId(), new WorkshopSteam(gameTime
-                        + random.nextInt(FIRST_INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond));
-            } else if (steam.nextTime <= gameTime) {
-                entityData.setComponent(entity.getId(), new WorkshopSteam(gameTime + MIN_INTERVAL_SECONDS
-                        + random.nextInt(INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond));
+            // The original counts whole game ticks, a new Workshop waits less than four seconds on each timer
+            WorkshopSteam timers = entityData.getComponent(entity.getId(), WorkshopSteam.class);
+            if (timers == null) {
+                entityData.setComponent(entity.getId(), new WorkshopSteam(
+                        gameTime + random.nextInt(FIRST_INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond,
+                        gameTime + random.nextInt(FIRST_INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond));
+                continue;
+            }
+            double nextTime = timers.nextTime;
+            double nextSpillTime = timers.nextSpillTime;
+            if (nextTime <= gameTime) {
+                nextTime = gameTime + getInterval(ticksPerSecond);
                 steam(room);
+            }
+            if (nextSpillTime <= gameTime) {
+                nextSpillTime = gameTime + getInterval(ticksPerSecond);
+                spill(room);
+            }
+            if (nextTime != timers.nextTime || nextSpillTime != timers.nextSpillTime) {
+                entityData.setComponent(entity.getId(), new WorkshopSteam(nextTime, nextSpillTime));
             }
         }
     }
@@ -113,6 +128,33 @@ public final class WorkshopSteamSystem implements IGameLogicUpdatable {
             gameEventService.emitEffect(effects.get(STEAM_EFFECT_INDEX), place, 0);
             gameEventService.emit(GameEventType.WORKSHOP_STEAM, ThingFlag.ROOM, room.getRoom().getRoomId(), place);
         }
+    }
+
+    /**
+     * A random Steel Bucket of the room spills lava and hisses (0x4F4B20). The point it pours from is on the
+     * bucket's model, so the view places the effect
+     */
+    private void spill(IRoomController room) {
+        List<EntityId> buckets = room.getFloorFurniture().stream().filter(piece -> {
+            ObjectComponent object = entityData.getComponent(piece, ObjectComponent.class);
+            return object != null && object.objectId == STEEL_BUCKET_OBJECT_ID;
+        }).toList();
+        if (buckets.isEmpty() || kwdFile.getObject(STEEL_BUCKET_OBJECT_ID).getMiscEffectId() == 0) {
+            return;
+        }
+        EntityId bucket = buckets.get(random.nextInt(buckets.size()));
+        Position position = entityData.getComponent(bucket, Position.class);
+        if (position != null) {
+            gameEventService.emit(GameEventType.LAVA_SPILL, bucket);
+            gameEventService.emit(GameEventType.WORKSHOP_STEAM, ThingFlag.ROOM, room.getRoom().getRoomId(), position.position);
+        }
+    }
+
+    /**
+     * 8 to 24 seconds, in whole game ticks
+     */
+    private double getInterval(int ticksPerSecond) {
+        return MIN_INTERVAL_SECONDS + random.nextInt(INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond;
     }
 
     @Override
