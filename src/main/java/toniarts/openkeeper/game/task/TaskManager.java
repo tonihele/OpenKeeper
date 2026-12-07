@@ -17,7 +17,6 @@
 package toniarts.openkeeper.game.task;
 
 import com.jme3.math.FastMath;
-import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -28,13 +27,11 @@ import com.simsilica.event.EventBus;
 import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureComponent;
-import toniarts.openkeeper.game.component.ClaimingFloor;
 import toniarts.openkeeper.game.component.Death;
-import toniarts.openkeeper.game.component.DiggingTiles;
 import toniarts.openkeeper.game.component.DoorComponent;
-import toniarts.openkeeper.game.component.DropArea;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
@@ -751,6 +748,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
         for (Entry<Short, Set<Task>> entry : taskQueues.entrySet()) {
 
+            // A tile that was being dug and now can be claimed is floor the digging left (DKII.EXE 0x4655D0 and 0x465870
+            // leave job 0xE on it)
+            boolean dug = deleteObsolete && entry.getValue().contains(new DigTileTask(navigationService, mapController, tile, entry.getKey()));
+
             // Scan existing tasks that are they valid, should be only one tile task per tile?
             if (deleteObsolete) {
                 removeObsoleteTileTasks(entry.getValue());
@@ -761,7 +762,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
 
             // Perhaps we should have a store for these, since only one of such per player can exist, would save IDs
-            createTerrainTask(entry.getKey(), terrain, mapTile, tile);
+            createTerrainTask(entry.getKey(), terrain, mapTile, tile, dug);
         }
 
         // See the neighbours
@@ -782,7 +783,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
     }
 
-    private void createTerrainTask(short playerId, Terrain terrain, IMapTileController mapTile, Point tile) {
+    private void createTerrainTask(short playerId, Terrain terrain, IMapTileController mapTile, Point tile, boolean dug) {
 
         // Dig
         if (mapController.isSelected(mapTile, playerId)) {
@@ -798,7 +799,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
         } // Claim
         else if (mapController.isClaimableTile(mapTile, terrain, playerId)) {
-            addTask(playerId, new ClaimTileTask(navigationService, mapController, tile, playerId, levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+            addTask(playerId, new ClaimTileTask(navigationService, mapController, tile, playerId,
+                    levelInfo.getLevelData().getGameLevel().getTicksPerSec(), dug));
         } // Repair wall
         else if (mapController.isRepairableWall(mapTile, terrain, playerId)) {
             addTask(playerId, new RepairWallTileTask(navigationService, mapController, tile, playerId));
@@ -851,6 +853,48 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(creature.getOwnerId(), ObjectType.GOLD));
         return false;
+    }
+
+    @Override
+    public boolean assignDugFloorOnTheWay(ICreatureController creature) {
+
+        // Only on the way to digging, claiming, wall work or loose gold, more than 2 tiles from it (DKII.EXE 0x464170,
+        // the flag at 0x6986B8 for each kind of job)
+        Task work = creature.getAssignedTask();
+        Set<Task> tasks = taskQueues.get(creature.getOwnerId());
+        if (work == null || tasks == null || !isClaimingOnTheWay(work)) {
+            return false;
+        }
+        Point tile = creature.getCreatureCoordinates();
+        if (Math.max(Math.abs(tile.x - work.getTaskLocation().x), Math.abs(tile.y - work.getTaskLocation().y)) <= 2
+                || !mapController.isClaimableTile(tile, creature.getOwnerId())) {
+            return false;
+        }
+
+        // The floor that digging has left, once no digging is tagged around it. A worker on its way to it gives it up
+        // to this nearer one (0x469600)
+        for (Task task : tasks) {
+            if (task instanceof ClaimTileTask claim && tile.equals(claim.getTaskLocation())) {
+                if (!claim.isDugFloorToClaim() || (claim.isFull() && !claim.makeRoomFor(creature)) || !claim.canAssign(creature)) {
+                    return false;
+                }
+                claim.assign(creature, true);
+                setCurrentWork(creature, TaskType.CLAIM_TILE, null);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static boolean isClaimingOnTheWay(Task task) {
+        return switch (task.getTaskType()) {
+            case DIG_TILE, CLAIM_TILE, CLAIM_ROOM, CLAIM_WALL, REPAIR_WALL ->
+                true;
+            case FETCH_OBJECT ->
+                task instanceof FetchObjectTask fetch && fetch.isGold();
+            default ->
+                false;
+        };
     }
 
     @Override
@@ -1537,7 +1581,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         int searching = 0;
         Map<ICreatureController, Consumer<Boolean>> unemployedWorkers = new HashMap<>();
         for (Entry<ICreatureController, Consumer<Boolean>> worker : workers) {
-            boolean dropped = entityData.getComponent(worker.getKey().getEntityId(), DropArea.class) != null;
+            JobPicked lastWork = entityData.getComponent(worker.getKey().getEntityId(), JobPicked.class);
+            boolean dropped = lastWork != null && lastWork.dropArea != null;
             if (dropped || searching++ < MAX_WORKERS_LOOKING_FOR_WORK) {
                 unemployedWorkers.put(worker.getKey(), worker.getValue());
             } else {
@@ -1553,9 +1598,12 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             ICreatureController creature = workerEntry.getKey();
             Consumer<Boolean> workResult = workerEntry.getValue();
             final Point currentLocation = creature.getCreatureCoordinates();
-            DropArea dropArea = entityData.getComponent(creature.getEntityId(), DropArea.class);
-            boolean claiming = entityData.getComponent(creature.getEntityId(), ClaimingFloor.class) != null;
-            boolean digging = entityData.getComponent(creature.getEntityId(), DiggingTiles.class) != null;
+            JobPicked lastWork = entityData.getComponent(creature.getEntityId(), JobPicked.class);
+            Point dropArea = lastWork != null ? lastWork.dropArea : null;
+            TaskType work = lastWork != null ? lastWork.work : null;
+            boolean claiming = work == TaskType.CLAIM_TILE || work == TaskType.CLAIM_ROOM;
+            boolean digging = work == TaskType.DIG_TILE;
+            Point goldTile = lastWork != null ? lastWork.goldTile : null;
             List<TaskWorkerPriority> workerTasks = new ArrayList<>();
 
             // Give points by distance and priority. The distance is to the task's own tile: finding the spot to work from, and
@@ -1570,20 +1618,20 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 }
 
                 boolean sameWork = (digging && isDigging(task)) || (claiming && isClaiming(task));
-                int points = WorldUtils.calculateDistance(currentLocation, task.getTaskLocation()) + task.getPriority();
-                int dropRing = dropArea != null ? getDropRing(task, dropArea.center) : Integer.MAX_VALUE;
+
+                // A worker that mined gold last measures the gold from the gold tile it mined, even back from the treasury,
+                // so it follows the seam. Other digging is measured from where it stands (DKII.EXE 0x469AF0: the gold
+                // list is measured from the task tile at CState +0x8C while the task type at +0x98 is gold)
+                Point from = goldTile != null && isMiningGold(task) ? goldTile : currentLocation;
+                int points = WorldUtils.calculateDistance(from, task.getTaskLocation()) + task.getPriority();
+                int dropRing = dropArea != null ? getDropRing(task, dropArea) : Integer.MAX_VALUE;
                 workerTasks.add(new TaskWorkerPriority(task, creature, points, dropRing, sameWork, workResult));
             }
 
-            // Only the first search after the drop looks around it, then the worker is back to its usual work
-            if (dropArea != null) {
-                entityData.removeComponent(creature.getEntityId(), DropArea.class);
-            }
-
-            // A worker whose digging is done brings home the gold it carries before it takes other work
+            // A worker whose digging is done brings home the gold it carries before it takes other work. It still
+            // remembers its digging and its last gold tile when it is back
             boolean bringsGoldHome = digging && creature.getGold() > 0 && !hasMoreDigging(taskQueue, creature);
             if (bringsGoldHome && assignGoldToTreasuryTask(creature)) {
-                setCurrentWork(creature, TaskType.CARRY_GOLD_TO_TREASURY);
                 workResult.accept(Boolean.TRUE);
                 goingHome.add(creature);
                 continue;
@@ -1592,7 +1640,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         goingHome.forEach(unemployedWorkers::remove);
 
-        // Go through the tasks and assign workers
+        // Go through the tasks and assign workers. A task handed out in this pass isn't taken back from the worker
+        // that just got it
+        Set<Task> handedOut = new HashSet<>();
         while (!unemployedWorkers.isEmpty() && !priorizedTasks.isEmpty()) {
 
             // With each iteration we sort to fill the jobs as even as possible (assignee count changes)
@@ -1603,26 +1653,20 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 TaskWorkerPriority taskWorkerPriority = iter.next();
 
                 // See if the task is full or the worker is not unemployed anymore or that the task can't actually be handled by this creature
-                if (!unemployedWorkers.containsKey(taskWorkerPriority.creature)) {
+                if (!unemployedWorkers.containsKey(taskWorkerPriority.creature)
+                        || taskWorkerPriority.task.isFull() && (handedOut.contains(taskWorkerPriority.task)
+                        || isFreeBlueprintJobLeft(priorizedTasks, taskWorkerPriority)
+                        || !taskWorkerPriority.task.makeRoomFor(taskWorkerPriority.creature))
+                        || !taskWorkerPriority.task.canAssign(taskWorkerPriority.creature)) {
                     iter.remove();
                     continue;
-                }
-                Task task = taskWorkerPriority.task;
-                ICreatureController carrier = task.isFull() ? getCarrierFurtherAway(task, taskWorkerPriority.creature) : null;
-                if (carrier != null ? !task.isValid(taskWorkerPriority.creature) || !task.isReachable(taskWorkerPriority.creature)
-                        : !task.canAssign(taskWorkerPriority.creature)) {
-                    iter.remove();
-                    continue;
-                }
-
-                // The worker further away goes back to looking for work
-                if (carrier != null) {
-                    carrier.unassingCurrentTask();
                 }
 
                 // Assign task
                 taskWorkerPriority.task.assign(taskWorkerPriority.creature, true);
-                setCurrentWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType());
+                handedOut.add(taskWorkerPriority.task);
+                setCurrentWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType(),
+                        isMiningGold(taskWorkerPriority.task) ? taskWorkerPriority.task.getTaskLocation() : null);
                 taskWorkerPriority.workResult.accept(Boolean.TRUE);
 
                 // Prune list and re-sort tasks
@@ -1634,77 +1678,35 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
         // Finally anybody without assigment will get feedback
         unemployedWorkers.forEach((t, u) -> {
-            setCurrentWork(t, null);
+            setCurrentWork(t, null, null);
             u.accept(Boolean.FALSE);
         });
     }
 
     /**
-     * Remembers whether the worker is claiming or digging, so that it carries
-     * on with it
+     * Remembers the work the worker got, so that it carries on with claiming or
+     * digging. Only the first search after a drop looks around the drop, then
+     * the worker is back to its usual work
      *
      * @param creature the worker
      * @param taskType the task it got, {@code null} for none
+     * @param goldTile the gold tile it is to mine, {@code null} for other work
      */
-    private void setCurrentWork(ICreatureController creature, TaskType taskType) {
-        if (taskType == TaskType.CLAIM_TILE || taskType == TaskType.CLAIM_ROOM) {
-            entityData.setComponent(creature.getEntityId(), new ClaimingFloor());
-        } else {
-            entityData.removeComponent(creature.getEntityId(), ClaimingFloor.class);
-        }
-        if (taskType == TaskType.DIG_TILE) {
-            entityData.setComponent(creature.getEntityId(), new DiggingTiles());
-        } else {
-            entityData.removeComponent(creature.getEntityId(), DiggingTiles.class);
-        }
+    private void setCurrentWork(ICreatureController creature, TaskType taskType, Point goldTile) {
+        JobPicked jobPicked = new JobPicked(taskType, null);
+        jobPicked.goldTile = goldTile;
+        entityData.setComponent(creature.getEntityId(), jobPicked);
     }
 
     /**
-     * The worker that has the job of carrying off a knocked out creature, if
-     * it is further from the creature than the given worker. Like in DK II
-     * (DKII.EXE 0x46D810), the closer imp takes the job over
+     * Digging out gold, the original keeps that work apart from the other
+     * digging (DKII.EXE 0x469AF0)
      *
      * @param task the task
-     * @param creature the worker looking for work
-     * @return the worker that has the task and is further away, {@code null}
-     * if there is none
+     * @return true if the task mines a tile that holds gold
      */
-    private ICreatureController getCarrierFurtherAway(Task task, ICreatureController creature) {
-        Point location = task.getTaskLocation();
-        if (location == null || (task.getTaskType() != TaskType.RESCUE_CREATURE && task.getTaskType() != TaskType.CAPTURE_ENEMY_CREATURE)) {
-            return null;
-        }
-        Set<EntityId> carriers = entityData.findEntities(FieldFilter.create(TaskComponent.class, "taskId", task.getId()), TaskComponent.class);
-        if (carriers.size() != 1) {
-            return null;
-        }
-        ICreatureController carrier = creaturesController.createController(carriers.iterator().next());
-        Vector2f body = WorldUtils.pointToVector2f(location);
-        Vector3f position = creature.getPosition();
-        Vector3f carrierPosition = carrier.getPosition();
-        if (carrierPosition == null || (position != null
-                && body.distanceSquared(position.x, position.z) < body.distanceSquared(carrierPosition.x, carrierPosition.z))) {
-            return carrier;
-        }
-        return null;
-    }
-
-    /**
-     * The ring around the spot a worker was dropped on that the task lies in:
-     * 0 on the spot itself, 1 for the eight tiles around it and so on, up to
-     * {@link #DROP_AREA_RADIUS}. Any kind of work counts, walls and gold too.
-     *
-     * @param task the task
-     * @param dropCenter the tile the worker was dropped on
-     * @return the ring, {@link Integer#MAX_VALUE} if the task is further away
-     */
-    static int getDropRing(Task task, Point dropCenter) {
-        Point tile = task.getTaskLocation();
-        if (tile == null) {
-            return Integer.MAX_VALUE;
-        }
-        int ring = Math.max(Math.abs(tile.x - dropCenter.x), Math.abs(tile.y - dropCenter.y));
-        return ring <= DROP_AREA_RADIUS ? ring : Integer.MAX_VALUE;
+    private boolean isMiningGold(Task task) {
+        return isDigging(task) && mapController.getMapData().getTile(task.getTaskLocation()).getGold() > 0;
     }
 
     /**
@@ -1737,6 +1739,24 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     }
 
     /**
+     * A worker takes a trap or door blueprint job away from another one only
+     * when no blueprint job is free for it (DKII.EXE 0x464A80). A free one it
+     * can't be given doesn't count
+     *
+     * @param tasks the tasks left to hand out
+     * @param taken the full task the worker wants
+     * @return true if the worker should take a free blueprint job instead
+     */
+    private static boolean isFreeBlueprintJobLeft(List<TaskWorkerPriority> tasks, TaskWorkerPriority taken) {
+        return isBlueprintJob(taken.task) && tasks.stream().anyMatch(other -> other.creature == taken.creature
+                && isBlueprintJob(other.task) && !other.task.isFull() && other.task.canAssign(other.creature));
+    }
+
+    private static boolean isBlueprintJob(Task task) {
+        return task.getTaskType() == TaskType.FETCH_TRAP_CRATE || task.getTaskType() == TaskType.FETCH_DOOR_CRATE;
+    }
+
+    /**
      * Claiming, the floor and rooms alike, as the original's claiming job
      *
      * @param task the task
@@ -1744,6 +1764,24 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     static boolean isClaiming(Task task) {
         return task.getTaskType() == TaskType.CLAIM_TILE || task.getTaskType() == TaskType.CLAIM_ROOM;
+    }
+
+    /**
+     * The ring around the spot a worker was dropped on that the task lies in:
+     * 0 on the spot itself, 1 for the eight tiles around it and so on, up to
+     * {@link #DROP_AREA_RADIUS}. Any kind of work counts, walls and gold too.
+     *
+     * @param task the task
+     * @param dropCenter the tile the worker was dropped on
+     * @return the ring, {@link Integer#MAX_VALUE} if the task is further away
+     */
+    static int getDropRing(Task task, Point dropCenter) {
+        Point tile = task.getTaskLocation();
+        if (tile == null) {
+            return Integer.MAX_VALUE;
+        }
+        int ring = Math.max(Math.abs(tile.x - dropCenter.x), Math.abs(tile.y - dropCenter.y));
+        return ring <= DROP_AREA_RADIUS ? ring : Integer.MAX_VALUE;
     }
 
     /**

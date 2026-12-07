@@ -32,8 +32,8 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
-import toniarts.openkeeper.game.component.DropArea;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -144,7 +144,7 @@ class DroppedWorkerPicksUpBodyTest {
 
     private ICreatureController droppedImp(Point location) {
         ICreatureController imp = imp(location);
-        entityData.setComponent(imp.getEntityId(), new DropArea(location));
+        entityData.setComponent(imp.getEntityId(), new JobPicked(null, location));
         return imp;
     }
 
@@ -159,6 +159,7 @@ class DroppedWorkerPicksUpBodyTest {
             case "getCreatureCoordinates" -> location;
             case "getOwnerId" -> PLAYER_ID;
             case "getStateMachine" -> stateMachine;
+            case "getAssignedTask" -> work.get(imp[0]);
             case "setAssignedTask" -> {
                 Task task = (Task) args[0];
                 work.put(imp[0], task);
