@@ -355,8 +355,7 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
             Owner owner = entityData.getComponent(entityId, Owner.class);
 
             // Read live diplomacy so alliance changes do not leave a stale route.
-            boolean canOpen = owner != null
-                    && DoorAccessRules.isFriendlyOwner(owner.ownerId, playerId, levelInfo);
+            boolean canOpen = owner != null && ILevelInfo.isAllied(levelInfo, owner.ownerId, playerId);
             return canOpen ? null : entityId;
         }
 

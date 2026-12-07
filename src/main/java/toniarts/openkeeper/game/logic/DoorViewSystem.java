@@ -92,8 +92,7 @@ public final class DoorViewSystem implements IGameLogicUpdatable {
                         // Opening uses the live owner/alliance policy, independently of route knowledge.
                         if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
                             Owner creatureOwner = entityData.getComponent(entityId, Owner.class);
-                            if (creatureOwner != null && DoorAccessRules.isFriendlyOwner(
-                                    owner.ownerId, creatureOwner.ownerId, levelInfo)) {
+                            if (creatureOwner != null && ILevelInfo.isAllied(levelInfo, owner.ownerId, creatureOwner.ownerId)) {
                                 shouldBeOpen = true;
                                 break;
                             }
