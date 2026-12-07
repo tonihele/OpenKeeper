@@ -155,8 +155,18 @@ class AlterTerrainActionTest {
             return null;
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
+
+        // The traps listen to the tiles and look the map up through the game world
+        GameWorldController[] worldHolder = new GameWorldController[1];
         GameWorldController world = new GameWorldController(
-                proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
+                proxy(IGameController.class, (name, args) -> switch (name) {
+                    case "getEntityLookupService" ->
+                        lookup;
+                    case "getGameWorldController" ->
+                        worldHolder[0];
+                    default ->
+                        null;
+                }),
                 levelInfo, entityData,
                 Map.of(), Map.of(KEEPER_ID, proxy(IPlayerController.class, (name, args) -> switch (name) {
                     case "getRoomControl" ->
@@ -166,6 +176,7 @@ class AlterTerrainActionTest {
                     default ->
                         null;
                 })), null, events);
+        worldHolder[0] = world;
         world.setEntityPositionLookup(lookup);
         return world;
     }
