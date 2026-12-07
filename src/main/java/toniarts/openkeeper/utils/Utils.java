@@ -26,6 +26,7 @@ import java.net.SocketException;
 import java.util.Collection;
 import java.util.Enumeration;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Random;
 import java.util.ResourceBundle;
@@ -106,6 +107,7 @@ public final class Utils {
 
     private static ResourceBundle bundle;
     private static Boolean windows;
+    private static Boolean mac;
 
     private Utils() {
         // Nope
@@ -125,6 +127,18 @@ public final class Utils {
             windows = getOsName().toLowerCase().startsWith("windows");
         }
         return windows;
+    }
+
+    /**
+     * Is this OS macOS
+     *
+     * @return is macOS
+     */
+    public static boolean isMac() {
+        if (mac == null) {
+            mac = getOsName().toLowerCase(Locale.ROOT).contains("mac");
+        }
+        return mac;
     }
 
     /**
