@@ -528,8 +528,6 @@ public final class KmfModelLoader implements AssetLoader {
         var composer = new AnimComposer();
         composer.addAnimClip(animation);
         node.addControl(composer);
-        // we could also do setCurrentAction here but it wouldn't get serialized
-        KmfModelMarkers.addAnimated(node, anim);
 
         return node;
     }
