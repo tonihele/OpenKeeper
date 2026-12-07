@@ -63,4 +63,5 @@ public interface IDoorsController extends IEntityWrapper<IDoorController> {
      * there
      */
     public OptionalInt sellDoor(Collection<EntityId> entitiesOnTile, short playerId);
+
 }
