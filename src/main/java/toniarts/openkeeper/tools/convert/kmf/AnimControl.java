@@ -17,48 +17,38 @@
 package toniarts.openkeeper.tools.convert.kmf;
 
 /**
- * KMF Anim Control wrapper, a marked vertex of the animation. DK II draws its
- * effects from these, e.g. the speed blur from the ids 1000 to 1999
- * (0x5A3AA0)
+ * KMF Anim Control wrapper<br>
+ * A control point that follows a vertex within an animated sprite.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class AnimControl {
 
-    private int sprite;
-    private int vertex;
-    private int id;
+    private int spriteIndex;
+    private int vertexIndex;
+    private int controlPointId;
 
-    /**
-     * @return the index of the sprite the vertex is in
-     */
-    public int getSprite() {
-        return sprite;
+    public int getSpriteIndex() {
+        return spriteIndex;
     }
 
-    protected void setSprite(int sprite) {
-        this.sprite = sprite;
+    protected void setSpriteIndex(int spriteIndex) {
+        this.spriteIndex = spriteIndex;
     }
 
-    /**
-     * @return the index of the vertex in its sprite
-     */
-    public int getVertex() {
-        return vertex;
+    public int getVertexIndex() {
+        return vertexIndex;
     }
 
-    protected void setVertex(int vertex) {
-        this.vertex = vertex;
+    protected void setVertexIndex(int vertexIndex) {
+        this.vertexIndex = vertexIndex;
     }
 
-    /**
-     * @return the id of the point, its thousands tell what the point is for
-     */
-    public int getId() {
-        return id;
+    public int getControlPointId() {
+        return controlPointId;
     }
 
-    protected void setId(int id) {
-        this.id = id;
+    protected void setControlPointId(int controlPointId) {
+        this.controlPointId = controlPointId;
     }
 }

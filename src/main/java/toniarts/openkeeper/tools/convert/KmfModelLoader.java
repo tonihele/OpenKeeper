@@ -221,18 +221,18 @@ public final class KmfModelLoader implements AssetLoader {
         StringBuilder points = new StringBuilder();
         int previousId = -2;
         for (AnimControl control : controls.stream()
-                .filter(c -> c.getId() >= firstId && c.getId() < firstId + 1000 && spriteChildren.containsKey(c.getSprite()))
-                .sorted(Comparator.comparingInt(AnimControl::getId)).toList()) {
+                .filter(c -> c.getControlPointId() >= firstId && c.getControlPointId() < firstId + 1000 && spriteChildren.containsKey(c.getSpriteIndex()))
+                .sorted(Comparator.comparingInt(AnimControl::getControlPointId)).toList()) {
 
             // An id may be listed more than once, the first one counts, as for the control points
-            if (control.getId() == previousId) {
+            if (control.getControlPointId() == previousId) {
                 continue;
             }
             if (!points.isEmpty()) {
-                points.append(control.getId() == previousId + 1 ? ',' : ';');
+                points.append(control.getControlPointId() == previousId + 1 ? ',' : ';');
             }
-            points.append(spriteChildren.get(control.getSprite())).append(':').append(control.getVertex());
-            previousId = control.getId();
+            points.append(spriteChildren.get(control.getSpriteIndex())).append(':').append(control.getVertexIndex());
+            previousId = control.getControlPointId();
         }
         return points.toString();
     }
@@ -569,10 +569,10 @@ public final class KmfModelLoader implements AssetLoader {
 
         // The control points follow a vertex of a sprite, an id may be listed more than once, the first one counts
         for (AnimControl control : anim.getControls()) {
-            String key = ANIM_CONTROL_POINT + control.getId();
-            int controlSprite = control.getSprite();
+            String key = ANIM_CONTROL_POINT + control.getControlPointId();
+            int controlSprite = control.getSpriteIndex();
             if (controlSprite < geometryIndices.size() && geometryIndices.get(controlSprite) >= 0 && node.getUserData(key) == null) {
-                node.setUserData(key, geometryIndices.get(controlSprite) + " " + control.getVertex());
+                node.setUserData(key, geometryIndices.get(controlSprite) + " " + control.getVertexIndex());
             }
         }
         if (frontPoint != null) {
