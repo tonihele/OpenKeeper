@@ -18,28 +18,28 @@ package toniarts.openkeeper.tools.convert.kmf;
 
 /**
  * KMF Mesh Control wrapper<br>
- * Currently unknown purpose
+ * A control point that references a position in the static mesh geometry.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class MeshControl {
 
-    private int unknown1;
-    private int unknown2;
+    private int geometryIndex;
+    private int controlPointId;
 
-    public int getUnknown1() {
-        return unknown1;
+    public int getGeometryIndex() {
+        return geometryIndex;
     }
 
-    protected void setUnknown1(int unknown1) {
-        this.unknown1 = unknown1;
+    protected void setGeometryIndex(int geometryIndex) {
+        this.geometryIndex = geometryIndex;
     }
 
-    public int getUnknown2() {
-        return unknown2;
+    public int getControlPointId() {
+        return controlPointId;
     }
 
-    protected void setUnknown2(int unknown2) {
-        this.unknown2 = unknown2;
+    protected void setControlPointId(int controlPointId) {
+        this.controlPointId = controlPointId;
     }
 }
