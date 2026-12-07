@@ -26,10 +26,13 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManufactureControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
@@ -74,6 +77,17 @@ class RoomTaskSharingTest {
         assertFalse(taskManager.assignClosestRoomTask(creature(), ObjectType.GAMBLER, null));
     }
 
+    @Test
+    void workerCountedInTheWorkshopIsNotCountedTwice() {
+
+        // One piece of furniture, two workers, the first one is at work and counts in the room
+        TaskManager taskManager = taskManager(room(2, 1));
+
+        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.MANUFACTURER, null));
+        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.MANUFACTURER, null));
+        assertFalse(taskManager.assignClosestRoomTask(creature(), ObjectType.MANUFACTURER, null));
+    }
+
     private static TaskManager taskManager(IRoomController room) {
         IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (proxy, method, args) -> switch (method.getName()) {
             case "getWidth", "getHeight" ->
@@ -104,7 +118,18 @@ class RoomTaskSharingTest {
             gameSettings.put(type, CasinoVariableFixtures.miscVariable(type, 1));
         }
 
-        return new TaskManager(new DefaultEntityData(), gameWorldController, mapController, null, null, navigationService, List.of(), null, null, gameSettings);
+        Keeper keeper = new Keeper(false, (short) 3);
+        PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+        IPlayerController playerController = proxy(IPlayerController.class, (proxy, method, args) -> switch (method.getName()) {
+            case "getKeeper" ->
+                keeper;
+            case "getManufactureControl" ->
+                manufactureControl;
+            default ->
+                null;
+        });
+
+        return new TaskManager(new DefaultEntityData(), gameWorldController, mapController, null, null, navigationService, List.of(playerController), null, null, gameSettings);
     }
 
     /**
@@ -112,6 +137,14 @@ class RoomTaskSharingTest {
      * creatures
      */
     private static IRoomController room(int maxCapacity) {
+        return room(maxCapacity, 0);
+    }
+
+    /**
+     * A room with one point to work at that takes the given number of
+     * creatures and counts some as being in it
+     */
+    private static IRoomController room(int maxCapacity, int currentCapacity) {
         Point point = new Point(1, 1);
         RoomInstance roomInstance = new RoomInstance(RoomFixtures.room((short) 7, 0));
         roomInstance.addCoordinate(point);
@@ -121,7 +154,7 @@ class RoomTaskSharingTest {
             case "getMaxCapacity" ->
                 maxCapacity;
             case "getCurrentCapacity" ->
-                0;
+                currentCapacity;
             case "isFullCapacity" ->
                 false;
             default ->
