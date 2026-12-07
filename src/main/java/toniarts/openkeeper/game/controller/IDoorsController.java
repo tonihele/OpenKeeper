@@ -29,7 +29,6 @@ import toniarts.openkeeper.utils.Point;
  */
 public interface IDoorsController extends IEntityWrapper<IDoorController> {
 
-
     enum DoorCountMode { ALL, BLUEPRINTS, BUILT }
 
     /** Counts placed owned doors in the roster; type zero selects all types. */
