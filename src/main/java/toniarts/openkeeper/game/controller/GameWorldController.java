@@ -177,8 +177,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Load the doors
         doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, levelInfo);
 
-        // Load the traps
-        trapsController = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        // Load the traps, they go when their tile changes keeper
+        TrapsController traps = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        mapController.addListener(traps);
+        trapsController = traps;
 
         // Init handlers
         shotsController = new ShotsController(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController, gameEventService);
@@ -1357,9 +1359,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
         PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
+        // A queued drop may arrive after the item was already dropped or the hand changed.
+        EntityId heldEntity = playerHandControl.peek();
+        if (heldEntity == null || !heldEntity.equals(entity)) {
+            return;
+        }
         IMapTileInformation mapTile = mapController.getMapData().getTile(tile);
         Terrain terrain = mapTile != null ? mapController.getTerrain(mapTile) : null;
-        if (playerHandControl.peek().equals(entity) && canDropEntity(entity, playerId, entityData, mapTile, terrain)
+        if (canDropEntity(entity, playerId, entityData, mapTile, terrain)
                 && !isDropBlocked(entity, tile)) {
             playerHandControl.pop();
             Vector3f dropPosition = new Vector3f(coordinates.x, 0, coordinates.y);

@@ -992,6 +992,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             case SCREEN_POSSESSION_ID:
                 initPossessionScreen(state.getPossessionCreature());
+                showMana(screen, state.getPlayer().getMana(), state.getPlayer().getManaLoose(),
+                        state.getPlayer().getManaGain());
                 break;
 
             case SCREEN_CINEMATIC_ID:
@@ -1410,14 +1412,21 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     public void setMana(int mana, int manaLoose, int manaGain) {
 
-        // The possession screen shows the mana too
+        // The possession screen shows the mana too. Nifty binds the labels of a screen when it first starts, a
+        // screen that hasn't started yet gets the mana then
         for (String screenId : new String[]{SCREEN_HUD_ID, SCREEN_POSSESSION_ID}) {
             Screen manaScreen = nifty.getScreen(screenId);
-            manaScreen.findNiftyControl("mana", Label.class).setText(Integer.toString(mana));
-            manaScreen.findNiftyControl("manaGet", Label.class).setText(Integer.toString(manaGain));
-            manaScreen.findNiftyControl("manaLose", Label.class).setText(Integer.toString(manaLoose));
+            if (manaScreen.isBound()) {
+                showMana(manaScreen, mana, manaLoose, manaGain);
+            }
         }
         updateSpellAffordability(mana - manaLoose);
+    }
+
+    private static void showMana(Screen manaScreen, int mana, int manaLoose, int manaGain) {
+        manaScreen.findNiftyControl("mana", Label.class).setText(Integer.toString(mana));
+        manaScreen.findNiftyControl("manaGet", Label.class).setText(Integer.toString(manaGain));
+        manaScreen.findNiftyControl("manaLose", Label.class).setText(Integer.toString(manaLoose));
     }
 
     /**
