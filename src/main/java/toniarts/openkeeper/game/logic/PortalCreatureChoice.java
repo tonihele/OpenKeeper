@@ -23,7 +23,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +34,7 @@ import toniarts.openkeeper.game.component.CreatureTypeAttraction;
 import toniarts.openkeeper.game.component.CreatureTypePenalty;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.room.DoubleQuadController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
@@ -494,27 +494,10 @@ public final class PortalCreatureChoice {
             case TEMPLE_ROOM_ID ->
                 room.getFloorFurnitureCount() > 0 ? 2 : 0;
             case PRISON_ROOM_ID, COMBAT_PIT_ROOM_ID ->
-                getInsideTileCount(room);
+                room instanceof DoubleQuadController doubleQuad ? doubleQuad.getInsideCoordinates().size() : 0;
             default ->
                 room.getRoomInstance().getCoordinates().size();
         };
-    }
-
-    private static int getInsideTileCount(IRoomController room) {
-        Set<Point> tiles = new HashSet<>(room.getRoomInstance().getCoordinates());
-        int insideTiles = 0;
-        for (Point tile : tiles) {
-            boolean inside = true;
-            for (int x = tile.x - 1; x <= tile.x + 1; x++) {
-                for (int y = tile.y - 1; y <= tile.y + 1; y++) {
-                    inside &= tiles.contains(new Point(x, y));
-                }
-            }
-            if (inside) {
-                insideTiles++;
-            }
-        }
-        return insideTiles;
     }
 
     /**

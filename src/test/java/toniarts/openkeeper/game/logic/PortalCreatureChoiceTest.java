@@ -21,6 +21,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -35,16 +36,19 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureTypeAttraction;
 import toniarts.openkeeper.game.component.CreatureTypePenalty;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.room.DoubleQuadController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag2;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,10 +78,10 @@ class PortalCreatureChoiceTest {
     private final Room library = room((short) 6);
     private final Room trainingRoom = room((short) 7);
     private final Room guardRoom = room((short) 9);
-    private final Room prison = room((short) 11);
+    private final Room prison = RoomFixtures.room((short) 11, Collections.nCopies(6, (short) 0));
     private final Room tortureChamber = room((short) 12);
     private final Room temple = room((short) 13);
-    private final Room combatPit = room((short) 16);
+    private final Room combatPit = RoomFixtures.room((short) 16, Collections.nCopies(6, (short) 0));
     private final Room heroPortal = room((short) 25);
 
     private final Creature warlock = creature((short) 5, (short) 27, flags(CreatureFlag.AVAILABLE_VIA_PORTAL),
@@ -108,7 +112,7 @@ class PortalCreatureChoiceTest {
     @BeforeEach
     void setUp() {
         Keeper keeper = new Keeper(false, PLAYER_ID);
-        rooms = new PlayerRoomControl(keeper, List.of(lair, portal, library, trainingRoom, guardRoom, prison, tortureChamber, temple, combatPit, heroPortal));
+        rooms = new PlayerRoomControl(keeper, List.of(lair, portal, library, trainingRoom, guardRoom, tortureChamber, temple, heroPortal));
         creatures = new PlayerCreatureControl(keeper, null, List.of(warlock, goblin, salamander, firefly, knight, uniqueGoblin, skeleton));
         player = stub(IPlayerController.class, (method, args) -> switch (method) {
             case "getKeeper" ->
@@ -172,15 +176,15 @@ class PortalCreatureChoiceTest {
 
     @Test
     void prisonAndCombatPitCountTheirInsideTilesOnly() {
-        assertEquals(1, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(3, 3), 0, 0, 0)));
-        assertEquals(6, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(5, 4), 0, 0, 0)));
-        assertEquals(0, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(5, 2), 0, 0, 0)));
-        assertEquals(9, PortalCreatureChoice.getAttractionCapacity(build(prison, rectangle(5, 5), 0, 0, 0)));
+        assertEquals(1, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(3, 3))));
+        assertEquals(6, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(5, 4))));
+        assertEquals(0, PortalCreatureChoice.getAttractionCapacity(build(combatPit, rectangle(5, 2))));
+        assertEquals(9, PortalCreatureChoice.getAttractionCapacity(build(prison, rectangle(5, 5))));
 
         // An L shape, a 3x3 with a 2 tiles wide arm: only the middle of the 3x3 is inside
         List<Point> tiles = rectangle(3, 3);
         tiles.addAll(List.of(new Point(3, 0), new Point(4, 0), new Point(3, 1), new Point(4, 1)));
-        assertEquals(1, PortalCreatureChoice.getAttractionCapacity(build(prison, tiles, 0, 0, 0)));
+        assertEquals(1, PortalCreatureChoice.getAttractionCapacity(build(prison, tiles)));
     }
 
     @Test
@@ -396,19 +400,21 @@ class PortalCreatureChoiceTest {
         return tiles;
     }
 
-    private IRoomController build(Room room, int tiles, int floorFurniture, int maxCapacity, int usedCapacity) {
-        List<Point> row = new ArrayList<>();
-        for (int i = 0; i < tiles; i++) {
-            row.add(new Point(i, rooms.getTypeCount()));
-        }
-        return build(room, row, floorFurniture, maxCapacity, usedCapacity);
-    }
-
-    private IRoomController build(Room room, List<Point> tiles, int floorFurniture, int maxCapacity, int usedCapacity) {
+    private IRoomController build(Room room, List<Point> tiles) {
         RoomInstance instance = new RoomInstance(room);
         instance.setOwnerId(PLAYER_ID);
-        for (Point tile : tiles) {
-            instance.addCoordinate(tile);
+        instance.addCoordinates(tiles);
+        DoubleQuadController controller = new DoubleQuadController(entityData.createEntity(), entityData, null, instance,
+                stub(IObjectsController.class, (method, args) -> method.equals("loadObject") ? entityData.createEntity() : null));
+        controller.construct();
+        return controller;
+    }
+
+    private IRoomController build(Room room, int tiles, int floorFurniture, int maxCapacity, int usedCapacity) {
+        RoomInstance instance = new RoomInstance(room);
+        instance.setOwnerId(PLAYER_ID);
+        for (int i = 0; i < tiles; i++) {
+            instance.addCoordinate(new Point(i, rooms.getTypeCount()));
         }
         IRoomController controller = stub(IRoomController.class, (method, args) -> switch (method) {
             case "getRoom" ->
