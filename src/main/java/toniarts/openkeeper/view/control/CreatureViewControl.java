@@ -21,6 +21,8 @@ import com.jme3.anim.tween.action.Action;
 import com.jme3.asset.AssetManager;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityComponent;
@@ -37,7 +39,9 @@ import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.SpeedBlur;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
@@ -52,13 +56,17 @@ import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
+import toniarts.openkeeper.tools.convert.KmfModelMarkers;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
+import toniarts.openkeeper.view.effect.EffectManagerState;
+import toniarts.openkeeper.view.effect.PortalGemEffect;
 import toniarts.openkeeper.view.text.EntityTextParser;
 
 /**
@@ -94,6 +102,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private static final Set<Creature.AnimationType> ATTACK_ANIMATIONS = EnumSet.of(Creature.AnimationType.MELEE_ATTACK,
             Creature.AnimationType.CAST_SPELL, Creature.AnimationType.DIG);
+    private EffectManagerState effectManager;
+    private Node portalGemNode;
+    private PortalGemEffect portalGemEffect;
+    private boolean portalGemRendered;
 
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
@@ -122,6 +134,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(SpeedBlur.class);
         components.add(CreatureComponent.class);
         components.add(TaskComponent.class);
+        components.add(PortalGem.class);
+        components.add(Death.class);
         return components;
     }
 
@@ -145,6 +159,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public void setSpatial(Spatial spatial) {
+        clearPortalGemEffect();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -163,6 +178,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (attackTrail != null) {
             attackTrail.remove();
         }
+        clearPortalGemEffect();
         super.cleanup();
     }
 
@@ -203,6 +219,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        portalGemRendered = false;
+        updatePortalGemEffect(tpf);
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
         if (currentState == Creature.AnimationType.IN_HAND) {
@@ -301,6 +319,60 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             framesPerSecond = Math.min(framesPerSecond, frames.floatValue() * ticksPerSecond * 4095 / 4096);
         }
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
+    }
+
+    /** Supplies the level definitions for the carried portal gem's sparkles. */
+    public void setEffectManager(EffectManagerState effectManager) {
+        clearPortalGemEffect();
+        this.effectManager = effectManager;
+    }
+
+    private void updatePortalGemEffect(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || getEntity().get(PortalGem.class) == null || getEntity().get(Death.class) != null
+                || currentState == Creature.AnimationType.DEATH_POSE
+                || currentState == Creature.AnimationType.IN_HAND) {
+            clearPortalGemEffect();
+            return;
+        }
+        if (portalGemEffect == null) {
+            var effect = effectManager.getKwdFile().getEffect(PortalGemEffect.EFFECT_ID);
+            if (effect == null) {
+                return;
+            }
+            portalGemNode = new Node("Carried portal gem");
+            // Animation changes hide model children; this attachment must survive them.
+            portalGemNode.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(portalGemNode);
+            portalGemEffect = new PortalGemEffect(effectManager);
+            portalGemNode.attachChild(portalGemEffect);
+        }
+        portalGemEffect.advance(tpf);
+    }
+
+    @Override
+    protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
+        if (portalGemEffect == null || portalGemRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
+            return;
+        }
+        portalGemRendered = true;
+        spatial.depthFirstTraversal(child -> {
+            if (Integer.valueOf(KmfModelMarkers.PORTAL_GEM).equals(child.getUserData(KmfModelMarkers.MARKER_ID))
+                    && child.getCullHint() != Spatial.CullHint.Always) {
+                portalGemEffect.request(child.getWorldTranslation());
+            }
+        });
+    }
+
+    private void clearPortalGemEffect() {
+        if (portalGemEffect != null) {
+            portalGemEffect.clear();
+            portalGemEffect = null;
+        }
+        if (portalGemNode != null) {
+            portalGemNode.removeFromParent();
+            portalGemNode = null;
+        }
     }
 
     /**
