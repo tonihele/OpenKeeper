@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.controller.DoorsController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerDoorControl;
 import toniarts.openkeeper.game.data.Keeper;
@@ -216,7 +217,13 @@ class PlayerDoorsTriggerTest {
                 case "setFlag" -> { result.set((int)args[1]);yield null; }
                 default -> throw new UnsupportedOperationException(method);
             });
-            doors = new DoorsController(kwd, data, Map.of(), null, null, level);
+            IMapController mapController = proxy(IMapController.class,
+                (method, args) -> switch (method) {
+                    case "addListener", "removeListener" -> null;
+                    default -> throw new UnsupportedOperationException(method);
+                });
+
+            doors = new DoorsController(kwd, data, Map.of(), mapController, null, level);
             IGameWorldController world = proxy(IGameWorldController.class, (method,args)->switch(method) {
                 case "getDoorsController" -> doors;
                 default -> throw new UnsupportedOperationException(method);
