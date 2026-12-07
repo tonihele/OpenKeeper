@@ -90,6 +90,11 @@ public final class ShotFixtures {
      */
     public static final short HAIL_STORM_CLOUD_ID = 17;
 
+    /**
+     * Create Creature, the shot a Skeleton Army shot dies into
+     */
+    public static final short CREATE_CREATURE_ID = 2;
+
     private ShotFixtures() {
     }
 
@@ -219,6 +224,18 @@ public final class ShotFixtures {
         return shot;
     }
 
+    /**
+     * Shot 2, Create Creature, with the values of the original data: it does
+     * what it does when its one turn is over
+     */
+    public static Shot createCreature() {
+        Shot shot = shot(CREATE_CREATURE_ID, Shot.ProcessType.CREATE_CREATURE, 1, EnumSet.of(Shot.ShotProcessFlag.AT_END));
+        shot.setCollideType(Shot.CollideType.NONE);
+        shot.setDamageType(Shot.DamageType.NONE);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME));
+        return shot;
+    }
+
     public static CreatureSpell creatureSpell(short creatureSpellId, EnumSet<CreatureSpell.CreatureSpellFlag> flags, CreatureSpell.AlternativeShot alternativeShot,
             short shotTypeId, int shotData1) {
         CreatureSpell creatureSpell = new CreatureSpell();
@@ -268,6 +285,7 @@ public final class ShotFixtures {
         Shot shot = shot(shotId, Shot.ProcessType.INSTANTANEOUS_HIT, 1, EnumSet.of(Shot.ShotProcessFlag.CONSTANT));
         shot.setCollideType(Shot.CollideType.OWN_CREATURES);
         shot.setDeathShotId(deathShotId);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_THING));
         return shot;
     }
 

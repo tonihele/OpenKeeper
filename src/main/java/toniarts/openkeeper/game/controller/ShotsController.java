@@ -604,8 +604,15 @@ public final class ShotsController implements IShotsController {
     @Override
     public void fly(EntityId shotEntity) {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot shot = kwdFile.getShotById(flight.shotId);
 
-        process(new ShotRequest(kwdFile.getShotById(flight.shotId), flight.shotData1, flight.shotData2, flight.ownerId,
+        // An instant shot's turn is its move onto its target, the shot system makes it. Its death shot is left once,
+        // where the shot dies, not here by its shooter with no target (0x4AFCB0, 0x4AB180)
+        if (shot.getProcessType() == INSTANTANEOUS_HIT) {
+            return;
+        }
+
+        process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
                 EntityController.getPosition(entityData, shotEntity), null, flight.shooter));
     }
 

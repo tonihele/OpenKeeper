@@ -135,6 +135,7 @@ class ShotsControllerTest {
         shotsById.put(ShotFixtures.GAS_MISSILE_ID, ShotFixtures.gasMissile());
         shotsById.put(ShotFixtures.GAS_MISSILE_CLOUD_ID, ShotFixtures.gasCloud(ShotFixtures.GAS_MISSILE_CLOUD_ID));
         shotsById.put(ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm());
+        shotsById.put(ShotFixtures.HAIL_STORM_CLOUD_ID, TrapFiringFixtures.shot(ShotFixtures.HAIL_STORM_CLOUD_ID, Shot.ProcessType.NONE, Shot.DamageType.RANGE_FROM_ORIGIN));
         addShot(HEAL_ID, Shot.ProcessType.MODIFY_HEALTH);
         shotsById.put(HEAL_INSTANT_ID, ShotFixtures.healInstantShot(HEAL_INSTANT_ID, HEAL_ID));
         addShot(ARMOUR_ID, Shot.ProcessType.MODIFY_ARMOUR);
@@ -735,6 +736,21 @@ class ShotsControllerTest {
         assertEquals(10, flight.shotData1);
         assertEquals(2, flight.shotData2);
         assertNull(entityData.getComponent(target, Damage.class));
+    }
+
+    @Test
+    void instantShotLeavesItsDeathShotToItsDeath() {
+        EntityId target = createCreature();
+        EntityId mistress = createCreature(PLAYER_ID, 1.5f, 4.5f);
+        EntityId enemyByTheMistress = createCreature(ENEMY_ID, 1.5f, 4.5f);
+        shotsController.fireShot(ShotFixtures.HAIL_STORM_ID, 10, 2, PLAYER_ID, new Vector3f(1.5f, 1f, 4.5f), target, mistress, 4);
+
+        // The shot's turn is its move onto its target, the storm is left where the shot dies (0x4AFCB0, 0x4AB180)
+        shotsController.fly(entityData.findEntity(null, ShotFlight.class));
+
+        assertNull(entityData.getComponent(enemyByTheMistress, Damage.class));
+        assertNull(entityData.getComponent(target, Damage.class));
+        assertEquals(1, countShotEntities());
     }
 
     @Test

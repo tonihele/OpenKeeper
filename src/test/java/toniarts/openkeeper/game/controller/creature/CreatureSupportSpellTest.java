@@ -26,6 +26,8 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Armour;
@@ -49,6 +51,9 @@ import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.logic.ShotSystem;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell.AlternativeShot;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
@@ -56,6 +61,8 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -160,6 +167,39 @@ class CreatureSupportSpellTest {
         // A heal whose creature is gone, say a Heal Instant Shot that went off where it stood (0x4ADB30)
         createShotsController(shot).createShot(MODIFY_HEALTH_SHOT_ID, HEAL_AMOUNT, 0, KEEPER, new Vector3f(5, 0, 7), null, null);
 
+        assertNull(entityData.getComponent(us, Damage.class));
+    }
+
+    @Test
+    void theHealLandsOnTheFriendItWasCastOn() {
+        EntityId friend = createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        ShotSystem shotSystem = castHealWithTheRealShots();
+
+        // The shot goes onto the friend and dies there, into the Modify Health (0x4AFCB0, 0x4AB180)
+        shotSystem.processTick(0.25f);
+        assertNull(entityData.getComponent(friend, Damage.class));
+        assertEquals(MODIFY_HEALTH_SHOT_ID, entityData.getComponent(entityData.findEntity(null, ShotFlight.class), ShotFlight.class).shotId);
+
+        // Which heals the creature it hits, once
+        shotSystem.processTick(0.25f);
+        shotSystem.processTick(0.25f);
+        assertEquals(-HEAL_AMOUNT, entityData.getComponent(friend, Damage.class).damage);
+        assertNull(entityData.getComponent(us, Damage.class));
+        assertNull(entityData.findEntity(null, ShotFlight.class));
+    }
+
+    @Test
+    void aHealWhoseFriendIsGoneHealsNobody() {
+        EntityId friend = createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        ShotSystem shotSystem = castHealWithTheRealShots();
+        sensedEntities.remove(friend);
+        entityData.removeEntity(friend);
+
+        // The shot dies where it is, by its caster (0x4AFCB0)
+        shotSystem.processTick(0.25f);
+        shotSystem.processTick(0.25f);
+
+        assertNull(entityData.getComponent(friend, Damage.class));
         assertNull(entityData.getComponent(us, Damage.class));
     }
 
@@ -360,17 +400,55 @@ class CreatureSupportSpellTest {
     }
 
     /**
+     * Casts the Heal Creature with the real shots: the Heal Instant Shot and
+     * its Modify Health
+     *
+     * @return the shots' turns, the shot is fired
+     */
+    private ShotSystem castHealWithTheRealShots() {
+        Shot modifyHealth = ShotFixtures.flyingSupportShot(MODIFY_HEALTH_SHOT_ID, Shot.ProcessType.MODIFY_HEALTH);
+        IKwdFile kwdFile = createKwdFile(shot, modifyHealth);
+        IShotsController shotsController = createShotsController(kwdFile);
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.HEAL,
+                shotsController);
+        assertTrue(controller.castSupportSpell());
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+
+        IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> Stream.concat(Stream.of(us), sensedEntities.stream())
+                .filter(entity -> new Point((int) args[0], (int) args[1]).equals(WorldUtils.vectorToPoint(entityData.getComponent(entity, Position.class).position)))
+                .toList());
+        FakeMapData mapData = new FakeMapData(10, 10);
+        IMapInformation<?> mapInformation = stub(IMapInformation.class, (name, args) -> name.equals("getMapData") ? mapData : null);
+        return new ShotSystem(entityData, kwdFile, stub(GameEventService.class, (name, args) -> null), shotsController, positionLookup, mapInformation,
+                Map.of(), () -> gameTime);
+    }
+
+    /**
      * The real shots, with the one shot there is
      */
     private IShotsController createShotsController(Shot shot) {
-        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+        return createShotsController(createKwdFile(shot));
+    }
+
+    /**
+     * The shots there are, any other shot is the first of them
+     */
+    private IKwdFile createKwdFile(Shot... shots) {
+        Creature creature = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        return stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getShotById" ->
-                shot;
+                Stream.of(shots).filter(candidate -> candidate.getShotId() == (short) args[0]).findFirst().orElse(shots[0]);
             case "getGameLevel" ->
                 ShotFixtures.gameLevel(4);
+            case "getCreature" ->
+                creature;
             default ->
                 null;
         });
+    }
+
+    private IShotsController createShotsController(IKwdFile kwdFile) {
         return new ShotsController(kwdFile, entityData, null, () -> gameTime, null, null, null, null, null, stub(GameEventService.class, (name, args) -> null));
     }
 

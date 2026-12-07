@@ -68,7 +68,7 @@ class ShotSystemTest {
     private final Map<Short, Shot> shotsById = Map.of(ShotFixtures.FIREBALL_ID, fireball, ShotFixtures.GUIDED_BOLT_ID, guidedBolt,
             ShotFixtures.RAISE_DEAD_ID, raiseDead, ShotFixtures.CYCLONE_ID, cyclone,
             ShotFixtures.GAS_MISSILE_ID, ShotFixtures.gasMissile(), ShotFixtures.GRENADE_ID, ShotFixtures.grenade(),
-            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm());
+            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm(), ShotFixtures.CREATE_CREATURE_ID, ShotFixtures.createCreature());
     private final Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.noneOf(Creature.CreatureFlag.class),
             EnumSet.noneOf(Creature.CreatureFlag3.class));
     private final List<EntityId> creatures = new ArrayList<>();
@@ -444,6 +444,18 @@ class ShotSystemTest {
 
         assertTrue(hits.isEmpty());
         assertChildShot(shot, ShotFixtures.HAIL_STORM_CLOUD_ID, new Vector3f(1, 1.3f, 1));
+        assertNull(positionOf(shot));
+    }
+
+    @Test
+    void shotDoesWhatItDoesAtItsEndWhenItDies() {
+
+        // The Create Creature a Skeleton Army shot left on its target (0x4AB180)
+        EntityId shot = createShot(ShotFixtures.CREATE_CREATURE_ID, new Vector3f(4, 1, 1), new Vector3f(), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(List.of(new Vector3f(4, 1, 1)), turns);
         assertNull(positionOf(shot));
     }
 

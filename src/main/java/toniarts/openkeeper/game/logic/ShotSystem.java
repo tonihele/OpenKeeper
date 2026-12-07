@@ -49,7 +49,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Moves the flying shots, one move a turn, and lets them hit. The order is
  * DKII.EXE's shot turn (0x4AB180): the range, what the shot does on every
  * turn, an instant shot's move onto its target, a hit on a thing, the damage
- * around the shot, the move with a hit on a wall, then the shot's lifetime.
+ * around the shot, the move with a hit on a wall, then the shot's lifetime
+ * and what it does at its end.
  */
 public final class ShotSystem implements IGameLogicUpdatable {
 
@@ -160,6 +161,11 @@ public final class ShotSystem implements IGameLogicUpdatable {
         if (health < 1) {
             triggerEffect(shot.getDeathEffectId(), move.position());
             createChildShot(entity.getId(), shot.getDeathShotId(), move.position());
+
+            // What the shot does at its end, like the Create Creature a Skeleton Army shot leaves on its target
+            if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_END)) {
+                shotsController.fly(entity.getId());
+            }
             entityData.removeEntity(entity.getId());
             return;
         }
