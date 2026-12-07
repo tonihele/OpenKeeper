@@ -25,8 +25,8 @@ class KmfModelMarkersTest {
         Mesh mesh = new Mesh();
         mesh.setGeometries(List.of(new javax.vecmath.Vector3f(1, 2, -3)));
         MeshControl control = new MeshControl();
-        control.setUnknown1(0);
-        control.setUnknown2(10001);
+        control.setGeometryIndex(0);
+        control.setControlPointId(10001);
         mesh.setControls(List.of(control));
         Node model = new Node();
         KmfModelMarkers.addStatic(model, mesh);
@@ -42,15 +42,20 @@ class KmfModelMarkersTest {
     void interpolatesAnimatedMarkerAndSerializesItsTrack() throws Exception {
         Anim anim = new Anim();
         anim.setFrames(2);
-        anim.setItab(new int[][]{{0}});
-        anim.setOffsets(new short[][]{{0, 0}});
+        anim.setItab(new int[][]{{2, 0}});
+        anim.setOffsets(new short[][]{{0, 0}, {0, 0}});
         AnimGeom first = geom(0, 1, 2, -3);
         AnimGeom last = geom(2, 3, 4, -5);
-        anim.setGeometries(List.of(first, last));
+        anim.setGeometries(List.of(first, last, geom(0, 10, 10, 10), geom(2, 10, 10, 10)));
+        AnimVertex vertex = new AnimVertex();
+        vertex.setItabIndex(1);
+        AnimSprite sprite = new AnimSprite();
+        sprite.setVertices(List.of(vertex));
+        anim.setSprites(List.of(new AnimSprite(), sprite));
         AnimControl control = new AnimControl();
-        control.setUnknown1(0);
-        control.setUnknown2(0);
-        control.setUnknown3(10001);
+        control.setSpriteIndex(1);
+        control.setVertexIndex(0);
+        control.setControlPointId(10001);
         anim.setControls(List.of(control));
         Node model = new Node();
         var composer = new AnimComposer();
@@ -59,7 +64,7 @@ class KmfModelMarkersTest {
         composer.addAnimClip(clip);
         model.addControl(composer);
         KmfModelMarkers.addAnimated(model, anim);
-        assertEquals(new Vector3f(2, 4, 3), KmfModelMarkers.sample(anim, 0, 1));
+        assertEquals(new Vector3f(1, 3, 2), model.getChild("KMF marker 10001").getLocalTranslation());
         var bytes = new ByteArrayOutputStream();
         BinaryExporter.getInstance().save(model, bytes);
         Node loaded = (Node) BinaryImporter.getInstance().load(new ByteArrayInputStream(bytes.toByteArray()));
@@ -79,7 +84,7 @@ class KmfModelMarkersTest {
     void olderModelsRequireReconversionButCurrentModelsDoNot() {
         var settings = new AppSettings(false);
         var models = AssetsConverter.ConvertProcess.MODELS;
-        settings.putInteger(models.getSettingName(), 15);
+        settings.putInteger(models.getSettingName(), 17);
         assertTrue(AssetsConverter.isConversionNeeded(models, settings));
         assertTrue(AssetsConverter.getConversionNeeded(settings).contains(models));
         settings.putInteger(models.getSettingName(), models.getVersion());
