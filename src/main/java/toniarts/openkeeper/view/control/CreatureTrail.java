@@ -56,6 +56,7 @@ final class CreatureTrail {
      */
     static final ColorRGBA ATTACK = new ColorRGBA(0.5f, 0, 0.35f, 0);
 
+    private final AssetManager assetManager;
     private final String pointsKey;
     private final ColorRGBA color;
     private final Geometry geometry;
@@ -73,17 +74,10 @@ final class CreatureTrail {
      * @param color the colour of the trail
      */
     CreatureTrail(AssetManager assetManager, String pointsKey, ColorRGBA color) {
+        this.assetManager = assetManager;
         this.pointsKey = pointsKey;
         this.color = color;
-        Material material = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
-        material.setBoolean("VertexColor", true);
-        RenderState renderState = material.getAdditionalRenderState();
-        renderState.setBlendMode(RenderState.BlendMode.Additive);
-        renderState.setDepthWrite(false);
-        renderState.setFaceCullMode(RenderState.FaceCullMode.Off);
-
         geometry = new Geometry("CreatureTrail", new Mesh());
-        geometry.setMaterial(material);
         geometry.setQueueBucket(RenderQueue.Bucket.Transparent);
         geometry.setShadowMode(RenderQueue.ShadowMode.Off);
     }
@@ -124,10 +118,23 @@ final class CreatureTrail {
         }
 
         if (geometry.getParent() != parent) {
+            if (geometry.getMaterial() == null) {
+                geometry.setMaterial(createMaterial());
+            }
             parent.attachChild(geometry);
         }
         fillMesh(geometry.getMesh(), history, runLengths, color);
         geometry.updateModelBound();
+    }
+
+    private Material createMaterial() {
+        Material material = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
+        material.setBoolean("VertexColor", true);
+        RenderState renderState = material.getAdditionalRenderState();
+        renderState.setBlendMode(RenderState.BlendMode.Additive);
+        renderState.setDepthWrite(false);
+        renderState.setFaceCullMode(RenderState.FaceCullMode.Off);
+        return material;
     }
 
     /**
