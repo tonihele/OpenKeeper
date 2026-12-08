@@ -20,13 +20,17 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import java.util.Random;
+import java.util.random.RandomGenerator;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
+import toniarts.openkeeper.utils.Point;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -81,6 +85,47 @@ class ThreatSourceTest {
 
         entityData.setComponent(imp, new Position(0, new Vector3f(5, 1, 8)));
         assertFalse(ThreatSource.isThreateningUs(entityData, boulder, imp));
+    }
+
+    @Test
+    void aTrapUnderFiveTilesAwayMakesUsSidestep() {
+        EntityId trap = entityData.createEntity();
+        entityData.setComponent(trap, new Threat(74));
+
+        assertTrue(ThreatSource.isSidestepThreat(entityData, trap, 4.9));
+        assertFalse(ThreatSource.isSidestepThreat(entityData, trap, 5));
+    }
+
+    @Test
+    void aCreatureNeverMakesUsSidestep() {
+        assertFalse(ThreatSource.isSidestepThreat(entityData, hero, 1));
+    }
+
+    @Test
+    void theSidestepIsAtMostFourTimesTheDistanceAwayFromTheThreat() {
+        Point creature = new Point(12, 10);
+        Point threat = new Point(10, 10);
+        for (long seed = 0; seed < 50; seed++) {
+            Point step = new FleeDestinationFinder(40, 40, (x, y) -> true, (x, y) -> false, new Random(seed))
+                    .findRunningFrom(creature, threat, 5).orElseThrow();
+            assertTrue(step.x >= 12 && step.x <= 12 + 7, "x " + step);
+        }
+    }
+
+    @Test
+    void withNowhereToGoTheSidestepTriesFiveTimesAndGivesUp() {
+        int[] draws = new int[1];
+        RandomGenerator random = new Random() {
+            @Override
+            public int nextInt(int bound) {
+                draws[0]++;
+                return 0;
+            }
+        };
+
+        assertTrue(new FleeDestinationFinder(40, 40, (x, y) -> false, (x, y) -> false, random)
+                .findRunningFrom(new Point(12, 10), new Point(10, 10), 5).isEmpty());
+        assertEquals(10, draws[0]);
     }
 
 }

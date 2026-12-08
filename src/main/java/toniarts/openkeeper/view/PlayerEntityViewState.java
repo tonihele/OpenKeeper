@@ -59,6 +59,7 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Door;
@@ -119,7 +120,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     /**
      * The control point of the creature animations at the head
      */
-    private static final int HEAD_CONTROL_POINT = 5000;
+    private static final int HEAD_CONTROL_POINT = ControlPointType.HEAD.getFirstId();
 
     /**
      * "Level up Effect", the sparkles around a creature that gained a level

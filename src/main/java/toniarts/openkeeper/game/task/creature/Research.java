@@ -131,6 +131,12 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
                 return;
             }
 
+            // DK II stores no book for a spell upgrade, it still waits for shelf space though (0x4E0870, 0x4E0F00)
+            if (researchableEntity.isDiscovered()) {
+                researchControl.completeUpgrade();
+                return;
+            }
+
             // Create a spell book
             EntityId entityId = objectsController.addRoomSpellBook((short) 0, getTaskLocation().x, getTaskLocation().y, researchableEntity);
             entityId = (EntityId) getRoomObjectControl().addItem(entityId, null);
