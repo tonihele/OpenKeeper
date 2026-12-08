@@ -43,6 +43,7 @@ class CreatureEyeGlowTest {
     private final DefaultEntityData data = new DefaultEntityData();
     private final EntityId id = data.createEntity();
     private final EntityId enemy = data.createEntity();
+    private final EntityId otherEnemy = data.createEntity();
     private final Node model = new Node("Creature");
     private final Node animation = new Node("Animation");
     private CreatureViewControl control;
@@ -73,7 +74,7 @@ class CreatureEyeGlowTest {
     }
 
     @Test
-    void reaperEyesGlowAtItsHeadPointWhileItHasATarget() {
+    void reaperEyesGlowAtItsHeadPointWhenTheFightStarts() {
         show(PortalGemEffectFixtures.creature(Creature.CreatureFlag.IS_HORNY));
         control.update(0.05f);
         assertNull(eyeGlow());
@@ -90,18 +91,64 @@ class CreatureEyeGlowTest {
         control.update(0.05f);
         assertEquals(2, glow.getNumVisibleParticles());
         assertEquals(2, emittedAt(glow, new Vector3f(4.1f, 1.2f, 7.3f)));
+    }
 
-        // The target goes, so does the glow
+    @Test
+    void glowLastsThreeSecondsAndANewTargetInTheFightDoesntStartItAgain() {
+        show(PortalGemEffectFixtures.creature(Creature.CreatureFlag.IS_HORNY));
+        data.setComponent(id, new AttackTarget(enemy));
+        run(1);
+        data.setComponent(id, new AttackTarget(otherEnemy));
+        run(1.7f);
+        assertNotNull(eyeGlow());
+        run(0.5f);
+        assertNull(eyeGlow());
+
+        data.setComponent(id, new AttackTarget(enemy));
+        run(1);
+        assertNull(eyeGlow());
+
+        // A short break between two targets is still the same fight
         data.removeComponent(id, AttackTarget.class);
-        control.update(0.05f);
-        assertNull(glow.getParent());
+        run(2);
+        data.setComponent(id, new AttackTarget(otherEnemy));
+        run(0.1f);
+        assertNull(eyeGlow());
+    }
 
+    @Test
+    void glowsAgainOnlyAfterFiveSecondsWithoutATarget() {
+        show(PortalGemEffectFixtures.creature(Creature.CreatureFlag.IS_HORNY));
+        data.setComponent(id, new AttackTarget(enemy));
+        run(4);
+        data.removeComponent(id, AttackTarget.class);
+        run(4.5f);
+        data.setComponent(id, new AttackTarget(enemy));
+        run(0.1f);
+        assertNull(eyeGlow());
+
+        data.removeComponent(id, AttackTarget.class);
+        run(5.5f);
+        data.setComponent(id, new AttackTarget(enemy));
+        run(0.1f);
+        assertNotNull(eyeGlow());
+    }
+
+    @Test
+    void glowStopsWhenTheReaperDies() {
+        show(PortalGemEffectFixtures.creature(Creature.CreatureFlag.IS_HORNY));
         data.setComponent(id, new AttackTarget(enemy));
         control.update(0.05f);
         assertNotNull(eyeGlow());
         data.setComponent(id, new Death(0));
         control.update(0.05f);
         assertNull(eyeGlow());
+    }
+
+    private void run(float seconds) {
+        for (int step = 0; step < Math.round(seconds * 10); step++) {
+            control.update(0.1f);
+        }
     }
 
     @Test

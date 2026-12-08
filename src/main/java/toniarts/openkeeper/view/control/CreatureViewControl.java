@@ -84,6 +84,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private static final int EYE_GLOW_EFFECT_ID = 241;
     /**
+     * How long the Horned Reaper's eyes glow when it goes into a fight, and
+     * how long it has to be without an attack target before the next fight
+     * makes them glow again, in seconds
+     */
+    private static final float EYE_GLOW_SECONDS = 3;
+    private static final float EYE_GLOW_REST_SECONDS = 5;
+    /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
      */
@@ -101,6 +108,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private PortalGemEffect portalGemEffect;
     private PortalGemEffect fireEffect;
     private PortalGemEffect eyeGlowEffect;
+    private float eyeGlowLeft;
+    private float timeWithoutTarget = EYE_GLOW_REST_SECONDS;
     private boolean markersRendered;
 
     private long nextInHandSound;
@@ -360,13 +369,24 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
-     * The Horned Reaper's eyes glow while it has something to attack. DK II has
-     * the head point (7000) and the effect in its data but never starts it
+     * The Horned Reaper's eyes glow for a moment when it goes into a fight, that
+     * is when it gets an attack target after a while without one. A new target
+     * in the same fight doesn't start the glow again. DK II has the head point
+     * (7000) and the effect in its data but never starts it
      */
     private void updateEyeGlow(float tpf) {
         if (!(spatial instanceof Node node) || effectManager == null
-                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)
-                || getEntity().get(AttackTarget.class) == null || getEntity().get(Death.class) != null) {
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
+            clearEyeGlow();
+            return;
+        }
+        boolean fighting = getEntity().get(AttackTarget.class) != null;
+        if (fighting && timeWithoutTarget >= EYE_GLOW_REST_SECONDS) {
+            eyeGlowLeft = EYE_GLOW_SECONDS;
+        }
+        timeWithoutTarget = fighting ? 0 : timeWithoutTarget + tpf;
+        eyeGlowLeft = Math.max(0, eyeGlowLeft - tpf);
+        if (eyeGlowLeft <= 0 || getEntity().get(Death.class) != null) {
             clearEyeGlow();
             return;
         }
