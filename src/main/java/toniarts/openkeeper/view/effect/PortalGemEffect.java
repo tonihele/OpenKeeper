@@ -32,6 +32,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     private final List<Generator> generators = new ArrayList<>();
     private final Vector3f origin = new Vector3f();
     private float stepRemainder;
+    private float sizeFactor = 1;
 
     private static final class Generator {
         final Vector3f position;
@@ -110,12 +111,22 @@ public final class PortalGemEffect extends EffectParticleEmitter {
                         FastMath.cos(angle) * horizontal);
                 particle.life = particle.startlife = FastMath.nextRandomInt(element.getMinHp(), element.getMaxHp()) / STEPS_PER_SECOND;
                 var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1),
-                        random(element.getMinScale(), element.getMaxScale()));
+                        random(element.getMinScale(), element.getMaxScale()) * sizeFactor);
                 appearances.put(particle, appearance);
                 particle.size = appearance.size;
                 particle.imageIndex = appearance.frame;
             }
         });
+    }
+
+    /**
+     * Scales the size of the elements made from now on, for an effect whose
+     * data size doesn't fit the point it is shown at
+     *
+     * @param sizeFactor the factor, 1 for the size in the data
+     */
+    public void setSizeFactor(float sizeFactor) {
+        this.sizeFactor = sizeFactor;
     }
 
     private static float random(float min, float max) {

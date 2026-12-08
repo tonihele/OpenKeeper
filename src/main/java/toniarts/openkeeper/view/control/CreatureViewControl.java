@@ -85,6 +85,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private static final int CHARGE_UP_EFFECT_ID = 211;
     /**
+     * The charge up spiral's elements are 1 to 2.5 tiles across in the data,
+     * made for something much bigger than a hand. At a tenth of that they are
+     * about the size of the fire and gem dust elements
+     */
+    private static final float CHARGE_UP_SIZE_FACTOR = 0.1f;
+    /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
      */
@@ -378,6 +384,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 return;
             }
             chargeUpEffect = new PortalGemEffect(effectManager, CHARGE_UP_EFFECT_ID);
+            chargeUpEffect.setSizeFactor(CHARGE_UP_SIZE_FACTOR);
             // Animation changes hide model children; this attachment must survive them.
             chargeUpEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
             node.attachChild(chargeUpEffect);

@@ -94,6 +94,24 @@ class CreatureChargeUpEffectTest {
     }
 
     @Test
+    void chargeUpIsHandSized() {
+        data.setComponent(id, new CastShot((short) 1, id, 5, 10));
+        control.update(0.05f);
+        model.updateGeometricState();
+        control.controlRender(null, null);
+        control.update(0.05f);
+        PortalGemEffect chargeUp = chargeUp();
+        assertEquals(2, chargeUp.getNumVisibleParticles());
+
+        // A tenth of the element's size in the data, 0.1 to 0.15 in the fixture
+        for (Particle particle : chargeUp.getParticles()) {
+            if (particle.life > 0) {
+                assertTrue(particle.size >= 0.01f && particle.size <= 0.015f, "size " + particle.size);
+            }
+        }
+    }
+
+    @Test
     void creatureWithoutTheLaunchPointShowsNoChargeUp() {
 
         // The Elven Archer has its head on 3001 and no 3000
