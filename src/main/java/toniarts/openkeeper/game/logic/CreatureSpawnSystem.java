@@ -295,10 +295,15 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
      * @return the number of attracted creatures
      */
     public static int getAttractedCreatureCount(EntityData entityData, short playerId) {
+        return getAttractedCreatureCount(entityData, playerId, null);
+    }
+
+    private static int getAttractedCreatureCount(EntityData entityData, short playerId, Short creatureId) {
         int count = 0;
         for (EntityId creature : entityData.findEntities(new FieldFilter(Owner.class, "ownerId", playerId),
                 CreatureComponent.class, Owner.class, PortalAttracted.class)) {
-            if (entityData.getComponent(creature, Death.class) == null) {
+            if (entityData.getComponent(creature, Death.class) == null
+                    && (creatureId == null || entityData.getComponent(creature, CreatureComponent.class).creatureId == creatureId)) {
                 count++;
             }
         }
@@ -309,10 +314,15 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
         return CreatureAttraction.isSatisfied(creature, player, kwdFile);
     }
 
-    private static boolean isCreatureAvailableFromPool(Creature creature, IPlayerController player, Map<Integer, CreaturePool> pool) {
+    /**
+     * See if the keeper's pool still has a creature of the type. As in the original, a creature is taken out of
+     * the pool when it comes in through a portal (0x4DC9A0) and put back when it is lost (0x487C70), so the
+     * creatures the keeper got otherwise don't use the pool.
+     */
+    private boolean isCreatureAvailableFromPool(Creature creature, IPlayerController player, Map<Integer, CreaturePool> pool) {
         CreaturePool creaturePool = pool.get(Short.valueOf(creature.getCreatureId()).intValue());
         if (creaturePool != null) {
-            int creatures = player.getCreatureControl().getTypeCount(creature);
+            int creatures = getAttractedCreatureCount(entityData, player.getKeeper().getId(), creature.getCreatureId());
             return creaturePool.getValue() > creatures;
         }
         return false;
