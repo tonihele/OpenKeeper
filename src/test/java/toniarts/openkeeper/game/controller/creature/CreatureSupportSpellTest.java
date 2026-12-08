@@ -28,6 +28,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Armour;
@@ -56,6 +57,13 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.ServerGameEventService;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
@@ -103,11 +111,18 @@ class CreatureSupportSpellTest {
     private double gameTime;
     private EntityId us;
     private EntityId spell;
+    private List<GameEvent> soundEvents;
+    private int releaseSoundEvent;
+    private float forwardOffset;
+    private IKwdFile levelData;
 
     @BeforeEach
     void setUp() {
         entityData = new DefaultEntityData();
         sensedEntities = new ArrayList<>();
+        soundEvents = new ArrayList<>();
+        releaseSoundEvent = 0;
+        forwardOffset = 0;
         shots = new ArrayList<>();
         firedShots = new ArrayList<>();
         shot = ShotFixtures.healInstantShot(HEAL_SHOT_ID, MODIFY_HEALTH_SHOT_ID);
@@ -121,6 +136,11 @@ class CreatureSupportSpellTest {
         spell = entityData.createEntity();
         entityData.setComponent(spell, new CreatureSpell(HEAL_SPELL_ID, us, RECHARGE, RANGE));
         entityData.setComponent(us, new CreatureSpells(List.of(spell)));
+    }
+
+    @AfterEach
+    void close() {
+        entityData.close();
     }
 
     @Test
@@ -153,6 +173,78 @@ class CreatureSupportSpellTest {
 
         // The heal is the shot's to do, the cast itself does no damage
         assertEquals(249, entityData.getComponent(friend, Health.class).health);
+        assertTrue(soundEvents.isEmpty(), "An unauthored release event must stay silent");
+    }
+
+    @Test
+    void authoredReleaseSoundWaitsForTheShotAndPlaysOnceFromItsBank() {
+        releaseSoundEvent = 0x115;
+        shot = ShotFixtures.withSoundCategory(shot, "RELEASE_SHOT_BANK");
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController();
+        assertTrue(controller.castSupportSpell());
+        gameTime += SHOT_DELAY / 2;
+        controller.releaseCastShot();
+        assertTrue(soundEvents.isEmpty());
+        gameTime += SHOT_DELAY / 2;
+        controller.releaseCastShot();
+        controller.releaseCastShot();
+        assertEquals(1, shots.size());
+        assertEquals(1, soundEvents.size());
+        GameEvent event = soundEvents.getFirst();
+        assertEquals(GameEventType.SHOT_LAUNCH, event.type);
+        assertEquals(ThingFlag.CREATURE_SPELL, event.subjectKind);
+        assertEquals(HEAL_SPELL_ID, event.subjectId);
+        assertEquals(List.of(new GameEventSounds.Sound("RELEASE_SHOT_BANK", 0x115, new Point(5, 5))),
+                GameEventSounds.getSounds(event, levelData));
+    }
+
+    @Test
+    void aFlyingReleaseSoundsAtTheProjectileOrigin() {
+        releaseSoundEvent = 0x115;
+        forwardOffset = 1;
+        shot = ShotFixtures.withSoundCategory(ShotFixtures.flyingSupportShot(HEAL_SHOT_ID, Shot.ProcessType.MODIFY_HEALTH), "FLYING_BANK");
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS),
+                AlternativeShot.HEAL, createShotsController(shot));
+        assertTrue(controller.castSupportSpell());
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+        EntityId projectile = entityData.findEntity(null, ShotFlight.class);
+        assertNotNull(projectile);
+        assertEquals(new Vector3f(5, 0, 6), entityData.getComponent(projectile, ShotFlight.class).start);
+        assertEquals(1, soundEvents.size());
+        assertEquals(List.of(new GameEventSounds.Sound("FLYING_BANK", 0x115, new Point(5, 6))),
+                GameEventSounds.getSounds(soundEvents.getFirst(), levelData));
+    }
+
+    @Test
+    void aFlyingShotOnItsCasterUsesOneImmediateReleaseCue() {
+        releaseSoundEvent = 0x115;
+        entityData.setComponent(us, new Health(100, 1000));
+        shot = ShotFixtures.withSoundCategory(ShotFixtures.flyingSupportShot(HEAL_SHOT_ID, Shot.ProcessType.MODIFY_HEALTH), "SELF_BANK");
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS),
+                AlternativeShot.HEAL, createShotsController(shot));
+        assertTrue(controller.castSupportSpell());
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+        assertNull(entityData.findEntity(null, ShotFlight.class));
+        assertEquals(1, soundEvents.size());
+        assertEquals(List.of(new GameEventSounds.Sound("SELF_BANK", 0x115, new Point(5, 5))),
+                GameEventSounds.getSounds(soundEvents.getFirst(), levelData));
+    }
+
+    @Test
+    void cancellingBeforeReleaseMakesNoShotOrReleaseSound() {
+        releaseSoundEvent = 0x115;
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController();
+        assertTrue(controller.castSupportSpell());
+        controller.cancelCastShot();
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+        assertTrue(shots.isEmpty());
+        assertTrue(soundEvents.isEmpty());
     }
 
     @Test
@@ -558,12 +650,12 @@ class CreatureSupportSpellTest {
     }
 
     private CreatureController createController(EnumSet<CreatureSpellFlag> flags, AlternativeShot alternativeShot, IShotsController shotsController) {
-        toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = ShotFixtures.creatureSpell(HEAL_SPELL_ID, flags, alternativeShot, HEAL_SHOT_ID, HEAL_AMOUNT);
+        toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = ShotFixtures.withSoundEvent(
+                ShotFixtures.creatureSpell(HEAL_SPELL_ID, flags, alternativeShot, HEAL_SHOT_ID, HEAL_AMOUNT), releaseSoundEvent);
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
                 (name, args) -> "getSensedEntities".equals(name) ? new HashSet<>(sensedEntities) : null);
-        ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> name.equals("getLevelData")
-                ? stub(IKwdFile.class, (kwdName, kwdArgs) -> switch (kwdName) {
+        levelData = stub(IKwdFile.class, (kwdName, kwdArgs) -> switch (kwdName) {
                     case "getCreatureSpellById" ->
                         creatureSpell;
                     case "getShotById" ->
@@ -572,18 +664,25 @@ class CreatureSupportSpellTest {
                         ShotFixtures.gameLevel(4);
                     default ->
                         null;
-                }) : null);
+                });
+        ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> name.equals("getLevelData") ? levelData : null);
         ITaskManager taskManager = stub(ITaskManager.class, (name, args) -> "getTaskById".equals(name) ? task : null);
         INavigationService navigationService = stub(INavigationService.class,
                 (name, args) -> "findPath".equals(name) && reachable ? new DefaultGraphPath<>() : null);
-        GameEventService gameEventService = stub(GameEventService.class, (name, args) -> {
-            if (name.equals("emitEffect")) {
+        PlayerService players = stub(PlayerService.class, (name, args) -> {
+            if (name.equals("sendEvent")) {
+                assertNull(entityData.getComponent(us, CastShot.class), "Only a released cast requests sound");
+                assertNull(args[7], "The release cue is positional and sent to all players");
+                soundEvents.add(new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                        (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]));
+            } else if (name.equals("sendEffect")) {
                 effects.add(args);
             }
             return null;
         });
-        return new CreatureController(us, entityData, ShotFixtures.caster(HEAL_SPELL_ID, SHOT_DELAY), navigationService, taskManager, gameTimer,
-                new HashMap<>(), null, positionLookup, null, levelInfo, null, shotsController, gameEventService);
+        Creature caster = ShotFixtures.withShotOffset(ShotFixtures.caster(HEAL_SPELL_ID, SHOT_DELAY), forwardOffset, 0);
+        return new CreatureController(us, entityData, caster, navigationService, taskManager, gameTimer, new HashMap<>(), null,
+                positionLookup, null, levelInfo, null, shotsController, new ServerGameEventService(entityData, players));
     }
 
     @FunctionalInterface

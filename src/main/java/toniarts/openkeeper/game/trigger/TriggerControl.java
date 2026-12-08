@@ -301,7 +301,7 @@ public class TriggerControl extends Control {
                         trigger.getUserData("posY", int.class) - 1);
                 short terrainId = trigger.getUserData("terrainId", short.class);
                 playerId = trigger.getUserData("playerId", short.class);
-                mapController.alterTerrain(p, terrainId, playerId);
+                gameController.getGameWorldController().alterTerrain(p, terrainId, playerId);
                 break;
 
             case COLLAPSE_HERO_GATE:
