@@ -126,6 +126,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private static final short WOODEN_BRIDGE_ROOM_ID = 8;
     private static final int RECEIVE_IMPS_LEVEL = 5;
+    private static final int ALTER_TERRAIN_EFFECT_ID = 326;
 
     private final IKwdFile kwdFile;
     private final EntityData entityData;
@@ -775,6 +776,25 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         private final Set<EntityId> soldInstances = new HashSet<>();
         private final List<Point> roomCoordinates = new ArrayList<>();
         private final List<Map.Entry<Point, Integer>> moneyToReturnByPoint = new ArrayList<>();
+    }
+
+    @Override
+    public void alterTerrain(Point p, short terrainId, short playerId) {
+        IMapTileController tile = mapController.getMapData().getTile(p);
+        if (tile == null || tile.getTerrainId() == terrainId) {
+            return;
+        }
+
+        // Take the tile out of its room first, then build or set the new terrain (DKII.EXE 0x518AD0)
+        destroyRoomTiles(List.of(p));
+        Room room = kwdFile.getTerrain(terrainId).getFlags().contains(Terrain.TerrainFlag.ROOM)
+                ? kwdFile.getRoomByTerrain(terrainId) : null;
+        if (room == null) {
+            mapController.alterTerrain(p, terrainId, playerId);
+        } else {
+            buildRoomInstance(List.of(p), room, playerId, new ArrayList<>());
+        }
+        gameEventService.emitEffect(ALTER_TERRAIN_EFFECT_ID, WorldUtils.pointToVector3f(p).setY(WorldUtils.FLOOR_HEIGHT), 0);
     }
 
     @Override
