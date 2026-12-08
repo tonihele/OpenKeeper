@@ -89,8 +89,7 @@ public final class SoundRng {
     }
 
     public static int randomVolume(int min, int max) {
-        int volume = 100 + nextInt(min - 100, max - 100 + 1);
-        return clampVolume(volume);
+        return clampVolume(nextInt(min, max));
     }
 
     public static int clampVolume(int volume) {
@@ -104,18 +103,20 @@ public final class SoundRng {
      * Group pitch in percent, 100 being the unmodified playback rate.
      */
     public static float pitch(SoundEventGroup group) {
-        float pitch = 100.0f + nextInt(group.getPitchMin(), group.getPitchMax() + 1);
+        float pitch = 100.0f + nextInt(group.getPitchMin(), group.getPitchMax());
+
         if (pitch < 1.0f) {
             pitch = 1.0f;
         }
         return pitch;
     }
 
+    /**
+     * Random delay in milliseconds, with an exclusive upper bound
+     * when the authored boundaries differ, matching DKII.
+     */
     public static int delay(SoundEventGroup group) {
-        if (group.getDelayMax() <= 0) {
-            return 0;
-        }
-        return group.getDelayMin() + nextInt(group.getDelayMax() - group.getDelayMin() + 1);
+        return nextInt(group.getDelayMin(), group.getDelayMax());
     }
 
     private static int nextInt(int min, int bound) {
