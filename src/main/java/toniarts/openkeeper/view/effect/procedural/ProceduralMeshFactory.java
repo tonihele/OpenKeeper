@@ -36,9 +36,12 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Supplier;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.animation.AnimationLoader;
 
 /**
  * Creates the procedural meshes, the art resources that the original
@@ -67,6 +70,7 @@ public final class ProceduralMeshFactory {
     private static final int BODY_ARC_CONTROL_LIMIT = 2000;
     private static final int CHAIR_ARC_CONTROL_START = 4000;
     private static final int CHAIR_ARC_CONTROL_LIMIT = 5000;
+    private static final String LIGHTNING_STRUCK_ARCS = "Lightning struck arcs";
 
     private record ArcContact(int id, Vector3f position) {
     }
@@ -119,6 +123,35 @@ public final class ProceduralMeshFactory {
         }
     }
 
+    /**
+     * Shows the arcs that jump between the body points of a creature struck by
+     * lightning. DK II draws them on the game tick the struck creature's
+     * animation changes (0x48BE50), between the points below 2000 of the
+     * animation, as on the Electric Chair (0x5A3B2D).
+     *
+     * @param creature the creature root, the arcs follow its animation
+     * @param duration how long to show the arcs, in seconds
+     * @param assetManager the asset manager
+     */
+    public static void showLightningStruckArcs(Node creature, float duration, AssetManager assetManager) {
+        Spatial arcs = creature.getChild(LIGHTNING_STRUCK_ARCS);
+        if (arcs == null) {
+            arcs = new Node(LIGHTNING_STRUCK_ARCS);
+
+            // Kept when the animation changes, which is when the arcs show
+            arcs.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            arcs.addControl(new ArcFlickerControl(() -> findArcSpans(getBodyContacts(creature)), 1, createArcMaterial(assetManager)));
+            creature.attachChild(arcs);
+        }
+        arcs.getControl(ArcFlickerControl.class).showFor(duration);
+    }
+
+    private static List<ArcContact> getBodyContacts(Node creature) {
+        return AnimationLoader.getControlPoints(creature, 0, BODY_ARC_CONTROL_LIMIT - 1).entrySet().stream()
+                .map(point -> new ArcContact(point.getKey(), point.getValue()))
+                .toList();
+    }
+
     private static boolean addArcControl(Node arcs, Node model, int minId, int maxId, int passes, AssetManager assetManager) {
         Map<Integer, List<Vector3f>> points = model.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
         if (points == null) {
@@ -129,6 +162,15 @@ public final class ProceduralMeshFactory {
                 .sorted(Map.Entry.comparingByKey())
                 .flatMap(entry -> entry.getValue().stream().map(point -> new ArcContact(entry.getKey(), point)))
                 .toList();
+        List<ArcSpan> spans = findArcSpans(contacts);
+        if (spans.isEmpty()) {
+            return false;
+        }
+        arcs.addControl(new ArcFlickerControl(() -> spans, passes, createArcMaterial(assetManager)));
+        return true;
+    }
+
+    private static List<ArcSpan> findArcSpans(List<ArcContact> contacts) {
 
         // The native renderer jumps across gaps in the IDs, skipping successive points in a run
         // (0x5A13A3). Each eligible pair gets one chance in eight times the later point's index.
@@ -145,35 +187,42 @@ public final class ProceduralMeshFactory {
                 }
             }
         }
-        if (spans.isEmpty()) {
-            return false;
-        }
+        return spans;
+    }
+
+    private static Material createArcMaterial(AssetManager assetManager) {
         Material material = createGlowMaterial(assetManager);
         // The native renderer binds the Lightning texture for its chair and body arcs (0x5984E2, 0x5A1340).
         material.setTexture("ColorMap", assetManager.loadTexture("Textures/Lightning.png"));
-        arcs.addControl(new ArcFlickerControl(spans, passes, material));
-        return true;
+        return material;
     }
 
     private static final class ArcFlickerControl extends AbstractControl {
 
-        private final List<ArcSpan> spans;
+        private final Supplier<List<ArcSpan>> spans;
         private final int passes;
         private final Material material;
         private final Random random = new Random();
+        private float timeLeft = Float.POSITIVE_INFINITY;
 
-        ArcFlickerControl(List<ArcSpan> spans, int passes, Material material) {
+        ArcFlickerControl(Supplier<List<ArcSpan>> spans, int passes, Material material) {
             this.spans = spans;
             this.passes = passes;
             this.material = material;
+        }
+
+        void showFor(float duration) {
+            timeLeft = duration;
         }
 
         @Override
         protected void controlUpdate(float tpf) {
             Node arcs = (Node) spatial;
             int visible = 0;
+            List<ArcSpan> shown = timeLeft > 0 ? spans.get() : List.of();
+            timeLeft -= tpf;
             for (int pass = 0; pass < passes; pass++) {
-                for (ArcSpan span : spans) {
+                for (ArcSpan span : shown) {
                     if (random.nextInt(span.rollBound()) == 1) {
                         showArc(arcs, visible++, span);
                     }

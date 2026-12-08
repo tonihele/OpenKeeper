@@ -46,6 +46,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DoorViewState;
+import toniarts.openkeeper.game.component.LightningStruck;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomEffect;
@@ -182,6 +183,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Node nodeShots;
     private final ObjectModelContainer objectModelContainer;
     private final CreatureModelContainer creatureModelContainer;
+    private final LightningStruckContainer lightningStruckContainer;
     private final DoorModelContainer doorModelContainer;
     private final TrapModelContainer trapModelContainer;
     private final RoomEffectContainer roomEffectContainer;
@@ -275,6 +277,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         // Create the model "listener"
         objectModelContainer = new ObjectModelContainer(entityData);
         creatureModelContainer = new CreatureModelContainer(entityData);
+        lightningStruckContainer = new LightningStruckContainer(entityData);
         doorModelContainer = new DoorModelContainer(entityData);
         trapModelContainer = new TrapModelContainer(entityData);
         roomEffectContainer = new RoomEffectContainer(entityData);
@@ -298,6 +301,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         // Start loading stuff (maybe we should do this earlier...)
         objectModelContainer.start();
         creatureModelContainer.start();
+        lightningStruckContainer.start();
         doorModelContainer.start();
         trapModelContainer.start();
         roomEffectContainer.start();
@@ -325,6 +329,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         // Update the models
         objectModelContainer.update();
         creatureModelContainer.update();
+        lightningStruckContainer.update();
         doorModelContainer.update();
         trapModelContainer.update();
         roomEffectContainer.update();
@@ -496,6 +501,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         updateElectricChairArcs();
         objectModelContainer.stop();
         creatureModelContainer.stop();
+        lightningStruckContainer.stop();
         doorModelContainer.stop();
         trapModelContainer.stop();
         roomEffectContainer.stop();
@@ -1227,6 +1233,45 @@ public class PlayerEntityViewState extends AbstractAppState {
             return getArray();
         }
 
+    }
+
+    /**
+     * The creatures struck by lightning. Like in DK II (0x48BE50), arcs jump
+     * over a struck creature's body for a game tick each time its animation
+     * changes while its lightning timer runs. The object is when the shown
+     * animation started.
+     */
+    private final class LightningStruckContainer extends EntityContainer<double[]> {
+
+        public LightningStruckContainer(EntityData ed) {
+            super(ed, LightningStruck.class, CreatureViewState.class);
+        }
+
+        @Override
+        protected double[] addObject(Entity e) {
+
+            // The animation may have changed already since the strike
+            double[] stateStartTime = {Double.NEGATIVE_INFINITY};
+            updateObject(stateStartTime, e);
+            return stateStartTime;
+        }
+
+        @Override
+        protected void updateObject(double[] stateStartTime, Entity e) {
+            CreatureViewState viewState = e.get(CreatureViewState.class);
+            LightningStruck struck = e.get(LightningStruck.class);
+            if (viewState.stateStartTime > stateStartTime[0] && viewState.stateStartTime >= struck.startTime
+                    && viewState.stateStartTime < struck.endTime
+                    && creatureModelContainer.getObject(e.getId()) instanceof Node creature) {
+                ProceduralMeshFactory.showLightningStruckArcs(creature, 1f / kwdFile.getGameLevel().getTicksPerSec(), assetManager);
+            }
+            stateStartTime[0] = viewState.stateStartTime;
+        }
+
+        @Override
+        protected void removeObject(double[] stateStartTime, Entity e) {
+            // The arcs go out by themselves
+        }
     }
 
     /**
