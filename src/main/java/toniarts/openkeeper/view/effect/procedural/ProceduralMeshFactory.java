@@ -114,6 +114,21 @@ public final class ProceduralMeshFactory {
         return arcs;
     }
 
+    /**
+     * Creates the arcs between the horn tips and the base corners of the
+     * Lightning Trap. They use the same points and passes as the Electric
+     * Chair's.
+     *
+     * @param trapMesh the trap mesh with the arc points
+     * @param assetManager the asset manager
+     * @return the arcs, to attach to the trap mesh
+     */
+    public static Node createLightningTrapArcs(Node trapMesh, AssetManager assetManager) {
+        Node arcs = new Node("Lightning Trap arcs");
+        addArcControl(arcs, trapMesh, CHAIR_ARC_CONTROL_START, CHAIR_ARC_CONTROL_LIMIT, 3, assetManager);
+        return arcs;
+    }
+
     /** Attaches the smaller arcs to a seated creature mesh that supplies body contacts. */
     public static void attachElectricChairBodyArc(Node creatureMesh, AssetManager assetManager) {
         Node arcs = new Node("Electric Chair body arcs");

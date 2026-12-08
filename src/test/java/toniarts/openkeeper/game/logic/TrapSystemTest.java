@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
+import toniarts.openkeeper.game.component.TrapRecharging;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.TriggerWave;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -62,6 +63,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -257,6 +259,27 @@ class TrapSystemTest {
         gameTime = 6;
         tick();
         assertEquals(List.of(new Fired(SENTRY, enemy), new Fired(SENTRY, enemy)), shots);
+    }
+
+    @Test
+    void trapIsRechargingFromItsShotUntilItIsReadyAgain() {
+        EntityId trap = addTrap(SENTRY, TRAP_TILE);
+        EntityId enemy = addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+        assertEquals(1, shots.size());
+        assertNotNull(entityData.getComponent(trap, TrapRecharging.class));
+
+        // The enemy leaves, the trap recharges without firing again
+        entityData.setComponent(enemy, new Position(0, new Vector3f(40, WorldUtils.FLOOR_HEIGHT, 40)));
+        gameTime = 5.75;
+        tick();
+        assertNotNull(entityData.getComponent(trap, TrapRecharging.class));
+
+        gameTime = 6;
+        tick();
+        assertEquals(1, shots.size());
+        assertNull(entityData.getComponent(trap, TrapRecharging.class));
     }
 
     @Test
