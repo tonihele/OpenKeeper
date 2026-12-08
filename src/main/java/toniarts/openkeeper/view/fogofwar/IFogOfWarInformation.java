@@ -64,9 +64,19 @@ public interface IFogOfWarInformation {
     boolean isVisible(Point p);
 
     /**
-     * Has this tile been explored at some point? Sticky.
+     * Is this tile explored, including an active scripted reveal? Permanent
+     * exploration survives when the scripted reveal ends.
      */
     boolean isExplored(Point p);
+
+    /**
+     * Should this tile receive normal lighting? Includes temporary Sight of
+     * Evil coverage without granting permanent exploration or interaction.
+     * Perception alone still uses the claim-scan lighting rules.
+     */
+    default boolean isLightingRevealed(Point p) {
+        return isExplored(p);
+    }
 
     /**
      * Has a creature of the viewer been within perception range of this

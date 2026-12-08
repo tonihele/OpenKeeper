@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -34,6 +35,7 @@ import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.event.ServerEvents.CreatureEvent;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
@@ -48,6 +50,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAfraidFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureAngryFixtures;
@@ -77,13 +80,14 @@ class CreatureAfraidTriggerTest {
     @Test
     void callbackRunsBeforeEscapeAndDoesNotRequireSuccessfulNavigation() {
         try (Fixture f = new Fixture(255, false)) {
+            f.canWithdraw = false;
             f.enemy(20);
+
             assertNull(f.controller.getStateMachine().getCurrentState());
-            assertTrue(f.controller.shouldFleeOrAttack());
+            assertFalse(f.controller.shouldFleeOrAttack());
             assertEquals(1, f.flags[0]);
             assertNull(f.stateAtEvent);
-            assertEquals(CreatureState.FLEE, f.controller.getStateMachine().getCurrentState());
-            // No Mobile or navigation service was supplied: fear still delivers the event.
+            assertNull(f.controller.getStateMachine().getCurrentState());
         }
     }
 
@@ -249,9 +253,10 @@ class CreatureAfraidTriggerTest {
         CreatureTriggerLogicController scripts;
         CreatureState stateAtEvent;
         boolean inHeart;
+        boolean canWithdraw = true;
 
         Fixture(int repeats, boolean alwaysFlee) {
-            creature = CreatureAfraidFixtures.creature(alwaysFlee, false);
+            creature = CreatureAfraidFixtures.creature(alwaysFlee, true);
             records.put(1, CreatureAngryFixtures.condition(1, CREATURE_AFRAID, -1, 0, repeats));
             records.put(-1, CreatureAngryFixtures.action(-1, 0));
             CreatureComponent component = new CreatureComponent();
@@ -260,9 +265,13 @@ class CreatureAfraidTriggerTest {
             data.setComponents(entity, component, new Trigger(1), new Health(100,100),
                     new Owner((short) 3, (short) 3), new Threat(0),
                     new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.FLEE, (short) 6));
+            EntityId lair = data.createEntity();
+            data.setComponent(lair, new Position(0, new Vector3f(5, 0, 5)));
+            data.setComponent(entity, new CreatureSleep(lair, 0, 0, 0));
             IKwdFile kwd = proxy(IKwdFile.class, (name,args) -> switch(name) {
                 case "getTriggers" -> records;
                 case "getCreature" -> ((Short)args[0]) == 7 ? fighter : creature;
+                case "getImp" -> CreatureSleepFixtures.sleeper(8);
                 case "getGameLevel" -> CreatureSleepFixtures.level(4);
                 case "getThings" -> args[0] == Thing.GoodCreature.class
                         ? List.of(CreatureAngryFixtures.thing(1)) : List.of();
@@ -287,20 +296,27 @@ class CreatureAfraidTriggerTest {
             });
             IRoomController heart = proxy(IRoomController.class, (name,args) -> switch(name) {
                 case "isDungeonHeart" -> true;
+                case "getOwnerId" -> (short) 3;
+                case "isDestroyed" -> false;
                 default -> throw new UnsupportedOperationException(name);
             });
             IMapController map = proxy(IMapController.class, (name,args) -> switch(name) {
                 case "getRoomControllerByCoordinates" -> inHeart ? heart : null;
+                case "getRoomControllers" -> List.of();
                 default -> throw new UnsupportedOperationException(name);
             });
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name,args) -> switch(name) {
                 case "getSensedEntities" -> sensed;
                 default -> throw new UnsupportedOperationException(name);
             });
+            INavigationService navigation = proxy(INavigationService.class, (name,args) -> switch(name) {
+                case "findPath" -> canWithdraw ? new DefaultGraphPath<>() : null;
+                default -> throw new UnsupportedOperationException(name);
+            });
             var settings = Map.of(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
                     CreatureSleepFixtures.variable(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX, 10));
-            controller = new CreatureController(entity, data, creature, null, null, () -> 0,
-                    settings, creatures, lookup, map, level, null, null, null, events);
+            controller = new CreatureController(entity, data, creature, navigation, null, () -> 0,
+                settings, creatures, lookup, map, level, null, null, null, events);
             bindScripts();
         }
 

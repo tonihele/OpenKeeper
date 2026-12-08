@@ -228,8 +228,7 @@ class CreatureAngryTriggerTest {
         try (Fixture f = new Fixture(255, emotionless)) {
             f.data.setComponent(f.entity, new CreatureMood(0, 0, 0, 0, 0, 32767));
             f.data.setComponent(f.entity, new Slapped(0));
-            SlapSystem slaps = new SlapSystem(f.data, f.kwd, List.of(f.player), f.settings,
-                    f.events);
+            SlapSystem slaps = new SlapSystem(f.data, f.kwd, List.of(f.player), f.settings, null, f.events);
             assertEquals(emotionless ? 0 : 1, f.flags[0]);
             slaps.stop();
         }
@@ -249,7 +248,9 @@ class CreatureAngryTriggerTest {
                 MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                 CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
                 MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS,
-                CreatureSleepFixtures.variable(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 1));
+                CreatureSleepFixtures.variable(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 1),
+                MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
+                CreatureSleepFixtures.variable(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 2000));
         final IKwdFile kwd;
         final ILevelInfo level;
         final IPlayerController player;

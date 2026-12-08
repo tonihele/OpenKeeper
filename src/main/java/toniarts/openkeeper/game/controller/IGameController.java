@@ -52,6 +52,11 @@ public interface IGameController {
 
     /** Shared server gameplay bus; owned by this game session. */
     ServerEventDispatcher getServerEvents();
+    /** Delivers a tile-work breach on the simulation thread, before terrain replacement. */
+    void onEnemyBreached(short playerId);
+
+    /** Delivers the breached wall owner event on the simulation thread. */
+    void onDungeonBreached(short playerId);
 
     GameResult getGameResult();
 
@@ -82,6 +87,9 @@ public interface IGameController {
     public IGameWorldController getGameWorldController();
 
     GameEventService getGameEventService();
+
+    /** Enables or disables a map effect generator, leaving unknown IDs unchanged. */
+    void setEffectGeneratorEnabled(short generatorId, boolean enabled);
 
     /**
      * Set player possession mode on/off

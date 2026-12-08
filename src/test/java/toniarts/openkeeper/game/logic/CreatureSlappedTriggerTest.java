@@ -108,9 +108,12 @@ class CreatureSlappedTriggerTest {
                 case "getStatsControl" -> stats;
                 default -> throw new UnsupportedOperationException(name);
             });
-            var settings=Map.of(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS,
-                    CreatureSleepFixtures.variable(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS,5));
-            SlapSystem slaps=new SlapSystem(f.data,f.kwd,List.of(player),settings,f.events);
+            var settings = Map.of(
+                MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS,
+                CreatureSleepFixtures.variable(MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 5),
+                MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
+                CreatureSleepFixtures.variable(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 2000));
+            SlapSystem slaps = new SlapSystem(f.data, f.kwd, List.of(player), settings, null, f.events);
             try {
                 f.data.setComponent(f.entity,new Slapped(0));
                 f.events.enqueue(ServerEvents.CREATURE_SLAPPED, new CreatureEvent(f.entity));
