@@ -565,9 +565,17 @@ public final class Main extends SimpleApplication {
     public static void setupNiftySound(Nifty nifty) {
         Settings s = getUserSettings();
 
-        float musicVolume = s.getFloat(Settings.Setting.MASTER_VOLUME) * s.getFloat(Settings.Setting.MUSIC_VOLUME);
-        nifty.getSoundSystem().setMusicVolume(s.getBoolean(Settings.Setting.VOICE_ENABLED) ? musicVolume : 0);
-        nifty.getSoundSystem().setSoundVolume(s.getFloat(Settings.Setting.MASTER_VOLUME));
+        setupNiftySound(nifty,
+                s.getFloat(Settings.Setting.MASTER_VOLUME),
+                s.getFloat(Settings.Setting.MUSIC_VOLUME),
+                s.getBoolean(Settings.Setting.VOICE_ENABLED));
+    }
+
+    private static void setupNiftySound(Nifty nifty, float master,
+            float music, boolean voiceEnabled) {
+        nifty.getSoundSystem().setMusicVolume(
+                voiceEnabled ? master * music : 0);
+        nifty.getSoundSystem().setSoundVolume(master);
     }
 
     /**
@@ -578,6 +586,24 @@ public final class Main extends SimpleApplication {
 
         SoundManager.applyVolumes(s.getFloat(Settings.Setting.MASTER_VOLUME), s.getFloat(Settings.Setting.MUSIC_VOLUME),
                 s.getFloat(Settings.Setting.VOICE_VOLUME), s.getFloat(Settings.Setting.SFX_VOLUME));
+    }
+
+    /**
+     * Previews audio volume settings without persisting them.
+     */
+    public static void previewSoundSettings(Nifty nifty, float master,
+            float music, float voice, float effects) {
+        SoundManager.applyVolumes(master, music, voice, effects);
+        setupNiftySound(nifty, master, music,
+                getUserSettings().getBoolean(Settings.Setting.VOICE_ENABLED));
+    }
+
+    /**
+     * Restores the configured audio volumes after previewing.
+     */
+    public static void restoreSoundSettings(Nifty nifty) {
+        applySoundSettings();
+        setupNiftySound(nifty);
     }
 
     public byte[] getGameUiXml() {

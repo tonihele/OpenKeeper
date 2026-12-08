@@ -455,6 +455,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
         if (paused) {
             this.playButtonSound("GUI_BUTTON_OPTIONS");
             pauseMenuNavigate(PauseMenuState.MAIN.name(), null, null, null);
+        } else if (pauseMenuSettings != null) {
+            pauseMenuSettings.cleanup();
+            pauseMenuSettings = null;
         }
     }
 

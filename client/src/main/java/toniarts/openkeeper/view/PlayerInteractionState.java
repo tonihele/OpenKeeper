@@ -392,7 +392,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             changed = true;
         }
 
-        if (changed) {
+        // Spell validity also depends on the pointed tile, mana and target state,
+        // which can change without any of the general interaction flags changing.
+        if (changed || interactionState.getType() == Type.SPELL) {
             updateCursor();
         }
     }
