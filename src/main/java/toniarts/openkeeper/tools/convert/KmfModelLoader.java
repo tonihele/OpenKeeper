@@ -405,7 +405,7 @@ public final class KmfModelLoader implements AssetLoader {
                     var animGeometries = anim.getGeometries();
                     short frameBase = animGeometries.get(geomIndex).getFrameBase();
                     short nextFrameBase = animGeometries.get(geomIndex + 1).getFrameBase();
-                    float geomFactor = (float) ((frame & 0x7f) - frameBase) / (float) (nextFrameBase - frameBase);
+                    float geomFactor = calculateGeometryFactor(frame, frameBase, nextFrameBase);
                     var coord = animGeometries.get(geomIndex).getGeometry();
 
                     // Store the frame zero coord
@@ -587,6 +587,17 @@ public final class KmfModelLoader implements AssetLoader {
         node.addControl(composer);
 
         return node;
+    }
+
+    static float calculateGeometryFactor(int frame, int frameBase, int nextFrameBase) {
+
+        // A zero-duration transition represents a single pose.
+        if (frameBase == nextFrameBase) {
+            return 0f;
+        }
+
+        return (float) ((frame & 0x7f) - frameBase)
+                / (nextFrameBase - frameBase);
     }
 
     private VertexBuffer[] createIndices(final List<List<Triangle>> trianglesList) {
