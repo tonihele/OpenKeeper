@@ -405,7 +405,7 @@ public class TriggerControl extends Control {
             case ALTER_TERRAIN_TYPE:
                 Point p = new Point(trigger.getUserData("posX", int.class) - 1,
                         trigger.getUserData("posY", int.class) - 1);
-                mapController.alterTerrain(p, trigger.getUserData("terrainId", short.class),
+                gameController.getGameWorldController().alterTerrain(p, trigger.getUserData("terrainId", short.class),
                         trigger.getUserData("playerId", short.class));
                 return true;
 
