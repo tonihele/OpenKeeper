@@ -11,6 +11,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelMarkers;
+import toniarts.openkeeper.utils.AssetUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
 class KmfModelMarkersTest {
@@ -36,6 +37,27 @@ class KmfModelMarkersTest {
         var bucketMarker = loaded.getChild("KMF marker 10002");
         assertEquals(new Vector3f(4, -6, 5), bucketMarker.getLocalTranslation());
         assertEquals(Integer.valueOf(10002), bucketMarker.getUserData(KmfModelMarkers.MARKER_ID));
+    }
+
+    @Test
+    void loadingTheModelKeepsTheMarkerOnTheMesh() {
+        Mesh mesh = new Mesh();
+        mesh.setGeometries(List.of(new javax.vecmath.Vector3f(0.18f, 0, 0.33f)));
+        MeshControl lavaSpill = new MeshControl();
+        lavaSpill.setGeometryIndex(0);
+        lavaSpill.setControlPointId(10002);
+        mesh.setControls(List.of(lavaSpill));
+        Node meshNode = new Node("Workshop Steel Bucket");
+        meshNode.setLocalTranslation(0, 0.2f, 0);
+        KmfModelMarkers.addStatic(meshNode, mesh);
+        Node model = new Node("Root");
+        model.attachChild(meshNode);
+
+        // The model loading moves every part to the model's origin, the marker has to stay where it is on the mesh
+        AssetUtils.resetSpatial(model);
+
+        assertEquals(Vector3f.ZERO, meshNode.getLocalTranslation());
+        assertEquals(new Vector3f(0.18f, -0.33f, 0), meshNode.getChild("KMF marker 10002").getLocalTranslation());
     }
 
     @Test
