@@ -23,6 +23,7 @@ import com.jme3.network.serializing.serializers.FieldSerializer;
 import java.nio.ByteBuffer;
 import toniarts.openkeeper.game.component.CreatureGenerator;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -121,6 +122,28 @@ class PortalSpawnCooldownTest {
         assertEquals(2, f.spawned.size());
         f.tick(0.25f);
         assertEquals(3, f.spawned.size());
+    }
+
+    @Test
+    void poolCountsOnlyCreaturesThatCameThroughAPortal() {
+        Fixture f = new Fixture(0);
+        f.pool.setValue(1);
+
+        // A Goblin the keeper got otherwise, in the level from the start, doesn't use the pool
+        Creature goblin = f.player.getCreatureControl().getTypesAvailable().iterator().next();
+        f.player.getCreatureControl().onCreatureAdded(f.entities.createEntity(), goblin);
+        f.tick(18);
+        assertEquals(1, f.spawned.size());
+
+        // The one that came through the Portal emptied it
+        f.tick(19);
+        f.tick(19);
+        assertEquals(1, f.spawned.size());
+
+        // Losing that Goblin puts it back
+        f.entities.setComponent(f.attracted.get(0), new Death(0));
+        f.tick(19);
+        assertEquals(2, f.spawned.size());
     }
 
     @Test
@@ -300,6 +323,7 @@ class PortalSpawnCooldownTest {
         final GameTimeController timer;
         final PlayerRoomControl rooms;
         final List<Short> spawned;
+        final List<EntityId> attracted = new ArrayList<>();
         final ICreaturesController spawner;
         final CreatureSpawnSystem system;
         final ThreeByThreeController portal;
@@ -367,7 +391,10 @@ class PortalSpawnCooldownTest {
                     return null;
                 }
                 EntityId id = entities.createEntity();
-                entities.setComponents(id, new CreatureComponent(), new Owner((short) 3, (short) 3), new Health(100, 100));
+                CreatureComponent creature = new CreatureComponent();
+                creature.creatureId = (Short) args[0];
+                entities.setComponents(id, creature, new Owner((short) 3, (short) 3), new Health(100, 100));
+                attracted.add(id);
                 return id;
             });
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> settings =
