@@ -63,6 +63,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -487,7 +488,10 @@ public final class HealthSystem extends GameTimeCounter {
             if (damage.damage < 0 || !isHorny(entityId)) {
                 delta -= damage.damage;
                 if (damage.damage > 0) {
-                    gameEventService.emit(GameEventType.CREATURE_HURT, entityId);
+                    // DK II suppresses the Heart's damage sound while the game clock is still zero.
+                    if (gameTime != 0 || !DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
+                        gameEventService.emit(GameEventType.CREATURE_HURT, entityId);
+                    }
                     extendStun(entityId, gameTime);
                 }
             }

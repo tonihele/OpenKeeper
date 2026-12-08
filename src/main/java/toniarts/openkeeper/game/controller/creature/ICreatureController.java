@@ -107,6 +107,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean dropGoldToTreasury();
 
+    /**
+     * A worker walking to its work claims the floor that digging has left when
+     * it is on such a tile, as in the original (DKII.EXE 0x464170)
+     *
+     * @return true if the worker now claims the tile it is on
+     */
+    public boolean claimDugFloorOnTheWay();
+
     public boolean isStopped();
 
     public void navigateToAssignedTask();
@@ -135,6 +143,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return has a ranged attack ready
      */
     public boolean hasRangedAttackReady();
+
+    /**
+     * Has the creature landed its blow on the Training Dummy, and so should
+     * pick a new spot
+     *
+     * @return true if the blow has landed
+     */
+    public boolean hasTrainingBlowLanded();
 
     /**
      * Casts the first attacking spell that is ready at the target, without
