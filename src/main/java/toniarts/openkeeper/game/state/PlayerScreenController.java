@@ -450,6 +450,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
             menuButton.startEffect(EffectEventId.onCustom, null, "select");
         } else {
             menuButton.stopEffect(EffectEventId.onCustom);
+            if (pauseMenuSettings != null) {
+                pauseMenuSettings.cleanup();
+                pauseMenuSettings = null;
+            }
         }
         // skipcq: JAVA-W1062
         nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
