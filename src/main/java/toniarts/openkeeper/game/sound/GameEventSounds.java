@@ -122,8 +122,17 @@ public final class GameEventSounds {
                 add(sounds, GlobalCategory.HAND, ThingSounds.SLAP, null);
             case TILES_TAGGED ->
                 add(sounds, GlobalCategory.HAND, ThingSounds.TAG, null);
-            case SHOT_LAUNCH ->
-                add(sounds, subject, ThingSounds.SHOT_LAUNCH, event.position);
+            case SHOT_LAUNCH -> {
+                if (event.subjectKind == ThingFlag.CREATURE_SPELL) {
+                    var spell = kwdFile.getCreatureSpellById((short) event.subjectId);
+                    Shot shot = spell != null ? kwdFile.getShotById(spell.getShotTypeId()) : null;
+                    if (shot != null && spell.getSoundEvent() > 0) {
+                        add(sounds, shot.getSoundCategory(), spell.getSoundEvent(), event.position);
+                    }
+                } else {
+                    add(sounds, subject, ThingSounds.SHOT_LAUNCH, event.position);
+                }
+            }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
             case IMPS_CREATED ->
