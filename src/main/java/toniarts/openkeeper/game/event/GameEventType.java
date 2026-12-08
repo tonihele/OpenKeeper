@@ -180,6 +180,9 @@ public enum GameEventType {
     /** A trap was destroyed by health depletion; the subject is its trap type. */
     TRAP_DESTROYED,
 
+    /** A possessed worker tried to dig solid rock that cannot be mined. */
+    POSSESSED_DIG_BLOCKED,
+
     /** A creature landed stunned after being dropped from the hand. */
     CREATURE_STUNNED_BY_DROP
 }
