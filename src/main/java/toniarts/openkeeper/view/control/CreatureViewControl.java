@@ -32,6 +32,7 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
@@ -79,6 +80,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private static final int FIRE_EFFECT_ID = 262;
     /**
+     * The "Charge up Effect spiral" at the hand of a casting creature. DK II
+     * has it in its data but never starts it
+     */
+    private static final int CHARGE_UP_EFFECT_ID = 211;
+    /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
      */
@@ -95,6 +101,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private Node portalGemNode;
     private PortalGemEffect portalGemEffect;
     private PortalGemEffect fireEffect;
+    private PortalGemEffect chargeUpEffect;
     private boolean markersRendered;
 
     private long nextInHandSound;
@@ -123,6 +130,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(OnFire.class);
+        components.add(CastShot.class);
         components.add(Death.class);
         return components;
     }
@@ -149,6 +157,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public void setSpatial(Spatial spatial) {
         clearPortalGemEffect();
         clearFireEffect();
+        clearChargeUpEffect();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -163,6 +172,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         digSound = SoundEngine.NO_HANDLE;
         clearPortalGemEffect();
         clearFireEffect();
+        clearChargeUpEffect();
         super.cleanup();
     }
 
@@ -206,6 +216,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         markersRendered = false;
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
+        updateChargeUpEffect(tpf);
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
         if (currentState == Creature.AnimationType.IN_HAND) {
@@ -285,10 +296,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
 
-    /** Supplies the level definitions for the carried portal gem's sparkles and the fire. */
+    /** Supplies the level definitions for the carried portal gem's sparkles, the fire and the charge up. */
     public void setEffectManager(EffectManagerState effectManager) {
         clearPortalGemEffect();
         clearFireEffect();
+        clearChargeUpEffect();
         this.effectManager = effectManager;
     }
 
@@ -348,6 +360,39 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    /**
+     * A casting creature charges its spell up at its hand, the first launch
+     * point, from the start of the cast until the shot leaves. DK II has the
+     * point and the effect but never starts it
+     */
+    private void updateChargeUpEffect(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || getEntity().get(CastShot.class) == null || getEntity().get(Death.class) != null
+                || currentState == Creature.AnimationType.DEATH_POSE
+                || currentState == Creature.AnimationType.IN_HAND) {
+            clearChargeUpEffect();
+            return;
+        }
+        if (chargeUpEffect == null) {
+            if (effectManager.getKwdFile().getEffect(CHARGE_UP_EFFECT_ID) == null) {
+                return;
+            }
+            chargeUpEffect = new PortalGemEffect(effectManager, CHARGE_UP_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            chargeUpEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(chargeUpEffect);
+        }
+        chargeUpEffect.advance(tpf);
+    }
+
+    private void clearChargeUpEffect() {
+        if (chargeUpEffect != null) {
+            chargeUpEffect.clear();
+            chargeUpEffect.removeFromParent();
+            chargeUpEffect = null;
+        }
+    }
+
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
         if (markersRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
@@ -365,6 +410,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                     && AnimationLoader.getControlPoint(root, id, firePoint) != null; id++) {
                 fireEffect.request(root.localToWorld(firePoint, firePoint));
             }
+        }
+
+        // Creatures without the point, like the Elven Archer and the Monk, show no charge up
+        Vector3f hand = chargeUpEffect != null
+                ? AnimationLoader.getControlPoint(root, ControlPointType.LAUNCH_POINT.getFirstId(), new Vector3f()) : null;
+        if (hand != null) {
+            chargeUpEffect.follow(root.localToWorld(hand, hand));
         }
         if (portalGemEffect == null) {
             return;

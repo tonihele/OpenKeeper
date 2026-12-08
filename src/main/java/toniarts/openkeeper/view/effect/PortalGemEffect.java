@@ -20,7 +20,8 @@ import toniarts.openkeeper.utils.AssetUtils;
 /**
  * Native marker-driven effect, made at model points each time the model is
  * drawn (DKII.EXE 0x5A3AA0): 257 for the carried portal gem, or 262 at the
- * fire points of a burning creature. Particles outlive and trail the carrier.
+ * fire points of a burning creature. 211 follows a casting creature's hand.
+ * Particles outlive and trail the carrier.
  */
 public final class PortalGemEffect extends EffectParticleEmitter {
     public static final int EFFECT_ID = 257;
@@ -124,6 +125,21 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     /** Called once for each visible marker during model submission, like DKII. */
     public void request(Vector3f worldPosition) {
         generators.add(new Generator(worldPosition, FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp())));
+    }
+
+    /**
+     * Keeps one effect going at a point that moves, such as a hand: the running
+     * effect moves to the point, and a new one starts there when it has run
+     * out
+     *
+     * @param worldPosition where the point is now
+     */
+    public void follow(Vector3f worldPosition) {
+        if (generators.isEmpty()) {
+            request(worldPosition);
+        } else {
+            generators.getLast().position.set(worldPosition);
+        }
     }
 
     /** Generation occurs before the parent effect's lifetime is decremented. */
