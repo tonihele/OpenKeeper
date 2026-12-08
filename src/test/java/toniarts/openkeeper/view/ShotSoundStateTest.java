@@ -70,7 +70,7 @@ class ShotSoundStateTest {
         Backend first = backends.getFirst();
         assertEquals("Sounds/Global/Synthetic/flight.wav", first.spec.assetPath());
         assertTrue(first.spec.positional());
-        assertFalse(first.spec.looping(), "Preserve the current engine interpretation of the authored flags");
+        assertTrue(first.spec.looping(), "The LOOP_EACH flag enables continuous projectile flight audio");
         assertEquals(3, first.spec.x());
         assertEquals(4, first.spec.z());
         for (int i = 0; i < 20; i++) {
