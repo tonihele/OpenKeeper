@@ -103,10 +103,10 @@ class CreatureChargeUpEffectTest {
         PortalGemEffect chargeUp = chargeUp();
         assertEquals(2, chargeUp.getNumVisibleParticles());
 
-        // A tenth of the element's size in the data, 0.1 to 0.15 in the fixture
+        // A fortieth of the element's size in the data, 0.1 to 0.15 in the fixture
         for (Particle particle : chargeUp.getParticles()) {
             if (particle.life > 0) {
-                assertTrue(particle.size >= 0.01f && particle.size <= 0.015f, "size " + particle.size);
+                assertTrue(particle.size >= 0.0025f && particle.size <= 0.00375f, "size " + particle.size);
             }
         }
     }
@@ -126,8 +126,8 @@ class CreatureChargeUpEffectTest {
     }
 
     /**
-     * The elements start at the point, a tenth of the data's 290 to 310 (1.13
-     * to 1.21 tiles) above it
+     * The elements start at the point, a fortieth of the data's 290 to 310
+     * (1.13 to 1.21 tiles) above it
      */
     private static int emittedAt(PortalGemEffect effect, Vector3f point) {
         int count = 0;
@@ -135,7 +135,7 @@ class CreatureChargeUpEffectTest {
             float above = particle.position.y - point.y;
             if (particle.life > 0 && Math.abs(particle.position.x - point.x) < 0.0001f
                     && Math.abs(particle.position.z - point.z) < 0.0001f
-                    && above >= 290 * 16f / 4096 / 10 - 0.0001f && above <= 310 * 16f / 4096 / 10 + 0.0001f) {
+                    && above >= 290 * 16f / 4096 / 40 - 0.0001f && above <= 310 * 16f / 4096 / 40 + 0.0001f) {
                 count++;
             }
         }
