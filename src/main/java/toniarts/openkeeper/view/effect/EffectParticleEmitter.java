@@ -43,6 +43,8 @@ public class EffectParticleEmitter extends ParticleEmitter {
     private static final float DIRECTIONAL_FRICTION_DRIFT_AMPLITUDE = 0.2f;
 
     private AdditiveParticleColor additiveColor;
+    // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
+    private int alphaFadePercentage = 100;
 
     private final float airFriction;
     private final float elasticity;
@@ -60,6 +62,19 @@ public class EffectParticleEmitter extends ParticleEmitter {
 
     void setAdditiveColor(ColorRGBA color, boolean fade) {
         additiveColor = new AdditiveParticleColor(color, fade);
+    }
+
+    /**
+     * Like DK II, a particle keeps its full alpha for the given percentage of
+     * its life and then fades out to nothing over the rest of it. The fade
+     * starts when the remaining life drops under life - life * percentage /
+     * 100 (0x435F20), and the alpha is then remaining * 255 / that start, in
+     * whole 50 ms steps (0x436430).
+     *
+     * @param fadePercentage the element's fade percentage
+     */
+    void setAlphaFade(int fadePercentage) {
+        alphaFadePercentage = fadePercentage;
     }
 
     @Override
@@ -93,6 +108,13 @@ public class EffectParticleEmitter extends ParticleEmitter {
         super.updateParticle(p, tpf, min, max);
         if (additiveColor != null) {
             additiveColor.update(p, justSpawned);
+        } else if (alphaFadePercentage < 100) {
+            int life = Math.round(p.startlife * 20f);
+            int fadeStart = life - life * alphaFadePercentage / 100;
+            int remaining = life - (int) Math.floor((p.startlife - p.life) * 20f + 0.0001f);
+            if (remaining < fadeStart) {
+                p.color.a = remaining * 255 / fadeStart / 255f;
+            }
         }
 
         if (whirlpoolRate != 0 && !justSpawned && !wasLanded) {

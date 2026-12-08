@@ -462,23 +462,27 @@ public class VisualEffect {
     }
 
     private void applyParticleColor(ParticleEmitter emitter, EffectElement element) {
-        float alpha = 1f;
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
-            alpha -= element.getFadePercentage() / 100;
-        }
-
+        boolean fade = element.getFlags().contains(EffectElement.EffectElementFlag.FADE);
         ColorRGBA rgb = getElementColor(element);
         if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA) {
             // ONE/ONE ignores alpha for RGB blending. DKII fades the colour
             // channels themselves, once per native update (0x4364dd..0x436566).
             emitter.setStartColor(rgb);
             emitter.setEndColor(rgb);
-            ((EffectParticleEmitter) emitter).setAdditiveColor(rgb,
-                    element.getFlags().contains(EffectElement.EffectElementFlag.FADE));
+            ((EffectParticleEmitter) emitter).setAdditiveColor(rgb, fade);
             return;
         }
         emitter.setStartColor(new ColorRGBA(rgb.r, rgb.g, rgb.b, 1f));
-        emitter.setEndColor(new ColorRGBA(rgb.r, rgb.g, rgb.b, alpha));
+        if (fade && element.getFadePercentage() < 100) {
+            // Full alpha for that share of the life, then fades out (e.g. the Blood Pool Element)
+            emitter.setEndColor(emitter.getStartColor());
+            ((EffectParticleEmitter) emitter).setAlphaFade(element.getFadePercentage());
+        } else {
+            // At 100 DK II leaves the alpha alone and only fades the colour
+            // (0x436430). The alpha fade over the whole life stands in for
+            // that.
+            emitter.setEndColor(new ColorRGBA(rgb.r, rgb.g, rgb.b, fade ? 0f : 1f));
+        }
     }
 
     /**
