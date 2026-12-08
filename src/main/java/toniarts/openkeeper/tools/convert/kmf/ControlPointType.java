@@ -28,7 +28,7 @@ public enum ControlPointType {
     /**
      * Attack trail, drawn while a creature attacks. Each run of consecutive
      * ids is one ribbon. Id 0 is also the melee strike point, where the hit
-     * effect and sound appear (0x498E30).
+     * effects appear (0x498E30). The hit sound plays at the attacker.
      */
     ATTACK_TRAIL(0, 999),
     /**
