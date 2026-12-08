@@ -103,7 +103,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         setParticleInfluencer(new DefaultParticleInfluencer() {
             @Override
             public void influenceParticle(Particle particle, EmitterShape shape) {
-                particle.position.set(EffectControl.randomOriginOffset(effect)).addLocal(origin);
+                particle.position.set(EffectControl.randomOriginOffset(effect)).multLocal(sizeFactor).addLocal(origin);
                 float angle = FastMath.nextRandomFloat() * FastMath.TWO_PI;
                 float horizontal = random(element.getMinSpeedXy(), element.getMaxSpeedXy()) * 1.25f;
                 particle.velocity.set(-FastMath.sin(angle) * horizontal,
@@ -120,8 +120,9 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     }
 
     /**
-     * Scales the size of the elements made from now on, for an effect whose
-     * data size doesn't fit the point it is shown at
+     * Scales the effect made from now on, the size of its elements and how far
+     * from the point they start, for an effect whose data size doesn't fit the
+     * point it is shown at
      *
      * @param sizeFactor the factor, 1 for the size in the data
      */

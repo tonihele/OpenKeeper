@@ -125,10 +125,17 @@ class CreatureChargeUpEffectTest {
         assertEquals(0, chargeUp().getNumVisibleParticles());
     }
 
+    /**
+     * The elements start at the point, a tenth of the data's 290 to 310 (1.13
+     * to 1.21 tiles) above it
+     */
     private static int emittedAt(PortalGemEffect effect, Vector3f point) {
         int count = 0;
         for (Particle particle : effect.getParticles()) {
-            if (particle.life > 0 && particle.position.distance(point) < 0.0001f) {
+            float above = particle.position.y - point.y;
+            if (particle.life > 0 && Math.abs(particle.position.x - point.x) < 0.0001f
+                    && Math.abs(particle.position.z - point.z) < 0.0001f
+                    && above >= 290 * 16f / 4096 / 10 - 0.0001f && above <= 310 * 16f / 4096 / 10 + 0.0001f) {
                 count++;
             }
         }

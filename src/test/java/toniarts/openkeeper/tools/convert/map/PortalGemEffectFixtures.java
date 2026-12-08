@@ -18,14 +18,12 @@ public final class PortalGemEffectFixtures {
     }
 
     public static IKwdFile level() {
-        Effect effect = new Effect();
-        effect.setName("Gem dust sparkles");
-        effect.setFlags(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS));
-        effect.setGenerateIds(List.of(444));
-        effect.setMinHp(2);
-        effect.setMaxHp(2);
-        effect.setElementsPerTurn((short) 2);
-        effect.setGenerationType(Effect.GenerationType.CUBE_GEN);
+        Effect effect = effect("Gem dust sparkles");
+
+        // The charge up starts 290 to 310 above its point, as in the data
+        Effect chargeUp = effect("Charge up Effect spiral");
+        chargeUp.setLowerHeightLimit(290);
+        chargeUp.setUpperHeightLimit(310);
         ArtResource art = new ArtResource();
         art.setName("TestGemTexture");
         art.setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
@@ -42,11 +40,24 @@ public final class PortalGemEffectFixtures {
         element.setMaxScale(0.15f);
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    // The fire on a burning creature (262) and the charge up of a casting one (211) are made the same way
-                    case "getEffect" -> (int) args[0] == 257 || (int) args[0] == 262 || (int) args[0] == 211 ? effect : null;
+                    // The fire on a burning creature (262) is made the same way
+                    case "getEffect" -> (int) args[0] == 257 || (int) args[0] == 262 ? effect
+                            : (int) args[0] == 211 ? chargeUp : null;
                     case "getEffectElement" -> (int) args[0] == 444 ? element : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
+    }
+
+    private static Effect effect(String name) {
+        Effect effect = new Effect();
+        effect.setName(name);
+        effect.setFlags(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS));
+        effect.setGenerateIds(List.of(444));
+        effect.setMinHp(2);
+        effect.setMaxHp(2);
+        effect.setElementsPerTurn((short) 2);
+        effect.setGenerationType(Effect.GenerationType.CUBE_GEN);
+        return effect;
     }
 
     public static DesktopAssetManager assets() {
