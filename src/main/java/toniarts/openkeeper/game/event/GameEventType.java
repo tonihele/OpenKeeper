@@ -74,7 +74,7 @@ public enum GameEventType {
 
     // Shots and spells
     /**
-     * The subject is a shot type or a keeper spell
+     * The subject is a shot type, keeper spell or creature spell
      */
     SHOT_LAUNCH,
     /**
