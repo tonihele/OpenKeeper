@@ -74,4 +74,15 @@ public final class GameObjectFixtures {
         return animation;
     }
 
+    /**
+     * A gold pile with the three art resources a stored pile changes between
+     *
+     * @return the object
+     */
+    public static GameObject goldPile() {
+        GameObject object = gameObject("Gold pile", GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
+        object.setAdditionalResources(List.of(new ArtResource(), new ArtResource(), new ArtResource()));
+        return object;
+    }
+
 }
