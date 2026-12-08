@@ -37,6 +37,7 @@ import de.lessvoid.nifty.controls.slider.builder.SliderBuilder;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.screen.Screen;
 import org.bushe.swing.event.EventTopicSubscriber;
+import toniarts.openkeeper.gui.nifty.SoundSliderControl;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.sound.AudioOutput;
@@ -69,6 +70,7 @@ final class PauseMenuSettings {
     private final Nifty nifty;
     private final Main app;
     private final Screen screen;
+    private final List<SoundSliderControl> parchmentSliders = new ArrayList<>();
     private final List<Element> rows = new ArrayList<>();
 
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> resolutionSubscriber = this::onResolutionChanged;
@@ -310,6 +312,10 @@ final class PauseMenuSettings {
     // ------------------------------------------------------------- helpers
 
     void cleanup() {
+        for (SoundSliderControl slider : parchmentSliders) {
+            slider.cancelDrag();
+        }
+        parchmentSliders.clear();
         nifty.unsubscribe("resolution", resolutionSubscriber);
         nifty.unsubscribe("fullscreen", fullscreenSubscriber);
 
@@ -430,9 +436,14 @@ final class PauseMenuSettings {
                 valignCenter();
             }
         }.build(row);
-        new SliderBuilder(id, false) {
+        boolean parchmentLoop = switch (id) {
+            case "masterVolume", "sfxVolume", "mouseSensitivity", "gameSpeed", "scrollSpeed" -> true;
+            default -> false;
+        };
+        Element slider = new SliderBuilder(id, false) {
             {
                 parameter("soundCategory", "OPTIONS");
+                parameter("parchmentLoop", Boolean.toString(parchmentLoop));
                 min(min);
                 max(max);
                 initial(max);
@@ -450,6 +461,9 @@ final class PauseMenuSettings {
                     onClickEffect(optionClickSound());
                 }
             }.build(row);
+        }
+        if (parchmentLoop) {
+            parchmentSliders.add(slider.getNiftyControl(SoundSliderControl.class));
         }
     }
 
