@@ -177,7 +177,7 @@ class ArmTrapTaskTest {
 
         entityData.removeEntity(blueprint);
 
-        assertFalse(assigned.isValid(imp));
+        assertTrue(assigned.isValid(imp));
         assertTrue(task.isRemovable());
         assertFalse(task.isValid(imp));
     }

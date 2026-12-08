@@ -9,6 +9,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -123,6 +125,186 @@ class SoundEngineTest {
         engine.move(handle, new Point(1, 0));
         assertEquals(1, backends.get(0).x);
         assertEquals(1, backends.get(1).x);
+    }
+
+    @Test
+    void linearSequencePlaysGroupsInOrderAndTerminates() {
+        SoundEvent event = new SoundEvent(EVENT, 100,
+                EnumSet.of(
+                        SoundEventFlag.REPEATING,
+                        SoundEventFlag.SEGMENTED,
+                        SoundEventFlag.LINEAR_SEQUENCE),
+                List.of(group(20), group(40), group(60)));
+
+        category = new SoundCategory("TEST", 0b11, Map.of(EVENT, event));
+
+        int handle = engine.play(category, EVENT, new Point(0, 0));
+        engine.tick();
+
+        SoundVoice voice = voiceOf(handle);
+
+        assertEquals(1, backends.size());
+        assertEquals(10.0f, backends.get(0).spec.maxDistance());
+
+        backends.get(0).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(2, backends.size());
+        assertEquals(20.0f, backends.get(1).spec.maxDistance());
+
+        backends.get(1).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(3, backends.size());
+        assertEquals(30.0f, backends.get(2).spec.maxDistance());
+
+        backends.get(2).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+        engine.tick();
+
+        assertEquals(3, backends.size());
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(0, engine.getActiveVoiceCount());
+
+        for (RecordingBackend backend : backends) {
+            assertFalse(backend.spec.looping());
+        }
+    }
+
+    @Test
+    void loopingLinearSequenceReturnsToFirstGroup() {
+        SoundEvent event = new SoundEvent(EVENT, 100,
+                EnumSet.of(
+                        SoundEventFlag.REPEATING,
+                        SoundEventFlag.SEGMENTED,
+                        SoundEventFlag.LINEAR_SEQUENCE,
+                        SoundEventFlag.LOOP_EACH),
+                List.of(group(20), group(40), group(60)));
+
+        category = new SoundCategory("TEST", 0b11, Map.of(EVENT, event));
+
+        int handle = engine.play(category, EVENT, new Point(0, 0));
+        engine.tick();
+
+        SoundVoice voice = voiceOf(handle);
+
+        float[] expectedRanges = {10, 20, 30, 10, 20, 30, 10};
+
+        for (int i = 0; i < expectedRanges.length; i++) {
+            assertEquals(i + 1, backends.size());
+
+            RecordingBackend backend = backends.get(i);
+
+            assertEquals(expectedRanges[i], backend.spec.maxDistance());
+            assertFalse(backend.spec.looping(),
+                    "Individual clips must not loop independently");
+            assertTrue(engine.isPlaying(handle));
+
+            if (i + 1 < expectedRanges.length) {
+                backend.stop();
+                voice.setChainNextAt(0);
+                engine.tick();
+            }
+        }
+
+        engine.stop(handle);
+        engine.tick();
+
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(0, engine.getActiveVoiceCount());
+    }
+
+    @Test
+    void emptyEventDoesNotLeakVoiceSlots() {
+        SoundEvent event = new SoundEvent(EVENT, 100,
+                EnumSet.noneOf(SoundEventFlag.class),
+                List.of());
+
+        SoundCategory emptyCategory = new SoundCategory(
+                "EMPTY", 0b11, Map.of(EVENT, event));
+
+        for (int i = 0; i < SoundEngine.MAX_VOICES; i++) {
+            assertEquals(SoundEngine.NO_HANDLE,
+                    engine.play(emptyCategory, EVENT));
+        }
+
+        assertEquals(0, engine.getActiveVoiceCount());
+
+        for (int i = 0; i < SoundEngine.MAX_VOICES; i++) {
+            assertNotEquals(SoundEngine.NO_HANDLE,
+                    engine.play(category, EVENT));
+        }
+
+        assertEquals(SoundEngine.MAX_VOICES,
+                engine.getActiveVoiceCount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false", "true"})
+    void stoppingLinearSequenceStopsAllClips(boolean looping) {
+        EnumSet<SoundEventFlag> flags = EnumSet.of(
+                SoundEventFlag.REPEATING,
+                SoundEventFlag.SEGMENTED,
+                SoundEventFlag.LINEAR_SEQUENCE);
+        if (looping) {
+            flags.add(SoundEventFlag.LOOP_EACH);
+        }
+        SoundEvent event = new SoundEvent(EVENT, 100, flags,
+                List.of(group(20), group(40), group(60)));
+
+        category = new SoundCategory("TEST", 0b11, Map.of(EVENT, event));
+
+        int handle = engine.play(category, EVENT, new Point(0, 0));
+        engine.tick();
+
+        SoundVoice voice = voiceOf(handle);
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(2, backends.size());
+
+        for (RecordingBackend backend : backends) {
+            assertEquals(AudioBackend.Status.PLAYING, backend.getStatus());
+        }
+
+        engine.stop(handle);
+        engine.tick();
+
+        for (RecordingBackend backend : backends) {
+            assertEquals(AudioBackend.Status.STOPPED, backend.getStatus());
+        }
+
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(0, engine.getActiveVoiceCount());
+        assertEquals(2, backends.size());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0x16, false", "0x1E, true"})
+    void singleGroupSequenceEndsOrWraps(String mask, boolean looping) {
+        category = categoryWithFlags(Integer.decode(mask));
+        int handle = engine.play(category, EVENT);
+        engine.tick();
+        SoundVoice voice = voiceOf(handle);
+        backends.get(0).stop();
+        voice.setChainNextAt(0);
+        engine.tick();
+
+        assertEquals(looping ? 2 : 1, backends.size());
+        assertEquals(looping, engine.isPlaying(handle));
+        assertEquals(looping ? 1 : 0, engine.getActiveVoiceCount());
+        for (RecordingBackend backend : backends) {
+            assertFalse(backend.spec.looping());
+        }
+        engine.stop(handle);
+        engine.tick();
+        assertEquals(0, engine.getActiveVoiceCount());
+        for (RecordingBackend backend : backends) {
+            assertEquals(AudioBackend.Status.STOPPED, backend.getStatus());
+        }
     }
 
     @Test
@@ -299,6 +481,145 @@ class SoundEngineTest {
         engine.stop(handle);
     }
 
+    @Test
+    void higherPriorityVoiceWinsOverLouderVoicesWhenAudibleSlotsAreFull() {
+        engine.setThrottleEnabled(false);
+        SoundEventGroup sampleGroup = group(24);
+        SoundEventGroup loud = new SoundEventGroup(127, 127, 0, 0, 0, 0,
+                0, 0, 0, 0, 100, 24, sampleGroup.getSamples(), List.of());
+        SoundEventGroup quiet = new SoundEventGroup(1, 1, 0, 0, 0, 0,
+                0, 0, 0, 0, 100, 24, sampleGroup.getSamples(), List.of());
+        SoundCategory lowPriority = new SoundCategory("LOW", 0b11, Map.of(EVENT,
+                new SoundEvent(EVENT, 1, EnumSet.noneOf(SoundEventFlag.class), List.of(loud))));
+        SoundCategory highPriority = new SoundCategory("HIGH", 0b11, Map.of(EVENT,
+                new SoundEvent(EVENT, 2, EnumSet.noneOf(SoundEventFlag.class), List.of(quiet))));
+        for (int i = 0; i < SoundEngine.MAX_AUDIBLE_VOICES; i++) {
+            assertNotEquals(SoundEngine.NO_HANDLE, engine.play(lowPriority, EVENT));
+        }
+        int handle = engine.play(highPriority, EVENT);
+        assertNotEquals(SoundEngine.NO_HANDLE, handle);
+        engine.tick();
+
+        assertEquals(SoundEngine.MAX_AUDIBLE_VOICES, backends.size());
+        assertTrue(voiceOf(handle).isRealised(), "Event priority must outweigh clip volume");
+    }
+
+    @Test
+    void standaloneLoopEachLoopsTheClipUntilStopped() {
+        category = categoryWithFlags(0x08);
+        int handle = engine.play(category, EVENT);
+        engine.tick();
+
+        RecordingBackend backend = backends.get(0);
+        assertTrue(backend.spec.looping());
+        assertFalse(backend.spec.streamed(), "Looping MP2 clips must be buffered so OpenAL can repeat them");
+        backend.playbackTime = Float.MAX_VALUE;
+        engine.tick();
+        assertTrue(engine.isPlaying(handle));
+        assertEquals(1, backends.size());
+
+        engine.stop(handle);
+        engine.tick();
+        assertEquals(AudioBackend.Status.STOPPED, backend.getStatus());
+        assertEquals(0, engine.getActiveVoiceCount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0x00, false", "0x06, false", "0x04, true", "0x08, true", "0x16, false", "0x1E, true"})
+    void onlyPersistentEventsWaitForTheListener(String mask, boolean persistent) {
+        category = categoryWithFlags(Integer.decode(mask));
+        int handle = engine.play(category, EVENT, distant());
+        assertEquals(persistent, handle != SoundEngine.NO_HANDLE);
+        engine.tick();
+        assertEquals(0, backends.size());
+
+        engine.setListener(distant());
+        engine.tick();
+        assertEquals(persistent ? 1 : 0, backends.size());
+        engine.stop(handle);
+        engine.tick();
+        assertEquals(0, engine.getActiveVoiceCount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0x00, false", "0x06, false", "0x04, true", "0x08, true", "0x16, false", "0x1E, true"})
+    void onlyPersistentPendingEventsSurviveExpiry(String mask, boolean persistent) throws Exception {
+        category = categoryWithFlags(Integer.decode(mask));
+        int handle = engine.play(category, EVENT);
+        SoundVoice voice = voiceOf(handle);
+        // Exercise expiry deterministically, without sleeping or changing playback timing.
+        var reap = SoundEngine.class.getDeclaredMethod("dropStalePending", long.class);
+        reap.setAccessible(true);
+        reap.invoke(engine, voice.getStartTime() + 501);
+        assertEquals(persistent, engine.isPlaying(handle));
+        assertEquals(persistent ? 1 : 0, engine.getActiveVoiceCount());
+        engine.stop(handle);
+        engine.tick();
+        assertEquals(0, backends.size(), "stopped pending voices must never create a backend");
+        assertEquals(0, engine.getActiveVoiceCount());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"0x05", "0x07", "0x09", "0x1F"})
+    void deferredEventsStillRequireInitialEligibility(String mask) {
+        category = categoryWithFlags(Integer.decode(mask));
+        assertEquals(SoundEngine.NO_HANDLE, engine.play(category, EVENT, distant()));
+        engine.tick();
+        assertEquals(0, engine.getActiveVoiceCount());
+        assertEquals(0, backends.size());
+    }
+
+    @Test
+    void stoppedPersistentPendingVoicesReleaseTheirSlots() {
+        category = categoryWithFlags(0x1E);
+        engine.setThrottleEnabled(false);
+        for (int i = 0; i < SoundEngine.MAX_VOICES * 2; i++) {
+            int handle = engine.play(category, EVENT, distant());
+            assertNotEquals(SoundEngine.NO_HANDLE, handle);
+            engine.stop(handle);
+            engine.tick();
+        }
+        assertEquals(0, engine.getActiveVoiceCount());
+        engine.setListener(distant());
+        engine.tick();
+        assertEquals(0, backends.size());
+    }
+
+    @Test
+    void ordinaryRepeaterUsesBaseGapAndStopsRepeatingForZeroDelay() {
+        SoundEventGroup initial = group(24);
+        SoundEventGroup delayed = new SoundEventGroup(100, 100, 0, 0, 40, 40,
+                0, 0, 0, 0, 100, 24, initial.getSamples(), List.of());
+        category = new SoundCategory("TEST", 0b11, Map.of(EVENT,
+                new SoundEvent(EVENT, 100, EnumSet.of(SoundEventFlag.REPEATING), List.of(delayed))));
+        int handle = engine.play(category, EVENT);
+        long before = System.nanoTime() / 1_000_000L;
+        engine.tick();
+        long after = System.nanoTime() / 1_000_000L;
+        SoundVoice voice = voiceOf(handle);
+        assertEquals(40, voice.getChainDelay());
+        assertTrue(voice.getChainNextAt() >= before + 290);
+        assertTrue(voice.getChainNextAt() <= after + 290);
+        voice.setChainNextAt(0);
+        voice.setChainDelay(0);
+        engine.tick();
+        assertEquals(1, backends.size());
+        backends.get(0).stop();
+        engine.tick();
+        assertFalse(engine.isPlaying(handle));
+    }
+
+    private static SoundCategory categoryWithFlags(int mask) {
+        EnumSet<SoundEventFlag> flags = EnumSet.noneOf(SoundEventFlag.class);
+        for (SoundEventFlag flag : SoundEventFlag.values()) {
+            if ((mask & flag.getFlagValue()) != 0) {
+                flags.add(flag);
+            }
+        }
+        return new SoundCategory("TEST", 0b11, Map.of(EVENT,
+                new SoundEvent(EVENT, 100, flags, List.of(group(24)))));
+    }
+
     private static Point distant() {
         return new Point(TEST_RANGE_TILES + 10, 0);
     }
@@ -341,6 +662,7 @@ class SoundEngineTest {
         private float gain;
         private float x;
         private boolean played;
+        private float playbackTime = 0.0f;
 
         RecordingBackend(AudioSpec spec) {
             this.spec = spec;
@@ -391,7 +713,7 @@ class SoundEngineTest {
 
         @Override
         public float getPlaybackTime() {
-            return 0;
+            return playbackTime;
         }
 
         @Override

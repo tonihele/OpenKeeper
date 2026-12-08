@@ -132,6 +132,7 @@ import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.ShotTarget;
 import toniarts.openkeeper.game.component.ShotViewState;
+import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.component.Spellbook;
@@ -339,6 +340,7 @@ public final class NetworkServer {
             Serializer.registerClass(ShotFlight.class, new FieldSerializer());
             Serializer.registerClass(ShotTarget.class, new FieldSerializer());
             Serializer.registerClass(ShotViewState.class, new FieldSerializer());
+            Serializer.registerClass(Sidestep.class, new FieldSerializer());
             Serializer.registerClass(Slapped.class, new FieldSerializer());
             Serializer.registerClass(SpeedChange.class, new FieldSerializer());
             Serializer.registerClass(Spellbook.class, new FieldSerializer());

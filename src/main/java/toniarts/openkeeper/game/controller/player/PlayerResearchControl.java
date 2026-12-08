@@ -64,8 +64,8 @@ public final class PlayerResearchControl {
     private static boolean research(ResearchableEntity researchableEntity, int researchPoints, int researchAmount) {
         researchableEntity.setResearch(researchableEntity.getResearch() + researchAmount);
         if (researchableEntity.getResearch() >= researchPoints) {
-            // The discovery or the upgrade is added with delay by the spellbook actually materializing,
-            // the progress is reset then, see completeResearch
+            // The discovery is added with delay by the spellbook actually materializing, the upgrade
+            // without a book, the progress is reset then, see completeResearch and completeUpgrade
             return true;
         }
         return false;
@@ -104,6 +104,22 @@ public final class PlayerResearchControl {
         statsControl.researchCompleted();
         keeper.getCurrentResearch().setResearch(0);
         setNextResearchTarget();
+    }
+
+    /**
+     * Finishes the current research when it is the upgrade of a spell the
+     * keeper already has. DK II marks the spell upgraded and puts no second
+     * book on the shelf (0x4E0F00)
+     */
+    public void completeUpgrade() {
+        ResearchableEntity spell = keeper.getCurrentResearch();
+        spell.setUpgraded(true);
+        completeResearch();
+        if (researchListeners != null) {
+            for (PlayerResearchableEntityListener researchableEntityListener : researchListeners) {
+                researchableEntityListener.onEntityAdded(keeper.getId(), spell);
+            }
+        }
     }
 
     /**

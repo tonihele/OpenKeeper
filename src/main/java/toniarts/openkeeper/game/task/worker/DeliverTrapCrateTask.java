@@ -35,7 +35,9 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * A worker carries the trap crate it fetched ({@link ArmTrapTask}) to the
- * blueprint. As soon as it gets there, the trap is armed.
+ * blueprint. As soon as it gets there, the trap is armed. The worker walks to
+ * the blueprint tile even if the blueprint was sold on the way, and then just
+ * lets go of the crate there (DKII.EXE 0x4671B0, the fetch is 0x467040).
  */
 public final class DeliverTrapCrateTask extends AbstractTask {
 
@@ -81,11 +83,9 @@ public final class DeliverTrapCrateTask extends AbstractTask {
             return false;
         }
 
-        // The blueprint may be sold, and the worker must still carry the crate
-        TrapViewState viewState = entityData.getComponent(blueprint, TrapViewState.class);
+        // The worker must still carry the crate, a sold blueprint is only noticed on arrival (0x4671B0)
         HauledBy hauledBy = entityData.getComponent(crate, HauledBy.class);
-        return viewState != null && viewState.blueprint
-                && hauledBy != null && (creature == null || hauledBy.entityId.equals(creature.getEntityId()));
+        return hauledBy != null && (creature == null || hauledBy.entityId.equals(creature.getEntityId()));
     }
 
     @Override
@@ -95,11 +95,16 @@ public final class DeliverTrapCrateTask extends AbstractTask {
         // Let go of the crate first, so it isn't moved along anymore once it is gone
         IObjectController crateController = objectsController.createController(crate);
         crateController.setHaulable(null);
-        trapsController.armTrap(blueprint);
-        crateController.remove();
 
-        // DK II (0x4671B0) plays the arming sound from the worker's bank, the trap itself makes none
-        creature.fireEvent(GameEventType.CREATURE_ARM_TRAP, getTaskLocation());
+        // Without the blueprint the crate stays on the tile as a loose crate (0x4671B0)
+        TrapViewState viewState = entityData.getComponent(blueprint, TrapViewState.class);
+        if (viewState != null && viewState.blueprint) {
+            trapsController.armTrap(blueprint);
+            crateController.remove();
+
+            // DK II (0x4671B0) plays the arming sound from the worker's bank, the trap itself makes none
+            creature.fireEvent(GameEventType.CREATURE_ARM_TRAP, getTaskLocation());
+        }
     }
 
     @Override

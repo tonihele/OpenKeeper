@@ -75,4 +75,13 @@ public final class RoomFixtures {
         return room;
     }
 
+    public static Room room(String name, short roomId, short terrainId, Room.TileConstruction tileConstruction, Room.RoomFlag... flags) {
+        Room room = room(roomId, 0, flags);
+        room.setName(name);
+        room.setTerrainId(terrainId);
+        room.setTileConstruction(tileConstruction);
+        room.setObjects(List.of((short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0));
+        return room;
+    }
+
 }
