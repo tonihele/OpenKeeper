@@ -18,6 +18,7 @@ package toniarts.openkeeper.tools.convert.map;
 
 import com.jme3.effect.Particle;
 import com.jme3.effect.ParticleEmitter;
+import com.jme3.math.ColorRGBA;
 import com.jme3.scene.Node;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
@@ -30,30 +31,56 @@ import toniarts.openkeeper.view.effect.VisualEffect;
 import static org.junit.jupiter.api.Assertions.*;
 
 /**
- * The Blood Pool Element (fade percentage 70, 128 hp) keeps its full alpha for
- * 70 % of its life and then fades out over the rest, like in DK II.
+ * How DK II fades an effect element with the FADE flag: the colour goes to
+ * black at the end of its life, the alpha only by its fade percentage.
  */
 class EffectElementFadeTest {
 
+    /**
+     * The Blood Pool Element (294, fade percentage 70, 128 hp) keeps its full
+     * alpha for 70 % of its life and then fades out over the rest.
+     */
     @Test
     void bloodPoolHoldsItsAlphaThenFadesOutOverTheLastPartOfItsLife() {
+        EffectElement element = element("Blood Pool Element", 70, new Color(10, 10, 10), 128);
+        element.getArtResource().setFlags(EnumSet.of(ArtResource.ArtResourceFlag.FLAT, ArtResource.ArtResourceFlag.BLOOD));
         Node root = new Node();
-        VisualEffect effect = new VisualEffect(new EffectManagerState(bloodPool(), PortalGemEffectFixtures.assets()),
-                root, bloodPoolEffect());
-        ParticleEmitter emitter = (ParticleEmitter) effect.getEffectNode().getChild(0);
-        assertEquals(52, emitter.getNumVisibleParticles());
+        ParticleEmitter emitter = emitter(root, element, 52);
 
         // 89.5 of the 128 steps: 38.5 left, the fade starts under 128 - 128 * 70 / 100 = 39
         advance(root, 4.475f);
-        assertAlpha(emitter, 1f);
+        assertColor(emitter, 52, new ColorRGBA(1, 1, 1, 1));
 
         // 37.5 left
         advance(root, 0.05f);
-        assertAlpha(emitter, (38 * 255 / 39) / 255f);
+        assertColor(emitter, 52, new ColorRGBA(1, 1, 1, (38 * 255 / 39) / 255f));
 
-        // Last step
+        // Last step, the colour has gone too
         advance(root, 1.85f);
-        assertAlpha(emitter, (255 / 39) / 255f);
+        assertColor(emitter, 52, new ColorRGBA(0, 0, 0, (255 / 39) / 255f));
+    }
+
+    /**
+     * Vampire's Drain Shot Element 1 (287, fade percentage 100, 24 hp, colour
+     * 75, 2, 65) darkens from the start, because its brightest channel is
+     * above its life, and stays opaque.
+     */
+    @Test
+    void drainShotFadesToBlackAndStaysOpaque() {
+        Node root = new Node();
+        ParticleEmitter emitter = emitter(root, element("Vapire's Drain Shot Element 1", 100, new Color(75, 2, 65), 24), 4);
+        assertColor(emitter, 4, new ColorRGBA(1, 2 / 75f, 65 / 75f, 1));
+
+        // Each step multiplies the channels by (remaining - 1) / remaining
+        for (int step = 0; step < 12; step++) {
+            advance(root, 0.05f);
+        }
+        assertColor(emitter, 4, new ColorRGBA(33 / 75f, 0, 29 / 75f, 1));
+
+        for (int step = 12; step < 23; step++) {
+            advance(root, 0.05f);
+        }
+        assertColor(emitter, 4, new ColorRGBA(0, 0, 0, 1));
     }
 
     private static void advance(Node root, float tpf) {
@@ -61,45 +88,50 @@ class EffectElementFadeTest {
         root.updateGeometricState();
     }
 
-    private static void assertAlpha(ParticleEmitter emitter, float alpha) {
-        assertEquals(52, emitter.getNumVisibleParticles());
+    private static void assertColor(ParticleEmitter emitter, int count, ColorRGBA color) {
+        assertEquals(count, emitter.getNumVisibleParticles());
         for (Particle particle : emitter.getParticles()) {
-            assertEquals(alpha, particle.color.a, 0.00001f);
+            assertEquals(color.r, particle.color.r, 0.00001f);
+            assertEquals(color.g, particle.color.g, 0.00001f);
+            assertEquals(color.b, particle.color.b, 0.00001f);
+            assertEquals(color.a, particle.color.a, 0.00001f);
         }
     }
 
-    private static Effect bloodPoolEffect() {
+    private static ParticleEmitter emitter(Node root, EffectElement element, int count) {
         Effect effect = new Effect();
-        effect.setName("Blood Pool Effect");
+        effect.setName("Effect of " + element.getName());
         effect.setFlags(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS));
-        effect.setGenerateIds(List.of(294));
+        effect.setGenerateIds(List.of(1));
         effect.setGenerationType(Effect.GenerationType.CUBE_GEN);
-        effect.setElementsPerTurn((short) 52);
+        effect.setElementsPerTurn((short) count);
         effect.setMinHp(1);
         effect.setMaxHp(1);
-        return effect;
-    }
-
-    private static IKwdFile bloodPool() {
-        ArtResource art = new ArtResource();
-        art.setName("bloodpool");
-        art.setType(ArtResource.ArtResourceType.ALPHA);
-        art.setFlags(EnumSet.of(ArtResource.ArtResourceFlag.FLAT, ArtResource.ArtResourceFlag.BLOOD));
-        EffectElement element = new EffectElement();
-        element.setName("Blood Pool Element");
-        element.setArtResource(art);
-        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID,
-                EffectElement.EffectElementFlag.EXPAND, EffectElement.EffectElementFlag.FADE));
-        element.setFadePercentage((short) 70);
-        element.setColor(new Color(10, 10, 10));
-        element.setMinHp(128);
-        element.setMaxHp(128);
-        element.setMinScale(0.06f);
-        element.setMaxScale(0.1f);
-        return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getEffectElement" -> element;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
+        VisualEffect visualEffect = new VisualEffect(new EffectManagerState(kwdFile, PortalGemEffectFixtures.assets()),
+                root, effect);
+        return (ParticleEmitter) visualEffect.getEffectNode().getChild(0);
+    }
+
+    private static EffectElement element(String name, int fadePercentage, Color color, int hp) {
+        ArtResource art = new ArtResource();
+        art.setName(name);
+        art.setType(ArtResource.ArtResourceType.ALPHA);
+        art.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
+        EffectElement element = new EffectElement();
+        element.setName(name);
+        element.setArtResource(art);
+        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.FADE));
+        element.setFadePercentage((short) fadePercentage);
+        element.setColor(color);
+        element.setMinHp(hp);
+        element.setMaxHp(hp);
+        element.setMinScale(0.06f);
+        element.setMaxScale(0.1f);
+        return element;
     }
 }

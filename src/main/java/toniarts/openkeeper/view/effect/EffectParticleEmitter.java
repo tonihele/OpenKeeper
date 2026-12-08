@@ -20,7 +20,6 @@ import com.jme3.effect.Particle;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.math.FastMath;
-import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -42,7 +41,7 @@ public class EffectParticleEmitter extends ParticleEmitter {
      */
     private static final float DIRECTIONAL_FRICTION_DRIFT_AMPLITUDE = 0.2f;
 
-    private AdditiveParticleColor additiveColor;
+    private ParticleColorFade colorFade;
     // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
     private int alphaFadePercentage = 100;
 
@@ -60,8 +59,8 @@ public class EffectParticleEmitter extends ParticleEmitter {
         this.whirlpoolRate = whirlpoolRate;
     }
 
-    void setAdditiveColor(ColorRGBA color, boolean fade) {
-        additiveColor = new AdditiveParticleColor(color, fade);
+    void setColorFade(ParticleColorFade colorFade) {
+        this.colorFade = colorFade;
     }
 
     /**
@@ -106,9 +105,10 @@ public class EffectParticleEmitter extends ParticleEmitter {
         // upkeep are all private to the base class, so they still have to
         // run through here rather than being reimplemented.
         super.updateParticle(p, tpf, min, max);
-        if (additiveColor != null) {
-            additiveColor.update(p, justSpawned);
-        } else if (alphaFadePercentage < 100) {
+        if (colorFade != null) {
+            colorFade.update(p, justSpawned);
+        }
+        if (alphaFadePercentage < 100) {
             int life = Math.round(p.startlife * 20f);
             int fadeStart = life - life * alphaFadePercentage / 100;
             int remaining = life - (int) Math.floor((p.startlife - p.life) * 20f + 0.0001f);
