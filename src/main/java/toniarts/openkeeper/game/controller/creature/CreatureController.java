@@ -1931,8 +1931,8 @@ public final class CreatureController extends EntityController implements ICreat
      * Shows the effects of our melee hit at our strike point, or on the target when our model has no strike point
      * (0x498E30). Every blade, blunt, body and scythe hit makes the physical hit effect, and a blade or scythe on
      * metal also makes sparks (0x4998A0, with its table at 0x69DA38). The other attack types show nothing. Blood
-     * drips from the Horned Reaper's scythe tip after each hit: DK II has the point and the effect in its data but
-     * never starts it.
+     * drips from the Horned Reaper's scythe tip after each hit on a creature: DK II has the point and the effect in
+     * its data but never starts it.
      *
      * @param attackTarget the target we hit
      */
@@ -1951,7 +1951,8 @@ public final class CreatureController extends EntityController implements ICreat
         if (blade && (material == Material.METAL1 || material == Material.METAL2)) {
             gameEventService.emitEffect(SPARK_SHOWER_EFFECT_ID, entityId, STRIKE_POINT, targetPosition, yaw);
         }
-        if (creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+        if (creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                && entityData.getComponent(attackTarget, CreatureComponent.class) != null) {
             gameEventService.emitEffect(BLOOD_DRIP_EFFECT_ID, entityId, ControlPointType.SCYTHE_TIP.getFirstId(),
                     targetPosition, yaw);
         }

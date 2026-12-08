@@ -621,6 +621,16 @@ class CreatureControllerTest {
             assertArrayEquals(new Object[]{280, f.entity, 10000, new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 4.5f), 0f},
                     f.effects.get(1));
         }
+
+        // Only a hit on a creature draws blood, not one on a door, trap or object
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_SCYTHE, Material.FLESH);
+            f.definition.getFlags().add(Creature.CreatureFlag.IS_HORNY);
+            f.controller.executeAttack(f.meleeTarget());
+            f.controller.getStateMachine().update();
+            assertTrue(f.events.contains(GameEventType.MELEE_HIT));
+            assertEquals(List.of(237), f.effects.stream().map(effect -> (Integer) effect[0]).toList());
+        }
     }
 
     /**
