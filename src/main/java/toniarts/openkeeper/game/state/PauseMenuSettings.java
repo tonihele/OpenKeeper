@@ -29,6 +29,7 @@ import de.lessvoid.nifty.controls.DropDown;
 import de.lessvoid.nifty.controls.DropDownSelectionChangedEvent;
 import de.lessvoid.nifty.controls.ListBox;
 import de.lessvoid.nifty.controls.Slider;
+import de.lessvoid.nifty.controls.SliderChangedEvent;
 import de.lessvoid.nifty.controls.checkbox.builder.CheckboxBuilder;
 import de.lessvoid.nifty.controls.dropdown.builder.DropDownBuilder;
 import de.lessvoid.nifty.controls.label.builder.LabelBuilder;
@@ -66,6 +67,7 @@ final class PauseMenuSettings {
 
     private static final String LABEL_STYLE = "textSmall";
 
+    private boolean soundSettingsActive;
     private final Nifty nifty;
     private final Main app;
     private final Screen screen;
@@ -74,6 +76,7 @@ final class PauseMenuSettings {
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> resolutionSubscriber = this::onResolutionChanged;
     private final EventTopicSubscriber<CheckBoxStateChangedEvent> fullscreenSubscriber = this::onFullscreenChanged;
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> autoSaveSubscriber = this::onAutoSaveChanged;
+    private final EventTopicSubscriber<SliderChangedEvent> volumeSubscriber = this::onSoundVolumeChanged;
 
     PauseMenuSettings(Nifty nifty, Main app, Screen screen) {
         this.nifty = nifty;
@@ -236,6 +239,13 @@ final class PauseMenuSettings {
         find("voiceEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.VOICE_ENABLED));
         find("musicEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.MUSIC_ENABLED));
         find("sfxEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.SFX_ENABLED));
+
+        soundSettingsActive = true;
+
+        for (String id : List.of("masterVolume", "musicVolume", "voiceVolume", "sfxVolume")) {
+            nifty.unsubscribe(id, volumeSubscriber);
+            nifty.subscribe(screen, id, SliderChangedEvent.class, volumeSubscriber);
+        }
     }
 
     void applySound() {
@@ -326,6 +336,29 @@ final class PauseMenuSettings {
         nifty.unsubscribe("resolution", resolutionSubscriber);
         nifty.unsubscribe("fullscreen", fullscreenSubscriber);
         nifty.unsubscribe("autoSave", autoSaveSubscriber);
+
+        if (soundSettingsActive) {
+            soundSettingsActive = false;
+
+            for (String id : List.of("masterVolume", "musicVolume",
+                    "voiceVolume", "sfxVolume")) {
+                nifty.unsubscribe(id, volumeSubscriber);
+            }
+
+            Main.restoreSoundSettings(nifty);
+        }
+    }
+
+    private void onSoundVolumeChanged(String id, SliderChangedEvent event) {
+        if (!soundSettingsActive) {
+            return;
+        }
+
+        Main.previewSoundSettings(nifty,
+                find("masterVolume", Slider.class).getValue(),
+                find("musicVolume", Slider.class).getValue(),
+                find("voiceVolume", Slider.class).getValue(),
+                find("sfxVolume", Slider.class).getValue());
     }
 
     private void save() {

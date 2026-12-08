@@ -479,6 +479,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             } else {
                 pauseMenuNavigate(PauseMenuState.MAIN.name(), null, null, null);
             }
+        } else if (pauseMenuSettings != null) {
+            pauseMenuSettings.cleanup();
+            pauseMenuSettings = null;
         }
         askQuickLoad = false;
     }
