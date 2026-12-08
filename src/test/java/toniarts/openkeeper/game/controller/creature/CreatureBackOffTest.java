@@ -51,6 +51,7 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -480,7 +481,7 @@ class CreatureBackOffTest {
             default -> throw new UnsupportedOperationException(method);
         });
         return new CreatureController(entity, data, definition, navigation, null, () -> time,
-                settings, null, lookup, null, levelInfo, null, null, null);
+                settings, null, lookup, null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     private ICreatureController creature(AtomicReference<CreatureState> state, AtomicReference<Boolean> scared,

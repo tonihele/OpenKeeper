@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.task.worker.FetchObjectTask;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.tools.convert.map.VariableFixtures;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -89,7 +90,7 @@ class CreaturePicksUpGoldTest {
         entityData.setComponents(entityId, imp, new Gold(818, 1400));
         CreatureController worker = new CreatureController(entityId, entityData, null, null, null, null,
                 Map.of(MiscType.WORKER_FULL_GOLD_MARGIN, VariableFixtures.miscVariable(MiscType.WORKER_FULL_GOLD_MARGIN, 340)),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
 
         // Three swings at a seam of the 3000 gold kind leave an Imp short of full, the fourth takes it over 1060
         assertFalse(worker.isTooMuchGold());
@@ -132,7 +133,7 @@ class CreaturePicksUpGoldTest {
         entityData.setComponents(entityId, new Gold(300, 300), new Position(0, new Vector3f(5, 0, 7)));
         CreatureController dwarf = new CreatureController(entityId, entityData, null, null, null, null, Map.of(), null,
                 stub(IEntityPositionLookup.class, Map.of("getEntitiesInLocation", List.of(pile))), null, null,
-                stub(IObjectsController.class, Map.of()), null, null);
+                stub(IObjectsController.class, Map.of()), null, null, ServerEventFixtures.startedDispatcher());
 
         dwarf.addGold(273);
 
@@ -146,7 +147,7 @@ class CreaturePicksUpGoldTest {
 
         // Leaving gold on the floor as a new pile would call the objects controller
         return new CreatureController(entityId, entityData, null, null, null, null, Map.of(), null, null, null, null,
-                stub(IObjectsController.class, Map.of()), null, null);
+                stub(IObjectsController.class, Map.of()), null, null, ServerEventFixtures.startedDispatcher());
     }
 
     private EntityId pile(int gold) {

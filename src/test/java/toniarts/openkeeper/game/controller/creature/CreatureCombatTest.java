@@ -53,6 +53,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -315,7 +316,7 @@ class CreatureCombatTest {
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
 
         return new CreatureController(entity, entityData, creatures.get(creatureComponent.creatureId), navigationService,
-                null, gameTimer, Map.of(), creaturesController, positionLookup, null, levelInfo, null, null, stub(toniarts.openkeeper.game.event.GameEventService.class, (name, args) -> null));
+                null, gameTimer, Map.of(), creaturesController, positionLookup, null, levelInfo, null, null, stub(toniarts.openkeeper.game.event.GameEventService.class, (name, args) -> null), ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

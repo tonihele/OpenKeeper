@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -55,7 +56,7 @@ class CreatureHungerTest {
         entityData.setComponents(entityId, creatureComponent, new CreatureHunger(0, 0));
 
         creature = new CreatureController(entityId, entityData, data, null, null, () -> gameTime, Map.of(),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     @Test

@@ -16,6 +16,8 @@
  */
 package toniarts.openkeeper.game.event;
 
+import java.util.Objects;
+import com.simsilica.es.EntityId;
 import com.simsilica.event.EventType;
 
 /**
@@ -28,6 +30,40 @@ public final class ServerEvents {
      * A creature looked for a room its keeper has none of
      */
     public static final EventType<RoomWanted> ROOM_WANTED = EventType.create("RoomWanted", RoomWanted.class);
+
+    /**
+     * A creature has received an accepted hand slap.
+     * Raised once per accepted slap, even when timestamps are identical.
+     */
+    public static final EventType<CreatureEvent> CREATURE_SLAPPED =
+            EventType.create("ServerCreatureSlapped", CreatureEvent.class);
+
+    /**
+     * A creature has entered the angry mood.
+     * Delivered immediately so scripts can react to the mood transition.
+     */
+    public static final EventType<CreatureEvent> CREATURE_ANGRY =
+            EventType.create("ServerCreatureAngry", CreatureEvent.class);
+
+    /**
+     * A creature has become afraid.
+     * Delivered immediately before the creature attempts to flee.
+     */
+    public static final EventType<CreatureEvent> CREATURE_AFRAID =
+            EventType.create("ServerCreatureAfraid", CreatureEvent.class);
+
+    /**
+     * The subject of a creature event, without a mutable controller
+     * or script binding.
+     *
+     * @param creature the affected creature entity
+     */
+    public record CreatureEvent(EntityId creature) {
+
+        public CreatureEvent {
+            Objects.requireNonNull(creature);
+        }
+    }
 
     private ServerEvents() {
         // Just collection of events we can use with our event bus

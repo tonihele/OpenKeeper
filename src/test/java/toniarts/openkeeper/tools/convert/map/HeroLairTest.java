@@ -60,6 +60,7 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -303,7 +304,7 @@ class HeroLairTest {
             default -> null;
         });
         return new CreatureController(entity, data, CreatureSleepFixtures.sleeper(1), navigation, null, () -> 0,
-                new EnumMap<>(MiscType.class), null, null, mapController, levelInfo, null, null, null);
+                new EnumMap<>(MiscType.class), null, null, mapController, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     private static ICreatureController creature(AtomicReference<CreatureState> state, Map<String, Boolean> answers, List<String> calls) {

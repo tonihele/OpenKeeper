@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.ServerEventDispatcher;
 import toniarts.openkeeper.game.event.ServerGameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
@@ -76,6 +77,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     private EffectGeneratorsController effectGenerators;
     private TriggerControl triggerControl = null;
+    private final ServerEventDispatcher serverEvents = new ServerEventDispatcher();
     private PlayerTriggerLogicController playerTriggers;
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
@@ -111,6 +113,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             }
         }
         createNewGame();
+    }
+
+    @Override
+    public ServerEventDispatcher getServerEvents() {
+        return serverEvents;
     }
 
     @Override
@@ -153,9 +160,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // The triggers
         controllers.add(new PartyTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController()));
+        // Keep queued delivery at the former creature-event phase.
+        controllers.add(serverEvents);
         controllers.add(new CreatureTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData));
+                playerService, entityData, serverEvents));
         controllers.add(new ObjectTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService, entityData, gameWorldController.getObjectsController()));
@@ -455,6 +464,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void stop() {
+        serverEvents.close();
         gameWorldController.clearRoomActions();
         controllers.stream().forEach(IGameLogicUpdatable::stop);
         controllers.clear();

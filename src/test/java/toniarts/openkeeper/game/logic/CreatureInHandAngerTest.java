@@ -34,6 +34,7 @@ import toniarts.openkeeper.tools.convert.map.CreatureInHandFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Variable;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -96,7 +97,7 @@ class CreatureInHandAngerTest {
         return new CreatureMoodSystem(entityData, kwdFile, List.of(), () -> gameTime,
                 Map.of(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                         CreatureSleepFixtures.variable(
-                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550)));
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550)), ServerEventFixtures.startedDispatcher());
     }
 
     private int tick(CreatureMoodSystem system, EntityId creature, double time) {

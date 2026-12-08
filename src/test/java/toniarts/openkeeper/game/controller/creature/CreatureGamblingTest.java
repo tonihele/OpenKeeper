@@ -41,6 +41,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -204,6 +205,6 @@ class CreatureGamblingTest {
                     }
                     return method.getReturnType() == boolean.class ? Boolean.FALSE : null;
                 });
-        return new CreatureController(id, entityData, null, null, taskManager, null, gameSettings, null, null, null, null, null, null, null);
+        return new CreatureController(id, entityData, null, null, taskManager, null, gameSettings, null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 }

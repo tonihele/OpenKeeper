@@ -54,6 +54,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -225,7 +226,7 @@ class CreatureCorpseSpellTest {
         });
 
         return new CreatureController(us, entityData, vampire, navigationService, null, gameTimer, Map.of(), creaturesController, positionLookup, null,
-                levelInfo, null, null, stub(toniarts.openkeeper.game.event.GameEventService.class, (name, args) -> null));
+                levelInfo, null, null, stub(toniarts.openkeeper.game.event.GameEventService.class, (name, args) -> null), ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.ServerEventDispatcher;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
@@ -49,6 +50,8 @@ public interface IGameController {
      */
     void createAlliance(short playerOneId, short playerTwoId);
 
+    /** Shared server gameplay bus; owned by this game session. */
+    ServerEventDispatcher getServerEvents();
     /** Delivers a tile-work breach on the simulation thread, before terrain replacement. */
     void onEnemyBreached(short playerId);
 

@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
@@ -43,7 +44,7 @@ class CreatureLairTest {
 
         // A new Creature has lair object 0, as the princes do in the data
         CreatureController prince = new CreatureController(entityId, entityData, new Creature(), null, null, null, Map.of(),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
 
         assertFalse(prince.needsLair());
         assertFalse(prince.isNeedForSleep());

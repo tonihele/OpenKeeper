@@ -47,6 +47,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 /**
  * A rebel that can't get to a portal turns on its keeper
@@ -86,7 +87,7 @@ class CreatureRebelTest {
         });
         controller = new CreatureController(entityId, entityData,
                 CreatureFlagFixtures.creature((short) 5, EnumSet.noneOf(Creature.CreatureFlag.class)), null, taskManager, () -> 0, Map.of(),
-                null, lookup, null, null, null, null, eventService);
+                null, lookup, null, null, null, null, eventService, ServerEventFixtures.startedDispatcher());
         rebel = new Rebel(null, null, controller, TICKS_PER_SECOND);
     }
 

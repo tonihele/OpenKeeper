@@ -24,6 +24,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreaturePay;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -79,7 +80,7 @@ class CreatureTakesPayTest {
 
     private CreatureController controller(EntityId entityId) {
         return new CreatureController(entityId, entityData, null, null, null, null, Map.of(), null, null, null, null,
-                null, null, null);
+                null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
 }

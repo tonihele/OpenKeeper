@@ -32,6 +32,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.SpellTargetFixtures;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -72,7 +73,7 @@ class TurncoatSpellTest {
             case "createController" -> {
                 EntityId entity = (EntityId) args[0];
                 Creature targetCreature = kwdFile.getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId);
-                yield new CreatureController(entity, entityData, targetCreature, null, null, gameTimer, Map.of(), null, null, null, levelInfo, null, null, null);
+                yield new CreatureController(entity, entityData, targetCreature, null, null, gameTimer, Map.of(), null, null, null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
             }
             default -> null;
         });

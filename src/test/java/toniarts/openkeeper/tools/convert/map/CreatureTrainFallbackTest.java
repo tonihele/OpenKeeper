@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.task.ITaskManager;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -110,7 +111,7 @@ class CreatureTrainFallbackTest {
                     default -> method.getReturnType() == boolean.class ? Boolean.FALSE : null;
                 });
         AtomicReference<Boolean> foundWork = new AtomicReference<>();
-        new CreatureController(id, entityData, creature, null, taskManager, () -> 0, Map.of(), null, null, null, null, null, null, null)
+        new CreatureController(id, entityData, creature, null, taskManager, () -> 0, Map.of(), null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher())
                 .findWork(foundWork::set);
 
         return foundWork.get();

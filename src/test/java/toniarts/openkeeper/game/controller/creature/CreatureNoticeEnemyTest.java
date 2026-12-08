@@ -51,6 +51,7 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -209,7 +210,7 @@ class CreatureNoticeEnemyTest {
             default -> throw new UnsupportedOperationException(method);
         });
         CreatureController controller = new CreatureController(hero, data, heroData, navigationService, null, () -> 0,
-                new HashMap<>(), creaturesController, lookup, mapController, levelInfo, null, null, null);
+                new HashMap<>(), creaturesController, lookup, mapController, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
 
         var target = controller.getAttackTarget();
         return target != null ? target.getEntityId() : null;

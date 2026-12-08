@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -96,7 +97,7 @@ class CreatureAttackTargetTest {
         return new CreatureController(entity, entityData, creature, navigationService, null, () -> 0, Map.of(),
                 creaturesController, stub(IEntityPositionLookup.class,
                         (name, args) -> "getSensedEntities".equals(name) ? Set.of() : null),
-                null, levelInfo, null, null, null);
+                null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

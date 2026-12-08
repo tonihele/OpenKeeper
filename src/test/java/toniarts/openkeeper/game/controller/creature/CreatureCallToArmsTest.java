@@ -38,6 +38,7 @@ import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -91,7 +92,7 @@ class CreatureCallToArmsTest {
         entityData.setComponents(entityId, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID),
                 new Position(0, WorldUtils.pointToVector3f(2, 2)));
         CreatureController creature = new CreatureController(entityId, entityData, new Creature(), navigationService, null, null, Map.of(),
-                null, null, mapController, null, null, null, null);
+                null, null, mapController, null, null, null, null, ServerEventFixtures.startedDispatcher());
 
         assertTrue(creature.answerCallToArms(banner));
         assertEquals(new Point(11, 10), entityData.getComponent(entityId, Navigation.class).target);

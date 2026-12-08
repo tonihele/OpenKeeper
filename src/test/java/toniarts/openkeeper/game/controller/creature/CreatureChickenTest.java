@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -141,7 +142,7 @@ class CreatureChickenTest {
     private CreatureController controller(Creature creature) {
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
                 new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> null);
-        return new CreatureController(entity, entityData, creature, null, null, () -> now, Map.of(), null, null, null, levelInfo, null, null, null);
+        return new CreatureController(entity, entityData, creature, null, null, () -> now, Map.of(), null, null, null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     private static ICreatureController creature(AtomicBoolean timeUp, AtomicBoolean wandered, AtomicReference<CreatureState> state) {

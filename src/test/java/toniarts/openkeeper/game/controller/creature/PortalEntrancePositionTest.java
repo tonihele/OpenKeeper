@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 
 class PortalEntrancePositionTest {
@@ -52,7 +53,7 @@ class PortalEntrancePositionTest {
         setter.setAccessible(true);
         setter.invoke(creature, Creature.OffsetType.PORTAL_ENTRANCE, x, y, z);
         var controller = new CreatureController(id, data, creature, null, null, null,
-                java.util.Map.of(), null, null, null, null, null, null, null);
+                java.util.Map.of(), null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
         controller.completeDungeonEntrance();
         var result = data.getComponent(id, Position.class);
         assertEquals(13 + x, result.position.x);

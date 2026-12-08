@@ -58,6 +58,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -332,7 +333,7 @@ class DungeonHeartAttackTest {
 
         return new CreatureController(entity, entityData, creatures.get(creatureComponent.creatureId), navigationService,
                 null, gameTimer, Map.of(), creaturesController, positionLookup, mapController, levelInfo, objectsController, null,
-                stub(GameEventService.class, (name, args) -> null));
+                stub(GameEventService.class, (name, args) -> null), ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

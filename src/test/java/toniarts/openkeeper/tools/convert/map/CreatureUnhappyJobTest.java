@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.task.ITaskManager;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -84,7 +85,7 @@ class CreatureUnhappyJobTest {
         });
         IGameTimer gameTimer = () -> gameTime;
         controller = new CreatureController(entityId, entityData, warlock, null, taskManager, gameTimer, Map.of(),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     @Test

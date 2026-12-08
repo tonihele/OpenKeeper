@@ -55,6 +55,7 @@ import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -385,7 +386,7 @@ class PossessedAttackTest {
             return null;
         });
         return new CreatureController(us, entityData, new Creature(), null, null, gameTimer, gameSettings, creaturesController,
-                positionLookup, mapController, levelInfo, null, null, events);
+                positionLookup, mapController, levelInfo, null, null, events, ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

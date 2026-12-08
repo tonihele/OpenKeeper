@@ -45,6 +45,7 @@ import toniarts.openkeeper.tools.convert.map.PayDayFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -242,7 +243,7 @@ class CollectPayTest {
         return new CreatureController(goblin, entityData, new Creature(), null, taskManager, () -> gameTime,
                 Map.of(MiscType.DELAY_BEFORE_PAY_REEVALUATION_SECONDS,
                         PayDayFixtures.payDayVariable(MiscType.DELAY_BEFORE_PAY_REEVALUATION_SECONDS, REEVALUATION)),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     private interface Answer {

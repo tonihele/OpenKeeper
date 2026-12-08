@@ -36,6 +36,7 @@ public final class CreatureMoodFixtures {
         creature.setLairObjectId(lairObjectId);
         creature.getAttributes().setAngerNoLair(angerNoLair);
         creature.getAttributes().setUnhappyThreshold(unhappyThreshold);
+        creature.setFlags2(EnumSet.noneOf(Creature.CreatureFlag2.class));
         return creature;
     }
 

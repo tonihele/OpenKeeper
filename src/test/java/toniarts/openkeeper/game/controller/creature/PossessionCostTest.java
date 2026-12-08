@@ -36,6 +36,7 @@ import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -85,7 +86,7 @@ class PossessionCostTest {
                 CreatureSleepFixtures.variable(MiscType.UPGRADED_POSSESSION_COST_PERCENTAGE, 70));
 
         CreatureController controller = new CreatureController(entity, entityData, null, null, null, () -> 0,
-                settings, null, null, null, levelInfo, null, null, null);
+                settings, null, null, null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
         controller.setPossession(true);
 
         int manaDrain = entityData.getComponent(entity, Possessed.class).manaDrain;

@@ -56,6 +56,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -317,7 +318,7 @@ class CreatureSupportSpellTest {
 
         gameTime = 15;
         new CreatureController(enemy, entityData, new Creature(), null, null, stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null),
-                new HashMap<>(), null, null, null, null, null, null, null).processTick(0.25f);
+                new HashMap<>(), null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher()).processTick(0.25f);
         controller.setDamage(enemy, 100);
         assertEquals(100, entityData.getComponent(enemy, Damage.class).damage);
     }
@@ -379,7 +380,7 @@ class CreatureSupportSpellTest {
                         null;
                 }) : null);
         return new CreatureController(us, entityData, ShotFixtures.caster(HEAL_SPELL_ID, SHOT_DELAY), null, null, gameTimer, new HashMap<>(), null,
-                positionLookup, null, levelInfo, null, shotsController, stub(GameEventService.class, (name, args) -> null));
+                positionLookup, null, levelInfo, null, shotsController, stub(GameEventService.class, (name, args) -> null), ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

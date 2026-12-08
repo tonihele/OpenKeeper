@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -106,7 +107,7 @@ class HeroPartyDoorTest {
         ICreaturesController creatures = stub(ICreaturesController.class,
                 (method, args) -> method.equals("getPartyById") ? party : null);
         return new CreatureController(id, data, hero, null, null, () -> 0, Map.of(), creatures, null, null,
-                levelInfo, null, null, null);
+                levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     private static PartyController party(boolean leaderBreaksDoors, boolean followerBreaksDoors) {

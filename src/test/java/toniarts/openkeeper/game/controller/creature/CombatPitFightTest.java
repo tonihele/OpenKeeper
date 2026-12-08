@@ -54,6 +54,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -242,7 +243,7 @@ class CombatPitFightTest {
 
         return new CreatureController(entity, entityData, creatures.get(FIGHTER), navigationService,
                 null, gameTimer, gameSettings, creaturesController, positionLookup, null, levelInfo, null, null,
-                stub(GameEventService.class, (name, args) -> null));
+                stub(GameEventService.class, (name, args) -> null), ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

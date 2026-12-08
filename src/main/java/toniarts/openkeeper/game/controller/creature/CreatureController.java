@@ -26,6 +26,9 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
+import toniarts.openkeeper.game.event.ServerEventDispatcher;
+import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.game.event.ServerEvents.CreatureEvent;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.Attack;
 import toniarts.openkeeper.game.component.AttackTarget;
@@ -262,6 +265,7 @@ public final class CreatureController extends EntityController implements ICreat
     private final ILevelInfo levelInfo;
     private final IShotsController shotsController;
     private final GameEventService gameEventService;
+    private final ServerEventDispatcher serverEvents;
     // TODO: All the data is not supposed to be on entities as they become too big, but I don't want these here either
     private final Creature creature;
     private final StateMachine<ICreatureController, CreatureState> stateMachine;
@@ -270,7 +274,8 @@ public final class CreatureController extends EntityController implements ICreat
     public CreatureController(EntityId entityId, EntityData entityData, Creature creature, INavigationService navigationService,
             ITaskManager taskManager, IGameTimer gameTimer, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             ICreaturesController creaturesController, IEntityPositionLookup entityPositionLookup, IMapController mapController,
-            ILevelInfo levelInfo, IObjectsController objectsController, IShotsController shotsController, GameEventService gameEventService) {
+            ILevelInfo levelInfo, IObjectsController objectsController, IShotsController shotsController,
+            GameEventService gameEventService, ServerEventDispatcher serverEvents) {
         super(entityId, entityData, objectsController, mapController);
         this.navigationService = navigationService;
         this.taskManager = taskManager;
@@ -282,6 +287,7 @@ public final class CreatureController extends EntityController implements ICreat
         this.levelInfo = levelInfo;
         this.shotsController = shotsController;
         this.gameEventService = gameEventService;
+        this.serverEvents = serverEvents;
         this.stateMachine = new DefaultStateMachine<>(this) {
             @Override
             public void changeState(CreatureState newState) {
@@ -331,6 +337,11 @@ public final class CreatureController extends EntityController implements ICreat
         // its target, wherever it is (0x45EC80)
         if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
                 && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
+
+            // DKII delivers fear before escape, but skips an already active escape.
+            if (!stateMachine.isInState(CreatureState.FLEE)) {
+                serverEvents.publishNow(ServerEvents.CREATURE_AFRAID, new CreatureEvent(entityId));
+            }
 
             // Fighters no longer flee from DHeart, our own one that still stands
             IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;

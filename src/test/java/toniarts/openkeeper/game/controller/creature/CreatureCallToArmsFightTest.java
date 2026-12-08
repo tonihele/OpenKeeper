@@ -43,6 +43,7 @@ import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -123,7 +124,7 @@ class CreatureCallToArmsFightTest {
                 (object, method, args) -> method.getName().equals("getPlayer") ? new Keeper(false, (Short) args[0]) : null);
         return new CreatureController(creature, entityData, CreatureSleepFixtures.sleeper(9),
                 proxy(INavigationService.class, "findPath", new DefaultGraphPath<>()), null, () -> 0,
-                settings, creaturesController, lookup, null, levelInfo, null, null, null);
+                settings, creaturesController, lookup, null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     @SuppressWarnings("unchecked")

@@ -45,6 +45,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -129,7 +130,7 @@ class HornedReaperHuntTest {
 
         return new CreatureController(reaper, entityData, reaperDefinition, navigationService, null, () -> 0,
                 Map.of(), creaturesController, lookup, null, levelInfo, null, null,
-                proxy(GameEventService.class, (method, args) -> null));
+                proxy(GameEventService.class, (method, args) -> null), ServerEventFixtures.startedDispatcher());
     }
 
     @FunctionalInterface

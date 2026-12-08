@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.SpellTargetFixtures;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -134,7 +135,7 @@ class CreatureTurncoatAllegianceTest {
         INavigationService navigationService = proxy(INavigationService.class, (method, args) -> "isReachable".equals(method));
 
         return new CreatureController(entity, entityData, SpellTargetFixtures.creature((short) 1), navigationService, null, null, Map.of(),
-                creaturesController, entityPositionLookup, null, levelInfo, null, null, null);
+                creaturesController, entityPositionLookup, null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
     private static ICreatureController creatureController(EntityId entity) {

@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -150,7 +151,7 @@ class CreatureNoWorkAngerTest {
         fighter.getAttributes().setAngerNoWork((short) 50);
 
         new CreatureController(entityId, entityData, fighter, navigationService, null, null, Map.of(),
-                null, null, mapController, null, null, null, null).navigateToRandomPointInCombatPit();
+                null, null, mapController, null, null, null, null, ServerEventFixtures.startedDispatcher()).navigateToRandomPointInCombatPit();
 
         assertEquals(50 / 4, entityData.getComponent(entityId, CreatureMood.class).noWork);
         assertTrue(pit.isFightingTile(entityData.getComponent(entityId, Navigation.class).target));
@@ -185,7 +186,7 @@ class CreatureNoWorkAngerTest {
             default -> throw new UnsupportedOperationException(method.getName());
         });
         return new CreatureController(entityId, entityData, mistress, null, taskManager, () -> gameTime, Map.of(),
-                null, null, null, null, null, null, null);
+                null, null, null, null, null, null, null, ServerEventFixtures.startedDispatcher());
     }
 
 }

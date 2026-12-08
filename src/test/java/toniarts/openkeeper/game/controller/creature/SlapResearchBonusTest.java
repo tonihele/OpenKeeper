@@ -31,6 +31,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.game.event.ServerEventFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -87,7 +88,7 @@ class SlapResearchBonusTest {
                 CreatureSleepFixtures.variable(MiscType.INCREASED_WORK_RATE_PECENTAGE_FROM_SLAPPING, 50));
 
         CreatureController controller = new CreatureController(entity, entityData, null,
-                null, null, () -> time, settings, null, null, null, levelInfo, null, null, null);
+                null, null, () -> time, settings, null, null, null, levelInfo, null, null, null, ServerEventFixtures.startedDispatcher());
         return controller.getResearchPerTick();
     }
 
