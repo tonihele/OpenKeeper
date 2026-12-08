@@ -32,6 +32,7 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
@@ -79,6 +80,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private static final int FIRE_EFFECT_ID = 262;
     /**
+     * The "Horney Eye Glow Effect" at the Horned Reaper's head point
+     */
+    private static final int EYE_GLOW_EFFECT_ID = 241;
+    /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
      */
@@ -95,6 +100,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private Node portalGemNode;
     private PortalGemEffect portalGemEffect;
     private PortalGemEffect fireEffect;
+    private PortalGemEffect eyeGlowEffect;
     private boolean markersRendered;
 
     private long nextInHandSound;
@@ -123,6 +129,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(OnFire.class);
+        components.add(AttackTarget.class);
         components.add(Death.class);
         return components;
     }
@@ -149,6 +156,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public void setSpatial(Spatial spatial) {
         clearPortalGemEffect();
         clearFireEffect();
+        clearEyeGlow();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -163,6 +171,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         digSound = SoundEngine.NO_HANDLE;
         clearPortalGemEffect();
         clearFireEffect();
+        clearEyeGlow();
         super.cleanup();
     }
 
@@ -206,6 +215,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         markersRendered = false;
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
+        updateEyeGlow(tpf);
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
         if (currentState == Creature.AnimationType.IN_HAND) {
@@ -285,10 +295,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
 
-    /** Supplies the level definitions for the carried portal gem's sparkles and the fire. */
+    /** Supplies the level definitions for the carried portal gem's sparkles, the fire and the eye glow. */
     public void setEffectManager(EffectManagerState effectManager) {
         clearPortalGemEffect();
         clearFireEffect();
+        clearEyeGlow();
         this.effectManager = effectManager;
     }
 
@@ -348,6 +359,37 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    /**
+     * The Horned Reaper's eyes glow while it has something to attack. DK II has
+     * the head point (7000) and the effect in its data but never starts it
+     */
+    private void updateEyeGlow(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)
+                || getEntity().get(AttackTarget.class) == null || getEntity().get(Death.class) != null) {
+            clearEyeGlow();
+            return;
+        }
+        if (eyeGlowEffect == null) {
+            if (effectManager.getKwdFile().getEffect(EYE_GLOW_EFFECT_ID) == null) {
+                return;
+            }
+            eyeGlowEffect = new PortalGemEffect(effectManager, EYE_GLOW_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            eyeGlowEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(eyeGlowEffect);
+        }
+        eyeGlowEffect.advance(tpf);
+    }
+
+    private void clearEyeGlow() {
+        if (eyeGlowEffect != null) {
+            eyeGlowEffect.clear();
+            eyeGlowEffect.removeFromParent();
+            eyeGlowEffect = null;
+        }
+    }
+
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
         if (markersRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
@@ -365,6 +407,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                     && AnimationLoader.getControlPoint(root, id, firePoint) != null; id++) {
                 fireEffect.request(root.localToWorld(firePoint, firePoint));
             }
+        }
+        Vector3f eyes = eyeGlowEffect != null
+                ? AnimationLoader.getControlPoint(root, ControlPointType.REAPER_HEAD.getFirstId(), new Vector3f()) : null;
+        if (eyes != null) {
+            eyeGlowEffect.request(root.localToWorld(eyes, eyes));
         }
         if (portalGemEffect == null) {
             return;
