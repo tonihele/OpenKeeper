@@ -137,7 +137,8 @@ class CreatureEyeGlowTest {
 
     private PortalGemEffect eyeGlow() {
         for (Spatial child : model.getChildren()) {
-            if (child instanceof PortalGemEffect effect) {
+            // Effect 241, the other emitters (such as the Horned Reaper's feet) aren't the glow
+            if (child instanceof PortalGemEffect effect && "Horney Eye Glow Effect".equals(effect.getName())) {
                 return effect;
             }
         }
