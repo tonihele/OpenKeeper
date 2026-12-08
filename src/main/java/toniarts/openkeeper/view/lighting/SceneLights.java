@@ -27,11 +27,11 @@ import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.image.ColorSpace;
 import com.jme3.util.BufferUtils;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.nio.ByteBuffer;
 import java.nio.FloatBuffer;
 import java.util.List;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 
@@ -56,7 +56,7 @@ import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
  */
 public final class SceneLights {
 
-    private static final Logger logger = Logger.getLogger(SceneLights.class.getName());
+    private static final Logger logger = System.getLogger(SceneLights.class.getName());
 
     /**
      * Most lights the data texture holds; must match {@code DK_MAX_LIGHTS} in
