@@ -72,7 +72,7 @@ public enum GameEventType {
 
     // Shots and spells
     /**
-     * The subject is a shot type or a keeper spell
+     * The subject is a shot type, keeper spell or creature spell
      */
     SHOT_LAUNCH,
     /**
@@ -175,5 +175,11 @@ public enum GameEventType {
     DUNGEON_HEART_OPENING,
     
     /** A chicken was killed by health depletion; the subject is its object type. */
-    CHICKEN_KILLED
+    CHICKEN_KILLED,
+
+    /** A trap was destroyed by health depletion; the subject is its trap type. */
+    TRAP_DESTROYED,
+
+    /** A possessed worker tried to dig solid rock that cannot be mined. */
+    POSSESSED_DIG_BLOCKED
 }
