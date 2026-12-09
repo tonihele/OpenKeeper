@@ -14,8 +14,15 @@ jobs:
 
     runs-on: ubuntu-latest
 
+    env:
+      # Only set in this repository, pull requests from forks build without it and skip the coverage upload
+      DEEPSOURCE_DSN: ${{ secrets.DEEPSOURCE_DSN }}
+
     steps:
     - uses: actions/checkout@v7
+      with:
+        # DeepSource matches the coverage to the commit it analyzes, which is the head of a pull request
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
     - name: Set up JDK
       uses: actions/setup-java@v6
       with:
@@ -24,6 +31,11 @@ jobs:
     - uses: Trass3r/setup-cpp@master
     - name: Build with Gradle
       run: ./gradlew build
+    - name: Report the test coverage to DeepSource
+      if: env.DEEPSOURCE_DSN != ''
+      run: |
+        curl https://deepsource.io/cli | sh
+        ./bin/deepsource report --analyzer test-coverage --key java --value-file ./build/reports/jacoco/test/jacocoTestReport.xml
     - uses: actions/upload-artifact@v7
       with:
         name: distribution
