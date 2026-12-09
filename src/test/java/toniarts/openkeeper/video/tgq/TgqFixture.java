@@ -27,8 +27,8 @@ import java.nio.charset.StandardCharsets;
 public final class TgqFixture {
 
     public static final String EOB = "10";
-    public static final String[] LUMA_DC = {"100", "00", "01", "101", "110", "1110", "11110", "111110", "1111110"};
-    public static final String[] CHROMA_DC = {"00", "01", "10", "110", "1110", "11110", "111110", "1111110", "11111110"};
+    private static final String[] LUMA_DC = {"100", "00", "01", "101", "110", "1110", "11110", "111110", "1111110"};
+    private static final String[] CHROMA_DC = {"00", "01", "10", "110", "1110", "11110", "111110", "1111110", "11111110"};
 
     private TgqFixture() {
     }
@@ -63,7 +63,7 @@ public final class TgqFixture {
     }
 
     /** Turns a bit string into the little endian 32 bit words the bit reader expects. */
-    public static byte[] pack(String bitString) {
+    public static byte[] packBits(String bitString) {
         StringBuilder sb = new StringBuilder(bitString);
         while (sb.length() % 32 != 0) {
             sb.append('0');
@@ -77,7 +77,7 @@ public final class TgqFixture {
     }
 
     public static ByteBuffer videoFrame(int width, int height, int quantizer, String bitString) {
-        byte[] data = pack(bitString);
+        byte[] data = packBits(bitString);
         ByteBuffer buf = ByteBuffer.allocate(8 + data.length).order(ByteOrder.LITTLE_ENDIAN);
         buf.putShort((short) width).putShort((short) height).put((byte) quantizer).put(new byte[3]).put(data);
         buf.rewind();

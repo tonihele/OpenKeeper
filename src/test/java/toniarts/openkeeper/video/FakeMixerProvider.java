@@ -45,7 +45,7 @@ public final class FakeMixerProvider extends MixerProvider {
     /** When set, the mixer reports that it cannot play anything. */
     static final AtomicBoolean UNAVAILABLE = new AtomicBoolean();
     /** Milliseconds getting a line takes, a real sound card is not instant. */
-    static volatile long openDelay;
+    static volatile long openDelay = 0;
 
     /** Recorded state of one opened line. */
     static final class FakeLine {

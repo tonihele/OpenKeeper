@@ -107,7 +107,6 @@ class PlayerInteractionStateTest {
     static final class EntityView extends PlayerEntityViewState {
 
         private final Node root = new Node("Entities");
-        private IEntityViewControl victim;
 
         private EntityView() {
             super(null, null, null, (short) 0, null, null);
@@ -121,7 +120,7 @@ class PlayerInteractionStateTest {
 
         @Override
         public IEntityViewControl getTortureVictimOn(Point tile) {
-            return CENTRE.equals(tile) ? victim : null;
+            return null;
         }
 
         @Override
@@ -404,15 +403,15 @@ class PlayerInteractionStateTest {
 
         if (stats != null) {
             boolean visible = stats.isVisible();
-            key((Integer) Settings.Setting.TOGGLE_PLAYER_INFORMATION.getDefaultValue(), true);
+            key((int) Settings.Setting.TOGGLE_PLAYER_INFORMATION.getDefaultValue(), true);
             assertNotEquals(visible, stats.isVisible());
-            key((Integer) Settings.Setting.TOGGLE_PLAYER_INFORMATION.getDefaultValue(), true);
+            key((int) Settings.Setting.TOGGLE_PLAYER_INFORMATION.getDefaultValue(), true);
             assertEquals(visible, stats.isVisible());
         }
 
-        key((Integer) Settings.Setting.TOGGLE_GUI.getDefaultValue(), true);
+        key((int) Settings.Setting.TOGGLE_GUI.getDefaultValue(), true);
         game.headless.update();
-        key((Integer) Settings.Setting.TOGGLE_GUI.getDefaultValue(), true);
+        key((int) Settings.Setting.TOGGLE_GUI.getDefaultValue(), true);
         game.headless.update();
         key(KeyInput.KEY_RCONTROL, true);
         key(KeyInput.KEY_RMENU, true);

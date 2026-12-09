@@ -218,7 +218,7 @@ class SelectionHandlerTest {
         float[] lean = {0.5f, 0.5f, 0.5f};
         boolean[] solid = {true};
         TerrainDeformer deformer = new TerrainDeformer(8, 8,
-                (x, y) -> new TerrainDeformer.TileShape(solid[0], 0.25f, 0.125f, lean, lean));
+                (x, y) -> new TerrainDeformer.TileShape(solid[0], 0.25f, 0.125f, lean, lean)); // skipcq: JAVA-W1035 the shape follows solid[0], which the test changes
         handler.deformer = deformer;
         handler.setPos(new Vector2f(3, 3));
         handler.updateSelectionBox();

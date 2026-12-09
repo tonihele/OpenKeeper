@@ -155,7 +155,7 @@ class TgqFrameTest {
     void signHelpers() {
         assertEquals(5, TgqFrame.toSigned(5, 0));
         assertEquals(-5, TgqFrame.toSigned(5, 1));
-        assertEquals(-3, TgqFrame.twosSigned(new BitReader(ByteBuffer.wrap(pack("11111101")).order(java.nio.ByteOrder.LITTLE_ENDIAN)), 8));
+        assertEquals(-3, TgqFrame.twosSigned(new BitReader(ByteBuffer.wrap(packBits("11111101")).order(java.nio.ByteOrder.LITTLE_ENDIAN)), 8));
     }
 
     @Test

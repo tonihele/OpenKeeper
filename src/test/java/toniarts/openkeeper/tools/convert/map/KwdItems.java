@@ -191,6 +191,24 @@ final class KwdItems {
     /**
      * Creature, without the extra bytes the newer files have
      */
+    /** The attacks, the jobs and the hated jobs of a creature */
+    private static void creatureAttacksAndJobs(KwdBytes w) {
+        w.fixed(1f).fixed(2f);
+        for (int i = 0; i < 3; i++) {
+            w.fixed(1f).fixed(2f).fixed(3f).u8(1).u8(i == 0 ? 1 : 0).u8(3).u8(4).fixed(1f).u8(5).u8(6).u8(i == 2 ? 0 : 20 + i).u8(i + 1);
+        }
+        for (int i = 0; i < 4; i++) {
+            w.u8(1).u8(10 + i);
+        }
+        for (int i = 0; i < 8; i++) {
+            w.i32(1).u16(5).u16(6).u8(7).u8(8).u8(9).u8(10);
+        }
+        w.i32(1).i32(2);
+        for (int i = 0; i < 3; i++) {
+            w.i32(1).u16(5).u16(6);
+        }
+    }
+
     static byte[] creatureFields(String name, int creatureId, long flags, int attraction1, int attraction2, KwdBytes walkArt) {
         KwdBytes w = new KwdBytes().str(name, 32).zeros(84);
         w.bytes(walkArt.toBytes());
@@ -206,20 +224,7 @@ final class KwdItems {
         // Attractions: type, first, second
         w.i32(attraction1).u16(7).u16(9);
         w.i32(attraction2).u16(0x12).u16(0x01);
-        w.fixed(1f).fixed(2f);
-        for (int i = 0; i < 3; i++) {
-            w.fixed(1f).fixed(2f).fixed(3f).u8(1).u8(i == 0 ? 1 : 0).u8(3).u8(4).fixed(1f).u8(5).u8(6).u8(i == 2 ? 0 : 20 + i).u8(i + 1);
-        }
-        for (int i = 0; i < 4; i++) {
-            w.u8(1).u8(10 + i);
-        }
-        for (int i = 0; i < 8; i++) {
-            w.i32(1).u16(5).u16(6).u8(7).u8(8).u8(9).u8(10);
-        }
-        w.i32(1).i32(2);
-        for (int i = 0; i < 3; i++) {
-            w.i32(1).u16(5).u16(6);
-        }
+        creatureAttacksAndJobs(w);
         w.fixed(1f).fixed(2f).fixed(3f);
         w.fixed(0.5f).fixed(0.75f).fixed(1f).i32(1).fixed(1.2f).fixed(2f).fixed(3f).fixed(4f).i32(60).i32(120);
         w.fixed(1f).fixed(2f).fixed(3f).fixed(4f).fixed(5f).fixed(6f).i32(1).i32(2).u16(25).u16(2);
