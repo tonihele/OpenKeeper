@@ -91,29 +91,29 @@ public final class PlayerStatsControl {
     }
 
     /**
-     * Get how many times each creature type has been slapped
+     * Get how many times each creature type (by creature ID) has been slapped
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getSlaps() {
+    public Map<Short, Integer> getSlaps() {
         return Collections.unmodifiableMap(slapsMap);
     }
 
     /**
-     * Get how many times each creature type has been picked up
+     * Get how many times each creature type (by creature ID) has been picked up
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getPickUps() {
+    public Map<Short, Integer> getPickUps() {
         return Collections.unmodifiableMap(pickUpsMap);
     }
 
     /**
-     * Get how many times each creature type has been dropped
+     * Get how many times each creature type (by creature ID) has been dropped
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getDrops() {
+    public Map<Short, Integer> getDrops() {
         return Collections.unmodifiableMap(dropsMap);
     }
 
