@@ -870,9 +870,13 @@ public final class CreaturesController implements ICreaturesController {
 
     public int getAngryCreatureCount(short playerId, short creatureId) {
         int count = 0;
+        IPlayerController player = gameController.getPlayerController(playerId);
+        if (player == null) {
+            return count;
+        }
 
         // The player's record already has the living creatures by type, no need to search the entities for them
-        for (Map.Entry<Creature, Set<EntityId>> creatures : gameController.getPlayerController(playerId).getCreatureControl().getTypes().entrySet()) {
+        for (Map.Entry<Creature, Set<EntityId>> creatures : player.getCreatureControl().getTypes().entrySet()) {
             Creature creature = creatures.getKey();
             if ((creatureId != 0 && creature.getCreatureId() != creatureId)
                     || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
