@@ -31,7 +31,6 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
-import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
@@ -64,8 +63,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * {@link #fire(TriggerGeneric.TargetType, int, int)} when they notice the
  * thing happening.
  * <p>
- * Based on the Dungeon Keeper II v1.70 behaviour described in
- * trigger_system_design_paper.md.
+ * Based on the Dungeon Keeper II v1.70 behaviour.
  *
  * @author ArchDemon
  */
@@ -154,13 +152,9 @@ public class TriggerControl extends Control {
      * The repeat is the one of the parent condition (or of the root chain for
      * the top level). Any value but 1 (0, 2, 10, 255...) means that the actions
      * run on every walk during which the parent holds. The original has a
-     * routine that counts the repeat down and disables the condition at 0
-     * (DKII.EXE 0x508640), but its callers only run it when the walk of the
-     * condition's children returns non-zero, and the walks always return 0
-     * (0x4C79A0 player, 0x49A980 creature, 0x518150 level, 0x4A3E90 and
-     * 0x4B0CC0; the event dispatchers 0x4C7A50, 0x49AA30 and 0x4A3F50 gate it
-     * the same way). So "do it 10 times" in a map is really "do it all the
-     * time", for the events too. We do what the original does.
+     * routine that was meant to count the repeat down and disable the
+     * condition, but nothing ever calls it, so "do it 10 times" in a map is
+     * really "do it all the time". We do what the original does.
      *
      * @param container the parent whose children are walked
      * @param repeat the repeat for the actions directly under the container
