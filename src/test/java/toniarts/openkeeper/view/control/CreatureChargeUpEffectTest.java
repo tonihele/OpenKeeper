@@ -27,6 +27,8 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
@@ -71,7 +73,7 @@ class CreatureChargeUpEffectTest {
         control.update(0.05f);
         assertNull(chargeUp());
 
-        data.setComponent(id, new CastShot((short) 1, id, 5, 10));
+        data.setComponent(id, new CastShot((short) 13, id, 5, 10));
         control.update(0.05f);
         PortalGemEffect chargeUp = chargeUp();
         assertNotNull(chargeUp);
@@ -95,7 +97,7 @@ class CreatureChargeUpEffectTest {
 
     @Test
     void chargeUpIsHandSized() {
-        data.setComponent(id, new CastShot((short) 1, id, 5, 10));
+        data.setComponent(id, new CastShot((short) 13, id, 5, 10));
         control.update(0.05f);
         model.updateGeometricState();
         control.controlRender(null, null);
@@ -111,13 +113,39 @@ class CreatureChargeUpEffectTest {
         }
     }
 
+    @ParameterizedTest
+    @CsvSource({
+        "1, Fire Flame Effect, 1",
+        "3, Frost Ball, 0.1",
+        "10, Vampire Drain Charge., 0.25",
+        "4, Lightning charge up effect, 0.25",
+        "13, Charge up Effect spiral, 0.025"})
+    void spellChargesUpWithItsOwnEffectAtItsOwnSize(short spellId, String effectName, float sizeFactor) {
+        data.setComponent(id, new CastShot(spellId, id, 5, 10));
+        control.update(0.05f);
+        model.updateGeometricState();
+        control.controlRender(null, null);
+        control.update(0.05f);
+        PortalGemEffect chargeUp = chargeUp();
+        assertEquals(effectName, chargeUp.getName());
+        assertEquals(2, chargeUp.getNumVisibleParticles());
+
+        // The element is 0.1 to 0.15 across in the fixture
+        for (Particle particle : chargeUp.getParticles()) {
+            if (particle.life > 0) {
+                assertTrue(particle.size >= 0.1f * sizeFactor - 0.0001f && particle.size <= 0.15f * sizeFactor + 0.0001f,
+                        "size " + particle.size);
+            }
+        }
+    }
+
     @Test
     void creatureWithoutTheLaunchPointShowsNoChargeUp() {
 
         // The Elven Archer has its head on 3001 and no 3000
         animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 3000, null);
         animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 3001, "0 0");
-        data.setComponent(id, new CastShot((short) 1, id, 5, 10));
+        data.setComponent(id, new CastShot((short) 13, id, 5, 10));
         control.update(0.05f);
         model.updateGeometricState();
         control.controlRender(null, null);

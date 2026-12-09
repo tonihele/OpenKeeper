@@ -57,6 +57,7 @@ import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
+import toniarts.openkeeper.tools.convert.map.CreatureSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.AssetUtils;
@@ -90,6 +91,29 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * spiral fits the hand
      */
     private static final float CHARGE_UP_SIZE_FACTOR = 0.025f;
+    /**
+     * The "Fire Flame Effect" DK II gives off around a burning creature
+     * (0x48E160), here the charge up of the fire spells. Already hand sized
+     */
+    private static final int FIRE_CHARGE_UP_EFFECT_ID = 88;
+    /**
+     * The "Frost Ball", never started by DK II, here the charge up of Freeze.
+     * Its elements fly tiles away, at a tenth they stay around the hand
+     */
+    private static final int FREEZE_CHARGE_UP_EFFECT_ID = 27;
+    private static final float FREEZE_CHARGE_UP_SIZE_FACTOR = 0.1f;
+    /**
+     * The "Vampire Drain Charge.", never started by DK II, here the charge up
+     * of Drain. Its element is 0.55 tiles across, a quarter fits the hand
+     */
+    private static final int DRAIN_CHARGE_UP_EFFECT_ID = 135;
+    /**
+     * The "Lightning charge up effect" DK II plays when the Lightning shot is
+     * made, here also its charge up. Its elements are 0.7 tiles across, a
+     * quarter fits the hand
+     */
+    private static final int LIGHTNING_CHARGE_UP_EFFECT_ID = 283;
+    private static final float QUARTER_SIZE_FACTOR = 0.25f;
     /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
@@ -369,22 +393,48 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     /**
      * A casting creature charges its spell up at its hand, the first launch
      * point, from the start of the cast until the shot leaves. DK II has the
-     * point and the effect but never starts it
+     * point and the effects but never shows a charge up, and no data links a
+     * spell to one. Which spell gets which effect is OpenKeeper's choice, by
+     * the shot of the spell: fire for the Fireball and the Firebombs, the
+     * frost, drain and lightning effects for Freeze, Drain and Lightning, and
+     * the spiral for the others
      */
     private void updateChargeUpEffect(float tpf) {
+        CastShot castShot = getEntity().get(CastShot.class);
         if (!(spatial instanceof Node node) || effectManager == null
-                || getEntity().get(CastShot.class) == null || getEntity().get(Death.class) != null
+                || castShot == null || getEntity().get(Death.class) != null
                 || currentState == Creature.AnimationType.DEATH_POSE
                 || currentState == Creature.AnimationType.IN_HAND) {
             clearChargeUpEffect();
             return;
         }
         if (chargeUpEffect == null) {
-            if (effectManager.getKwdFile().getEffect(CHARGE_UP_EFFECT_ID) == null) {
+            CreatureSpell spell = effectManager.getKwdFile().getCreatureSpellById(castShot.creatureSpellId);
+            int effectId = CHARGE_UP_EFFECT_ID;
+            float sizeFactor = CHARGE_UP_SIZE_FACTOR;
+            switch (spell != null ? spell.getShotTypeId() : 0) {
+                case 1, 16, 56 -> {
+                    effectId = FIRE_CHARGE_UP_EFFECT_ID;
+                    sizeFactor = 1;
+                }
+                case 8 -> {
+                    effectId = FREEZE_CHARGE_UP_EFFECT_ID;
+                    sizeFactor = FREEZE_CHARGE_UP_SIZE_FACTOR;
+                }
+                case 42 -> {
+                    effectId = DRAIN_CHARGE_UP_EFFECT_ID;
+                    sizeFactor = QUARTER_SIZE_FACTOR;
+                }
+                case 30 -> {
+                    effectId = LIGHTNING_CHARGE_UP_EFFECT_ID;
+                    sizeFactor = QUARTER_SIZE_FACTOR;
+                }
+            }
+            if (effectManager.getKwdFile().getEffect(effectId) == null) {
                 return;
             }
-            chargeUpEffect = new PortalGemEffect(effectManager, CHARGE_UP_EFFECT_ID);
-            chargeUpEffect.setSizeFactor(CHARGE_UP_SIZE_FACTOR);
+            chargeUpEffect = new PortalGemEffect(effectManager, effectId);
+            chargeUpEffect.setSizeFactor(sizeFactor);
             // Animation changes hide model children; this attachment must survive them.
             chargeUpEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
             node.attachChild(chargeUpEffect);

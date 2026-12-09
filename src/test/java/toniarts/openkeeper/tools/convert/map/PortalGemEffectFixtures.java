@@ -10,6 +10,7 @@ import com.jme3.util.BufferUtils;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import toniarts.openkeeper.utils.Color;
 
 /** Synthetic definitions and texture for carrier-effect regression tests. */
@@ -24,6 +25,9 @@ public final class PortalGemEffectFixtures {
         Effect chargeUp = effect("Charge up Effect spiral");
         chargeUp.setLowerHeightLimit(290);
         chargeUp.setUpperHeightLimit(310);
+        Map<Integer, Effect> effects = Map.of(257, effect, 262, effect, 211, chargeUp,
+                88, effect("Fire Flame Effect"), 27, effect("Frost Ball"),
+                135, effect("Vampire Drain Charge."), 283, effect("Lightning charge up effect"));
         ArtResource art = new ArtResource();
         art.setName("TestGemTexture");
         art.setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
@@ -41,8 +45,21 @@ public final class PortalGemEffectFixtures {
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     // The fire on a burning creature (262) is made the same way
-                    case "getEffect" -> (int) args[0] == 257 || (int) args[0] == 262 ? effect
-                            : (int) args[0] == 211 ? chargeUp : null;
+                    case "getEffect" -> effects.get((int) args[0]);
+
+                    // The spells cast the shots they have in the data: 1 Warlock Fireball, 3 Mistress Freeze,
+                    // 4 Mistress Lightning, 10 Drain and 13 Haste Creature
+                    case "getCreatureSpellById" -> {
+                        CreatureSpell spell = new CreatureSpell();
+                        spell.setShotTypeId(switch ((short) args[0]) {
+                            case 1 -> (short) 1;
+                            case 3 -> (short) 8;
+                            case 4 -> (short) 30;
+                            case 10 -> (short) 42;
+                            default -> (short) 6;
+                        });
+                        yield spell;
+                    }
                     case "getEffectElement" -> (int) args[0] == 444 ? element : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });

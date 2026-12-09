@@ -20,7 +20,8 @@ import toniarts.openkeeper.utils.AssetUtils;
 /**
  * Native marker-driven effect, made at model points each time the model is
  * drawn (DKII.EXE 0x5A3AA0): 257 for the carried portal gem, or 262 at the
- * fire points of a burning creature. 211 follows a casting creature's hand.
+ * fire points of a burning creature. The charge up of a spell follows a
+ * casting creature's hand.
  * Particles outlive and trail the carrier.
  */
 public final class PortalGemEffect extends EffectParticleEmitter {
@@ -108,7 +109,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
                 float horizontal = random(element.getMinSpeedXy(), element.getMaxSpeedXy()) * 1.25f;
                 particle.velocity.set(-FastMath.sin(angle) * horizontal,
                         random(element.getMinSpeedYz(), element.getMaxSpeedYz()) * 1.25f,
-                        FastMath.cos(angle) * horizontal);
+                        FastMath.cos(angle) * horizontal).multLocal(sizeFactor);
                 particle.life = particle.startlife = FastMath.nextRandomInt(element.getMinHp(), element.getMaxHp()) / STEPS_PER_SECOND;
                 var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1),
                         random(element.getMinScale(), element.getMaxScale()) * sizeFactor);
@@ -120,9 +121,9 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     }
 
     /**
-     * Scales the effect made from now on, the size of its elements and how far
-     * from the point they start, for an effect whose data size doesn't fit the
-     * point it is shown at
+     * Scales the effect made from now on, the size of its elements, how far
+     * from the point they start and how fast they leave it, for an effect
+     * whose data size doesn't fit the point it is shown at
      *
      * @param sizeFactor the factor, 1 for the size in the data
      */
