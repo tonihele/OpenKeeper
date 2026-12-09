@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.controller;
 
-import com.badlogic.gdx.ai.pfa.GraphPath;
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;

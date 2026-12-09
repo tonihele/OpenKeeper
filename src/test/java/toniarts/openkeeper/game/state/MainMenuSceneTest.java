@@ -117,11 +117,6 @@ class MainMenuSceneTest {
         Settings.getInstance().setSetting(Settings.Setting.USE_CURSORS, useCursors);
     }
 
-    @SuppressWarnings("unchecked")
-    private Collection<Object> states() throws ReflectiveOperationException {
-        return (Collection<Object>) HeadlessApp.get(AppStateManager.class, stateManager, "states");
-    }
-
     private Node rootNode() {
         return menu.headless.app().getRootNode();
     }

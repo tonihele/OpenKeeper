@@ -505,12 +505,6 @@ class VisualEffectTest {
         assertEquals(0, ((Node) root.getChild("Gold value 9")).getQuantity());
     }
 
-    private boolean isSolid(int x, int z) throws ReflectiveOperationException {
-        Method solid = EffectManagerState.class.getDeclaredMethod("isSolidEffectTile", int.class, int.class);
-        solid.setAccessible(true);
-        return (boolean) solid.invoke(state, x, z);
-    }
-
     private static Vector3f tileCentre(int x, int y) {
         return toniarts.openkeeper.utils.WorldUtils.pointToVector3f(new toniarts.openkeeper.utils.Point(x, y));
     }

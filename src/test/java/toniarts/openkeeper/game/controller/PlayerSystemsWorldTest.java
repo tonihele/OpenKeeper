@@ -18,7 +18,6 @@ package toniarts.openkeeper.game.controller;
 
 import com.simsilica.es.EntityId;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;

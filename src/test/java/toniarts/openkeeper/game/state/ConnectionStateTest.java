@@ -25,7 +25,6 @@ import java.util.function.BooleanSupplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.api.Timeout;
 import toniarts.openkeeper.HeadlessApp;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -51,25 +50,6 @@ class ConnectionStateTest {
     @AfterEach
     void tearDown() {
         headless.close();
-    }
-
-    private static int freePort() throws java.io.IOException {
-        try (java.net.ServerSocket socket = new java.net.ServerSocket(0)) {
-            return socket.getLocalPort();
-        }
-    }
-
-    private boolean runUntil(BooleanSupplier condition) throws InterruptedException {
-        long end = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
-        while (System.nanoTime() < end) {
-            stateManager.update(0.05f);
-            headless.runQueuedTasks();
-            if (condition.getAsBoolean()) {
-                return true;
-            }
-            Thread.sleep(20);
-        }
-        return false;
     }
 
     /** A connection that is not started, as the state manager would hold it */

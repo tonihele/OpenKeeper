@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.state.lobby;
 
-import com.jme3.app.state.AppState;
 import com.jme3.app.state.AppStateManager;
 import java.util.ArrayList;
 import java.util.Collection;

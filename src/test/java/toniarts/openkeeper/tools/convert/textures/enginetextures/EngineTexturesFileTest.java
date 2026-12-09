@@ -17,11 +17,8 @@
 package toniarts.openkeeper.tools.convert.textures.enginetextures;
 
 import java.awt.image.BufferedImage;
-import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.IOException;
-import java.nio.ByteBuffer;
-import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -37,12 +34,6 @@ class EngineTexturesFileTest {
 
     private static Path archive(Path dir, String... names) throws IOException {
         return EngineTextureArchiveBuilder.write(dir.resolve("textures.dat"), names);
-    }
-
-    private static byte[] concat(byte[] a, byte[] b) {
-        byte[] r = java.util.Arrays.copyOf(a, a.length + b.length);
-        System.arraycopy(b, 0, r, a.length, b.length);
-        return r;
     }
 
     @Test

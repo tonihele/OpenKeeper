@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.tools.convert.map;
 
-import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.nio.file.Path;
@@ -43,67 +42,6 @@ class KwdModelAccessorsTest {
     @BeforeAll
     static void load() throws Exception {
         kwd = KwdFixtureWorld.write(base);
-    }
-
-    private static List<Object> parsed() {
-        List<Object> objects = new ArrayList<>();
-        objects.addAll(kwd.getTerrainList());
-        objects.addAll(kwd.getRooms());
-        objects.addAll(kwd.getDoors());
-        objects.addAll(kwd.getTraps());
-        objects.addAll(kwd.getKeeperSpells());
-        objects.addAll(kwd.getCreatureList());
-        objects.addAll(kwd.getObjectList());
-        objects.addAll(kwd.getShots());
-        objects.addAll(kwd.getEffects().values());
-        objects.addAll(kwd.getEffectElements().values());
-        objects.addAll(kwd.getPlayers().values());
-        objects.addAll(kwd.getTriggers().values());
-        objects.add(kwd.getCreatureSpellById((short) 9));
-        objects.add(kwd.getGameLevel());
-        objects.add(kwd.getMap());
-        objects.add(kwd.getMap().getTile(0, 0));
-        objects.addAll(kwd.getAvailabilities());
-        objects.addAll(kwd.getResearchOrder());
-        objects.addAll(kwd.getSacrifices());
-        objects.addAll(kwd.getPlayerAlliances());
-        objects.addAll(kwd.getVariables().values());
-        objects.addAll(kwd.getCreaturePool((short) 1).values());
-        objects.addAll(kwd.getCreatureStats(2).values());
-        objects.addAll(kwd.getCreatureFirstPersonStats().values());
-        for (Class<? extends Thing> type : List.of(Thing.Object.class, Thing.Trap.class, Thing.Door.class,
-                Thing.ActionPoint.class, Thing.NeutralCreature.class, Thing.GoodCreature.class, Thing.KeeperCreature.class,
-                Thing.HeroParty.class, Thing.DeadBody.class, Thing.EffectGenerator.class, Thing.Room.class, Thing.Camera.class)) {
-            objects.addAll(kwd.getThings(type));
-        }
-        objects.addAll(kwd.getThings(Thing.HeroParty.class).get(0).getHeroPartyMembers());
-        for (Creature creature : kwd.getCreatureList()) {
-            objects.add(creature.getAttributes());
-            for (Creature.AnimationType type : Creature.AnimationType.values()) {
-                if (creature.getAnimation(type) != null) {
-                    objects.add(creature.getAnimation(type));
-                }
-            }
-            objects.addAll(creature.getSpells());
-            objects.addAll(java.util.Arrays.asList(creature.getAttractions()));
-            objects.addAll(java.util.Arrays.asList(creature.getResistances()));
-            objects.addAll(java.util.Arrays.asList(creature.getHappyJobs()));
-            objects.addAll(java.util.Arrays.asList(creature.getAlternativeJobs()));
-        }
-        objects.add(kwd.getTerrain((short) 20).getSlabLight());
-        objects.add(kwd.getRoomById(5).getTorch());
-        objects.addAll(kwd.getGameLevel().getPaths());
-        return objects;
-    }
-
-    private static boolean isAccessor(Method m) {
-        if (!Modifier.isPublic(m.getModifiers()) || Modifier.isStatic(m.getModifiers()) || m.getParameterCount() != 0
-                || m.getDeclaringClass() == Object.class) {
-            return false;
-        }
-        String name = m.getName();
-        return name.startsWith("get") || name.startsWith("is") || name.equals("toString") || name.equals("hashCode")
-                || name.startsWith("has");
     }
 
     @Test

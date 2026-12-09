@@ -17,10 +17,8 @@
 package toniarts.openkeeper.view.selection;
 
 import com.jme3.math.Vector2f;
-import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
-import java.util.NoSuchElementException;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.utils.Point;

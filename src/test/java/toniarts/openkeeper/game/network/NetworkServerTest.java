@@ -16,8 +16,6 @@
  */
 package toniarts.openkeeper.game.network;
 
-import com.jme3.network.Client;
-import com.jme3.network.ClientStateListener;
 import com.jme3.network.kernel.KernelException;
 import com.jme3.network.serializing.Serializer;
 import com.jme3.network.serializing.SerializerRegistration;
@@ -30,15 +28,11 @@ import java.nio.file.Paths;
 import java.lang.reflect.Modifier;
 import java.util.Set;
 import java.util.TreeSet;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.TimeUnit;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
-import toniarts.openkeeper.game.network.session.AccountClientService;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -75,27 +69,5 @@ class NetworkServerTest {
         }
 
         assertTrue(missing.isEmpty(), "Components not registered in NetworkServer: " + missing);
-    }
-
-    private static NetworkServer startOnAFreePort() throws Exception {
-        // The free port is only probed, the server needs it and the three above it, and another socket (for example
-        // a client of an earlier round) can hold one of them, so a start that cannot bind is tried on another port
-        RuntimeException failure = null;
-        for (int attempt = 0; attempt < 5; attempt++) {
-            int port;
-            try (ServerSocket socket = new ServerSocket(0)) {
-                port = socket.getLocalPort();
-            }
-            NetworkServer server = new NetworkServer("Again", port);
-            try {
-                server.start();
-                return server;
-            } catch (KernelException ex) {
-                failure = ex;
-                server.close();
-                Serializer.setReadOnly(false);
-            }
-        }
-        throw failure;
     }
 }

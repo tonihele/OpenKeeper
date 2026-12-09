@@ -32,7 +32,6 @@ import static toniarts.openkeeper.game.controller.WorldHarness.CLAIMED;
 import static toniarts.openkeeper.game.controller.WorldHarness.KEEPER;
 import static toniarts.openkeeper.game.controller.WorldHarness.NEUTRAL;
 import static toniarts.openkeeper.game.controller.WorldHarness.RIVAL;
-import static toniarts.openkeeper.game.controller.WorldHarness.WALL;
 
 /**
  * Digging, mining and damaging the land

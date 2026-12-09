@@ -24,7 +24,6 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.player.PlayerManufactureControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
-import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.listener.PlayerListener;
 import toniarts.openkeeper.game.listener.PlayerResearchableEntityListener;
 import toniarts.openkeeper.game.listener.PlayerSpellListener;

@@ -88,16 +88,6 @@ class SFChunkTest {
         assertThrows(RuntimeException.class, () -> new SFFile(dir.resolve("none.sf2")));
     }
 
-    private static byte[] ascii(String s) {
-        return s.getBytes(StandardCharsets.US_ASCII);
-    }
-
-    private static byte[] concat(byte[] a, byte[] b) {
-        byte[] r = Arrays.copyOf(a, a.length + b.length);
-        System.arraycopy(b, 0, r, a.length, b.length);
-        return r;
-    }
-
     @Test
     void sampleHeaderRecord() throws IOException {
         ByteBuffer bb = le(46);

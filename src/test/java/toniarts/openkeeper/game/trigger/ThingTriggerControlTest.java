@@ -44,7 +44,6 @@ import toniarts.openkeeper.tools.convert.map.TriggerFixtures;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.ComparisonType;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

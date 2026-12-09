@@ -30,8 +30,6 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Assumptions;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -49,9 +47,7 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.trigger.TriggerGenericData;
 import toniarts.openkeeper.game.trigger.TriggerLoader;
-import toniarts.openkeeper.tools.convert.map.APPossessedCreatureEntersTriggerFixtures;
 import toniarts.openkeeper.tools.convert.map.APCongregateInTriggerFixtures;
-import toniarts.openkeeper.tools.convert.map.APTagAllOfTriggerFixtures;
 import toniarts.openkeeper.tools.convert.map.ActionPointFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -62,15 +58,11 @@ import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
-import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ActionPointTriggerControlTest {
-
-    private static final ActionPoint ACTION_POINT = actionPoint(1, 1, 2, 2);
 
     @Test
     @org.junit.jupiter.api.Tag("assets")
@@ -456,12 +448,6 @@ class ActionPointTriggerControlTest {
             return occupant;
         }
 
-        private void remove(Occupant occupant) {
-            spatialLookup.occupants.remove(occupant);
-            creatureControllers.remove(occupant.entityId);
-            possessedCreatures.values().removeIf(occupant.entityId::equals);
-        }
-
         private void possess(Occupant creature) {
             possessedCreatures.values().removeIf(creature.entityId::equals);
             possessedCreatures.put(creature.ownerId, creature.entityId);
@@ -471,14 +457,6 @@ class ActionPointTriggerControlTest {
             possessedCreatures.remove(creature.ownerId, creature.entityId);
         }
 
-        private void changeOwner(Occupant creature, short ownerId) {
-            boolean possessed = possessedCreatures.values().removeIf(creature.entityId::equals);
-            creature.ownerId = ownerId;
-            if (possessed) {
-                possessedCreatures.put(ownerId, creature.entityId);
-            }
-        }
-
         private ActionPointTriggerControl control() {
             return control(1);
         }
@@ -486,16 +464,6 @@ class ActionPointTriggerControlTest {
         private ActionPointTriggerControl control(int triggerId) {
             return new ActionPointTriggerControl(null, levelInfo, null, mapController,
                     creaturesController, triggerId, ap, spatialLookup.lookup);
-        }
-
-        private TriggerGenericData condition() {
-            return (TriggerGenericData) new TriggerLoader(kwd).load(1).getChild(0);
-        }
-
-        private boolean isActive() {
-            ActionPointTriggerControl control = control();
-            TriggerGenericData root = new TriggerLoader(kwd).load(1);
-            return control.isActive((TriggerGenericData) root.getChild(0));
         }
     }
 
@@ -595,38 +563,6 @@ class ActionPointTriggerControlTest {
                         default -> defaultValue(method.getReturnType());
                     });
             positionSystem = new PositionSystem(mapController, entityData, null, null, objectsController);
-        }
-
-        private EntityId addObject(short ownerId, short objectId, int x, int y) {
-            EntityId entityId = entityData.createEntity();
-            IObjectController controller = (IObjectController) Proxy.newProxyInstance(
-                    IObjectController.class.getClassLoader(), new Class<?>[]{IObjectController.class},
-                    (proxy, method, args) -> switch (method.getName()) {
-                        case "getOwnerId" -> entityData.getComponent(entityId, Owner.class).ownerId;
-                        case "getObjectId" -> entityData.getComponent(entityId, ObjectComponent.class).objectId;
-                        default -> defaultValue(method.getReturnType());
-                    });
-            objectControllers.put(entityId, controller);
-            entityData.setComponents(entityId, new Position(0, WorldUtils.pointToVector3f(x, y)),
-                    new Owner(ownerId, ownerId), new ObjectComponent(objectId, null));
-            return entityId;
-        }
-
-        private void move(EntityId entityId, int x, int y) {
-            entityData.setComponent(entityId, new Position(0, WorldUtils.pointToVector3f(x, y)));
-        }
-
-        private void setOwner(EntityId entityId, short ownerId) {
-            entityData.setComponent(entityId, new Owner(ownerId, ownerId));
-        }
-
-        private void remove(EntityId entityId) {
-            entityData.removeEntity(entityId);
-            objectControllers.remove(entityId);
-        }
-
-        private void tick() {
-            positionSystem.processTick(0.25f);
         }
 
         private static IMapTileInformation tile(IMapTileInformation[][] tiles, int x, int y) {

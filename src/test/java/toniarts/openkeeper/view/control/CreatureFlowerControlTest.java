@@ -16,13 +16,8 @@
  */
 package toniarts.openkeeper.view.control;
 
-import com.simsilica.es.EntityData;
-import com.simsilica.es.EntityId;
-import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Turncoat;
-import toniarts.openkeeper.tools.convert.map.CreatureHungerFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

@@ -24,7 +24,6 @@ import org.junit.jupiter.api.io.TempDir;
 import toniarts.openkeeper.HeadlessApp;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Settings;
-import toniarts.openkeeper.game.state.lobby.LobbyState;
 
 import static org.junit.jupiter.api.Assertions.*;
 

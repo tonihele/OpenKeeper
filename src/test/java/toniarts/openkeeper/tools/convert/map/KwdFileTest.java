@@ -17,7 +17,6 @@
 package toniarts.openkeeper.tools.convert.map;
 
 import java.io.IOException;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
@@ -27,7 +26,6 @@ import org.junit.jupiter.api.io.TempDir;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
 import toniarts.openkeeper.tools.convert.map.Variable.Availability;
 import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
-import toniarts.openkeeper.utils.PathUtils;
 
 import static org.junit.jupiter.api.Assertions.*;
 

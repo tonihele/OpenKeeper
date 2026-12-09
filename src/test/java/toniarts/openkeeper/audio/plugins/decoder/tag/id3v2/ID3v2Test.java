@@ -18,7 +18,6 @@ package toniarts.openkeeper.audio.plugins.decoder.tag.id3v2;
 
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
-import java.io.InputStream;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
 import org.junit.jupiter.api.Test;
@@ -256,18 +255,6 @@ class ID3v2Test {
         assertTrue(tag.correctedBytePosition(1000, false) < 1000);
     }
 
-    private static void assertReportsWholeTag(byte[] tagBytes, int version) throws Exception {
-        byte[] trailer = latin1("AUDIO");
-        ByteArrayInputStream in = new ByteArrayInputStream(cat(tagBytes, trailer));
-
-        ID3v2 tag = new ID3v2(in, new MpxReader());
-
-        assertEquals(tagBytes.length, tag.correctedBytePosition(0, true), "version " + version + " position of the audio");
-        assertEquals(trailer.length, in.available(), "the stream is positioned at the audio");
-        assertEquals(0, tag.correctedBytePosition(tagBytes.length, false));
-        assertEquals(10, tag.correctedBytePosition(tagBytes.length + 10, false));
-    }
-
     private static byte[] crc5(long crc) {
         return new byte[]{(byte) (crc >>> 28 & 0x0F), (byte) (crc >>> 21 & 0x7F), (byte) (crc >>> 14 & 0x7F), (byte) (crc >>> 7 & 0x7F), (byte) (crc & 0x7F)};
     }
@@ -276,32 +263,6 @@ class ID3v2Test {
         CRC32 crc = new CRC32();
         crc.update(data);
         return crc.getValue();
-    }
-
-    /** ID3v2.4 tag with an extended header that protects the frames with a CRC (a wrong one when asked for). */
-    private static byte[] v4TagWithCrc(String title, boolean wrongCrc) {
-        byte[] frames = cat(frame(4, "TIT2", text(title)), padding(10));
-        long crc = crc32(frames) ^ (wrongCrc ? 1 : 0);
-        byte[] ext = cat(syncsafe(13), new byte[]{1, 0x20, 0, 5}, crc5(crc));
-        return tag(4, 0x40, ext, frames);
-    }
-
-    private static byte[] v3TagWithCrc(String title, boolean wrongCrc) {
-        byte[] frames = frame(3, "TIT2", text(title));
-        long crc = crc32(frames) ^ (wrongCrc ? 1 : 0);
-        byte[] ext = cat(be32(10), new byte[]{(byte) 0x80, 0}, be32(0), be32((int) crc));
-        return tag(3, 0x40, ext, frames);
-    }
-
-    private static String titleWithHighBitCrc(int version) {
-        for (char c = 'a'; c <= 'z'; c++) {
-            String title = "crc" + c;
-            byte[] frames = version == 4 ? cat(frame(4, "TIT2", text(title)), padding(10)) : frame(3, "TIT2", text(title));
-            if ((crc32(frames) & 0x80000000L) != 0) {
-                return title;
-            }
-        }
-        throw new IllegalStateException("no title found");
     }
 
     @Test

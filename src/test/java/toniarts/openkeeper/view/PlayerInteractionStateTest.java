@@ -28,7 +28,6 @@ import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.Renderer;
 import com.jme3.scene.Node;
-import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import de.lessvoid.nifty.elements.Element;
@@ -43,11 +42,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.HeadlessApp;
-import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Owner;
-import toniarts.openkeeper.game.component.Position;
-import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.map.FakeFogOfWarInformation;
 import toniarts.openkeeper.game.map.FakeMapData;
@@ -58,12 +54,9 @@ import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.PlayerFixture;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
-import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
-import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Terrain;
-import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.WorldFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
@@ -85,9 +78,6 @@ class PlayerInteractionStateTest {
     private static final short CLAIMED = 3;
     private static final short TREASURY = 4;
     private static final short ROCK = 1;
-    private static final short DOOR = 2;
-    private static final short TRAP = 5;
-    private static final short SPELL = 3;
     private static final short OBJECT = 40;
     private static final Point CENTRE = new Point(5, 5);
     private static final int HAND_SIZE = 10;
@@ -305,10 +295,6 @@ class PlayerInteractionStateTest {
         return (Collection<Object>) HeadlessApp.get(AppStateManager.class, stateManager, "states");
     }
 
-    private List<String> names() {
-        return calls.stream().map(Call::name).toList();
-    }
-
     private void point(float x, float y) {
         input.onMouseMotionEvent(new MouseMotionEvent((int) x, (int) y, 0, 0, 0, 0));
         stateManager.update(0.3f);
@@ -353,26 +339,6 @@ class PlayerInteractionStateTest {
         assertNull(stateManager.getState(KeeperHandState.class));
     }
 
-    /**
-     * Points the mouse at the middle of a tile
-     */
-    private void pointAt(Point tile) {
-        Vector3f screen = game.headless.app().getCamera().getScreenCoordinates(toniarts.openkeeper.utils.WorldUtils.pointToVector3f(tile));
-        point(screen.x, screen.y);
-    }
-
-    private Point pointed() {
-        try {
-            return ((toniarts.openkeeper.view.selection.SelectionHandler) HeadlessApp.get(PlayerInteractionState.class, state, "selectionHandler")).getPointedTileIndex();
-        } catch (ReflectiveOperationException ex) {
-            throw new IllegalStateException(ex);
-        }
-    }
-
-    private String tooltip() {
-        return game.player.getScreen().getTooltip().getText();
-    }
-
     private Call last(String name) {
         for (int i = calls.size() - 1; i >= 0; i--) {
             if (calls.get(i).name().equals(name)) {
@@ -380,16 +346,6 @@ class PlayerInteractionStateTest {
             }
         }
         return null;
-    }
-
-    private void giveWorkshop() throws ReflectiveOperationException {
-        HeadlessApp.set(PlayerMapViewState.class, HeadlessApp.get(game.client, "playerMapViewState"),
-                "mapRoomContainer", new toniarts.openkeeper.view.map.MapRoomContainer(game.session.getEntityData(), game.level) {
-            @Override
-            public int getRoomCount(short ownerId, short roomId) {
-                return 1;
-            }
-        });
     }
 
     private static ArtResource icon(String name) {
@@ -462,14 +418,6 @@ class PlayerInteractionStateTest {
         key(KeyInput.KEY_RMENU, true);
         key(KeyInput.KEY_RCONTROL, false);
         key(KeyInput.KEY_RMENU, false);
-    }
-
-    private Object getField(String name) {
-        try {
-            return HeadlessApp.get(PlayerInteractionState.class, state, name);
-        } catch (ReflectiveOperationException ex) {
-            throw new IllegalStateException(ex);
-        }
     }
 
     @Test

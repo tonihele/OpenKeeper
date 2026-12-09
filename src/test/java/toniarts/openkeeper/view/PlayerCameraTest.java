@@ -21,7 +21,6 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
-import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
@@ -32,7 +31,6 @@ import toniarts.openkeeper.view.camera.PlayerCameraControl;
 import toniarts.openkeeper.view.minimap.MinimapCoordinates;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerCameraTest {
 
@@ -143,12 +141,5 @@ class PlayerCameraTest {
 
             assertEquals(1f, FastMath.cos(MinimapCoordinates.cameraYawRadians(camera)), 1e-4f, "after turning by " + angle);
         }
-    }
-
-    private static PlayerCameraControl glide(PlayerCamera playerCamera, Vector3f to, List<IControl> removed) {
-        PlayerCameraControl glide = new PlayerCameraControl(playerCamera, to);
-        glide.setParent((IContainer) Proxy.newProxyInstance(PlayerCameraTest.class.getClassLoader(), new Class<?>[]{IContainer.class},
-                (proxy, method, args) -> method.getName().equals("removeControl") ? removed.add((IControl) args[0]) : null));
-        return glide;
     }
 }

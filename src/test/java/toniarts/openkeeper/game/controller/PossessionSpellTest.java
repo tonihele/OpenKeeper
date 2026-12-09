@@ -40,7 +40,6 @@ class PossessionSpellTest {
 
     private static final short POSSESS_SHOT_ID = 32;
     private static final short CREATURE_ID = 5;
-    private static final short JACK_ID = 46;
     private static final short CASTER = 3;
 
     private final EntityData entityData = new DefaultEntityData();

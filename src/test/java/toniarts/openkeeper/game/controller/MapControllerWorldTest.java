@@ -42,7 +42,6 @@ import static toniarts.openkeeper.game.controller.WorldHarness.TREASURY_TERRAIN;
 class MapControllerWorldTest {
 
     private final List<String> mapEvents = new ArrayList<>();
-    private final List<String> roomEvents = new ArrayList<>();
     private WorldHarness w;
     private MapController map;
 
