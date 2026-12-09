@@ -201,7 +201,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         // The triggers
         PartyTriggerLogicController partyTriggers = new PartyTriggerLogicController(this, levelInfo, gameTimer,
-                gameWorldController.getMapController(), gameWorldController.getCreaturesController());
+                gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService);
         CreatureTriggerLogicController creatureTriggers = new CreatureTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService, entityData);
@@ -213,7 +213,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 playerService, entityData, gameWorldController.getDoorsController());
         ActionPointTriggerLogicController actionPointTriggers = new ActionPointTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                positionSystem);
+                playerService, positionSystem);
         playerTriggers = new PlayerTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService);
@@ -232,7 +232,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         int triggerId = levelInfo.kwdFile.getGameLevel().getTriggerId();
         if (triggerId != 0) {
-            triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), triggerId);
+            triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService, triggerId);
             triggerControls.add(triggerControl);
         }
         triggerControls.addAll(partyTriggers.getTriggerControls());
@@ -587,6 +587,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private final SafeArrayList<GameTimer> timers = new SafeArrayList<>(GameTimer.class, TIMER_COUNT);
         private final Map<Integer, ActionPoint> actionPointsById = new HashMap<>();
         private final List<ActionPoint> actionPoints = new ArrayList<>();
+        private boolean creatureMoodsEnabled = false;
+        private boolean systemMessagesEnabled = false;
+        private boolean timerSpeechEnabled = false;
 
         public LevelInfo(IKwdFile kwdFile) {
             this.kwdFile = kwdFile;
@@ -666,6 +669,36 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         @Override
         public List<ActionPoint> getActionPoints() {
             return actionPoints;
+        }
+
+        @Override
+        public boolean isCreatureMoodsEnabled() {
+            return creatureMoodsEnabled;
+        }
+
+        @Override
+        public void setCreatureMoodsEnabled(boolean enabled) {
+            this.creatureMoodsEnabled = enabled;
+        }
+
+        @Override
+        public boolean isSystemMessagesEnabled() {
+            return systemMessagesEnabled;
+        }
+
+        @Override
+        public void setSystemMessagesEnabled(boolean enabled) {
+            this.systemMessagesEnabled = enabled;
+        }
+
+        @Override
+        public boolean isTimerSpeechEnabled() {
+            return timerSpeechEnabled;
+        }
+
+        @Override
+        public void setTimerSpeechEnabled(boolean enabled) {
+            this.timerSpeechEnabled = enabled;
         }
 
         @Override
