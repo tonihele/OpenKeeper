@@ -53,10 +53,21 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
 
     private boolean initialized = false;
     private Node readyArcs;
+    private boolean unfinishedExtras;
 
     public TrapViewControl(EntityId entityId, EntityData entityData, Trap data, TrapViewState viewState,
             AssetManager assetManager, EntityTextParser<Trap> textParser) {
         super(entityId, entityData, data, viewState, assetManager, textParser);
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     @Override
@@ -105,11 +116,13 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
     /**
      * A trap with arc points, the Lightning Trap, shows arcs between them while
      * it is armed and ready to fire. DK II has the points and draws such arcs
-     * on the Electric Chair (0x5A3AA0), but never switches them on for a trap.
-     * The arcs are part of the trap's model, so they hide with it
+     * on the Electric Chair (0x5A3AA0), but never switches them on for a trap,
+     * so they only show with the unfinished extras on. The arcs are part of
+     * the trap's model, so they hide with it
      */
     private void updateReadyArcs() {
-        Node mesh = currentState.blueprint || getEntity().get(TrapRecharging.class) != null ? null : findArcMesh();
+        Node mesh = !unfinishedExtras || currentState.blueprint || getEntity().get(TrapRecharging.class) != null
+                ? null : findArcMesh();
         if (readyArcs != null && readyArcs.getParent() != mesh) {
             readyArcs.removeFromParent();
             readyArcs = null;

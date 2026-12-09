@@ -173,6 +173,7 @@ class TrapViewControlTest {
             }
         };
         control = new TrapViewControl(lightningTrap, lightningData, trap, new TrapViewState(TRAP_ID, blueprint), assets, null);
+        control.setUnfinishedExtras(true);
         root.addControl(control);
         root.updateLogicalState(0.05f);
     }
@@ -193,6 +194,14 @@ class TrapViewControlTest {
         lightningData.removeComponent(lightningTrap, TrapRecharging.class);
         root.updateLogicalState(0.05f);
         assertNotNull(arcs());
+    }
+
+    @Test
+    void noArcsWithTheUnfinishedExtrasOff() {
+        startWithPoints(false, 4000, 4002, 4004, 4005);
+        control.setUnfinishedExtras(false);
+        root.updateLogicalState(0.05f);
+        assertNull(arcs());
     }
 
     @Test
