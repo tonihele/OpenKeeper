@@ -47,7 +47,8 @@ class SetFightFlagTriggerTest {
             return null;
         });
         CreatureTriggerControl creatureControl = new CreatureTriggerControl(null, level, null, null, null, 1, (short) 3, null, false);
-        ((AbstractThingTriggerControl<ICreatureController>) creatureControl).setThing(creature);
+        AbstractThingTriggerControl<ICreatureController> thingControl = creatureControl;
+        thingControl.setThing(creature);
         TriggerControl control = creatureControl;
 
         for (short available : new short[]{0, 1, 2}) {
