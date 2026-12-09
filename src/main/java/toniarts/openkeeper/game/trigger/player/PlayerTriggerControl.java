@@ -459,19 +459,6 @@ public class PlayerTriggerControl extends TriggerControl {
         return size;
     }
 
-    private int getFurnitureCount(short playerId, short roomId) {
-        Room room = roomId == 0 ? null : levelInfo.getLevelData().getRoomById(roomId);
-        int count = 0;
-        for (Map.Entry<Room, Set<IRoomController>> entry : getPlayerController(playerId).getRoomControl().getRoomControllers().entrySet()) {
-            if (room == null || room.equals(entry.getKey())) {
-                for (IRoomController roomController : new ArrayList<>(entry.getValue())) {
-                    count += roomController.getFloorFurnitureCount() + roomController.getWallFurnitureCount();
-                }
-            }
-        }
-        return count;
-    }
-
     private int getSlapCount(short playerId) {
         return getPlayerController(playerId).getStatsControl().getSlaps().values().stream().mapToInt(Integer::intValue).sum();
     }
