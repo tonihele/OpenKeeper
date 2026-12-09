@@ -111,6 +111,8 @@ import toniarts.openkeeper.game.data.ObjectiveType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -3985,7 +3987,7 @@ public final class CreatureController extends EntityController implements ICreat
         short keeperId = getOwnerId();
         removeFromRoomStrorage();
         removeLair();
-        entityData.setComponent(entityId, new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID));
+        changeOwner(entityId, Player.GOOD_PLAYER_ID);
         entityData.setComponent(entityId, new Objective(Thing.HeroParty.Objective.KILL_PLAYER, keeperId, 0));
 
         // The mentor tells the keeper, like DK II (0x4750B0, message 0x13)
@@ -4002,13 +4004,19 @@ public final class CreatureController extends EntityController implements ICreat
         removeLair();
 
         // Set new owner
-        entityData.setComponent(entity, new Owner(playerId, playerId));
+        changeOwner(entity, playerId);
 
         // Remove good player stuff
         entityData.removeComponent(entity, Objective.class);
 
         // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);
+    }
+
+    private void changeOwner(EntityId entity, short playerId) {
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
+        entityData.setComponent(entity, new Owner(playerId, playerId));
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
 
     @Override
