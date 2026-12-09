@@ -263,12 +263,11 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
                 return true;
 
             case SET_FIGHT_FLAG:
-                if (instanceControl != null) {
-                    instanceControl.setWillFight(trigger.getUserData("available", short.class) == 1); // 1 = Fight (DK II 0x49AC80)
-                }
+                instanceControl.setWillFight(trigger.getUserData("available", short.class) == 1); // 1 = Fight (DK II 0x49AC80)
                 return true;
 
             case ZOOM_TO:
+
                 // DK II ignores the zoom while the keeper is possessing a creature, as it does the action point zooms
                 if (!isPossessing(getAudienceId())) {
                     getPlayerService().zoomViewToEntity(instanceControl.getEntityId(), getAudienceId());

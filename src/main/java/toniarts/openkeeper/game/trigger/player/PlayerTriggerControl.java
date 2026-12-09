@@ -42,7 +42,6 @@ import toniarts.openkeeper.game.trigger.TriggerActionData;
 import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.game.trigger.TriggerGenericData;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.ConversionUtils;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -63,8 +62,7 @@ public class PlayerTriggerControl extends TriggerControl {
 
     private static final Set<TriggerGeneric.TargetType> EVENT_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED,
-            TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED,
-            TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED);
+            TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED);
     private static final Map<TriggerGeneric.TargetType, String> STUB_REASONS = createStubReasons();
 
     private final short playerId;
@@ -125,6 +123,20 @@ public class PlayerTriggerControl extends TriggerControl {
         return playerId;
     }
 
+    /**
+     * Native breach events select matching root branches; the authored player
+     * filter is ignored. DK II raises them through its event dispatcher
+     * (DKII.EXE 0x498BB0 calls 0x4C7A50 with 0x38 and 0x39), which walks the
+     * branch like any other event, with the same repeat rule as the walk.
+     */
+    void onEnemyBreached() {
+        fire(TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED);
+    }
+
+    void onDungeonBreached() {
+        fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
+    }
+
     @Override
     protected void pollEvents() {
         super.pollEvents();
@@ -172,20 +184,6 @@ public class PlayerTriggerControl extends TriggerControl {
             return creatureId == 0 || creatureId == arg1;
         }
         return super.eventMatches(condition, arg1, arg2);
-    }
-
-    /**
-     * Native breach events select matching root branches; the authored player
-     * filter is ignored. DK II raises them through its event dispatcher
-     * (DKII.EXE 0x498BB0 calls 0x4C7A50 with 0x38 and 0x39), which walks the
-     * branch like any other event, with the same repeat rule as the walk.
-     */
-    void onEnemyBreached() {
-        fire(TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED);
-    }
-
-    void onDungeonBreached() {
-        fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
     }
 
     @Override
@@ -278,6 +276,10 @@ public class PlayerTriggerControl extends TriggerControl {
         // STUB, event: a GUI button was clicked, matched by the button group and button
         // (userdata targetType / targetId). The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)
         result.put(TriggerGeneric.TargetType.GUI_BUTTON_PRESSED, "The HUD buttons do not report their clicks to the game logic, and the map's button IDs would need a mapping to our own buttons. The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)");
+
+        // STUB, events: an enemy broke into this dungeon / this player broke into one
+        putStub(result, "Nothing in the game logic detects a dungeon breach, so there is nothing to raise these from",
+                TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED, TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED);
 
         // STUB, events: a creature left the player / the player was paid
         putStub(result, "Nothing in the game logic announces either, there is no pay day processing to hook into",
