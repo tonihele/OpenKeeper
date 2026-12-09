@@ -263,13 +263,15 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
                 return true;
 
             case SET_FIGHT_FLAG:
-                // STUB: 0 = don't fight, otherwise fight. Whether to fight is decided by the
-                // creature's AI, there is no flag to override it
-                logStub(trigger, "Whether to fight is decided by the creature's AI, there is no flag to override it");
+                instanceControl.setWillFight(trigger.getUserData("available", short.class) == 1); // 1 = Fight (DK II 0x49AC80)
                 return true;
 
             case ZOOM_TO:
-                getPlayerService().zoomViewToEntity(instanceControl.getEntityId(), getPlayer().getId());
+
+                // DK II ignores the zoom while the keeper is possessing a creature, as it does the action point zooms
+                if (!getPlayer().isPossession()) {
+                    getPlayerService().zoomViewToEntity(instanceControl.getEntityId(), getPlayer().getId());
+                }
                 return true;
 
             case SET_OBJECTIVE: // Creature part. Only for Good player

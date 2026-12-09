@@ -62,6 +62,15 @@ public final class FetchObjectTask extends AbstractTileTask {
         return gameObject.getPickUpPriority();
     }
 
+    /**
+     * Whether the object to pick up is loose gold
+     *
+     * @return true for gold
+     */
+    public boolean isGold() {
+        return gameObject.getType() == AbstractRoomController.ObjectType.GOLD;
+    }
+
     @Override
     public String toString() {
         return "Collecting item at " + getTaskLocation();
@@ -77,6 +86,12 @@ public final class FetchObjectTask extends AbstractTileTask {
     }
 
     private boolean isPlayerCapacityFull() {
+
+        // Gold is picked up whatever room the treasuries have left, a worker that can't store it keeps it
+        if (gameObject.getType() == AbstractRoomController.ObjectType.GOLD) {
+            return false;
+        }
+
         // The storage for this kind of object counts, a library keeps its researchers too
         for (IRoomController room : mapController.getRoomsByFunction(gameObject.getType(), playerId)) {
             if (!room.getObjectControl(gameObject.getType()).isFullCapacity()) {
@@ -84,6 +99,15 @@ public final class FetchObjectTask extends AbstractTileTask {
             }
         }
         return true;
+    }
+
+    /**
+     * A worker nearer to the object than the one on its way to it takes the
+     * job over, and the other looks for work again (DKII.EXE 0x46B9C0)
+     */
+    @Override
+    public boolean makeRoomFor(ICreatureController creature) {
+        return takeOverFromFartherWorker(creature);
     }
 
     @Override
