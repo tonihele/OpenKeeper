@@ -171,6 +171,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Node rootNode;
     private final IMapDataInformation<? extends IMapTileInformation> mapData;
     private final IFogOfWarInformation fogOfWarInformation;
+    private boolean unfinishedExtras;
 
     private final TextParser textParser;
     private final Node root;
@@ -279,6 +280,16 @@ public class PlayerEntityViewState extends AbstractAppState {
         burningSounds = new BurningSoundState(kwdFile, entityData, fogOfWarInformation);
         shotSounds = new ShotSoundState(kwdFile, entityData, fogOfWarInformation);
         shotModelContainer = new ShotModelContainer(entityData);
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     @Override
