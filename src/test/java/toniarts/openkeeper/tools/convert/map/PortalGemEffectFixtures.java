@@ -25,8 +25,13 @@ public final class PortalGemEffectFixtures {
         Effect chargeUp = effect("Charge up Effect spiral");
         chargeUp.setLowerHeightLimit(290);
         chargeUp.setUpperHeightLimit(310);
-        Map<Integer, Effect> effects = Map.of(257, effect, 262, effect, 211, chargeUp,
-                88, effect("Fire Flame Effect"), 27, effect("Frost Ball"),
+
+        // The fire and frost charge ups have elements that move, as in the data
+        Effect fire = effect("Fire Flame Effect");
+        fire.setGenerateIds(List.of(445));
+        Effect frost = effect("Frost Ball");
+        frost.setGenerateIds(List.of(445));
+        Map<Integer, Effect> effects = Map.of(257, effect, 262, effect, 211, chargeUp, 88, fire, 27, frost,
                 135, effect("Vampire Drain Charge."), 283, effect("Lightning charge up effect"));
         ArtResource art = new ArtResource();
         art.setName("TestGemTexture");
@@ -34,14 +39,19 @@ public final class PortalGemEffectFixtures {
         art.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
         art.setData(ArtResource.KEY_FRAMES, 16);
         EffectElement element = new EffectElement();
-        element.setName("Gem dust sparkle element");
-        element.setArtResource(art);
-        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.FADE));
-        element.setColor(new Color(180, 180, 250));
-        element.setMinHp(40);
-        element.setMaxHp(40);
-        element.setMinScale(0.1f);
-        element.setMaxScale(0.15f);
+        EffectElement rising = new EffectElement();
+        rising.setMinSpeedYz(1);
+        rising.setMaxSpeedYz(1);
+        for (EffectElement each : List.of(element, rising)) {
+            each.setName("Gem dust sparkle element");
+            each.setArtResource(art);
+            each.setFlags(EnumSet.of(EffectElement.EffectElementFlag.FADE));
+            each.setColor(new Color(180, 180, 250));
+            each.setMinHp(40);
+            each.setMaxHp(40);
+            each.setMinScale(0.1f);
+            each.setMaxScale(0.15f);
+        }
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     // The fire on a burning creature (262) is made the same way
@@ -60,7 +70,11 @@ public final class PortalGemEffectFixtures {
                         });
                         yield spell;
                     }
-                    case "getEffectElement" -> (int) args[0] == 444 ? element : null;
+                    case "getEffectElement" -> switch ((int) args[0]) {
+                        case 444 -> element;
+                        case 445 -> rising;
+                        default -> null;
+                    };
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

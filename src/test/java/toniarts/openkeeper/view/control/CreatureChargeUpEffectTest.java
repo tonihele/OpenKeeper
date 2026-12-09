@@ -115,12 +115,12 @@ class CreatureChargeUpEffectTest {
 
     @ParameterizedTest
     @CsvSource({
-        "1, Fire Flame Effect, 1",
-        "3, Frost Ball, 0.1",
-        "10, Vampire Drain Charge., 0.25",
-        "4, Lightning charge up effect, 0.25",
-        "13, Charge up Effect spiral, 0.025"})
-    void spellChargesUpWithItsOwnEffectAtItsOwnSize(short spellId, String effectName, float sizeFactor) {
+        "1, Fire Flame Effect, 0.3, 0.12",
+        "3, Frost Ball, 0.12, 0.015",
+        "10, Vampire Drain Charge., 0.06, 0",
+        "4, Lightning charge up effect, 0.1, 0",
+        "13, Charge up Effect spiral, 0.025, 0"})
+    void spellChargesUpWithItsOwnEffectAtItsOwnSize(short spellId, String effectName, float sizeFactor, float speedFactor) {
         data.setComponent(id, new CastShot(spellId, id, 5, 10));
         control.update(0.05f);
         model.updateGeometricState();
@@ -130,11 +130,13 @@ class CreatureChargeUpEffectTest {
         assertEquals(effectName, chargeUp.getName());
         assertEquals(2, chargeUp.getNumVisibleParticles());
 
-        // The element is 0.1 to 0.15 across in the fixture
+        // The element is 0.1 to 0.15 across in the fixture. The fire and frost elements rise at 1 a second, the others
+        // stand still
         for (Particle particle : chargeUp.getParticles()) {
             if (particle.life > 0) {
                 assertTrue(particle.size >= 0.1f * sizeFactor - 0.0001f && particle.size <= 0.15f * sizeFactor + 0.0001f,
                         "size " + particle.size);
+                assertEquals(1.25f * speedFactor, particle.velocity.y, 0.0001f);
             }
         }
     }

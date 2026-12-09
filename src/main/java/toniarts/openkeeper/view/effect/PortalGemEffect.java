@@ -34,6 +34,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     private final Vector3f origin = new Vector3f();
     private float stepRemainder;
     private float sizeFactor = 1;
+    private float speedFactor = 1;
 
     private static final class Generator {
         final Vector3f position;
@@ -109,7 +110,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
                 float horizontal = random(element.getMinSpeedXy(), element.getMaxSpeedXy()) * 1.25f;
                 particle.velocity.set(-FastMath.sin(angle) * horizontal,
                         random(element.getMinSpeedYz(), element.getMaxSpeedYz()) * 1.25f,
-                        FastMath.cos(angle) * horizontal).multLocal(sizeFactor);
+                        FastMath.cos(angle) * horizontal).multLocal(speedFactor);
                 particle.life = particle.startlife = FastMath.nextRandomInt(element.getMinHp(), element.getMaxHp()) / STEPS_PER_SECOND;
                 var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1),
                         random(element.getMinScale(), element.getMaxScale()) * sizeFactor);
@@ -121,14 +122,24 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     }
 
     /**
-     * Scales the effect made from now on, the size of its elements, how far
-     * from the point they start and how fast they leave it, for an effect
-     * whose data size doesn't fit the point it is shown at
+     * Scales the effect made from now on, the size of its elements and how far
+     * from the point they start, for an effect whose data size doesn't fit the
+     * point it is shown at
      *
      * @param sizeFactor the factor, 1 for the size in the data
      */
     public void setSizeFactor(float sizeFactor) {
         this.sizeFactor = sizeFactor;
+    }
+
+    /**
+     * Scales how fast the elements made from now on leave the point, so that
+     * a scaled down effect also stays close to it
+     *
+     * @param speedFactor the factor, 1 for the speed in the data
+     */
+    public void setSpeedFactor(float speedFactor) {
+        this.speedFactor = speedFactor;
     }
 
     private static float random(float min, float max) {

@@ -93,27 +93,35 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private static final float CHARGE_UP_SIZE_FACTOR = 0.025f;
     /**
      * The "Fire Flame Effect" DK II gives off around a burning creature
-     * (0x48E160), here the charge up of the fire spells. Already hand sized
+     * (0x48E160), here the charge up of the fire spells. Its flames rise
+     * about a tile, at a third of their size and an eighth of their speed
+     * they stay a small flame on the staff
      */
     private static final int FIRE_CHARGE_UP_EFFECT_ID = 88;
+    private static final float FIRE_CHARGE_UP_SIZE_FACTOR = 0.3f;
+    private static final float FIRE_CHARGE_UP_SPEED_FACTOR = 0.12f;
     /**
      * The "Frost Ball", never started by DK II, here the charge up of Freeze.
-     * Its elements fly tiles away, at a tenth they stay around the hand
+     * Its elements fly tiles away, slowed to a seventieth they stay around
+     * the hand
      */
     private static final int FREEZE_CHARGE_UP_EFFECT_ID = 27;
-    private static final float FREEZE_CHARGE_UP_SIZE_FACTOR = 0.1f;
+    private static final float FREEZE_CHARGE_UP_SIZE_FACTOR = 0.12f;
+    private static final float FREEZE_CHARGE_UP_SPEED_FACTOR = 0.015f;
     /**
      * The "Vampire Drain Charge.", never started by DK II, here the charge up
-     * of Drain. Its element is 0.55 tiles across, a quarter fits the hand
+     * of Drain. Its element is 0.55 tiles across, about a sixteenth fits the
+     * hand
      */
     private static final int DRAIN_CHARGE_UP_EFFECT_ID = 135;
+    private static final float DRAIN_CHARGE_UP_SIZE_FACTOR = 0.06f;
     /**
      * The "Lightning charge up effect" DK II plays when the Lightning shot is
      * made, here also its charge up. Its elements are 0.7 tiles across, a
-     * quarter fits the hand
+     * tenth fits the hand
      */
     private static final int LIGHTNING_CHARGE_UP_EFFECT_ID = 283;
-    private static final float QUARTER_SIZE_FACTOR = 0.25f;
+    private static final float LIGHTNING_CHARGE_UP_SIZE_FACTOR = 0.1f;
     /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
@@ -412,22 +420,27 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             CreatureSpell spell = effectManager.getKwdFile().getCreatureSpellById(castShot.creatureSpellId);
             int effectId = CHARGE_UP_EFFECT_ID;
             float sizeFactor = CHARGE_UP_SIZE_FACTOR;
+
+            // The elements of the spiral, drain and lightning effects don't move
+            float speedFactor = 1;
             switch (spell != null ? spell.getShotTypeId() : 0) {
                 case 1, 16, 56 -> {
                     effectId = FIRE_CHARGE_UP_EFFECT_ID;
-                    sizeFactor = 1;
+                    sizeFactor = FIRE_CHARGE_UP_SIZE_FACTOR;
+                    speedFactor = FIRE_CHARGE_UP_SPEED_FACTOR;
                 }
                 case 8 -> {
                     effectId = FREEZE_CHARGE_UP_EFFECT_ID;
                     sizeFactor = FREEZE_CHARGE_UP_SIZE_FACTOR;
+                    speedFactor = FREEZE_CHARGE_UP_SPEED_FACTOR;
                 }
                 case 42 -> {
                     effectId = DRAIN_CHARGE_UP_EFFECT_ID;
-                    sizeFactor = QUARTER_SIZE_FACTOR;
+                    sizeFactor = DRAIN_CHARGE_UP_SIZE_FACTOR;
                 }
                 case 30 -> {
                     effectId = LIGHTNING_CHARGE_UP_EFFECT_ID;
-                    sizeFactor = QUARTER_SIZE_FACTOR;
+                    sizeFactor = LIGHTNING_CHARGE_UP_SIZE_FACTOR;
                 }
             }
             if (effectManager.getKwdFile().getEffect(effectId) == null) {
@@ -435,6 +448,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             }
             chargeUpEffect = new PortalGemEffect(effectManager, effectId);
             chargeUpEffect.setSizeFactor(sizeFactor);
+            chargeUpEffect.setSpeedFactor(speedFactor);
             // Animation changes hide model children; this attachment must survive them.
             chargeUpEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
             node.attachChild(chargeUpEffect);
