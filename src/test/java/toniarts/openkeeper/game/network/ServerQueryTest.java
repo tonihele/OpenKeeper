@@ -64,7 +64,7 @@ class ServerQueryTest {
             }
         };
         query.interrupt();
-        query.run();
+        query.run(); // skipcq: JAVA-W0135 runs the query on the test thread on purpose
 
         assertEquals(1, queue.size());
     }

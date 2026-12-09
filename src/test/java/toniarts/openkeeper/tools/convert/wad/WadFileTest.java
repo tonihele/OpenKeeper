@@ -180,7 +180,7 @@ class WadFileTest {
         WadFileEntry b = new WadFileEntry();
         assertEquals(a, b);
         assertEquals(a.hashCode(), b.hashCode());
-        assertNotEquals(a, null);
+        assertFalse(a.equals(null));
         assertNotEquals(a, "x");
     }
 }

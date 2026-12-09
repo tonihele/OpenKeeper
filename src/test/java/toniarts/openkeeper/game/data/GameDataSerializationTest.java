@@ -87,7 +87,7 @@ class GameDataSerializationTest {
         assertEquals(a, new Keeper(true, (short) 3));
         assertEquals(a.hashCode(), new Keeper(true, (short) 3).hashCode());
         assertNotEquals(a, b);
-        assertNotEquals(a, null);
+        assertFalse(a.equals(null));
         assertNotEquals(a, "3");
     }
 
@@ -109,7 +109,7 @@ class GameDataSerializationTest {
         assertEquals(entity.hashCode(), loaded.hashCode());
         assertNotEquals(entity, new ResearchableEntity((short) 9, ResearchableType.ROOM));
         assertNotEquals(entity, new ResearchableEntity((short) 8, ResearchableType.SPELL));
-        assertNotEquals(entity, null);
+        assertFalse(entity.equals(null));
     }
 
     @Test

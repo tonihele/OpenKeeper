@@ -76,7 +76,7 @@ class FetchObjectTaskTest {
         FetchObjectTask a = new FetchObjectTask(null, null, null, object, PLAYER_ID);
         FetchObjectTask b = new FetchObjectTask(null, null, null, object, PLAYER_ID);
 
-        assertTrue(a.equals(a));
+        assertTrue(a.equals(a)); // skipcq: JAVA-E1012 equals must be reflexive
         assertTrue(a.equals(b));
         assertTrue(a.hashCode() == b.hashCode());
         assertFalse(a.equals(fetch(ObjectType.SPECIAL, List.of())));

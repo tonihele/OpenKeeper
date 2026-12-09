@@ -151,7 +151,7 @@ class PartyControllerWorldTest {
 
         assertNotEquals(first, second);
         assertNotEquals(first.hashCode(), second.hashCode());
-        assertEquals(first, first);
+        assertEquals(first, first); // skipcq: JAVA-E1012 equals must be reflexive
         assertFalse(first.equals(null));
         assertFalse(first.equals("party"));
         assertNull(creatures.getPartyById(-5));

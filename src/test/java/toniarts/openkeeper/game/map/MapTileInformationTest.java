@@ -45,11 +45,11 @@ class MapTileInformationTest {
         MapTileController again = new MapTileController(entity, entityData);
         MapTileController elsewhere = new MapTileController(other, entityData);
 
-        assertEquals(one, one);
+        assertEquals(one, one); // skipcq: JAVA-E1012 equals must be reflexive
         assertEquals(one, again);
         assertEquals(one.hashCode(), again.hashCode());
         assertNotEquals(one, elsewhere);
-        assertNotEquals(one, null);
+        assertFalse(one.equals(null));
         assertNotEquals(one, "a tile");
         assertNotEquals(one, new FakeMapTile(new Point(1, 1)), "a tile of another kind is never the same");
     }

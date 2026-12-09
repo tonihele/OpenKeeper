@@ -75,11 +75,11 @@ class LobbyTest {
         assertEquals(4, info.getId());
         assertEquals("Player 3", info.getName());
 
-        assertEquals(info, info);
+        assertEquals(info, info); // skipcq: JAVA-E1012 equals must be reflexive
         assertEquals(client(4, true, Player.KEEPER2_ID), info);
         assertEquals(client(4, true, Player.KEEPER2_ID).hashCode(), info.hashCode());
         assertNotEquals(client(5, false, Player.KEEPER1_ID), info);
-        assertNotEquals(null, info);
+        assertFalse(info.equals(null));
         assertNotEquals("4", info);
 
         ClientInfo computer = client(6, true, Player.KEEPER2_ID);

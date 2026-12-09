@@ -85,7 +85,7 @@ class CarryObjectToStorageTaskTest {
     @Test
     void tasksForTheSameObjectAreEqual() {
         CarryObjectToStorageTask a = task();
-        assertEquals(a, a);
+        assertEquals(a, a); // skipcq: JAVA-E1012 equals must be reflexive
         assertFalse(a.equals(null));
         assertFalse(a.equals("other"));
         assertFalse(a.equals(task()));

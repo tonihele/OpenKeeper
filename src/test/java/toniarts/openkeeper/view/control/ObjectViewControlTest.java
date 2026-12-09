@@ -200,7 +200,7 @@ class ObjectViewControlTest {
         ObjectViewControl same = new ObjectViewControl(id, entityData, object, state, null, null);
         ObjectViewControl other = new ObjectViewControl(entity(null), entityData, object, state, null, null);
 
-        assertTrue(control.equals(control));
+        assertTrue(control.equals(control)); // skipcq: JAVA-E1012 equals must be reflexive
         assertTrue(control.equals(same));
         assertEquals(control.hashCode(), same.hashCode());
         assertFalse(control.equals(other));

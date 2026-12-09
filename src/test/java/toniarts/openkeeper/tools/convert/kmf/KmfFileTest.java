@@ -272,7 +272,7 @@ class KmfFileTest {
         assertEquals(a, same);
         assertEquals(a.hashCode(), same.hashCode());
         assertNotEquals(a, new KmfFile(mesh()).getMaterials().get(1));
-        assertNotEquals(a, null);
+        assertFalse(a.equals(null));
         assertNotEquals(a, "Rock");
         assertEquals("Rock", a.toString());
         assertTrue(a.equalsIgnoreCase(List.of("A"), List.of("a")));

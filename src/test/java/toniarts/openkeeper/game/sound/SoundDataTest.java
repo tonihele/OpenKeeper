@@ -188,10 +188,10 @@ class SoundDataTest {
 
         assertEquals(a, new SoundFile(first, 1, "other name"));
         assertEquals(a.hashCode(), new SoundFile(first, 1, "x").hashCode());
-        assertEquals(a, a);
+        assertEquals(a, a); // skipcq: JAVA-E1012 equals must be reflexive
         assertNotEquals(a, b);
         assertNotEquals(a, c);
-        assertNotEquals(a, null);
+        assertFalse(a.equals(null));
         assertNotEquals(a, (Object) "a.mp2");
         assertTrue(a.compareTo(b) < 0);
         assertTrue(c.compareTo(b) > 0);

@@ -50,7 +50,7 @@ class FilePathTest {
         assertEquals(MAP, new FilePath(MapDataTypeEnum.MAP, "other"));
         assertEquals(MAP.hashCode(), new FilePath(MapDataTypeEnum.MAP, "other").hashCode());
         assertNotEquals(MAP, TERRAIN);
-        assertNotEquals(MAP, null);
+        assertFalse(MAP.equals(null));
         assertNotEquals(MAP, "x");
         assertEquals("MAP, a.kld", MAP.toString());
     }

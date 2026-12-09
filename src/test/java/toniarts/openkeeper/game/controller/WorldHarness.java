@@ -99,6 +99,9 @@ final class WorldHarness {
     final Map<Integer, Trap> traps = new HashMap<>();
     final List<toniarts.openkeeper.tools.convert.map.KeeperSpell> keeperSpells = new ArrayList<>();
     final Map<Short, toniarts.openkeeper.tools.convert.map.Shot> shots = new HashMap<>();
+    /** What the stand-ins answer for calls that return nothing */
+    static final Object NOTHING = new Object();
+
     final toniarts.openkeeper.game.task.ITaskManager taskManagerStub = proxy(toniarts.openkeeper.game.task.ITaskManager.class, (m, a) -> NOTHING);
     /** What the creatures navigate with, set it before creating the controllers that should use it */
     toniarts.openkeeper.game.navigation.INavigationService navigation = proxy(toniarts.openkeeper.game.navigation.INavigationService.class, (m, a) -> NOTHING);
@@ -261,8 +264,6 @@ final class WorldHarness {
         });
     }
 
-    static final Object NOTHING = new Object();
-
     static Object[] prepend(Object first, Object[] rest) {
         Object[] result = new Object[(rest == null ? 0 : rest.length) + 1];
         result[0] = first;
@@ -319,8 +320,8 @@ final class WorldHarness {
 
     /** Creates the controllers, call after the map and the rooms have been set */
     GameWorldController start() {
-        for (short id : keepers.keySet()) {
-            playerControllers.put(id, new PlayerController(kwd, keepers.get(id), kwd.getImp(), entityData, settings));
+        for (Map.Entry<Short, Keeper> keeper : keepers.entrySet()) {
+            playerControllers.put(keeper.getKey(), new PlayerController(kwd, keeper.getValue(), kwd.getImp(), entityData, settings));
         }
         IGameTimer timer = () -> time[0];
         world = new GameWorldController(gameController, levelInfo, entityData, settings, playerControllers, timer, eventService);
@@ -402,33 +403,18 @@ final class WorldHarness {
     @FunctionalInterface
     interface Handler {
 
-        Object handle(Method method, Object[] args) throws Throwable;
+        Object handle(Method method, Object[] args) throws Exception;
     }
 
+    /** What a stand-in answers when it has no answer of its own, null for the other types */
+    private static final Map<Class<?>, Object> DEFAULT_VALUES = Map.ofEntries(
+            Map.entry(boolean.class, false), Map.entry(int.class, 0), Map.entry(short.class, (short) 0),
+            Map.entry(float.class, 0f), Map.entry(double.class, 0d), Map.entry(long.class, 0L),
+            Map.entry(List.class, List.of()), Map.entry(Collection.class, List.of()),
+            Map.entry(Set.class, Set.of()), Map.entry(Map.class, Map.of()));
+
     private static Object defaultValue(Class<?> type) {
-        if (type == void.class || !type.isPrimitive() && !Collection.class.isAssignableFrom(type) && !Map.class.isAssignableFrom(type)) {
-            return null;
-        }
-        if (type == boolean.class) {
-            return false;
-        } else if (type == int.class) {
-            return 0;
-        } else if (type == short.class) {
-            return (short) 0;
-        } else if (type == float.class) {
-            return 0f;
-        } else if (type == double.class) {
-            return 0d;
-        } else if (type == long.class) {
-            return 0L;
-        } else if (type == List.class || type == Collection.class) {
-            return List.of();
-        } else if (type == Set.class) {
-            return Set.of();
-        } else if (type == Map.class) {
-            return Map.of();
-        }
-        return null;
+        return DEFAULT_VALUES.get(type);
     }
 
     /** Game settings that are zero unless set */

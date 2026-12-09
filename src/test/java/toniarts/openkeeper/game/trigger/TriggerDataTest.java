@@ -76,13 +76,13 @@ class TriggerDataTest {
         assertEquals(new TriggerActionData(3), new TriggerActionData(3, null, TriggerAction.ActionType.FLAG));
         assertEquals(new TriggerActionData(3).hashCode(), new TriggerActionData(3).hashCode());
         assertNotEquals(new TriggerActionData(3), new TriggerActionData(4));
-        assertNotEquals(new TriggerActionData(3), null);
+        assertFalse(new TriggerActionData(3).equals(null));
         assertNotEquals(new TriggerActionData(3), (Object) new TriggerGenericData(3));
 
         assertEquals(new TriggerGenericData(3), new TriggerGenericData(3, (short) 9));
         assertEquals(new TriggerGenericData(3).hashCode(), new TriggerGenericData(3).hashCode());
         assertNotEquals(new TriggerGenericData(3), new TriggerGenericData(4));
-        assertNotEquals(new TriggerGenericData(3), null);
+        assertFalse(new TriggerGenericData(3).equals(null));
         assertNotEquals(new TriggerGenericData(3), (Object) new TriggerActionData(3));
     }
 
