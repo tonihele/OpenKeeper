@@ -54,6 +54,6 @@ public final class RoomViewFixtures {
     }
 
     public static WallSection wall(WallSection.WallDirection direction, Point... points) {
-        return new WallSection(direction, List.of(points));
+        return new WallSection(direction, List.of(points)); // skipcq: JAVA-W1035 the fixture builds the record the tests need
     }
 }
