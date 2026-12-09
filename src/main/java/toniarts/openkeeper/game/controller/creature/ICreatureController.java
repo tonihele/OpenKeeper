@@ -562,6 +562,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isRecuperating();
 
     /**
+     * Asked when the creature picks what to do next: a hero with the party
+     * flag FREE_FRIENDS_ON_JAIL_BREAK that stands in the Prison of an enemy,
+     * with friends held inside, goes for the jail break
+     *
+     * @return {@code true} if the creature started a jail break
+     */
+    public boolean startJailBreak();
+
+    /**
      * The jail break of a hero: walks to the door of the enemy Prison it
      * stands in and, once there, sends the imprisoned friends inside on
      * their way out

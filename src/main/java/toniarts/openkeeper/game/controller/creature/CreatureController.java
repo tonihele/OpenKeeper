@@ -2613,7 +2613,6 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         pickUpLooseGold();
-        startJailBreak();
 
         stateMachine.update();
 
@@ -3285,30 +3284,20 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    /**
-     * A hero with the party flag FREE_FRIENDS_ON_JAIL_BREAK that stands in the
-     * Prison of an enemy, with friends held inside, goes for the jail break
-     * when it next picks what to do. DK II checks this on the creature's own
-     * tick (0x4E8660 from 0x488930), and never for a worker or for a creature
-     * that is imprisoned or tortured itself. Not from DK II: an unconscious
-     * hero does nothing either.
-     */
-    private void startJailBreak() {
-        CreatureAi ai = entityData.getComponent(entityId, CreatureAi.class);
-        Position position = entityData.getComponent(entityId, Position.class);
-        if (ai == null || position == null || entityData.getComponent(entityId, JailBreaker.class) == null
-                || ai.getCreatureState() == CreatureState.JAIL_BREAK || ai.getTargetState() == CreatureState.JAIL_BREAK
-                || isWorker() || isImprisoned() || isTortured() || isUnconscious()) {
-            return;
-        }
-        if (mapController.getRoomControllerByCoordinates(WorldUtils.vectorToPoint(position.position)) instanceof PrisonController prison
-                && isEnemy(prison.getEntityId())
+    @Override
+    public boolean startJailBreak() {
+
+        // DK II checks this on the creature's own tick (0x4E8660 from 0x488930), and never for a worker
+        if (entityData.getComponent(entityId, JailBreaker.class) != null && !isWorker()
+                && mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) instanceof PrisonController prison
+                && prison.getDoor() != null && isEnemy(prison.getEntityId())
                 && prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).getItems().stream()
                         .anyMatch(prisoner -> isImprisoned(entityData, prisoner)
                         && entityData.getComponent(prisoner, PrisonEscape.class) == null && isAlly(prisoner))) {
-            entityData.setComponent(entityId, new CreatureAi(ai.stateStartTime, ai.getCreatureState(), ai.creatureId,
-                    CreatureState.JAIL_BREAK, ai.stateDuration));
+            stateMachine.changeState(CreatureState.JAIL_BREAK);
+            return true;
         }
+        return false;
     }
 
     @Override

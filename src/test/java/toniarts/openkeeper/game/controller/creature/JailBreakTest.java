@@ -32,15 +32,14 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
-import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.JailBreaker;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Stored;
-import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -54,6 +53,9 @@ import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,9 +66,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The jail break as DK II does it: a hero with the flag that stands in an
- * enemy Prison with friends inside goes for it (DKII.EXE 0x4E8660), walks to
- * the door of the Prison
- * and sets its friends off from there (DKII.EXE 0x473C60, 0x4E2E70), and each
+ * enemy Prison with friends inside goes for it when it picks what to do next
+ * (DKII.EXE 0x4E8660), walks to the door of the Prison and sets its friends off from there (DKII.EXE 0x473C60, 0x4E2E70), and each
  * of them walks to the tile of the cage below the door, onto the door, and is
  * free once on it (0x4739E0)
  */
@@ -78,6 +79,12 @@ class JailBreakTest {
     private static final short ALLY = 6;
     private static final Point DOOR = new Point(2, 1);
     private static final Point BELOW_DOOR = new Point(2, 2);
+
+    // What an idle creature reads on its way to finding nothing else to do
+    private static final Map<MiscType, MiscVariable> SETTINGS = Map.of(
+            MiscType.WORKER_FULL_GOLD_MARGIN, VariableFixtures.miscVariable(MiscType.WORKER_FULL_GOLD_MARGIN, 0),
+            MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
+            VariableFixtures.miscVariable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, 0));
 
     private final EntityData entityData = new DefaultEntityData();
     private final Map<EntityId, CreatureController> controllers = new HashMap<>();
@@ -154,30 +161,26 @@ class JailBreakTest {
     }
 
     @Test
+    void heroBusyWithSomethingElseIsNotAsked() {
+        CreatureController hero = createJailBreaker(GOOD, new Point(5, 5));
+        imprison(GOOD, new Point(3, 3));
+
+        // Only when it picks what to do next, not on every tick
+        hero.processTick(0.25f);
+
+        assertEquals(CreatureState.SLAPPED, hero.getStateMachine().getCurrentState());
+        assertNull(entityData.getComponent(hero.getEntityId(), CreatureAi.class).getTargetState());
+    }
+
+    @Test
     void imprisonedHeroDoesNothing() {
-        CreatureController hero = createJailBreaker(GOOD, new Point(5, 5));
-        entityData.setComponent(hero.getEntityId(), new CreatureImprisoned(0, 0));
         imprison(GOOD, new Point(3, 3));
+        EntityId hero = imprison(GOOD, new Point(4, 4));
+        entityData.setComponent(hero, new JailBreaker());
 
-        assertFalse(startsJailBreak(hero));
-    }
+        controllers.get(hero).processTick(0.25f);
 
-    @Test
-    void torturedHeroDoesNothing() {
-        CreatureController hero = createJailBreaker(GOOD, new Point(5, 5));
-        entityData.setComponent(hero.getEntityId(), new CreatureTortured(0, 0, 0));
-        imprison(GOOD, new Point(3, 3));
-
-        assertFalse(startsJailBreak(hero));
-    }
-
-    @Test
-    void unconsciousHeroDoesNothing() {
-        CreatureController hero = createJailBreaker(GOOD, new Point(5, 5));
-        entityData.setComponent(hero.getEntityId(), new Unconscious(0));
-        imprison(GOOD, new Point(3, 3));
-
-        assertFalse(startsJailBreak(hero));
+        assertEquals(CreatureState.IMPRISONED, controllers.get(hero).getStateMachine().getCurrentState());
     }
 
     @Test
@@ -194,16 +197,6 @@ class JailBreakTest {
         entityData.setComponent(imprison(GOOD, new Point(3, 3)), new PrisonEscape());
 
         assertFalse(startsJailBreak(hero));
-    }
-
-    @Test
-    void heroBusyWithTheJailBreakIsNotAskedAgain() {
-        CreatureController hero = createCreature(GOOD, GOOD, new Point(5, 5), CreatureState.JAIL_BREAK);
-        entityData.setComponent(hero.getEntityId(), new JailBreaker());
-        imprison(GOOD, new Point(3, 3));
-
-        assertFalse(startsJailBreak(hero));
-        assertEquals(CreatureState.JAIL_BREAK, hero.getStateMachine().getCurrentState());
     }
 
     @Test
@@ -295,8 +288,10 @@ class JailBreakTest {
     }
 
     private boolean startsJailBreak(CreatureController hero) {
-        hero.processTick(0.25f);
-        return entityData.getComponent(hero.getEntityId(), CreatureAi.class).getTargetState() == CreatureState.JAIL_BREAK;
+
+        // Done with what it was doing, the hero picks what to do next
+        hero.getStateMachine().changeState(CreatureState.IDLE);
+        return hero.getStateMachine().isInState(CreatureState.JAIL_BREAK);
     }
 
     private EntityId imprison(short owner, Point tile) {
@@ -309,12 +304,12 @@ class JailBreakTest {
     private CreatureController createCreature(short owner, short control, Point tile, CreatureState state) {
         EntityId entity = entityData.createEntity();
         entityData.setComponents(entity, new Owner(owner, control), new Position(0, new Vector3f(tile.x, 0, tile.y)),
-                new CreatureAi(0, state, (short) 1), new CreatureComponent(), new Fearless());
+                new CreatureAi(0, state, (short) 1), new CreatureComponent(), new Fearless(), new Gold(0, 0));
         Creature creature = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class),
                 EnumSet.noneOf(Creature.CreatureFlag3.class));
         CreatureController controller = new CreatureController(entity, entityData, creature,
                 stub(INavigationService.class, (name, args) -> "findPath".equals(name) ? new DefaultGraphPath<>() : null),
-                stub(ITaskManager.class, (name, args) -> null), () -> 0, Map.of(),
+                stub(ITaskManager.class, (name, args) -> null), () -> 0, SETTINGS,
                 stub(ICreaturesController.class, (name, args) -> "createController".equals(name) ? controllers.get((EntityId) args[0]) : null),
                 stub(IEntityPositionLookup.class, (name, args) -> "getSensedEntities".equals(name) ? Set.of() : null),
                 stub(IMapController.class, (name, args) -> "getRoomControllerByCoordinates".equals(name)

@@ -88,6 +88,12 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // A hero that frees its friends from the enemy Prison it stands in
+            if (entity.startJailBreak()) {
+                workResult.accept(true);
+                return;
+            }
+
             // See if we should just follow
             if (entity.getParty() != null && !entity.getParty().isPartyLeader(entity)) {
                 entity.setFollowTarget(entity.getParty().getPartyLeader().getEntityId());
