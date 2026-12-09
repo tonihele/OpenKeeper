@@ -280,7 +280,7 @@ class SaveGameTest {
         TriggerControl triggerControl = new TriggerControl(null, levelInfo, () -> time[0], null, null, null, 1);
 
         // Part way through: the actions that run once have run, the repeating trigger is next
-        for (int tick = 0; tick < 5; tick++) {
+        for (int tick = 0; tick < 4; tick++) {
             triggerControl.update(0.5f);
             time[0] += 0.5;
         }
@@ -305,7 +305,8 @@ class SaveGameTest {
         for (int flag = 0; flag < 3; flag++) {
             assertEquals(levelInfo.getFlag(flag), loadedLevelInfo.getFlag(flag), "Flag " + flag);
         }
-        assertEquals(2, loadedLevelInfo.getFlag(1));
+        // The repeat 255 trigger runs on every walk, as DK II does it
+        assertEquals(6, loadedLevelInfo.getFlag(1));
 
         Path first = folder.resolve("first.json.gz");
         new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(triggerControl), List.of(), List.of(), new DefaultEntityData()).write(first);
