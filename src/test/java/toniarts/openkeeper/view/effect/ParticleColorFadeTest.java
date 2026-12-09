@@ -21,12 +21,12 @@ import com.jme3.math.ColorRGBA;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.*;
 
-class AdditiveParticleColorTest {
+class ParticleColorFadeTest {
     private static final ColorRGBA RED = new ColorRGBA(220 / 255f, 70 / 255f, 40 / 255f, 1f);
 
     @Test
     void redUsesNativeIntegerRgbFadeAndRetainsFullAlpha() {
-        var color = new AdditiveParticleColor(RED, true);
+        var color = new ParticleColorFade(RED, true);
         var particle = particle(32);
         color.update(particle, true);
         assertRgb(particle, 220, 70, 40);
@@ -40,7 +40,7 @@ class AdditiveParticleColorTest {
 
     @Test
     void substepFramesDoNotFadeAndDelayedFrameFadesOnlyOnce() {
-        var color = new AdditiveParticleColor(RED, true);
+        var color = new ParticleColorFade(RED, true);
         var particle = particle(32);
         color.update(particle, true);
         particle.life -= 0.025f;
@@ -55,7 +55,7 @@ class AdditiveParticleColorTest {
 
     @Test
     void whiteDiscWithoutFadeStaysWhiteForItsWholeLife() {
-        var color = new AdditiveParticleColor(ColorRGBA.White, false);
+        var color = new ParticleColorFade(ColorRGBA.White, false);
         var particle = particle(122);
         color.update(particle, true);
         particle.life = 1 / 20f;
@@ -65,7 +65,7 @@ class AdditiveParticleColorTest {
 
     @Test
     void dimChannelsWaitUntilRemainingLifeReachesTheLargestChannel() {
-        var color = new AdditiveParticleColor(new ColorRGBA(2 / 255f, 1 / 255f, 0, 1), true);
+        var color = new ParticleColorFade(new ColorRGBA(2 / 255f, 1 / 255f, 0, 1), true);
         var particle = particle(10);
         particle.life = 3 / 20f;
         color.update(particle, true);
@@ -77,7 +77,7 @@ class AdditiveParticleColorTest {
 
     @Test
     void reusedParticleStartsWithTheAuthoredColourAgain() {
-        var color = new AdditiveParticleColor(RED, true);
+        var color = new ParticleColorFade(RED, true);
         var particle = particle(32);
         particle.life = 1 / 20f;
         color.update(particle, true);
