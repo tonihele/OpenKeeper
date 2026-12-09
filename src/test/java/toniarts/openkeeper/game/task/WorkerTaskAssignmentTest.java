@@ -438,10 +438,20 @@ class WorkerTaskAssignmentTest {
     }
 
     private ICreatureController imp(Point location) {
+        return imp(location, true);
+    }
+
+    private ICreatureController imp(Point location, boolean hasOwner) {
         var entityId = entityData.createEntity();
+        if (hasOwner) {
+            entityData.setComponent(entityId, new Owner(PLAYER_ID, PLAYER_ID));
+        }
         return stub(ICreatureController.class, (name, args) -> switch (name) {
             case "getCreatureCoordinates" -> location;
-            case "getOwnerId" -> PLAYER_ID;
+            case "getOwnerId" -> {
+                Owner owner = entityData.getComponent(entityId, Owner.class);
+                yield owner == null ? null : Short.valueOf(owner.ownerId);
+            }
             case "getEntityId" -> entityId;
             case "getGold" -> 0;
             default -> null;

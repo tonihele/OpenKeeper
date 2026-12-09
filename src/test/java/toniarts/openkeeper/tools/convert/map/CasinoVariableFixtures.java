@@ -54,4 +54,16 @@ public final class CasinoVariableFixtures {
         return creature;
     }
 
+    /**
+     * Gives an existing creature an animation resource, the map from
+     * {@link Creature#getAnimations()} is a read-only snapshot
+     *
+     * @param creature the creature
+     * @param animation the animation slot to fill
+     * @param resource the resource
+     */
+    public static void setAnimation(Creature creature, Creature.AnimationType animation, ArtResource resource) {
+        creature.setAnimation(animation, resource);
+    }
+
 }

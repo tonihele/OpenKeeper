@@ -28,6 +28,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreaturePay;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
@@ -67,6 +68,8 @@ class CollectPayTest {
     private int goldInRoom;
     private boolean goldRoomFound;
     private double gameTime;
+    private final List<Boolean> collectionNotifications = new ArrayList<>();
+    private final List<Integer> receipts = new ArrayList<>();
 
     CollectPayTest() {
         entityData.setComponents(goblin, new Gold(0, 1000), new CreaturePay(WAGE, 0, 0, false));
@@ -220,6 +223,16 @@ class CollectPayTest {
             default -> throw new UnsupportedOperationException(name);
         });
         IGameWorldController gameWorldController = stub(IGameWorldController.class, (name, args) -> {
+            if ("onCreatureGoldCollected".equals(name)) {
+                assertEquals(goblin, args[0]);
+                collectionNotifications.add((Boolean) args[1]);
+                return null;
+            }
+            if ("showGoldCollected".equals(name)) {
+                assertEquals(goblin, args[0]);
+                receipts.add((Integer) args[1]);
+                return null;
+            }
             if (!"substractGold".equals(name) || args.length != 3) {
                 throw new UnsupportedOperationException(name);
             }

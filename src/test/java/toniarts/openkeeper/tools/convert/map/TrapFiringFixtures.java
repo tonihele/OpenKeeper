@@ -58,8 +58,25 @@ public final class TrapFiringFixtures {
         return art;
     }
 
+    public static Trap withAnimations(Trap trap, ArtResource idle, ArtResource fire) {
+        trap.setFireResource(fire);
+        return withIdleAnimation(trap, idle);
+    }
+
     public static Trap withIdleAnimation(Trap trap, ArtResource idle) {
         trap.setMeshResource(idle);
+        return trap;
+    }
+
+    /**
+     * Gives the trap type its health
+     *
+     * @param trap the trap
+     * @param health the health
+     * @return the same trap
+     */
+    public static Trap withHealth(Trap trap, int health) {
+        trap.setHealth(health);
         return trap;
     }
 
@@ -150,10 +167,24 @@ public final class TrapFiringFixtures {
      * @return the shot
      */
     public static Shot shot(short shotId, Shot.ProcessType processType, Shot.DamageType damageType) {
+        return shot(shotId, processType, damageType, 0);
+    }
+
+    /**
+     * A shot that scares
+     *
+     * @param shotId the shot ID
+     * @param processType the process type
+     * @param damageType the damage type
+     * @param threat the shot's threat
+     * @return the shot
+     */
+    public static Shot shot(short shotId, Shot.ProcessType processType, Shot.DamageType damageType, int threat) {
         Shot shot = new Shot();
         shot.setShotId(shotId);
         shot.setProcessType(processType);
         shot.setDamageType(damageType);
+        shot.setThreat(threat);
         return shot;
     }
 

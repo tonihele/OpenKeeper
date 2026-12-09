@@ -84,12 +84,18 @@ class PartyLeaderSuccessionTest {
         return member;
     }
 
+    private static long nextEntityId = 1;
+
     private static ICreatureController hero(java.util.function.BooleanSupplier incapacitated) {
+        final com.simsilica.es.EntityId entityId = new com.simsilica.es.EntityId(nextEntityId++);
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
                 new Class<?>[]{ICreatureController.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isIncapacitated" -> incapacitated.getAsBoolean();
                     case "getObjectiveTargetActionPointId" -> 0;
+                    case "isDead" -> false;
+                    case "getEntityId" -> entityId;
+                    case "getOwnerId" -> toniarts.openkeeper.tools.convert.map.Player.GOOD_PLAYER_ID;
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> null;

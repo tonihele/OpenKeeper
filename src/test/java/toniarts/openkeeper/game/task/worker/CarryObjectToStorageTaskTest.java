@@ -74,6 +74,24 @@ class CarryObjectToStorageTaskTest {
         assertEquals(List.of("store", "end haul"), actions);
     }
 
+    @Test
+    void describesItselfAndAimsAtTheStorageSpot() {
+        CarryObjectToStorageTask task = task();
+        assertEquals("Carrying object to storage at " + STORAGE, task.toString());
+        assertEquals(toniarts.openkeeper.game.task.TaskType.CARRY_OBJECT_TO_STORAGE, task.getTaskType());
+        assertEquals(toniarts.openkeeper.utils.WorldUtils.pointToVector2f(STORAGE), task.getTarget(worker()));
+    }
+
+    @Test
+    void tasksForTheSameObjectAreEqual() {
+        CarryObjectToStorageTask a = task();
+        assertEquals(a, a);
+        assertFalse(a.equals(null));
+        assertFalse(a.equals("other"));
+        assertFalse(a.equals(task()));
+        assertEquals(a.hashCode(), a.hashCode());
+    }
+
     @SuppressWarnings("unchecked")
     private CarryObjectToStorageTask task() {
         IRoomObjectControl<EntityId> storage = proxy(IRoomObjectControl.class, (method, args) -> switch (method) {
@@ -125,6 +143,10 @@ class CarryObjectToStorageTaskTest {
 
     private static <T> T proxy(Class<T> type, Call call) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                (proxy, method, args) -> call.invoke(method.getName(), args)));
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
+                    default -> call.invoke(method.getName(), args);
+                }));
     }
 }

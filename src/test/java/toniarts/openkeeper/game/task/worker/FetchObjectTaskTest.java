@@ -70,6 +70,39 @@ class FetchObjectTaskTest {
         assertFalse(fetch(ObjectType.GOLD, List.of(room(false))).isValid(fullWorker));
     }
 
+    @Test
+    void tasksForTheSameObjectAreEqual() {
+        IObjectController object = object(ObjectType.SPECIAL);
+        FetchObjectTask a = new FetchObjectTask(null, null, null, object, PLAYER_ID);
+        FetchObjectTask b = new FetchObjectTask(null, null, null, object, PLAYER_ID);
+
+        assertTrue(a.equals(a));
+        assertTrue(a.equals(b));
+        assertTrue(a.hashCode() == b.hashCode());
+        assertFalse(a.equals(fetch(ObjectType.SPECIAL, List.of())));
+        assertFalse(a.equals(null));
+        assertFalse(a.equals("task"));
+    }
+
+    private static IObjectController object(ObjectType type) {
+        return proxy(IObjectController.class, method -> switch (method) {
+            case "getPosition" ->
+                new Vector3f(2, 1, 2);
+            case "getType" ->
+                type;
+            case "isRemoved", "isStoredInRoom", "isDragged" ->
+                false;
+            case "isPickableByPlayerCreature" ->
+                true;
+            case "hashCode" ->
+                7;
+            case "equals" ->
+                false;
+            default ->
+                throw new UnsupportedOperationException(method);
+        });
+    }
+
     private static FetchObjectTask fetch(ObjectType type, List<IRoomController> rooms) {
         IMapController mapController = proxy(IMapController.class, method -> switch (method) {
             case "getRoomsByFunction" ->

@@ -28,6 +28,12 @@ public final class CreatureFixtures {
     private CreatureFixtures() {
     }
 
+    public static Creature creatureWithShotDelay(float delay) {
+        Creature creature = new Creature();
+        creature.setShotDelay(delay);
+        return creature;
+    }
+
     public static Creature creature(short creatureId, short tortureMoodChange, Creature.JobClass jobClass, boolean emotionless) {
         Creature creature = new Creature();
         creature.setCreatureId(creatureId);
@@ -51,6 +57,25 @@ public final class CreatureFixtures {
         resource.setType(resourceType);
 
         Creature creature = new Creature();
+        creature.setAnimation(animation, resource);
+        return creature;
+    }
+
+    /**
+     * Fills an animation slot of the creature
+     *
+     * @param creature the creature
+     * @param animation the animation slot
+     * @param frames the length of the animation in frames
+     * @param fps the frames a second
+     * @return the same creature
+     */
+    public static Creature withAnimation(Creature creature, Creature.AnimationType animation, int frames, int fps) {
+        ArtResource resource = new ArtResource();
+        resource.setName("Test-" + animation);
+        resource.setType(ArtResource.ArtResourceType.ANIMATING_MESH);
+        resource.setData(ArtResource.KEY_FRAMES, frames);
+        resource.setData(ArtResource.KEY_FPS, fps);
         creature.setAnimation(animation, resource);
         return creature;
     }
@@ -114,6 +139,26 @@ public final class CreatureFixtures {
         creature.setCreatureId(id);
         creature.setSpells(List.of());
         creature.getAttributes().setManufacturePerSecond(manufacturePerSecond);
+        return creature;
+    }
+
+    /**
+     * A creature with footstep marks for one animation slot
+     *
+     * @param slot the animation descriptor ID the marks are for
+     * @param left the frame of the left step
+     * @param right the frame of the right step
+     * @return the creature
+     */
+    public static Creature creatureWithFootsteps(int slot, int left, int right) {
+        Creature.Footstep[] frames = new Creature.Footstep[48];
+        for (int i = 0; i < frames.length; i++) {
+            frames[i] = new Creature.Footstep();
+        }
+        frames[slot].setLeft(left);
+        frames[slot].setRight(right);
+        Creature creature = new Creature();
+        creature.setFootstepFrames(frames);
         return creature;
     }
 
