@@ -18,37 +18,46 @@ package toniarts.openkeeper.tools.convert.kmf;
 
 /**
  * KMF Anim Control wrapper<br>
- * Currently unknown purpose
+ * A control point that follows a vertex within an animated sprite.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class AnimControl {
 
-    private int unknown1;
-    private int unknown2;
-    private int unknown3;
+    private int spriteIndex;
+    private int vertexIndex;
+    private int controlPointId;
 
-    public int getUnknown1() {
-        return unknown1;
+    public int getSpriteIndex() {
+        return spriteIndex;
     }
 
-    protected void setUnknown1(int unknown1) {
-        this.unknown1 = unknown1;
+    protected void setSpriteIndex(int spriteIndex) {
+        this.spriteIndex = spriteIndex;
     }
 
-    public int getUnknown2() {
-        return unknown2;
+    public int getVertexIndex() {
+        return vertexIndex;
     }
 
-    protected void setUnknown2(int unknown2) {
-        this.unknown2 = unknown2;
+    protected void setVertexIndex(int vertexIndex) {
+        this.vertexIndex = vertexIndex;
     }
 
-    public int getUnknown3() {
-        return unknown3;
+    public int getControlPointId() {
+        return controlPointId;
     }
 
-    protected void setUnknown3(int unknown3) {
-        this.unknown3 = unknown3;
+    protected void setControlPointId(int controlPointId) {
+        this.controlPointId = controlPointId;
+    }
+
+    /**
+     * Get what DK II uses this control point for
+     *
+     * @return the type of the control point id
+     */
+    public ControlPointType getControlPointType() {
+        return ControlPointType.of(controlPointId);
     }
 }

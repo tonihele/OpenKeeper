@@ -26,6 +26,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.MapController;
 import toniarts.openkeeper.game.data.Keeper;
@@ -200,7 +201,9 @@ class EnemyBreachTileWorkTest {
                 case "setFlag" -> { flags[((Number) args[0]).intValue()] = (int) args[1]; yield null; }
                 default -> throw new UnsupportedOperationException(method);
             });
-            scripts = new PlayerTriggerLogicController(null, level, null, null, null, null);
+            // No player controllers, the trees have no creature statistics to poll
+            IGameController game = proxy(IGameController.class, (method, args) -> null);
+            scripts = new PlayerTriggerLogicController(game, level, null, null, null, null);
             Map<MiscType, Variable.MiscVariable> settings = new EnumMap<>(MiscType.class);
             for (MiscType type : new MiscType[]{MiscType.DIG_ENEMY_WALL_HEALTH,
                 MiscType.DIG_OWN_WALL_HEALTH, MiscType.DIG_ROCK_HEALTH, MiscType.ATTACK_TILE_HEALTH}) {
