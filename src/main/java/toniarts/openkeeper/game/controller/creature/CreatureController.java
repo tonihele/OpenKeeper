@@ -3538,15 +3538,15 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public void escapePrison() {
+    public boolean escapePrison() {
         if (entityData.getComponent(entityId, PrisonEscape.class) == null) {
-            return;
+            return false;
         }
 
         // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0)
         Point tile = getCreatureCoordinates();
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
-            return;
+            return false;
         }
         Point door = prison.getDoor();
         if (door == null || tile.equals(door)) {
@@ -3556,6 +3556,7 @@ public final class CreatureController extends EntityController implements ICreat
             Point belowDoor = new Point(door.x, door.y + 1);
             createNavigation(tile, tile.equals(belowDoor) ? door : belowDoor, null);
         }
+        return true;
     }
 
     private boolean isFleeing(EntityId entity) {

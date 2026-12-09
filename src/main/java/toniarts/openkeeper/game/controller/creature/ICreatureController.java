@@ -596,8 +596,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * The way out of a prisoner in a jail break, for a prisoner that was let
      * out: walks to the tile of the cage below the door of the Prison, then
      * onto the door, and is free once it stands on it
+     *
+     * @return true if the prisoner is in a jail break, false if it just stays in the Prison
      */
-    public void escapePrison();
+    public boolean escapePrison();
 
     /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.
