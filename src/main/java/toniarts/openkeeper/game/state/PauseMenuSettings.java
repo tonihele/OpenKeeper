@@ -29,6 +29,7 @@ import de.lessvoid.nifty.controls.DropDown;
 import de.lessvoid.nifty.controls.DropDownSelectionChangedEvent;
 import de.lessvoid.nifty.controls.ListBox;
 import de.lessvoid.nifty.controls.Slider;
+import de.lessvoid.nifty.controls.SliderChangedEvent;
 import de.lessvoid.nifty.controls.checkbox.builder.CheckboxBuilder;
 import de.lessvoid.nifty.controls.dropdown.builder.DropDownBuilder;
 import de.lessvoid.nifty.controls.label.builder.LabelBuilder;
@@ -36,6 +37,7 @@ import de.lessvoid.nifty.controls.slider.builder.SliderBuilder;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.screen.Screen;
 import org.bushe.swing.event.EventTopicSubscriber;
+import toniarts.openkeeper.gui.nifty.SoundSliderControl;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.sound.AudioOutput;
@@ -64,13 +66,16 @@ final class PauseMenuSettings {
 
     private static final String LABEL_STYLE = "textSmall";
 
+    private boolean soundSettingsActive;
     private final Nifty nifty;
     private final Main app;
     private final Screen screen;
+    private final List<SoundSliderControl> parchmentSliders = new ArrayList<>();
     private final List<Element> rows = new ArrayList<>();
 
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> resolutionSubscriber = this::onResolutionChanged;
     private final EventTopicSubscriber<CheckBoxStateChangedEvent> fullscreenSubscriber = this::onFullscreenChanged;
+    private final EventTopicSubscriber<SliderChangedEvent> volumeSubscriber = this::onSoundVolumeChanged;
 
     PauseMenuSettings(Nifty nifty, Main app, Screen screen) {
         this.nifty = nifty;
@@ -233,6 +238,13 @@ final class PauseMenuSettings {
         find("voiceEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.VOICE_ENABLED));
         find("musicEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.MUSIC_ENABLED));
         find("sfxEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.SFX_ENABLED));
+
+        soundSettingsActive = true;
+
+        for (String id : List.of("masterVolume", "musicVolume", "voiceVolume", "sfxVolume")) {
+            nifty.unsubscribe(id, volumeSubscriber);
+            nifty.subscribe(screen, id, SliderChangedEvent.class, volumeSubscriber);
+        }
     }
 
     void applySound() {
@@ -300,8 +312,35 @@ final class PauseMenuSettings {
     // ------------------------------------------------------------- helpers
 
     void cleanup() {
+        for (SoundSliderControl slider : parchmentSliders) {
+            slider.cancelDrag();
+        }
+        parchmentSliders.clear();
         nifty.unsubscribe("resolution", resolutionSubscriber);
         nifty.unsubscribe("fullscreen", fullscreenSubscriber);
+
+        if (soundSettingsActive) {
+            soundSettingsActive = false;
+
+            for (String id : List.of("masterVolume", "musicVolume",
+                    "voiceVolume", "sfxVolume")) {
+                nifty.unsubscribe(id, volumeSubscriber);
+            }
+
+            Main.restoreSoundSettings(nifty);
+        }
+    }
+
+    private void onSoundVolumeChanged(String id, SliderChangedEvent event) {
+        if (!soundSettingsActive) {
+            return;
+        }
+
+        Main.previewSoundSettings(nifty,
+                find("masterVolume", Slider.class).getValue(),
+                find("musicVolume", Slider.class).getValue(),
+                find("voiceVolume", Slider.class).getValue(),
+                find("sfxVolume", Slider.class).getValue());
     }
 
     private void save() {
@@ -397,9 +436,14 @@ final class PauseMenuSettings {
                 valignCenter();
             }
         }.build(row);
-        new SliderBuilder(id, false) {
+        boolean parchmentLoop = switch (id) {
+            case "masterVolume", "sfxVolume", "mouseSensitivity", "gameSpeed", "scrollSpeed" -> true;
+            default -> false;
+        };
+        Element slider = new SliderBuilder(id, false) {
             {
                 parameter("soundCategory", "OPTIONS");
+                parameter("parchmentLoop", Boolean.toString(parchmentLoop));
                 min(min);
                 max(max);
                 initial(max);
@@ -417,6 +461,9 @@ final class PauseMenuSettings {
                     onClickEffect(optionClickSound());
                 }
             }.build(row);
+        }
+        if (parchmentLoop) {
+            parchmentSliders.add(slider.getNiftyControl(SoundSliderControl.class));
         }
     }
 
