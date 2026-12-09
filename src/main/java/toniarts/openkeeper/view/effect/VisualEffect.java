@@ -462,23 +462,27 @@ public class VisualEffect {
     }
 
     private void applyParticleColor(ParticleEmitter emitter, EffectElement element) {
-        float alpha = 1f;
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
-            alpha -= element.getFadePercentage() / 100;
-        }
-
         ColorRGBA rgb = getElementColor(element);
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA) {
-            // ONE/ONE ignores alpha for RGB blending. DKII fades the colour
-            // channels themselves, once per native update (0x4364dd..0x436566).
-            emitter.setStartColor(rgb);
-            emitter.setEndColor(rgb);
-            ((EffectParticleEmitter) emitter).setAdditiveColor(rgb,
-                    element.getFlags().contains(EffectElement.EffectElementFlag.FADE));
+        emitter.setStartColor(rgb);
+        emitter.setEndColor(rgb);
+        if (!element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
             return;
         }
-        emitter.setStartColor(new ColorRGBA(rgb.r, rgb.g, rgb.b, 1f));
-        emitter.setEndColor(new ColorRGBA(rgb.r, rgb.g, rgb.b, alpha));
+
+        // DK II fades the colour channels to black at the end of the life
+        // (0x4364dd..0x436566), and the alpha only by the fade percentage
+        EffectParticleEmitter effectEmitter = (EffectParticleEmitter) emitter;
+        Color color = element.getColor();
+        int brightest = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
+        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA
+                || element.getArtResource().getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
+            effectEmitter.setColorFade(new ParticleColorFade(rgb, true));
+        } else if (brightest > 0) {
+            // Drawn with the brightest channel at full brightness, see getElementColor()
+            effectEmitter.setColorFade(new ParticleColorFade(color.getRed(), color.getGreen(), color.getBlue(),
+                    brightest, true));
+        }
+        effectEmitter.setAlphaFade(element.getFadePercentage());
     }
 
     /**
