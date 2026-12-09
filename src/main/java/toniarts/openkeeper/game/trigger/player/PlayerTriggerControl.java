@@ -107,6 +107,20 @@ public class PlayerTriggerControl extends TriggerControl {
         return playerId;
     }
 
+    /**
+     * Native breach events select matching root branches; the authored player
+     * filter is ignored. DK II raises them through its event dispatcher
+     * (DKII.EXE 0x498BB0 calls 0x4C7A50 with 0x38 and 0x39), which walks the
+     * branch like any other event, with the same repeat rule as the walk.
+     */
+    void onEnemyBreached() {
+        fire(TriggerGeneric.TargetType.PLAYER_ENEMY_BREACHED);
+    }
+
+    void onDungeonBreached() {
+        fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
+    }
+
     @Override
     protected void pollEvents() {
         super.pollEvents();
@@ -188,6 +202,26 @@ public class PlayerTriggerControl extends TriggerControl {
                 return getPlayerController(playerId).getSpellControl().isAvailable(keeperSpell);
             }
 
+            case PLAYER_ANGRY_CREATURES:
+                // Always compared to the value, the original has no other player here
+                return compare(trigger, creaturesController.getAngryCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
+                        trigger.getUserData("value", int.class));
+
+            case PLAYER_KILLED:
+                // Has this player been defeated, by a certain player or by anyone (0)
+                return getPlayer().isKilledBy(trigger.getUserData("playerId", short.class));
+            case PLAYER_ROOM_FURNITURE: {
+                short roomId = trigger.getUserData("roomId", short.class);
+                int target = getPlayerController(playerId).getRoomControl().getRoomFurnitureCount(roomId);
+                // DKII ignores the value/player option and uses the stored number.
+                int value = trigger.getUserData("value", int.class);
+                if (trigger.getComparison() == null || trigger.getComparison() == TriggerGeneric.ComparisonType.NONE) {
+                    return false;
+                }
+                // Many Prison counters can exceed float's exact integer range.
+                return compare(Integer.compare(target, value), trigger.getComparison(), 0);
+            }
+
             case GUI_TRANSITION_ENDS:
                 return !playerService.isInTransition();
 
@@ -213,8 +247,6 @@ public class PlayerTriggerControl extends TriggerControl {
                 (pid, trigger) -> getRoomCount(pid, trigger.getUserData("roomId", short.class)));
         result.put(TriggerGeneric.TargetType.PLAYER_ROOM_SIZE,
                 (pid, trigger) -> getLargestRoomSize(pid, trigger.getUserData("roomId", short.class)));
-        result.put(TriggerGeneric.TargetType.PLAYER_ROOM_FURNITURE,
-                (pid, trigger) -> getFurnitureCount(pid, trigger.getUserData("roomId", short.class)));
         result.put(TriggerGeneric.TargetType.PLAYER_SLAPS, (pid, trigger) -> getSlapCount(pid));
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD, (pid, trigger) -> getPlayer(pid).getGold());
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD_MINED, (pid, trigger) -> getPlayer(pid).getGoldMined());
@@ -237,9 +269,8 @@ public class PlayerTriggerControl extends TriggerControl {
         putStub(result, "Nothing in the game logic announces either, there is no pay day processing to hook into",
                 TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED, TriggerGeneric.TargetType.LEVEL_PAY_DAY);
 
-        // STUB: non-worker creatures that are happy / angry
-        putStub(result, "Creatures only have anger counters per complaint (CreatureMood), the happy (0) and angry (2) mood values of the original and the thresholds that turn the counters into them are not known",
-                TriggerGeneric.TargetType.PLAYER_HAPPY_CREATURES, TriggerGeneric.TargetType.PLAYER_ANGRY_CREATURES);
+        // STUB: non-worker creatures that are happy
+        result.put(TriggerGeneric.TargetType.PLAYER_HAPPY_CREATURES, "Creatures only have anger counters per complaint (CreatureMood), the happy (0) mood value of the original and the thresholds that turn the counters into it are not known");
 
         // STUB: creatures lost / killed, optionally by a certain opponent
         putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
@@ -253,9 +284,6 @@ public class PlayerTriggerControl extends TriggerControl {
         putStub(result, "The player creature control only keeps the creature IDs by type, going through them for these needs the creature controller of every one of them",
                 TriggerGeneric.TargetType.PLAYER_CREATURES_AT_LEVEL, TriggerGeneric.TargetType.PLAYER_CREATURES_DYING,
                 TriggerGeneric.TargetType.PLAYER_CREATURES_GROUPED);
-
-        // STUB: has this player been defeated, by a certain player (userdata playerId)
-        result.put(TriggerGeneric.TargetType.PLAYER_KILLED, "The game does not record who defeated a player");
         return result;
     }
 
@@ -303,7 +331,11 @@ public class PlayerTriggerControl extends TriggerControl {
             return false;
         }
         ICreatureEntrance room = ((ICreatureEntrance) rooms.iterator().next());
-        creaturesController.spawnCreature(creatureId, playerId, level, WorldUtils.pointToVector2f(room.getEntranceCoordinate()), ICreaturesController.SpawnType.ENTRANCE);
+        var entityId = creaturesController.spawnCreature(creatureId, playerId, level, WorldUtils.pointToVector2f(room.getEntranceCoordinate()), ICreaturesController.SpawnType.ENTRANCE);
+        if (entityId != null) {
+            // Scripted arrivals count toward the cadence without restarting the generation clock.
+            room.onSpawn(room.getLastSpawnTime(), entityId);
+        }
         return true;
     }
 
@@ -313,7 +345,10 @@ public class PlayerTriggerControl extends TriggerControl {
     }
 
     private void followCameraPath(TriggerActionData trigger) { // gui part. Only for keeper x
-        ActionPoint ap = levelInfo.getActionPoint(trigger.getUserData("actionPointId", short.class));
+        ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
+        if (ap == null || isPossessing(playerId)) {
+            return;
+        }
         playerService.doTransition(trigger.getUserData("pathId", short.class), WorldUtils.ActionPointToVector3f(ap), playerId);
     }
 
@@ -331,7 +366,10 @@ public class PlayerTriggerControl extends TriggerControl {
     }
 
     private void rotateAroundActionPoint(TriggerActionData trigger) { // AP part
-        ActionPoint ap = levelInfo.getActionPoint(trigger.getUserData("actionPointId", short.class));
+        ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
+        if (ap == null || isPossessing(playerId)) {
+            return;
+        }
         boolean isRelative = trigger.getUserData("available", short.class) == 0;
         int angle = (short) (int) trigger.getUserData("angle", int.class); // Signed 16 bit degrees
         int time = trigger.getUserData("time", int.class);
@@ -353,6 +391,9 @@ public class PlayerTriggerControl extends TriggerControl {
     }
 
     private void setWidescreenMode(TriggerActionData trigger) { // Info part
+        if (isPossessing(playerId)) {
+            return;
+        }
         boolean available = trigger.getUserData("available", short.class) != 0;
         playerService.setWidescreen(available, playerId);
     }
@@ -398,19 +439,6 @@ public class PlayerTriggerControl extends TriggerControl {
             }
         }
         return size;
-    }
-
-    private int getFurnitureCount(short playerId, short roomId) {
-        Room room = roomId == 0 ? null : levelInfo.getLevelData().getRoomById(roomId);
-        int count = 0;
-        for (Map.Entry<Room, Set<IRoomController>> entry : getPlayerController(playerId).getRoomControl().getRoomControllers().entrySet()) {
-            if (room == null || room.equals(entry.getKey())) {
-                for (IRoomController roomController : new ArrayList<>(entry.getValue())) {
-                    count += roomController.getFloorFurnitureCount() + roomController.getWallFurnitureCount();
-                }
-            }
-        }
-        return count;
     }
 
     private int getSlapCount(short playerId) {

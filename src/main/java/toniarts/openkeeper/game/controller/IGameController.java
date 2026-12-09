@@ -17,13 +17,14 @@
 package toniarts.openkeeper.game.controller;
 
 import com.simsilica.es.EntityId;
-import java.util.Collection;
-import java.util.Map;
 import toniarts.openkeeper.game.data.GameResult;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.Variable;
+
+import java.util.Map;
 
 /**
  * Game controller. Controls the game
@@ -47,6 +48,12 @@ public interface IGameController {
      * @param playerTwoId player ID 2
      */
     void createAlliance(short playerOneId, short playerTwoId);
+
+    /** Delivers a tile-work breach on the simulation thread, before terrain replacement. */
+    void onEnemyBreached(short playerId);
+
+    /** Delivers the breached wall owner event on the simulation thread. */
+    void onDungeonBreached(short playerId);
 
     GameResult getGameResult();
 
@@ -75,6 +82,11 @@ public interface IGameController {
     public IEntityPositionLookup getEntityLookupService();
 
     public IGameWorldController getGameWorldController();
+
+    GameEventService getGameEventService();
+
+    /** Enables or disables a map effect generator, leaving unknown IDs unchanged. */
+    void setEffectGeneratorEnabled(short generatorId, boolean enabled);
 
     /**
      * Set player possession mode on/off

@@ -10,6 +10,7 @@ plugins {
 
 ext {
     jmonkeyengine_version = '3.9.0-stable'
+    log4j_version = '2.26.1'
     license = file("$rootDir/license.txt")
 }
 
@@ -32,12 +33,31 @@ application {
     else {
         applicationDefaultJvmArgs = ["-Dvisualvm.display.name=OpenKeeper"]
     }
+
+    // Send java.util.logging (jME, SpiderMonkey, Nifty) to Log4j, this must be set before JUL starts
+    applicationDefaultJvmArgs += ["-Djava.util.logging.manager=org.apache.logging.log4j.jul.LogManager"]
 }
 
 tasks.register("modelViewer", JavaExec) {
     group = ApplicationPlugin.APPLICATION_GROUP
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'toniarts.openkeeper.tools.modelviewer.ModelViewer'
+    jvmArgs = application.applicationDefaultJvmArgs
+}
+
+tasks.register("benchmarkCeilingBuild", JavaExec) {
+    group = "verification"
+    description = "Compare cached and uncached ceiling mesh construction on a deterministic synthetic map"
+    dependsOn testClasses
+    classpath = sourceSets.test.runtimeClasspath
+    mainClass = 'toniarts.openkeeper.view.map.CeilingBuildBenchmark'
+}
+
+tasks.register("hdTextures", JavaExec) {
+    group = ApplicationPlugin.APPLICATION_GROUP
+    description = 'Upscales the converted textures with Real-ESRGAN, e.g. --args="upscale --test-batch"'
+    classpath = sourceSets.main.output
+    mainClass = 'toniarts.openkeeper.tools.hdtextures.HdTextures'
 }
 
 configurations.configureEach {
@@ -85,6 +105,13 @@ dependencies {
     implementation "com.simsilica:sio2:1.8.0"
     implementation "com.simsilica:sim-ethereal:1.8.0"
 
+    // Log4j gets System.Logger (jpl), java.util.logging (jul) and SLF4J 1.x (slf4j-impl)
+    implementation platform("org.apache.logging.log4j:log4j-bom:$log4j_version")
+    implementation "org.apache.logging.log4j:log4j-jul"
+    runtimeOnly "org.apache.logging.log4j:log4j-core"
+    runtimeOnly "org.apache.logging.log4j:log4j-jpl"
+    runtimeOnly "org.apache.logging.log4j:log4j-slf4j-impl"
+
     testImplementation "org.junit.jupiter:junit-jupiter:5.14.4"
     testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.14.4"
 
@@ -94,6 +121,11 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+// Tests read OpenKeeper's System.Logger output through java.util.logging handlers, so keep it on JUL there
+configurations.testRuntimeClasspath {
+    exclude group: 'org.apache.logging.log4j', module: 'log4j-jpl'
 }
 
 java {
@@ -140,5 +172,5 @@ compileJava {
 }
 
 wrapper {
-    gradleVersion = '9.6.1'
+    gradleVersion = '9.8.1'
 }

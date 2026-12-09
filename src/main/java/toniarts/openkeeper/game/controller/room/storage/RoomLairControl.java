@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller.room.storage;
 
+import com.jme3.math.FastMath;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.utils.Point;
@@ -24,12 +25,15 @@ import java.util.Collection;
 import java.util.List;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.utils.Utils;
 
 /**
  * Controls creature lairs in a room
@@ -56,7 +60,17 @@ public abstract class RoomLairControl extends AbstractRoomObjectControl<EntityId
         // FIXME: KWD stuff should not be used anymore in this level, all data must be in in-game objects
         Owner owner = entityData.getComponent(creature, Owner.class);
         CreatureComponent creatureComponent = entityData.getComponent(creature, CreatureComponent.class);
-        EntityId object = objectsController.loadObject(kwdFile.getCreature(creatureComponent.creatureId).getLairObjectId(), owner.ownerId, p.x, p.y);
+        Creature creatureDefinition = kwdFile.getCreature(creatureComponent.creatureId);
+        if (creatureDefinition.getLairObjectId() == 0) {
+            return null;
+        }
+
+        // DK II gives each new bed a random facing (0x48AD50)
+        float rotation = Utils.getRandom().nextInt(2048) * (FastMath.TWO_PI / 2048);
+        EntityId object = objectsController.loadObject(creatureDefinition.getLairObjectId(), owner.ownerId, p.x, p.y, rotation);
+        ObjectViewState viewState = entityData.getComponent(object, ObjectViewState.class);
+        entityData.setComponent(object, new ObjectViewState(viewState.objectId, viewState.state,
+                viewState.animState, viewState.visible, creatureComponent.creatureId));
         if (objects == null) {
             objects = new ArrayList<>(1);
         }

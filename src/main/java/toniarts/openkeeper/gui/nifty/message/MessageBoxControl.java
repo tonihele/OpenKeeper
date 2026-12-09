@@ -24,6 +24,9 @@ import de.lessvoid.nifty.controls.Parameters;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.input.NiftyInputEvent;
 import de.lessvoid.nifty.screen.Screen;
+import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.GlobalType;
+import toniarts.openkeeper.gui.nifty.NiftyUtils;
 import static toniarts.openkeeper.game.state.IPlayerScreenController.SCREEN_HUD_ID;
 
 /**
@@ -46,6 +49,7 @@ public final class MessageBoxControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.nifty = nifty;
         this.hud = nifty.getScreen(SCREEN_HUD_ID);
         this.element = element;
@@ -66,6 +70,7 @@ public final class MessageBoxControl extends AbstractController {
     }
 
     public void dismissMessage() {
+        NiftyUtils.playSound(nifty, GlobalCategory.OPTIONS, GlobalType.OPTIONS_CLICK_11.getId());
         if (this.systemMessage != null) {
             this.systemMessage.dismissMessage();
         }
@@ -73,6 +78,7 @@ public final class MessageBoxControl extends AbstractController {
     }
 
     public void closeMessage() {
+        NiftyUtils.playSound(nifty, GlobalCategory.OPTIONS, GlobalType.OPTIONS_CLICK_10.getId());
         this.hide();
     }
 

@@ -23,6 +23,10 @@ import de.lessvoid.nifty.effects.EffectEventId;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.input.NiftyInputEvent;
 import de.lessvoid.nifty.screen.Screen;
+import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.GlobalType;
+import toniarts.openkeeper.gui.nifty.NiftyUtils;
+import toniarts.openkeeper.gui.nifty.effect.MessageArrivalEffect;
 import static toniarts.openkeeper.game.state.IPlayerScreenController.SCREEN_HUD_ID;
 
 /**
@@ -40,6 +44,7 @@ public final class SystemMessageControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.text = parameter.get("text");
         this.element = element;
         this.nifty = nifty;
@@ -74,6 +79,7 @@ public final class SystemMessageControl extends AbstractController {
      * Show a message in an info box
      */
     public void showMessage() {
+        NiftyUtils.playSound(nifty, GlobalCategory.GUI_BUTTON_DEFAULT, GlobalType.GUI_BUTTON_CKICK.getId());
         this.setRead(true);
         hud.findControl("messageBox", MessageBoxControl.class).showSystemMessage(this, text);
     }
@@ -82,6 +88,15 @@ public final class SystemMessageControl extends AbstractController {
      * Remove a message from the message queue
      */
     public void dismissMessage() {
+        NiftyUtils.playSound(nifty, GlobalCategory.GUI_BUTTON_DEFAULT, GlobalType.GUI_BUTTON_CKICK.getId());
+        remove();
+    }
+
+    /** Cancels arrival audio as well as removing the icon. */
+    public void remove() {
+        for (var effect : element.getEffects(EffectEventId.onShow, MessageArrivalEffect.class)) {
+            effect.getEffectImpl(MessageArrivalEffect.class).cancel();
+        }
         this.element.markForRemoval();
     }
 

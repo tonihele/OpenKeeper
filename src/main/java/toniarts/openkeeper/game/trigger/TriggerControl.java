@@ -31,7 +31,6 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
-import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
@@ -63,8 +62,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * {@link #fire(TriggerGeneric.TargetType, int, int)} when they notice the
  * thing happening.
  * <p>
- * Based on the Dungeon Keeper II v1.70 behaviour described in
- * trigger_system_design_paper.md.
+ * Based on the Dungeon Keeper II v1.70 behaviour.
  *
  * @author ArchDemon
  */
@@ -112,6 +110,22 @@ public class TriggerControl extends Control {
         if (root == null) {
             throw new IllegalArgumentException("trigger can not be null");
         }
+    }
+
+    /**
+     * Looks up an action point of the level. A level can refer to an action
+     * point that doesn't exist (user made levels), that is logged as an error
+     * and the caller is expected to skip whatever it was going to do.
+     *
+     * @param id the action point ID
+     * @return the action point, or {@code null} if the level doesn't have it
+     */
+    protected ActionPoint getActionPoint(int id) {
+        ActionPoint ap = levelInfo.getActionPoint(id);
+        if (ap == null) {
+            logger.log(Level.ERROR, "A trigger refers to action point {0}, but the level doesn't have it!", id);
+        }
+        return ap;
     }
 
     @Override
@@ -378,7 +392,7 @@ public class TriggerControl extends Control {
             case ALTER_TERRAIN_TYPE:
                 Point p = new Point(trigger.getUserData("posX", int.class) - 1,
                         trigger.getUserData("posY", int.class) - 1);
-                mapController.alterTerrain(p, trigger.getUserData("terrainId", short.class),
+                gameController.getGameWorldController().alterTerrain(p, trigger.getUserData("terrainId", short.class),
                         trigger.getUserData("playerId", short.class));
                 return true;
 
@@ -428,6 +442,14 @@ public class TriggerControl extends Control {
                 levelInfo.setTimerSpeechEnabled(trigger.getUserData("available", short.class) == 1);
                 return true;
 
+            case TOGGLE_EFFECT_GENERATOR:
+                gameController.setEffectGeneratorEnabled(trigger.getUserData("generatorId", short.class),
+                        trigger.getUserData("available", short.class) == 1);
+                return true;
+
+            case SET_MUSIC_LEVEL:
+                return true; // Not implemented in the reference DKII executable either
+
             default:
                 return doStubAction(trigger);
         }
@@ -456,10 +478,6 @@ public class TriggerControl extends Control {
             // STUB: GUI hint for the next room to build, the HUD has no such hint
             case DISPLAY_NEXT_ROOM_TYPE ->
                 "the HUD has no next room hint";
-            // STUB: switch a placed effect generator on/off by its ID. The effect generators are
-            // not addressable by their map ID after the level has been loaded
-            case TOGGLE_EFFECT_GENERATOR ->
-                "effect generators can not be looked up by their map ID";
             default ->
                 null;
         };
@@ -479,8 +497,8 @@ public class TriggerControl extends Control {
         short playerId = trigger.getUserData("playerId", short.class);
         short level = trigger.getUserData("level", short.class);
         EnumSet<Creature.CreatureFlag> flags = ConversionUtils.parseFlagValue(trigger.getUserData("flag", short.class), Creature.CreatureFlag.class);
-        Point p = new Point(trigger.getUserData("posX", int.class) - 1,
-                trigger.getUserData("posY", int.class) - 1);
+        Point p = new Point(trigger.getUserData("posX", int.class),
+                trigger.getUserData("posY", int.class));
         // STUB: the creature flags (will fight, dies instantly, will be attacked, return to
         // lair, free friends on jailbreak, act as dropped, start dying). ICreaturesController
         // hands back only an entity ID and the creature controller has no setters for these
@@ -504,10 +522,7 @@ public class TriggerControl extends Control {
     private void changeRoomOwner(TriggerActionData trigger) {
         Point p = new Point(trigger.getUserData("posX", int.class) - 1,
                 trigger.getUserData("posY", int.class) - 1);
-        IRoomController room = mapController.getRoomControllerByCoordinates(p);
-        if (room != null) {
-            room.captured(trigger.getUserData("playerId", short.class));
-        }
+        mapController.changeRoomOwner(p, trigger.getUserData("playerId", short.class));
     }
 
     /**
@@ -535,7 +550,7 @@ public class TriggerControl extends Control {
     }
 
     private void flashActionPoint(TriggerActionData trigger, short playerId) {
-        ActionPoint ap = levelInfo.getActionPoint(trigger.getUserData("actionPointId", short.class));
+        ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
         if (ap == null) {
             return;
         }
@@ -549,7 +564,7 @@ public class TriggerControl extends Control {
     }
 
     private void revealActionPoint(TriggerActionData trigger, short playerId) {
-        ActionPoint ap = levelInfo.getActionPoint(trigger.getUserData("actionPointId", short.class));
+        ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
         if (ap == null) {
             return;
         }
@@ -562,8 +577,11 @@ public class TriggerControl extends Control {
     }
 
     protected void zoomToAP(short playerId, short actionPointId) {
-        ActionPoint ap = levelInfo.getActionPoint(actionPointId);
-        if (ap != null) {
+        if (actionPointId == 0) { // No action point
+            return;
+        }
+        ActionPoint ap = getActionPoint(actionPointId);
+        if (ap != null && !isPossessing(playerId)) {
             playerService.zoomViewToPoint(WorldUtils.ActionPointToVector3f(ap), playerId);
         }
     }
@@ -618,7 +636,10 @@ public class TriggerControl extends Control {
      * party of that kind is still out there, nothing happens.
      */
     private void createHeroParty(TriggerActionData trigger) {
-        ActionPoint ap = levelInfo.getActionPoint(trigger.getUserData("actionPointId", short.class));
+        ActionPoint ap = getActionPoint(trigger.getUserData("actionPointId", short.class));
+        if (ap == null) {
+            return;
+        }
         short partyId = trigger.getUserData("partyId", short.class);
         PartyType partyType = ConversionUtils.parseEnum(trigger.getUserData("type", short.class), PartyType.class);
         if (partyType != PartyType.NONE && isPartyOut(partyId)) {
@@ -763,6 +784,19 @@ public class TriggerControl extends Control {
             sb.append(' ').append(key).append('=').append(value);
         }
         return sb.toString();
+    }
+
+    /**
+     * DK II doesn't play the level's camera paths, widescreen or camera
+     * zooms and rotations while the keeper possesses a creature, the keeper
+     * just stays in the creature
+     *
+     * @param keeperId the keeper who would see the camera move
+     * @return true if the keeper is possessing a creature
+     */
+    protected boolean isPossessing(short keeperId) {
+        Keeper keeper = getPlayer(keeperId);
+        return keeper != null && keeper.isPossession();
     }
 
     protected Keeper getPlayer(short playerId) {

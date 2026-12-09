@@ -105,7 +105,7 @@ public enum GlobalType implements IIndexable {
     ROOM_DUNGEON_HEART_HEART_3(768),
     ROOM_CASINO_DISCO_INFERNO(790),
     ROOM_CASINO_NEEDLE_ON_RECOR(830),
-    ROOM_DUNGEON_HEART_DAMAGE(809), // when dungeon heart damage?
+    ROOM_DUNGEON_HEART_DAMAGE(809),
     ROOM_PORTAL_UNIQUE(843), // ???
 
     SPELL_LOOP(242),
@@ -250,6 +250,9 @@ public enum GlobalType implements IIndexable {
     // for category FRONT_END
     FRONT_END_CKICK(778), // Global\GuiHD\FE3D CLICK ON T.mp2,
     FRONT_END_GLOW(783), // Global\FrontEndHD\GLOW 3 FX.mp2,
+
+    // for category OBJECT_FE_MAP
+    FRONT_END_MAP_ROCK_RISE(810), // Global\GuiHD\RockRise nl.mp2, the only event that points to the clip
 
     // for category EFFECTS
     EFFECTS_PUFF(827),

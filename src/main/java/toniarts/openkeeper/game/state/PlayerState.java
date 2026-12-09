@@ -20,31 +20,57 @@ import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.input.controls.ActionListener;
+import com.jme3.input.controls.KeyTrigger;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Spatial;
+import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
+import com.simsilica.es.filter.AndFilter;
+import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.console.ConsoleState;
-import toniarts.openkeeper.game.controller.player.*;
+import toniarts.openkeeper.game.controller.TrapPlacementValidator;
+import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
+import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
+import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
+import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
+import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
-import toniarts.openkeeper.tools.convert.map.*;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.view.*;
+import toniarts.openkeeper.view.WorkshopCameraCycler;
+import toniarts.openkeeper.view.PlayerCameraState;
+import toniarts.openkeeper.view.PlayerEntityViewState;
+import toniarts.openkeeper.view.PlayerInteractionState;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
+import toniarts.openkeeper.view.PossessionCameraState;
+import toniarts.openkeeper.view.PossessionInteractionState;
+import toniarts.openkeeper.view.SystemMessageState;
 import toniarts.openkeeper.view.control.EntityViewControl;
+import toniarts.openkeeper.view.control.IEntityViewControl;
 
+import javax.annotation.Nullable;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
-import javax.annotation.Nullable;
-import toniarts.openkeeper.game.data.CampaignLevel;
-import toniarts.openkeeper.game.data.Settings;
 
 /**
  * The player state! GUI, camera, etc. Player interactions
@@ -52,6 +78,8 @@ import toniarts.openkeeper.game.data.Settings;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class PlayerState extends AbstractAppState implements PlayerListener {
+
+    private static final System.Logger logger = System.getLogger(PlayerState.class.getName());
 
     protected final Main app;
 
@@ -64,7 +92,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     @Nullable
     private final CampaignLevel campaignLevel;
 
+    private EntitySet heartEntities;
+    private WorkshopCameraCycler workshopCameraCycler;
     private boolean paused = false;
+    private boolean levelWon = false;
 
     private final List<AbstractPauseAwareState> appStates = new ArrayList<>();
     protected PlayerInteractionState interactionState;
@@ -74,6 +105,12 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     private boolean transitionEnd = true;
     private PlayerScreenController screen;
+    private boolean pauseKeyRegistered = false;
+
+    private static final String PAUSE_KEY_MAPPING = Settings.Setting.PAUSE_OR_OPTIONS.name();
+    private final ActionListener pauseKeyListener = this::onPauseKey;
+    private static final String ZOOM_TO_NEXT_FIGHT_KEY_MAPPING = Settings.Setting.ZOOM_TO_NEXT_FIGHT.name();
+    private final ActionListener zoomToNextFightKeyListener = this::onZoomToNextFightKey;
 
     public PlayerState(int playerId, IKwdFile kwdFile, EntityData entityData, boolean enabled, Main app, @Nullable CampaignLevel campaignLevel) {
         this.playerId = (short) playerId;
@@ -95,10 +132,18 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         assetManager = this.app.getAssetManager();
         this.stateManager = stateManager;
+        heartEntities = entityData.getEntities(new AndFilter(ObjectComponent.class,
+                        new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
+                        new FieldFilter(Owner.class, "ownerId", playerId)),
+                ObjectComponent.class, Owner.class, Health.class);
     }
 
     @Override
     public void cleanup() {
+        unregisterPauseKey();
+        releaseWorkshopCameraCycler();
+        heartEntities.release();
+        heartEntities = null;
 
         // Detach states
         for (AbstractAppState state : appStates) {
@@ -122,6 +167,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
         screen = null;
 
+        // Remove the level texts only when we leave the level, so that the next
+        // level can put its own here. After the level has ended it still runs
+        // and its speeches show their texts
+        nifty.getResourceBundles().remove("level");
+
         super.cleanup();
     }
 
@@ -134,6 +184,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
 
         if (enabled) {
+
+            if (workshopCameraCycler == null) {
+                workshopCameraCycler = new WorkshopCameraCycler(entityData, playerId);
+            }
 
             // Get the game state
             final GameClientState gameState = stateManager.getState(GameClientState.class);
@@ -155,19 +209,39 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             possessionCameraState = new PossessionCameraState(false);
             possessionState = new PossessionInteractionState(false) {
                 @Override
+                protected void onEnter() {
+                    screen.showPossessionFilter();
+                    gameState.setPossessedCreature(getTarget());
+                    gameState.setCeilingVisible(true);
+                }
+
+                @Override
+                protected void onExitStart() {
+                    // Cancel any spell (e.g. the Possession spell itself) that
+                    // was still selected from before entering possession
+                    interactionState.setInteractionState(InteractionState.Type.NONE, 0);
+
+                    screen.resetPossessionFilter();
+                    screen.goToScreen(IPlayerScreenController.SCREEN_HUD_ID);
+                    gameState.setPossessedCreature(null);
+                }
+
+                @Override
                 protected void onExit() {
+                    // Exit transition is done, the ceiling can go away
+                    gameState.setCeilingVisible(false);
+
                     // Enable states
                     for (AbstractAppState state : appStates) {
                         if (state instanceof PossessionInteractionState
-                                || state instanceof PossessionCameraState) {
+                                || state instanceof PossessionCameraState
+                                || state instanceof ConsoleState) {
+                            // Console's "enabled" toggles the console window
+                            // open/closed rather than activating the state
                             continue;
                         }
                         state.setEnabled(true);
                     }
-
-                    gameState.setPossessedCreature(null);
-
-                    screen.goToScreen(PlayerScreenController.SCREEN_HUD_ID);
                 }
 
                 @Override
@@ -184,25 +258,6 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
                 protected void onInteractionStateChange(InteractionState interactionState) {
                     PlayerState.this.screen.updateSelectedItem(interactionState);
                 }
-
-                @Override
-                protected void onPossession(EntityId entityId) {
-                    // Disable states
-                    for (AbstractAppState state : appStates) {
-                        if (state instanceof PossessionInteractionState
-                                || state instanceof PossessionCameraState) {
-                            continue;
-                        }
-                        state.setEnabled(false);
-                    }
-                    // Enable state
-                    possessionState.setTarget(entityId);
-                    possessionState.setEnabled(true);
-
-                    gameState.setPossessedCreature(entityId);
-
-                    screen.goToScreen(PlayerScreenController.SCREEN_POSSESSION_ID);
-                }
             };
             appStates.add(cameraState);
             appStates.add(interactionState);
@@ -212,7 +267,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             for (AbstractAppState state : appStates) {
                 stateManager.attach(state);
             }
+            registerPauseKey();
         } else {
+            unregisterPauseKey();
+            releaseWorkshopCameraCycler();
 
             // Detach states
             for (AbstractAppState state : appStates) {
@@ -221,13 +279,67 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
             appStates.clear();
             screen.cleanup();
-            screen.goToScreen(PlayerScreenController.SCREEN_EMPTY_ID);
+            screen.goToScreen(IPlayerScreenController.SCREEN_EMPTY_ID);
         }
     }
 
     @Override
     public void update(float tpf) {
+        heartEntities.applyChanges();
+        if (workshopCameraCycler != null) {
+            workshopCameraCycler.update();
+        }
         screen.update(tpf);
+    }
+
+    private void releaseWorkshopCameraCycler() {
+        if (workshopCameraCycler != null) {
+            workshopCameraCycler.close();
+            workshopCameraCycler = null;
+        }
+    }
+
+    /**
+     * The pause key opens and closes the game menu. This state stays enabled
+     * during the pause, so the same key also resumes. The zoom to next fight
+     * key is registered with it.
+     */
+    private void registerPauseKey() {
+        if (!pauseKeyRegistered) {
+            app.getInputManager().addMapping(PAUSE_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.PAUSE_OR_OPTIONS)));
+            app.getInputManager().addListener(pauseKeyListener, PAUSE_KEY_MAPPING);
+            app.getInputManager().addMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_NEXT_FIGHT)));
+            app.getInputManager().addListener(zoomToNextFightKeyListener, ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
+            pauseKeyRegistered = true;
+        }
+    }
+
+    private void onPauseKey(String name, boolean isPressed, float tpf) {
+        // Only from the regular game view, not e.g. while possessing or in the end screens
+        if (isPressed && screen != null
+                && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
+            screen.pauseMenu();
+        }
+    }
+
+    private void onZoomToNextFightKey(String name, boolean isPressed, float tpf) {
+        // Same as the Battle tab's right click, from the regular game view only
+        if (isPressed && screen != null
+                && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
+            screen.zoomToBattle();
+        }
+    }
+
+    private void unregisterPauseKey() {
+        if (pauseKeyRegistered) {
+            app.getInputManager().deleteMapping(PAUSE_KEY_MAPPING);
+            app.getInputManager().removeListener(pauseKeyListener);
+            app.getInputManager().deleteMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
+            app.getInputManager().removeListener(zoomToNextFightKeyListener);
+            pauseKeyRegistered = false;
+        }
     }
 
     public IKwdFile getKwdFile() {
@@ -253,6 +365,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             return gs.getPlayer(playerId);
         }
         return null;
+    }
+
+    /**
+     * Does this player have a Workshop, needed for placing traps and doors
+     *
+     * @return true if the player has at least one Workshop
+     */
+    public boolean hasWorkshop() {
+        GameClientState gs = stateManager.getState(GameClientState.class);
+        return gs == null || gs.getRoomsInformation().getRoomCount(playerId, TrapPlacementValidator.WORKSHOP_ROOM_ID) > 0;
     }
 
     public PlayerStatsControl getStatsControl() {
@@ -309,9 +431,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
 
         if (enable) {
-            screen.goToScreen(PlayerScreenController.SCREEN_CINEMATIC_ID);
+            screen.goToScreen(IPlayerScreenController.SCREEN_CINEMATIC_ID);
         } else {
-            screen.goToScreen(PlayerScreenController.SCREEN_HUD_ID);
+            screen.goToScreen(IPlayerScreenController.SCREEN_HUD_ID);
         }
     }
 
@@ -324,7 +446,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void flashButton(TriggerAction.MakeType buttonType, short targetId, TriggerAction.ButtonType targetButtonType, boolean enabled, int time) {
-        // TODO make flash button
+        screen.flashButton(buttonType, targetId, targetButtonType, enabled, time);
     }
 
     protected List<ResearchableEntity> getAvailableRoomsToBuild() {
@@ -395,13 +517,32 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     public void quitToDebriefing() {
         // TODO copy results of game from GameState
         GameResult result = new GameResult();
+        result.setData(GameResult.ResultType.LEVEL_WON, levelWon);
         stateManager.getState(GameClientState.class).detach();
         stateManager.detach(this);
-        stateManager.getState(MainMenuState.class).doDebriefing(result, kwdFile, campaignLevel != null);
+        stateManager.getState(MainMenuState.class).doDebriefing(result, kwdFile, campaignLevel);
     }
 
     public void quitToOS() {
         app.stop();
+    }
+
+    public void cycleDoor(short doorId) {
+        if (workshopCameraCycler != null && cameraState != null) {
+            Vector3f position = workshopCameraCycler.nextDoor(doorId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
+    }
+
+    public void cycleTrap(short trapId) {
+        if (workshopCameraCycler != null && cameraState != null) {
+            Vector3f position = workshopCameraCycler.nextTrap(trapId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
     }
 
     public void zoomToDungeon() {
@@ -415,9 +556,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
      * @param animate whether to animate the transition
      */
     public void zoomToEntity(EntityId entityId, boolean animate) {
-        Position position = entityData.getComponent(entityId, Position.class);
-        if (position != null) {
-            zoomToPosition(position.position, animate);
+        PlayerEntityViewState entityViewState = stateManager.getState(GameClientState.class).getEntityViewState();
+        Spatial spatial = entityViewState != null ? entityViewState.getEntitySpatial(entityId) : null;
+        if (spatial != null) {
+            zoomToPosition(spatial.getLocalTranslation(), animate);
         }
     }
 
@@ -457,7 +599,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     protected Creature getPossessionCreature() {
-        return null/*possessionState.getTarget().getCreature()*/;
+        EntityId target = possessionState.getTarget();
+        PlayerEntityViewState entityViewState = target != null ? stateManager.getState(GameClientState.class).getEntityViewState() : null;
+        IEntityViewControl<?, ?> control = entityViewState != null ? entityViewState.getEntityViewControl(target) : null;
+
+        if (control != null && control.getDataObject() instanceof Creature creature) {
+            return creature;
+        }
+        logger.log(System.Logger.Level.WARNING,
+                "No possession creature: target={0}, entityViewState={1}, control={2}", target, entityViewState, control);
+        return null;
     }
 
     protected InteractionState getInteractionState() {
@@ -469,7 +620,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void showMessage(int textId) {
-        stateManager.getState(SystemMessageState.class).addMessage(SystemMessageState.MessageType.INFO, String.format("${level.%d}", textId));
+        SystemMessageState.addMessageIfAttached(stateManager, SystemMessageState.MessageType.INFO, String.format("${level.%d}", textId));
     }
 
     public void zoomToPoint(Vector3f point) {
@@ -488,6 +639,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
      * @param win did we win or not
      */
     protected void endGame(boolean win) {
+        levelWon = win;
 
         // Save campaign progress on win
         if (win && campaignLevel != null) {
@@ -498,8 +650,14 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             try {
                 settings.save();
             } catch (IOException ex) {
-                java.lang.System.getLogger(PlayerState.class.getName()).log(java.lang.System.Logger.Level.ERROR, "Failed to save level progress!", ex);
+                logger.log(System.Logger.Level.ERROR, "Failed to save level progress!", ex);
             }
+        }
+
+        // Started straight into a level for testing, no need for the outro and debriefing
+        if (win && Main.isLevelArgumentGiven()) {
+            quitToOS();
+            return;
         }
 
         // Disable us to get rid of all interaction
@@ -508,11 +666,26 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     String getTooltipText(String text) {
-        int dungeonHealth = 0;
-        int paydayCost = 0;
+        int dungeonHealth = getDungeonHeartHealth();
+        int paydayCost = screen.getPayDayCost();
 
         return text.replaceAll("%19%", String.valueOf(dungeonHealth))
                 .replaceAll("%20", String.valueOf(paydayCost));
+    }
+
+    /**
+     * The health of our Dungeon Heart in percent. Like the heart icon in DK II
+     * this is the health of the heart object, the one creatures attack
+     *
+     * @return health percentage, 0 if we have no heart
+     */
+    private int getDungeonHeartHealth() {
+        for (Entity heart : heartEntities) {
+            Health health = heart.get(Health.class);
+            return health.health * 100 / health.maxHealth;
+        }
+
+        return 0;
     }
 
     @Override
@@ -541,6 +714,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     private void populateTab(ResearchableEntity researchableEntity) {
+        if (!isEnabled()) {
+            // The HUD has been taken down, the level has ended
+            return;
+        }
         switch (researchableEntity.getResearchableType()) {
             case SPELL: {
                 screen.populateSpellTab();
@@ -568,8 +745,40 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         screen.updateEntityResearch(researchableEntity);
     }
 
+    /**
+     * Server tells us that we started or stopped possessing a creature
+     *
+     * @param target the possessed creature, {@code null} if possession ended
+     */
     void setPossession(EntityId target) {
+        app.enqueue(() -> {
+            if (possessionState == null) {
+                return;
+            }
+            if (target != null) {
+                startPossession(target);
+            } else if (possessionState.isEnabled()) {
+                possessionState.setEnabled(false);
+            }
+        });
+    }
 
+    private void startPossession(EntityId target) {
+
+        // Disable states
+        for (AbstractAppState state : appStates) {
+            if (state instanceof PossessionInteractionState
+                    || state instanceof PossessionCameraState) {
+                continue;
+            }
+            state.setEnabled(false);
+        }
+
+        // Enable state
+        possessionState.setTarget(target);
+        possessionState.setEnabled(true);
+
+        screen.goToScreen(IPlayerScreenController.SCREEN_POSSESSION_ID);
     }
 
 }
