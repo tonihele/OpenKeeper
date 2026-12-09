@@ -277,7 +277,7 @@ class SaveGameTest {
     void testTriggersRoundTrip() throws Exception {
         double[] time = {0};
         ILevelInfo levelInfo = levelInfo();
-        TriggerControl triggerControl = new TriggerControl(null, levelInfo, () -> time[0], null, null, 1);
+        TriggerControl triggerControl = new TriggerControl(null, levelInfo, () -> time[0], null, null, null, 1);
 
         // Part way through: the actions that run once have run, the repeating trigger is next
         for (int tick = 0; tick < 5; tick++) {
@@ -292,7 +292,7 @@ class SaveGameTest {
         new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(triggerControl), List.of(), List.of(), new DefaultEntityData()).write(file);
         SaveGame saveGame = SaveGame.read(file);
         ILevelInfo loadedLevelInfo = levelInfo();
-        TriggerControl loaded = new TriggerControl(null, loadedLevelInfo, () -> time[0], null, null, 1);
+        TriggerControl loaded = new TriggerControl(null, loadedLevelInfo, () -> time[0], null, null, null, 1);
         saveGame.restoreLevelInfo(loadedLevelInfo);
         saveGame.restoreTriggers(List.of(loaded));
 
