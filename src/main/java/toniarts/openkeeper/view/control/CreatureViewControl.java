@@ -141,6 +141,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private PortalGemEffect fireEffect;
     private PortalGemEffect chargeUpEffect;
     private boolean markersRendered;
+    private boolean unfinishedExtras;
 
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
@@ -342,6 +343,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         this.effectManager = effectManager;
     }
 
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
+    }
+
     private void updatePortalGemEffect(float tpf) {
         if (!(spatial instanceof Node node) || effectManager == null
                 || getEntity().get(PortalGem.class) == null || getEntity().get(Death.class) != null
@@ -405,11 +416,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * spell to one. Which spell gets which effect is OpenKeeper's choice, by
      * the shot of the spell: fire for the Fireball and the Firebombs, the
      * frost, drain and lightning effects for Freeze, Drain and Lightning, and
-     * the spiral for the others
+     * the spiral for the others. It only shows with the unfinished extras on
      */
     private void updateChargeUpEffect(float tpf) {
         CastShot castShot = getEntity().get(CastShot.class);
-        if (!(spatial instanceof Node node) || effectManager == null
+        if (!unfinishedExtras || !(spatial instanceof Node node) || effectManager == null
                 || castShot == null || getEntity().get(Death.class) != null
                 || currentState == Creature.AnimationType.DEATH_POSE
                 || currentState == Creature.AnimationType.IN_HAND) {

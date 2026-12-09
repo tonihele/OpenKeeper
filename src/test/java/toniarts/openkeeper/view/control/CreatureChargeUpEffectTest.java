@@ -51,6 +51,7 @@ class CreatureChargeUpEffectTest {
     CreatureChargeUpEffectTest() {
         data.setComponent(id, new Owner((short) 1, (short) 1));
         control.setEffectManager(new EffectManagerState(PortalGemEffectFixtures.level(), PortalGemEffectFixtures.assets()));
+        control.setUnfinishedExtras(true);
 
         // An animation with the hand on the first launch point, 3000, like the casters have
         mesh.setBuffer(VertexBuffer.Type.Position, 3, new float[]{0, 1, 0, 0, 0, 0});
@@ -93,6 +94,14 @@ class CreatureChargeUpEffectTest {
         data.removeComponent(id, CastShot.class);
         control.update(0.05f);
         assertNull(chargeUp.getParent());
+    }
+
+    @Test
+    void noChargeUpWithTheUnfinishedExtrasOff() {
+        control.setUnfinishedExtras(false);
+        data.setComponent(id, new CastShot((short) 13, id, 5, 10));
+        control.update(0.05f);
+        assertNull(chargeUp());
     }
 
     @Test
