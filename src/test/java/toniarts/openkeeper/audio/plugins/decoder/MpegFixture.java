@@ -298,6 +298,14 @@ final class MpegFixture {
     private static final int[] STEPPING = {3, 5, 7, 9, 15, 31, 63, 127, 255, 511, 1023, 2047, 4095, 8191, 16383, 32767, 65535};
 
     private static void layer2Body(Spec s, Bits body, Bits crc) {
+        layer2Allocations(s, body, crc);
+        layer2Selections(s, body, crc);
+        layer2ScaleFactors(s, body);
+        layer2Samples(s, body);
+    }
+
+    /** Writes the bit allocations of both channels */
+    private static void layer2Allocations(Spec s, Bits body, Bits crc) {
         int ch = s.channels();
         int bound = s.bound();
         for (int sb = 0; sb < s.subbands; sb++) {
@@ -307,6 +315,11 @@ final class MpegFixture {
                 both(body, crc, s.alloc[1][sb], l);
             }
         }
+    }
+
+    /** Writes the scale factor selections */
+    private static void layer2Selections(Spec s, Bits body, Bits crc) {
+        int ch = s.channels();
         for (int sb = 0; sb < s.subbands; sb++) {
             if (s.alloc[0][sb] != 0) {
                 both(body, crc, 2, 2);
@@ -315,6 +328,11 @@ final class MpegFixture {
                 both(body, crc, 2, 2);
             }
         }
+    }
+
+    /** Writes the scale factors */
+    private static void layer2ScaleFactors(Spec s, Bits body) {
+        int ch = s.channels();
         for (int sb = 0; sb < s.subbands; sb++) {
             if (s.alloc[0][sb] != 0) {
                 body.put(s.scaleFactor, 6);
@@ -323,6 +341,12 @@ final class MpegFixture {
                 body.put(s.scaleFactor, 6);
             }
         }
+    }
+
+    /** Writes the samples of the 12 granules */
+    private static void layer2Samples(Spec s, Bits body) {
+        int ch = s.channels();
+        int bound = s.bound();
         for (int gr = 0; gr < 12; gr++) {
             for (int sb = 0; sb < s.subbands; sb++) {
                 for (int c = 0; c < (sb < bound ? ch : 1); c++) {
@@ -330,23 +354,27 @@ final class MpegFixture {
                     if (a == 0) {
                         continue;
                     }
-                    int index = INDEX[s.tableGroup][SUBBAND_GROUP[s.tableGroup][sb]][a];
-                    int k = ALLOCATION[index];
-                    if (index == 0 || index == 1 || index == 3) {
-                        int steps = STEPPING[index];
-                        int code = 0;
-                        int mul = 1;
-                        for (int i = 0; i < 3; i++) {
-                            code += Math.floorMod(s.sample.applyAsInt(gr * 3 + i), steps) * mul;
-                            mul *= steps;
-                        }
-                        body.put(code, k);
-                    } else {
-                        for (int i = 0; i < 3; i++) {
-                            body.put(s.sample.applyAsInt(gr * 3 + i) & (1 << k) - 1, k);
-                        }
-                    }
+                    layer2Triple(s, body, gr, INDEX[s.tableGroup][SUBBAND_GROUP[s.tableGroup][sb]][a]);
                 }
+            }
+        }
+    }
+
+    /** Writes the three samples of a granule, grouped into one code for the 3, 5 and 9 step quantizations */
+    private static void layer2Triple(Spec s, Bits body, int gr, int index) {
+        int k = ALLOCATION[index];
+        if (index == 0 || index == 1 || index == 3) {
+            int steps = STEPPING[index];
+            int code = 0;
+            int mul = 1;
+            for (int i = 0; i < 3; i++) {
+                code += Math.floorMod(s.sample.applyAsInt(gr * 3 + i), steps) * mul;
+                mul *= steps;
+            }
+            body.put(code, k);
+        } else {
+            for (int i = 0; i < 3; i++) {
+                body.put(s.sample.applyAsInt(gr * 3 + i) & (1 << k) - 1, k);
             }
         }
     }

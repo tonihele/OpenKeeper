@@ -143,7 +143,7 @@ class HealthSystemVampireTest {
         IRoomController prisonRoom = proxy(IRoomController.class,
                 (method, args) -> method.equals("getObjectControl") && args[0] == AbstractRoomController.ObjectType.PRISONER ? prisoners : null);
         IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
-            case "getRoomsByFunction" -> KEEPER == (Short) args[1] ? List.of(graveyard) : List.of();
+            case "getRoomsByFunction" -> KEEPER == (short) args[1] ? List.of(graveyard) : List.of();
             case "getRoomController" -> prison.equals(args[0]) ? prisonRoom : null;
             default -> null;
         });

@@ -49,7 +49,7 @@ class MpxDecodeTest {
     private static short[] shorts(byte[] pcm) {
         short[] s = new short[pcm.length / 2];
         for (int i = 0; i < s.length; i++) {
-            s[i] = (short) (pcm[2 * i] & 0xFF | pcm[2 * i + 1] << 8);
+            s[i] = (short) (pcm[2 * i] & 0xFF | (pcm[2 * i + 1] & 0xFF) << 8);
         }
         return s;
     }

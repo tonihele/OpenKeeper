@@ -171,7 +171,7 @@ public final class ScriptKit {
     @FunctionalInterface
     public interface Handler {
 
-        Object handle(Method method, Object[] args) throws Exception;
+        Object handle(Method method, Object[] args);
     }
 
     /**

@@ -108,7 +108,7 @@ public final class FakeMixerProvider extends MixerProvider {
                     }
                     case "write" -> {
                         Thread.sleep(10); // a real line takes time to play what was written
-                        state.written.write((byte[]) args[0], (Integer) args[1], (Integer) args[2]);
+                        state.written.write((byte[]) args[0], (int) args[1], (int) args[2]);
                         yield args[2];
                     }
                     case "available" ->

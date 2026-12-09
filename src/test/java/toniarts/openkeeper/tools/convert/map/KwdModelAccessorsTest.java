@@ -34,13 +34,10 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 class KwdModelAccessorsTest {
 
-    @TempDir
-    static Path base;
-
     static IKwdFile kwd;
 
     @BeforeAll
-    static void load() throws Exception {
+    static void load(@TempDir Path base) throws Exception {
         kwd = KwdFixtureWorld.write(base);
     }
 

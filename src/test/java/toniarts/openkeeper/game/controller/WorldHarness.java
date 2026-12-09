@@ -401,7 +401,7 @@ final class WorldHarness {
     @FunctionalInterface
     interface Handler {
 
-        Object handle(Method method, Object[] args) throws Exception;
+        Object handle(Method method, Object[] args);
     }
 
     /** What a stand-in answers when it has no answer of its own, null for the other types */

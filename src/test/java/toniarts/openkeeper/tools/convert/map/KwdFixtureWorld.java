@@ -122,6 +122,23 @@ public final class KwdFixtureWorld {
         KwdBytes w = new KwdBytes();
         w.utf16("TestLevel.kwd", 64).utf16("A test level", 1024).utf16("Tester", 64).utf16("test@example.com", 64)
                 .utf16("Some info", 1024);
+        levelTexts(w, levelFlags);
+        w.u8(2).u8(2);
+        levelPlayers(w);
+        w.str("Terr", 32);
+        if (extended) {
+            w.u8(1).u8(4).u8(1).u8(2).u16(88).u16(89).u16(90).u16(91).u16(92).u16(93).utf16("Hero", 32);
+        }
+        KwdBytes pathData = new KwdBytes();
+        paths.forEach((type, path) -> pathData.i32(type.getValue()).i32(0).str(path, 64));
+        pathData.i32(0).i32(1234);
+        int dataSize = w.size() + 8 - 8;
+        w.i32(222).i32(pathData.size());
+        return KwdBytes.levelBlock(w.toBytes(), dataSize, paths.size(), 2, pathData.toBytes());
+    }
+
+    /** The size, the unknown bytes, the texts and the sound of the level header */
+    private static void levelTexts(KwdBytes w, int levelFlags) {
         w.u16(66).u16(20);
         for (int i = 0; i < 520; i++) {
             w.u8(i & 0xFF);
@@ -136,7 +153,10 @@ public final class KwdFixtureWorld {
         for (int i = 0; i < 4; i++) {
             w.u8(i == 1 ? 2 : 0);
         }
-        w.u8(2).u8(2);
+    }
+
+    /** The player counts, the gold and the start positions of the level header */
+    private static void levelPlayers(KwdBytes w) {
         w.u16(11).u16(12).u16(13).u16(14).u16(15).u16(16).u16(17).u16(18).u16(19);
         for (int i = 0; i < 8; i++) {
             w.u8(i == 0 ? 5 : i == 1 ? 6 : 0);
@@ -144,16 +164,6 @@ public final class KwdFixtureWorld {
         for (int i = 0; i < 8; i++) {
             w.u16(i == 0 ? 500 : i == 1 ? 600 : 0);
         }
-        w.str("Terr", 32);
-        if (extended) {
-            w.u8(1).u8(4).u8(1).u8(2).u16(88).u16(89).u16(90).u16(91).u16(92).u16(93).utf16("Hero", 32);
-        }
-        KwdBytes pathData = new KwdBytes();
-        paths.forEach((type, path) -> pathData.i32(type.getValue()).i32(0).str(path, 64));
-        pathData.i32(0).i32(1234);
-        int dataSize = w.size() + 8 - 8;
-        w.i32(222).i32(pathData.size());
-        return KwdBytes.levelBlock(w.toBytes(), dataSize, paths.size(), 2, pathData.toBytes());
     }
 
     static byte[] map() {

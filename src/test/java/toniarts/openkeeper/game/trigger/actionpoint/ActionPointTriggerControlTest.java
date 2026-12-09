@@ -471,7 +471,7 @@ class ActionPointTriggerControlTest {
 
         private final Map<Short, Boolean> selected = new HashMap<>();
         private final IMapTileInformation tile;
-        private short terrainId;
+        private short terrainId = 0;
 
         private MapTileState(int x, int y) {
             tile = (IMapTileInformation) Proxy.newProxyInstance(
@@ -506,8 +506,8 @@ class ActionPointTriggerControlTest {
                     if (!method.getName().equals("getEntityTypesInLocation")) {
                         throw new UnsupportedOperationException(method.getName());
                     }
-                    int x = (Integer) args[0];
-                    int y = (Integer) args[1];
+                    int x = (int) args[0];
+                    int y = (int) args[1];
                     queriedTiles.add(x + "," + y);
                     Class<?> type = (Class<?>) args[2];
                     List<Object> result = new ArrayList<>();
@@ -546,7 +546,7 @@ class ActionPointTriggerControlTest {
                         case "getHeight" -> height;
                         case "getTile" -> args.length == 1
                                 ? tile(tiles, ((Point) args[0]).x, ((Point) args[0]).y)
-                                : tile(tiles, (Integer) args[0], (Integer) args[1]);
+                                : tile(tiles, (int) args[0], (int) args[1]);
                         default -> throw new UnsupportedOperationException(method.getName());
                     });
             mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),

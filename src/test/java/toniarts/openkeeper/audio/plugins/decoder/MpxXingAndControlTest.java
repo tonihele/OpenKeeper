@@ -236,7 +236,7 @@ class MpxXingAndControlTest {
         byte[] pcm = out.toByteArray();
         int max = 0;
         for (int i = 0; i + 1 < pcm.length; i += 2) {
-            max = Math.max(max, Math.abs((short) (pcm[i] & 0xFF | pcm[i + 1] << 8)));
+            max = Math.max(max, Math.abs((short) (pcm[i] & 0xFF | (pcm[i + 1] & 0xFF) << 8)));
         }
         return max;
     }

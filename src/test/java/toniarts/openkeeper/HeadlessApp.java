@@ -352,7 +352,7 @@ public final class HeadlessApp implements AutoCloseable {
     @FunctionalInterface
     public interface Handler {
 
-        Object invoke(java.lang.reflect.Method method, Object[] args) throws Exception;
+        Object invoke(java.lang.reflect.Method method, Object[] args);
     }
 
     @SuppressWarnings("unchecked")

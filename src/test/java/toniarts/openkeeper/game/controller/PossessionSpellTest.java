@@ -44,14 +44,13 @@ class PossessionSpellTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<EntityId> possessed = new ArrayList<>();
-    private EntityId alreadyPossessed;
     private final ShotsController shotsController;
 
     PossessionSpellTest() {
         Shot shot = SpellTargetFixtures.shot(POSSESS_SHOT_ID, Shot.ProcessType.POSSESS_CREATURE);
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> "getShotById".equals(method) ? shot : null);
         ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> switch (method) {
-            case "getPossessedCreature" -> alreadyPossessed;
+            case "getPossessedCreature" -> null;
             case "createController" -> proxy(ICreatureController.class, (creatureMethod, creatureArgs) -> {
                 if ("setPossession".equals(creatureMethod)) {
                     possessed.add((EntityId) args[0]);

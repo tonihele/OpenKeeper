@@ -164,7 +164,7 @@ class AmbienceStateTest {
         mapData.getTile(0, 0).terrainId = LAVA;
         IKwdFile kwd = HeadlessApp.proxy(IKwdFile.class, (method, args) -> switch (method.getName()) {
             case "getTerrain" -> terrains.get((Short) args[0]);
-            case "getRoomByTerrain" -> rooms.stream().filter(r -> r.getTerrainId() == (Short) args[0]).findFirst().orElse(null);
+            case "getRoomByTerrain" -> rooms.stream().filter(r -> r.getTerrainId() == (short) args[0]).findFirst().orElse(null);
             default -> HeadlessApp.defaultValue(method.getReturnType());
         });
         mapView = PlayerFixture.allocate(MapView.class);

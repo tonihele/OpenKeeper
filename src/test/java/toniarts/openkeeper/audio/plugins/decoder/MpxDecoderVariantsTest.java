@@ -63,7 +63,7 @@ class MpxDecoderVariantsTest {
         byte[] pcm = out.toByteArray();
         r.pcm = new short[pcm.length / 2];
         for (int i = 0; i < r.pcm.length; i++) {
-            r.pcm[i] = (short) (pcm[2 * i] & 0xFF | pcm[2 * i + 1] << 8);
+            r.pcm[i] = (short) (pcm[2 * i] & 0xFF | (pcm[2 * i + 1] & 0xFF) << 8);
         }
         return r;
     }
