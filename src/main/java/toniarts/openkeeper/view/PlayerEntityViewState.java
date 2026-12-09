@@ -133,6 +133,12 @@ public class PlayerEntityViewState extends AbstractAppState {
     private static final int CALL_TO_ARMS_EFFECT_ID = 330;
 
     /**
+     * "Reaper Blood Drip Effect", the drip from the Horned Reaper's scythe.
+     * DK II has it in its data but never starts it
+     */
+    private static final int BLOOD_DRIP_EFFECT_ID = 280;
+
+    /**
      * Used where no fog of war applies: everything is simply always visible.
      */
     private static final IFogOfWarInformation ALWAYS_VISIBLE = new IFogOfWarInformation() {
@@ -919,7 +925,8 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     private void showGeneratedEffect(GeneratedEffect effect) {
-        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null) {
+        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
+                || effect.effectId() == BLOOD_DRIP_EFFECT_ID && !unfinishedExtras) {
             return;
         }
         Vector3f position = getEffectPosition(effect);
