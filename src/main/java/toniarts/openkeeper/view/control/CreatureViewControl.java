@@ -111,6 +111,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private float eyeGlowLeft;
     private float timeWithoutTarget = EYE_GLOW_REST_SECONDS;
     private boolean markersRendered;
+    private boolean unfinishedExtras;
 
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
@@ -312,6 +313,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         this.effectManager = effectManager;
     }
 
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
+    }
+
     private void updatePortalGemEffect(float tpf) {
         if (!(spatial instanceof Node node) || effectManager == null
                 || getEntity().get(PortalGem.class) == null || getEntity().get(Death.class) != null
@@ -372,10 +383,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * The Horned Reaper's eyes glow for a moment when it goes into a fight, that
      * is when it gets an attack target after a while without one. A new target
      * in the same fight doesn't start the glow again. DK II has the head point
-     * (7000) and the effect in its data but never starts it
+     * (7000) and the effect in its data but never starts it, so it only shows
+     * with the unfinished extras on
      */
     private void updateEyeGlow(float tpf) {
-        if (!(spatial instanceof Node node) || effectManager == null
+        if (!unfinishedExtras || !(spatial instanceof Node node) || effectManager == null
                 || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
             clearEyeGlow();
             return;

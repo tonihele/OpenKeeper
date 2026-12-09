@@ -63,6 +63,7 @@ class CreatureEyeGlowTest {
     private void show(Creature creature) {
         control = new CreatureViewControl(id, data, creature, null, null, null);
         control.setEffectManager(new EffectManagerState(PortalGemEffectFixtures.level(), PortalGemEffectFixtures.assets()));
+        control.setUnfinishedExtras(true);
         model.addControl(control);
         model.updateGeometricState();
     }
@@ -162,6 +163,15 @@ class CreatureEyeGlowTest {
         control.controlRender(null, null);
         control.update(0.05f);
         assertEquals(0, glow.getNumVisibleParticles());
+    }
+
+    @Test
+    void noGlowWithTheUnfinishedExtrasOff() {
+        show(PortalGemEffectFixtures.creature(Creature.CreatureFlag.IS_HORNY));
+        control.setUnfinishedExtras(false);
+        data.setComponent(id, new AttackTarget(enemy));
+        control.update(0.05f);
+        assertNull(eyeGlow());
     }
 
     @Test

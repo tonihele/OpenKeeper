@@ -638,6 +638,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                 CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state, assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
+                control.setUnfinishedExtras(unfinishedExtras);
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
 
