@@ -92,6 +92,7 @@ final class PauseMenuSettings {
         addDropDown(left, "OpenGL", "openGl", "220px");
         addCheckBox(left, " SSAO", "ssao");
         addCheckBox(left, "Gamma correction", "gammaCorrection");
+        addCheckBox(left, " DK II unfinished extras", "unfinishedExtras");
 
         addDropDown(right, "Bit depth", "bitDepth", "100px");
         addDropDown(right, "Refresh rate", "refreshRate", "100px");
@@ -167,6 +168,8 @@ final class PauseMenuSettings {
 
         find("ssao", CheckBox.class).setChecked(Main.getUserSettings().getBoolean(Settings.Setting.SSAO));
         find("gammaCorrection", CheckBox.class).setChecked(settings.isGammaCorrection());
+        find("unfinishedExtras", CheckBox.class).setChecked(
+                Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
     }
 
     /**
@@ -189,6 +192,8 @@ final class PauseMenuSettings {
         settings.setSetting(Settings.Setting.ANISOTROPY, find("anisotropicFiltering", DropDown.class).getSelection());
         settings.setSetting(Settings.Setting.SSAO, find("ssao", CheckBox.class).isChecked());
         settings.getAppSettings().setGammaCorrection(find("gammaCorrection", CheckBox.class).isChecked());
+        settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS,
+                find("unfinishedExtras", CheckBox.class).isChecked());
 
         save();
         app.setViewProcessors();
