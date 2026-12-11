@@ -24,8 +24,6 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
-import toniarts.openkeeper.game.trigger.TriggerActionData;
-import toniarts.openkeeper.game.trigger.TriggerData;
 import toniarts.openkeeper.game.trigger.TriggerGenericData;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
@@ -44,29 +42,7 @@ public final class ObjectTriggerControl extends AbstractThingTriggerControl<IObj
 
     void onClaimed(IObjectController object) {
         instanceControl = object;
-        for (TriggerData child : root.getChildren().getArray()) {
-            if (child instanceof TriggerGenericData event
-                    && event.getType() == TriggerGeneric.TargetType.OBJECT_CLAIMED) {
-                runClaimBranch(event);
-            }
-        }
-    }
-
-    private void runClaimBranch(TriggerGenericData branch) {
-        branch.subRepeatTimes();
-        for (TriggerData child : branch.getChildren().getArray()) {
-            if (child instanceof TriggerActionData action) {
-                doAction(action);
-                if (!branch.isRepeateable()) {
-                    branch.detachChild(action);
-                }
-            } else if (child instanceof TriggerGenericData condition && isActive(condition)) {
-                runClaimBranch(condition);
-            }
-        }
-        if (branch.getQuantity() == 0) {
-            branch.detachFromParent();
-        }
+        fire(TriggerGeneric.TargetType.OBJECT_CLAIMED);
     }
 
     @Override

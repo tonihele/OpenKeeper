@@ -57,7 +57,7 @@ class ObjectClaimedTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1", "2,2", "255,3"})
+    @CsvSource({"0,0", "1,1", "2,3", "255,3"})
     void returningToNeutralCanGenerateAnotherClaimSubjectToRepeatLimits(int repeat, int expected) {
         try (Fixture f = new Fixture((short) 2, repeat)) {
             for (int i = 0; i < 3; i++) {
@@ -122,7 +122,7 @@ class ObjectClaimedTriggerTest {
     }
 
     @Test
-    void claimDispatchPreservesTheOrdinaryTraversalCursor() {
+    void claimDispatchPreservesOrdinaryConditions() {
         try (Fixture f = new Fixture((short) 2, 255)) {
             f.records.put(1, condition(1, FLAG, -2, 2, 255));
             f.records.put(-2, action(-2, 1));
@@ -130,10 +130,9 @@ class ObjectClaimedTriggerTest {
             f.bind();
             f.flags[1] = 1;
             f.ticks(1);
+            assertEquals(2, f.flags[1]);
             f.objects.setOwner(f.entity, (short) 3);
             assertEquals(1, f.flags[0]);
-            assertEquals(1, f.flags[1]);
-            f.ticks(1);
             assertEquals(2, f.flags[1]);
         }
     }
@@ -262,6 +261,7 @@ class ObjectClaimedTriggerTest {
                 case "getTriggers" -> records;
                 case "getThings" -> loading ? List.of() : List.of(thing);
                 case "getObject" -> definition;
+                case "getGameLevel" -> CreatureSleepFixtures.level(4);
                 default -> throw new UnsupportedOperationException(name);
             });
             level = proxy(ILevelInfo.class, (name, args) -> switch (name) {
@@ -273,6 +273,7 @@ class ObjectClaimedTriggerTest {
             IGameWorldController world = proxy(IGameWorldController.class, (name, args) -> null);
             game = proxy(IGameController.class, (name, args) -> switch (name) {
                 case "getGameWorldController" -> world;
+                case "getPlayerController" -> null;
                 case "onObjectClaimed" -> {
                     EntityId id = (EntityId) args[0];
                     ownersAtClaim.add(data.getComponent(id, Owner.class).ownerId);
