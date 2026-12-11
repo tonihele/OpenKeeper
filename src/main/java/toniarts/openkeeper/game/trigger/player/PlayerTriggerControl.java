@@ -222,6 +222,13 @@ public class PlayerTriggerControl extends TriggerControl {
                 return compare(Integer.compare(target, value), trigger.getComparison(), 0);
             }
 
+            case PLAYER_CREATURES_GROUPED: {
+
+                // Only a possessed creature has a group, and it is compared to a value only
+                int groupSize = creaturesController.getPossessedGroupSize(playerId);
+                return groupSize >= 0 && compare(trigger, groupSize, trigger.getUserData("value", int.class));
+            }
+
             case GUI_TRANSITION_ENDS:
                 return !playerService.isInTransition();
 
@@ -280,10 +287,9 @@ public class PlayerTriggerControl extends TriggerControl {
         putStub(result, "The door and trap controls only know the availability, their count is a constant 0 and nothing tells blueprints from built",
                 TriggerGeneric.TargetType.PLAYER_DOORS, TriggerGeneric.TargetType.PLAYER_TRAPS);
 
-        // STUB: creatures by level / in the dying state / the size of the current creature group
+        // STUB: creatures by level / in the dying state
         putStub(result, "The player creature control only keeps the creature IDs by type, going through them for these needs the creature controller of every one of them",
-                TriggerGeneric.TargetType.PLAYER_CREATURES_AT_LEVEL, TriggerGeneric.TargetType.PLAYER_CREATURES_DYING,
-                TriggerGeneric.TargetType.PLAYER_CREATURES_GROUPED);
+                TriggerGeneric.TargetType.PLAYER_CREATURES_AT_LEVEL, TriggerGeneric.TargetType.PLAYER_CREATURES_DYING);
         return result;
     }
 
