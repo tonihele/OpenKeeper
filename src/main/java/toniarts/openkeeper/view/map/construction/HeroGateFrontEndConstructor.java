@@ -26,12 +26,12 @@ import com.jme3.scene.Node;
 import com.jme3.scene.SceneGraphVisitor;
 import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
 import java.util.Set;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
@@ -56,7 +56,7 @@ import javax.annotation.Nonnull;
  */
 public final class HeroGateFrontEndConstructor extends RoomConstructor {
 
-    private static final Logger logger = Logger.getLogger(HeroGateFrontEndConstructor.class.getName());
+    private static final Logger logger = System.getLogger(HeroGateFrontEndConstructor.class.getName());
 
     // Blue highlighted (_E) levels by the currently active level number. Only
     // meaningful after level 5 is completed. Keyed by Settings.getNextPlayableLevel().

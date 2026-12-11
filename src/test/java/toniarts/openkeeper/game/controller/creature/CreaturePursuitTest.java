@@ -178,7 +178,7 @@ class CreaturePursuitTest {
                     throw new UnsupportedOperationException(method.getName());
                 });
         return new CreatureController(attacker, data, SoundFixtures.creature((short) 5, "CREATURE_GOBLIN"),
-                navigation, null, null, Map.of(), null, positions, null, null, null, null, eventService);
+                navigation, null, () -> 0, Map.of(), null, positions, null, null, null, null, eventService);
     }
 
     private EntityId entity(float x, float z) {
