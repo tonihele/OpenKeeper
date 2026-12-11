@@ -21,6 +21,7 @@ import java.util.Objects;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractTileTask;
@@ -52,12 +53,22 @@ public final class FetchObjectTask extends AbstractTileTask {
 
     @Override
     public boolean isValid(ICreatureController creature) {
-        return !isRemovable() && gameObject.isPickableByPlayerCreature(playerId) && !isPlayerCapacityFull() && !gameObject.isDragged();
+        return !isRemovable() && gameObject.isPickableByPlayerCreature(playerId) && !isPlayerCapacityFull() && !gameObject.isDragged()
+                && !(gameObject.getType() == AbstractRoomController.ObjectType.GOLD && creature != null && creature.isTooMuchGold());
     }
 
     @Override
     public int getPriority() {
         return gameObject.getPickUpPriority();
+    }
+
+    /**
+     * Whether the object to pick up is loose gold
+     *
+     * @return true for gold
+     */
+    public boolean isGold() {
+        return gameObject.getType() == AbstractRoomController.ObjectType.GOLD;
     }
 
     @Override
@@ -75,12 +86,28 @@ public final class FetchObjectTask extends AbstractTileTask {
     }
 
     private boolean isPlayerCapacityFull() {
+
+        // Gold is picked up whatever room the treasuries have left, a worker that can't store it keeps it
+        if (gameObject.getType() == AbstractRoomController.ObjectType.GOLD) {
+            return false;
+        }
+
+        // The storage for this kind of object counts, a library keeps its researchers too
         for (IRoomController room : mapController.getRoomsByFunction(gameObject.getType(), playerId)) {
-            if (!room.isFullCapacity()) {
+            if (!room.getObjectControl(gameObject.getType()).isFullCapacity()) {
                 return false;
             }
         }
         return true;
+    }
+
+    /**
+     * A worker nearer to the object than the one on its way to it takes the
+     * job over, and the other looks for work again (DKII.EXE 0x46B9C0)
+     */
+    @Override
+    public boolean makeRoomFor(ICreatureController creature) {
+        return takeOverFromFartherWorker(creature);
     }
 
     @Override
