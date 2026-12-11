@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.sound;
 
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -60,7 +61,8 @@ public final class GameEventSounds {
      * The event is not restarted while the previous one of the same entity and type still plays
      */
     public static boolean isExclusive(GameEventType type) {
-        return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL;
+        return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
+                || type == GameEventType.POSSESSED_DIG_BLOCKED;
     }
 
     /**
@@ -76,12 +78,22 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MOODS004.getId(), null);
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
+            case POSSESSED_DIG_BLOCKED ->
+                add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
             case GRAVEYARD_VAMPIRE_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.GRAVE001.getId(), null);
             case CREATURE_LEFT ->
                 addCreatureLeftSpeech(sounds, kwdFile.getCreature((short) event.subjectId));
-            case CREATURE_HURT ->
-                add(sounds, subject, ThingSounds.CREATURE_HIT, event.position);
+            case CREATURE_HURT -> {
+                if (event.subjectKind == ThingFlag.OBJECT && event.subjectId == FiveByFiveRotatedController.OBJECT_HEART_ID) {
+                    var heart = kwdFile.getDungeonHeart();
+                    if (heart != null) {
+                        add(sounds, heart.getSoundCategory(), GlobalType.ROOM_DUNGEON_HEART_DAMAGE.getId(), event.position);
+                    }
+                } else {
+                    add(sounds, subject, ThingSounds.CREATURE_HIT, event.position);
+                }
+            }
             case CREATURE_DIE ->
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
             case PRISON_SKELETON_RISEN ->
@@ -121,8 +133,17 @@ public final class GameEventSounds {
                 add(sounds, GlobalCategory.HAND, ThingSounds.SLAP, null);
             case TILES_TAGGED ->
                 add(sounds, GlobalCategory.HAND, ThingSounds.TAG, null);
-            case SHOT_LAUNCH ->
-                add(sounds, subject, ThingSounds.SHOT_LAUNCH, event.position);
+            case SHOT_LAUNCH -> {
+                if (event.subjectKind == ThingFlag.CREATURE_SPELL) {
+                    var spell = kwdFile.getCreatureSpellById((short) event.subjectId);
+                    Shot shot = spell != null ? kwdFile.getShotById(spell.getShotTypeId()) : null;
+                    if (shot != null && spell.getSoundEvent() > 0) {
+                        add(sounds, shot.getSoundCategory(), spell.getSoundEvent(), event.position);
+                    }
+                } else {
+                    add(sounds, subject, ThingSounds.SHOT_LAUNCH, event.position);
+                }
+            }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
             case IMPS_CREATED ->
@@ -160,6 +181,8 @@ public final class GameEventSounds {
                             RoomCaptureSpeech.forRoom(kwdFile.getRoomById(event.subjectId)).getId(), null);
                 }
             }
+            case CHICKEN_KILLED, TRAP_DESTROYED ->
+                add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_CONVERTED ->
@@ -275,6 +298,10 @@ public final class GameEventSounds {
             case KEEPER_SPELL -> {
                 KeeperSpell keeperSpell = kwdFile.getKeeperSpellById(id);
                 yield keeperSpell != null ? keeperSpell.getSoundCategory() : null;
+            }
+            case TRAP -> {
+                Trap trap = kwdFile.getTrapById(id);
+                yield trap != null ? trap.getSoundCategory() : null;
             }
             default ->
                 null;
