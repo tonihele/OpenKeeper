@@ -1,10 +1,5 @@
-import java.text.SimpleDateFormat
-
 plugins {
-    id 'java'
-    id 'application'
     id 'eclipse'
-    id 'maven-publish'
     id 'idea'
     id 'jacoco'
 }
@@ -22,42 +17,6 @@ allprojects {
         maven { url = "https://oss.sonatype.org/content/repositories/snapshots/" }
         maven { url = "https://oss.sonatype.org/content/repositories/releases/" }
         maven { url = "https://jitpack.io" }
-    }
-}
-
-application {
-    applicationName = 'OpenKeeper'
-    mainClass = 'toniarts.openkeeper.Main'
-    if (System.getProperty("os.name").toLowerCase().contains("mac")) {
-        applicationDefaultJvmArgs = ["-Dvisualvm.display.name=OpenKeeper", "-XstartOnFirstThread"]
-    }
-    else {
-        applicationDefaultJvmArgs = ["-Dvisualvm.display.name=OpenKeeper"]
-    }
-
-    // Send java.util.logging (jME, SpiderMonkey, Nifty) to Log4j, this must be set before JUL starts
-    applicationDefaultJvmArgs += ["-Djava.util.logging.manager=org.apache.logging.log4j.jul.LogManager"]
-}
-
-tasks.register("modelViewer", JavaExec) {
-    group = ApplicationPlugin.APPLICATION_GROUP
-    classpath = sourceSets.main.runtimeClasspath
-    mainClass = 'toniarts.openkeeper.tools.modelviewer.ModelViewer'
-    jvmArgs = application.applicationDefaultJvmArgs
-}
-
-tasks.register("hdTextures", JavaExec) {
-    group = ApplicationPlugin.APPLICATION_GROUP
-    description = 'Upscales the converted textures with Real-ESRGAN, e.g. --args="upscale --test-batch"'
-    classpath = sourceSets.main.output
-    mainClass = 'toniarts.openkeeper.tools.hdtextures.HdTextures'
-}
-
-configurations.configureEach {
-    resolutionStrategy.dependencySubstitution {
-        substitute module('com.github.nifty-gui:nifty') using module('com.github.tonihele.nifty-gui:nifty:1.4-SNAPSHOT')
-        substitute module('com.github.nifty-gui:nifty-default-controls') using module('com.github.tonihele.nifty-gui:nifty-default-controls:1.4-SNAPSHOT')
-        substitute module('com.github.nifty-gui:nifty-style-black') using module('com.github.tonihele.nifty-gui:nifty-style-black:1.4-SNAPSHOT')
     }
 }
 
@@ -82,98 +41,92 @@ project(":assets") {
     }
 }
 
-dependencies {
-    implementation fileTree(dir: 'lib', include: ['*.jar'])
-    implementation "org.jmonkeyengine:jme3-core:$jmonkeyengine_version"
-    implementation "org.jmonkeyengine:jme3-desktop:$jmonkeyengine_version"
-    implementation "org.jmonkeyengine:jme3-plugins:$jmonkeyengine_version"
-    implementation "org.jmonkeyengine:jme3-effects:$jmonkeyengine_version"
-    implementation "org.jmonkeyengine:jme3-networking:$jmonkeyengine_version"
-    implementation "org.jmonkeyengine:jme3-lwjgl3:$jmonkeyengine_version"
-    implementation "org.jmonkeyengine:jme3-niftygui:$jmonkeyengine_version"
-    implementation "com.badlogicgames.gdx:gdx-ai:1.8.2"
-    implementation "javax.vecmath:vecmath:1.5.2"
-    implementation "com.simsilica:zay-es:1.6.0"
-    implementation "com.simsilica:zay-es-net:1.6.0"
-    implementation "com.simsilica:sio2:1.8.0"
-    implementation "com.simsilica:sim-ethereal:1.8.0"
+// The game logic (core) and the game itself (client)
+configure([project(":core"), project(":client")]) {
+    apply plugin: "java"
+    apply plugin: "eclipse"
+    apply plugin: "idea"
+    apply plugin: "jacoco"
 
-    // Log4j gets System.Logger (jpl), java.util.logging (jul) and SLF4J 1.x (slf4j-impl)
-    implementation platform("org.apache.logging.log4j:log4j-bom:$log4j_version")
-    implementation "org.apache.logging.log4j:log4j-jul"
-    runtimeOnly "org.apache.logging.log4j:log4j-core"
-    runtimeOnly "org.apache.logging.log4j:log4j-jpl"
-    runtimeOnly "org.apache.logging.log4j:log4j-slf4j-impl"
+    configurations.configureEach {
+        resolutionStrategy.dependencySubstitution {
+            substitute module('com.github.nifty-gui:nifty') using module('com.github.tonihele.nifty-gui:nifty:1.4-SNAPSHOT')
+            substitute module('com.github.nifty-gui:nifty-default-controls') using module('com.github.tonihele.nifty-gui:nifty-default-controls:1.4-SNAPSHOT')
+            substitute module('com.github.nifty-gui:nifty-style-black') using module('com.github.tonihele.nifty-gui:nifty-style-black:1.4-SNAPSHOT')
+        }
+    }
 
-    testImplementation "org.junit.jupiter:junit-jupiter:5.14.4"
-    testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.14.4"
+    dependencies {
+        testImplementation "org.junit.jupiter:junit-jupiter:5.14.4"
+        testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.14.4"
+    }
 
-    // Assets sub-project
-    runtimeOnly project(':assets')
+    test {
+        useJUnitPlatform()
+
+        // The tests find the assets and the settings from the repository root, like the game does
+        workingDir = rootProject.projectDir
+
+        // "gradlew test --tests X" runs in both projects, only one of them has the test
+        filter {
+            failOnNoMatchingTests = false
+        }
+    }
+
+    java {
+        toolchain {
+            languageVersion = JavaLanguageVersion.of(25)
+        }
+    }
+
+    eclipse {
+        classpath {
+            downloadSources=true
+        }
+        project {
+            natures 'org.springsource.ide.eclipse.gradle.core.nature'
+        }
+    }
+
+    idea {
+        module {
+            downloadJavadoc = true
+            downloadSources = true
+        }
+    }
+
+    compileJava {
+        // disable the warnings
+        options.compilerArgs += ["-Xlint:deprecation"]
+    }
 }
 
-test {
-    useJUnitPlatform()
-}
+// Test coverage of the core and the client together: "gradlew test" also writes
+// build/reports/jacoco/test/jacocoTestReport.xml, which the CI sends to DeepSource
+def coveredProjects = [project(":core"), project(":client")]
 
-// Test coverage: "gradlew test" also writes build/reports/jacoco/test/jacocoTestReport.xml, which the CI sends to DeepSource
-test {
-    finalizedBy jacocoTestReport
-}
-
-jacocoTestReport {
+tasks.register("jacocoTestReport", JacocoReport) {
+    group = "verification"
+    description = "Reports the test coverage of the core and the client together"
+    executionData.setFrom(files(coveredProjects.collect { it.layout.buildDirectory.file("jacoco/test.exec") }).filter { it.exists() })
+    sourceDirectories.setFrom(files(coveredProjects.collect { it.sourceSets.main.allSource.srcDirs }))
+    classDirectories.setFrom(files(coveredProjects.collect { it.sourceSets.main.output }))
     reports {
         xml.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/jacoco/test/jacocoTestReport.xml")
         html.required = true
+        html.outputLocation = layout.buildDirectory.dir("reports/jacoco/test/html")
     }
 }
 
-// Tests read OpenKeeper's System.Logger output through java.util.logging handlers, so keep it on JUL there
-configurations.testRuntimeClasspath {
-    exclude group: 'org.apache.logging.log4j', module: 'log4j-jpl'
-}
-
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(25)
+// The coverage is reported after the tests of either project
+coveredProjects.each { covered ->
+    covered.tasks.named("test") {
+        finalizedBy rootProject.tasks.named("jacocoTestReport")
     }
-}
-
-jar {
-    manifest {
-        attributes(
-            'Implementation-Title': project.name,
-            'Class-Path': configurations.runtimeClasspath.files.collect { it.getName() }.join(' '),
-            'Main-Class': application.mainClass,
-            'Built-By': System.properties['user.name'],
-            'Build-Timestamp': new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSSZ").format(new Date()),
-            'Created-By': "Gradle ${gradle.gradleVersion}",
-            'Build-JDK': "${System.properties['java.version']} (${System.properties['java.vendor']} ${System.properties['java.vm.version']})",
-            'Build-OS': "${System.properties['os.name']} ${System.properties['os.arch']} ${System.properties['os.version']}"
-        )
+    tasks.named("jacocoTestReport") {
+        mustRunAfter covered.tasks.named("test")
     }
-}
-
-eclipse {
-    classpath {
-        downloadSources=true
-    }
-    project {
-        natures 'org.springsource.ide.eclipse.gradle.core.nature'
-    }
-}
-
-idea {
-    module {
-        downloadJavadoc = true
-        downloadSources = true
-    }
-}
-
-compileJava {
-    // disable the warnings
-    options.compilerArgs += ["-Xlint:deprecation"]
-    //options.compilerArgs += ["-Xlint:unchecked"]
 }
 
 wrapper {
