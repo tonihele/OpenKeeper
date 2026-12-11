@@ -121,6 +121,7 @@ import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Creature.AnimationAction;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -3465,9 +3466,9 @@ public final class CreatureController extends EntityController implements ICreat
      * @param animation the animation
      * @return the time in seconds, 0 if the creature doesn't have the animation
      */
-    public static double getAnimationTime(Creature creature, Creature.AnimationType animation) {
+    public static double getAnimationTime(Creature creature, AnimationAction animation) {
         // TODO: we could cache and calculate these for all centrally, also include the starting and ending animation
-        ArtResource animationResource = creature.getAnimation(animation);
+        ArtResource animationResource = creature.getAnimationForAction(animation);
         if (animationResource == null) {
             return 0;
         }
