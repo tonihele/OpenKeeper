@@ -72,7 +72,7 @@ public enum GameEventType {
 
     // Shots and spells
     /**
-     * The subject is a shot type or a keeper spell
+     * The subject is a shot type, keeper spell or creature spell
      */
     SHOT_LAUNCH,
     /**
@@ -173,6 +173,15 @@ public enum GameEventType {
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
     DUNGEON_HEART_OPENING,
+
+    /** A chicken was killed by health depletion; the subject is its object type. */
+    CHICKEN_KILLED,
+
+    /** A trap was destroyed by health depletion; the subject is its trap type. */
+    TRAP_DESTROYED,
+
+    /** A possessed worker tried to dig solid rock that cannot be mined. */
+    POSSESSED_DIG_BLOCKED,
 
     /** A simulated shot was destroyed; the subject is its shot definition and the position its terminal tile. */
     SHOT_DESTROYED

@@ -36,9 +36,8 @@ import java.util.function.Predicate;
 
 /**
  * Shared client/server validation for an entire room-building selection.
- * Rooms on land are built on the valid tiles of the selection, invalid tiles
- * are skipped. Bridge selections are all-or-nothing: one invalid tile rejects
- * the whole build.
+ * Rooms and bridges are built on the valid tiles of the selection, invalid
+ * tiles are skipped.
  */
 public final class RoomPlacementValidator {
 
@@ -49,7 +48,6 @@ public final class RoomPlacementValidator {
         INVALID_TERRAIN,
         BLOCKED_BY_ENTITY,
         BRIDGE_NOT_ANCHORED,
-        BRIDGE_NOT_CONNECTED,
         NOT_ENOUGH_GOLD
     }
 
@@ -82,8 +80,7 @@ public final class RoomPlacementValidator {
         List<Point> plots = createPlots(x1, x2, y1, y2);
 
         Result terrainResult = isBridge(room)
-                ? validateBridge(kwdFile, mapInformation, isBlocked, plots,
-                        WorldUtils.vectorToPoint(start), playerId, room)
+                ? validateBridge(kwdFile, mapInformation, isBlocked, plots, playerId, room)
                 : validateLand(mapInformation, isBlocked, plots, playerId, roomId);
         if (!terrainResult.isValid()) {
             return terrainResult;
@@ -158,12 +155,18 @@ public final class RoomPlacementValidator {
         return new Result(Failure.NONE, Collections.unmodifiableList(buildablePlots));
     }
 
+    /**
+     * A bridge goes on the water or lava tiles of the selection that are next
+     * to the keeper's land, a claimed tile, room or bridge of the keeper, and
+     * on the water or lava tiles of the selection joined to those. The other
+     * tiles of the selection are skipped, so the drag can start anywhere and
+     * can cover a bridge that is already there (DKII.EXE 0x4C57F0, 0x44F630)
+     */
     private static Result validateBridge(IKwdFile kwdFile, IMapInformation<?> mapInformation,
-            Predicate<Point> isBlocked, List<Point> plots, Point start, short playerId, Room room) {
-        Set<Point> selected = new HashSet<>(plots);
+            Predicate<Point> isBlocked, List<Point> plots, short playerId, Room room) {
+        Set<Point> placeable = new HashSet<>();
         ArrayDeque<Point> open = new ArrayDeque<>();
-        Set<Point> connected = new HashSet<>();
-
+        boolean blockedByEntity = false;
         for (Point plot : plots) {
             IMapTileInformation tile = mapInformation.getMapData().getTile(plot);
             Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
@@ -172,34 +175,35 @@ public final class RoomPlacementValidator {
                     || (room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAVA)
                     && terrain.getFlags().contains(Terrain.TerrainFlag.LAVA));
             if (!compatible) {
-                return invalid(Failure.INVALID_TERRAIN);
+                continue;
             }
             if (isBlocked.test(plot)) {
-                return invalid(Failure.BLOCKED_BY_ENTITY);
+                blockedByEntity = true;
+                continue;
+            }
+            placeable.add(plot);
+            if (hasAdjacentOwnedTile(kwdFile, mapInformation, plot, playerId)) {
+                open.add(plot);
             }
         }
 
-        if (!hasAdjacentOwnedTile(kwdFile, mapInformation, start, playerId)) {
-            return invalid(Failure.BRIDGE_NOT_ANCHORED);
-        }
-        open.add(start);
-        connected.add(start);
-
+        Set<Point> connected = new HashSet<>(open);
         while (!open.isEmpty()) {
             Point current = open.removeFirst();
-            short terrainId = mapInformation.getMapData().getTile(current).getTerrainId();
             for (Point neighbour : WorldUtils.getSurroundingTiles(mapInformation.getMapData(), current, false)) {
-                if (selected.contains(neighbour) && !connected.contains(neighbour)
-                        && mapInformation.getMapData().getTile(neighbour).getTerrainId() == terrainId) {
-                    connected.add(neighbour);
+                if (placeable.contains(neighbour) && connected.add(neighbour)) {
                     open.addLast(neighbour);
                 }
             }
         }
 
-        return connected.size() == plots.size()
-                ? new Result(Failure.NONE, Collections.unmodifiableList(plots))
-                : invalid(Failure.BRIDGE_NOT_CONNECTED);
+        if (connected.isEmpty()) {
+            if (!placeable.isEmpty()) {
+                return invalid(Failure.BRIDGE_NOT_ANCHORED);
+            }
+            return invalid(blockedByEntity ? Failure.BLOCKED_BY_ENTITY : Failure.INVALID_TERRAIN);
+        }
+        return new Result(Failure.NONE, plots.stream().filter(connected::contains).toList());
     }
 
     private static boolean hasAdjacentOwnedTile(IKwdFile kwdFile, IMapInformation<?> mapInformation,
