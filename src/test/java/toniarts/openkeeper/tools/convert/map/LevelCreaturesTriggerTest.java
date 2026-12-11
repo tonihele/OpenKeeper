@@ -163,7 +163,7 @@ class LevelCreaturesTriggerTest {
 
         boolean fires() {
             flag.set(0);
-            var control = new TriggerControl(null, level, null, null, creatures, 1);
+            var control = new TriggerControl(null, level, null, null, creatures, null, 1);
             control.update(.25f);
             control.update(.25f);
             return flag.get() == 1;
