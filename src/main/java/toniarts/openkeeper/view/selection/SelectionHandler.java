@@ -9,6 +9,7 @@ import com.jme3.renderer.Camera;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial.CullHint;
+import toniarts.openkeeper.view.map.TerrainDeformer;
 import java.util.function.Predicate;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.Main;
@@ -25,7 +26,8 @@ public abstract class SelectionHandler {
 
     public enum ColorIndicator {
 
-        BLUE(ColorRGBA.Blue.mult(5)), RED(ColorRGBA.Red.mult(5));
+        // The same as the highlight of the selected tiles
+        BLUE(MapViewController.TAG_OVERLAY), RED(MapViewController.FLASH_OVERLAY);
 
         private ColorIndicator(ColorRGBA color) {
             this.color = color;
@@ -42,7 +44,8 @@ public abstract class SelectionHandler {
 
     /* Visuals for Selection */
     private Geometry wireBoxGeo;
-    private SelectionOutline wireBox;
+    private TerrainDeformer deformer;
+    private int deformerVersion;
     private Material matWireBox;
     /* The selected Area */
     private final SelectionArea selectionArea;
@@ -70,6 +73,16 @@ public abstract class SelectionHandler {
      * @return true if the pointed tile changed
      */
     public boolean update(Vector2f mousePosition) {
+
+        // The terrain changed shape under the outline
+        TerrainDeformer deformer = getDeformer();
+        int version = deformer != null ? deformer.getVersion() : 0;
+        if (deformer != this.deformer || version != deformerVersion) {
+            this.deformer = deformer;
+            deformerVersion = version;
+            updateSelectionBox();
+        }
+
         Camera cam = app.getCamera();
         cam.getWorldCoordinates(mousePosition, 0f, rayNear);
         cam.getWorldCoordinates(mousePosition, 1f, rayDirection).subtractLocal(rayNear);
@@ -191,16 +204,11 @@ public abstract class SelectionHandler {
 
     public void updateSelectionBox() {
         if (isVisible()) {
-            float dx = selectionArea.getDeltaX();
-            float dy = selectionArea.getDeltaY();
-            float delta = 0.01f;
-
-            Vector2f position = selectionArea.getCenter();
-            wireBoxGeo.setLocalTranslation(position.x, WorldUtils.FLOOR_HEIGHT, position.y);
-
-            wireBox.updatePositions(WorldUtils.TILE_WIDTH / 2 * dx + delta,
-                    WorldUtils.FLOOR_HEIGHT + delta,
-                    WorldUtils.TILE_WIDTH / 2 * dy + delta);
+            Vector2f start = selectionArea.getStart();
+            Vector2f end = selectionArea.getEnd();
+            float half = WorldUtils.TILE_WIDTH / 2;
+            wireBoxGeo.setMesh(new SelectionOutline(start.x - half, start.y - half,
+                    end.x + half, end.y + half, getDeformer()));
 
             // Selection color indicator
             ColorIndicator newSelectionColor = getColorIndicator();
@@ -220,10 +228,8 @@ public abstract class SelectionHandler {
         matWireBox.getAdditionalRenderState().setFaceCullMode(FaceCullMode.Off);
         matWireBox.setColor("Color", selectionColor.getColor());
 
-        this.wireBox = new SelectionOutline(WorldUtils.TILE_WIDTH, WorldUtils.TILE_WIDTH, WorldUtils.TILE_WIDTH);
-        this.wireBox.setDynamic();
-
-        this.wireBoxGeo = new Geometry("wireBox", wireBox);
+        this.wireBoxGeo = new Geometry("wireBox",
+                new SelectionOutline(0, 0, WorldUtils.TILE_WIDTH, WorldUtils.TILE_WIDTH, null));
         this.wireBoxGeo.setMaterial(matWireBox);
         this.wireBoxGeo.setCullHint(CullHint.Never);
         this.wireBoxGeo.setShadowMode(RenderQueue.ShadowMode.Off);
@@ -253,4 +259,12 @@ public abstract class SelectionHandler {
      * @return is the tile a block
      */
     abstract protected boolean isBlock(Point tile);
+
+    /**
+     * @return what bends the terrain, the outline follows it. {@code null}
+     * for a flat terrain
+     */
+    protected TerrainDeformer getDeformer() {
+        return null;
+    }
 }
