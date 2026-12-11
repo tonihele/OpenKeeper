@@ -85,8 +85,8 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.HealthGain;
 import toniarts.openkeeper.game.component.ImpGenerator;
 import toniarts.openkeeper.game.component.InHand;
-import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.InfernoArea;
+import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Invulnerable;
 import toniarts.openkeeper.game.component.JobPicked;
@@ -152,6 +152,7 @@ import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.component.TriggerWave;
 import toniarts.openkeeper.game.component.Turncoat;
+import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.ViewType;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
@@ -357,6 +358,7 @@ public final class NetworkServer {
             Serializer.registerClass(Trigger.class, new FieldSerializer());
             Serializer.registerClass(TriggerWave.class, new FieldSerializer());
             Serializer.registerClass(Turncoat.class, new FieldSerializer());
+            Serializer.registerClass(Unattackable.class, new FieldSerializer());
             Serializer.registerClass(Unconscious.class, new FieldSerializer());
             Serializer.registerClass(WithdrawnFrom.class, new FieldSerializer());
         }
