@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
@@ -228,6 +229,25 @@ class KeeperDefeatSystemTest {
         assertNull(stateMachines.get(prisoner));
         assertNull(stateMachines.get(imp));
         assertNull(stateMachines.get(humans));
+    }
+
+    @Test
+    void defeatedKeepersCreatureInAHandIsSentAwayOnceItIsDropped() {
+        EntityId held = creature(RIVAL, false);
+        entityData.setComponent(held, new InHand());
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        defeat(system, RIVAL);
+        for (int turn = 1; turn <= 5; turn++) {
+            turn(system);
+        }
+
+        // It has no place on the map to leave from
+        assertTrue(leaving.isEmpty());
+        assertNull(stateMachines.get(held));
+
+        entityData.removeComponent(held, InHand.class);
+        turn(system);
+        assertEquals(List.of(held), leaving);
     }
 
     @Test

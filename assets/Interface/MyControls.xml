@@ -348,7 +348,7 @@
 
     <!-- Reaper -->
     <controlDefinition style="nifty-panel-style" name="reaperTalisman" controller="de.lessvoid.nifty.controls.DefaultController">
-        <image align="center" valign="center" filename="Textures/GUI/Spells/reaper_talisman-00.png" width="64px" height="64px"/>
+        <image align="center" valign="center" filename="Textures/GUI/Spells/reaper_talisman-00.png" width="128px" height="128px"/>
     </controlDefinition>
 
     <!-- Fight Icon -->
