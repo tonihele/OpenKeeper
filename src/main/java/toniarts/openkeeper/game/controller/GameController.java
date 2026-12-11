@@ -114,6 +114,13 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     }
 
     @Override
+    public void onGuiButtonPressed(short playerId, short category, short buttonId) {
+        if (playerTriggers != null) {
+            playerTriggers.onGuiButtonPressed(playerId, category, buttonId);
+        }
+    }
+
+    @Override
     public void onEnemyBreached(short playerId) {
         if (playerTriggers != null) {
             playerTriggers.onEnemyBreached(playerId);

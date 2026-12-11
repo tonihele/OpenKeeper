@@ -376,6 +376,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void guiButtonPressed(short category, short buttonId) {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onGuiButtonPressed(category, buttonId, PLAYER_ID);
+        }
+    }
+
+    @Override
     public void cancelCallToArms() {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onCancelCallToArms(PLAYER_ID);

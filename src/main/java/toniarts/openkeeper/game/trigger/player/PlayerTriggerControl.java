@@ -61,7 +61,7 @@ public class PlayerTriggerControl extends TriggerControl {
 
     private static final Set<TriggerGeneric.TargetType> EVENT_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED,
-            TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED);
+            TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, TriggerGeneric.TargetType.GUI_BUTTON_PRESSED);
     private static final Map<TriggerGeneric.TargetType, String> STUB_REASONS = createStubReasons();
 
     private final short playerId;
@@ -121,6 +121,10 @@ public class PlayerTriggerControl extends TriggerControl {
         fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
     }
 
+    void onGuiButtonPressed(short category, short buttonId) {
+        fire(TriggerGeneric.TargetType.GUI_BUTTON_PRESSED, category, buttonId);
+    }
+
     @Override
     protected void pollEvents() {
         super.pollEvents();
@@ -159,6 +163,10 @@ public class PlayerTriggerControl extends TriggerControl {
     @Override
     protected boolean eventMatches(TriggerGenericData condition, int arg1, int arg2) {
         TriggerGeneric.TargetType type = condition.getType();
+        if (type == TriggerGeneric.TargetType.GUI_BUTTON_PRESSED) {
+            return condition.getUserData("targetType", short.class) == arg1
+                    && condition.getUserData("targetId", short.class) == arg2;
+        }
         if (type == TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP
                 || type == TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED
                 || type == TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED) {
@@ -256,10 +264,6 @@ public class PlayerTriggerControl extends TriggerControl {
 
     private static Map<TriggerGeneric.TargetType, String> createStubReasons() {
         Map<TriggerGeneric.TargetType, String> result = new EnumMap<>(TriggerGeneric.TargetType.class);
-
-        // STUB, event: a GUI button was clicked, matched by the button group and button
-        // (userdata targetType / targetId). The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)
-        result.put(TriggerGeneric.TargetType.GUI_BUTTON_PRESSED, "The HUD buttons do not report their clicks to the game logic, and the map's button IDs would need a mapping to our own buttons. The place to raise it from is fire(GUI_BUTTON_PRESSED, group, button)");
 
         // STUB, events: an enemy broke into this dungeon / this player broke into one
         putStub(result, "Nothing in the game logic detects a dungeon breach, so there is nothing to raise these from",
