@@ -181,5 +181,8 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** A creature landed stunned after being dropped from the hand. */
+    CREATURE_STUNNED_BY_DROP
 }

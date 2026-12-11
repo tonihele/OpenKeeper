@@ -78,6 +78,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MOODS004.getId(), null);
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
+            case CREATURE_STUNNED_BY_DROP ->
+                add(sounds, subject, GlobalType.CREATURE_STUNNED_DROPPED.getId(), event.position);
             case POSSESSED_DIG_BLOCKED ->
                 add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
             case GRAVEYARD_VAMPIRE_RISEN ->
