@@ -94,14 +94,15 @@ public abstract class EffectElementControl extends AbstractControl {
         this.spinY = spinY;
         this.spinZ = spinZ;
 
-        if (effect.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            scale = new FloatLimit(effect.getMaxScale());
-            scaleRatio = (effect.getMaxScale() - effect.getMinScale()) / hp;
-        } else if (effect.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            scale = new FloatLimit(effect.getMinScale());
-            scaleRatio = (effect.getMaxScale() - effect.getMinScale()) / hp;
+        // The two scales are the limits of the random start scale. A shrinking
+        // or expanding element ends its life at the start scale times the
+        // scale ratio (0x436290)
+        float startScale = effect.getMinScale() + FastMath.nextRandomFloat() * (effect.getMaxScale() - effect.getMinScale());
+        scale = new FloatLimit(startScale);
+        if (effect.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
+                || effect.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
+            scaleRatio = (startScale * effect.getScaleRatio() - startScale) / hp;
         } else {
-            scale = new FloatLimit(effect.getMinScale() + FastMath.nextRandomFloat() * (effect.getMaxScale() - effect.getMinScale()));
             scaleRatio = 0;
         }
     }
@@ -140,12 +141,9 @@ public abstract class EffectElementControl extends AbstractControl {
     }
 
     private void updateScale(float tpf) {
-        if (effect.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            scale.sub(scaleRatio * tpf);
-            spatial.setLocalScale(scale.getValue());
-        } else if (effect.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
+        if (scaleRatio != 0) {
             scale.add(scaleRatio * tpf);
-            spatial.setLocalScale(scale.getValue());
+            spatial.setLocalScale(Math.max(0, scale.getValue()));
         }
     }
 

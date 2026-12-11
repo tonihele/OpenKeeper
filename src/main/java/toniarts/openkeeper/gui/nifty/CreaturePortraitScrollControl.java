@@ -40,6 +40,7 @@ public final class CreaturePortraitScrollControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.nifty = nifty;
         viewport = screen.findElementById("tab-creature-viewport");
         visibleWindow = screen.findElementById("tab-creature-visible");
@@ -102,6 +103,11 @@ public final class CreaturePortraitScrollControl extends AbstractController {
         }
         int visibleSlots = Math.max(1, viewport.getWidth() / portraitStep());
         return Math.max(0, portraits.size() - visibleSlots);
+    }
+
+    public void refreshLayout() {
+        firstVisible = Math.min(firstVisible, maxFirstVisible());
+        layoutPortraits();
     }
 
     private void layoutPortraits() {

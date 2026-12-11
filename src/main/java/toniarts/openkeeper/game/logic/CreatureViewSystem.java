@@ -89,7 +89,8 @@ public final class CreatureViewSystem extends GameTimeCounter {
         this.kwdFile = kwdFile;
 
         hauledEntities = entityData.getEntities(HauledBy.class);
-        creatureViewEntities = entityData.getEntities(CreatureViewState.class, Position.class);
+        // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
+        creatureViewEntities = entityData.getEntities(CreatureViewState.class);
         processAddedEntities(creatureViewEntities);
     }
 
@@ -110,14 +111,25 @@ public final class CreatureViewSystem extends GameTimeCounter {
 
         // Process ticks
         for (EntityId entityId : creatureEntities.getArray()) {
+            if (entityData.getComponent(entityId, Position.class) == null) {
+                continue;
+            }
 
             // Determine what animation to show
             CreatureViewState state = entityData.getComponent(entityId, CreatureViewState.class);
             Creature.AnimationType currentState = state.state;
             AnimationAction targetAction = currentState;
             boolean restart = false;
-            if (entityData.getComponent(entityId, CreatureFall.class) != null) {
-                targetAction = Creature.AnimationType.FALLBACK;
+            CreatureFall creatureFall = entityData.getComponent(entityId, CreatureFall.class);
+            if (creatureFall != null) {
+
+                // A conjured creature comes down standing, only a dropped one tumbles and lands dazed. Falling
+                // into the portal, the creature struggles like in the hand instead of falling over
+                targetAction = switch (creatureFall.fallType) {
+                    case DROPPED -> Creature.AnimationType.FALLBACK;
+                    case CONJURED -> Creature.AnimationType.IDLE_1;
+                    case PORTAL_DROP -> Creature.AnimationType.IN_HAND;
+                };
             } else if (entityData.getComponent(entityId, Navigation.class) != null) {
                 targetAction = haulers.contains(entityId) ? WorkerAnimation.HAUL : FighterAnimation.WALK;
             } else if (entityData.getComponent(entityId, Death.class) != null) {
@@ -137,6 +149,14 @@ public final class CreatureViewSystem extends GameTimeCounter {
                     }
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.TORTURE) {
                     targetAction = getTorturerAnimation(taskComponent.targetEntity, state);
+                } else if (taskComponent != null && taskComponent.taskType == TaskType.SULK) {
+
+                    // Like in DK II (0x482F80), the sulker stands and plays its angry animation once each time it sulks out loud
+                    targetAction = currentState == Creature.AnimationType.ANGRY && isPlaying(state, 1)
+                            ? Creature.AnimationType.ANGRY : Creature.AnimationType.STAND_STILL;
+                } else if (taskComponent != null && taskComponent.taskType == TaskType.TRAIN
+                        && taskComponent.targetEntity != null) {
+                    targetAction = FighterAnimation.CAST_SPELL;
                 } else if (taskComponent != null) {
                     targetAction = taskComponent.taskType == TaskType.MANUFACTURE
                             ? getManufactureAnimation(kwdFile.getCreature(state.creatureId))
@@ -150,6 +170,10 @@ public final class CreatureViewSystem extends GameTimeCounter {
                         targetAction = getTortureAnimation(tortured != null ? tortured.device : null, state);
                     } else if (aiState != null) {
                         targetAction = getAnimation(aiState.getCreatureState());
+                        CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
+                        if (aiState.getCreatureState() == MELEE_ATTACK && meleeAttack != null && meleeAttack.swipe) {
+                            targetAction = Creature.AnimationType.SWIPE;
+                        }
                     }
                 }
             }
@@ -276,6 +300,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
             case RECUPERATING:
                 return FighterAnimation.SLEEP;
             case MELEE_ATTACK:
+            case TELLING_OFF:
                 return FighterAnimation.MELEE_ATTACK;
             case CAST_SPELL:
                 return FighterAnimation.CAST_SPELL;
@@ -372,7 +397,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
      * @param creature the creature manufacturing
      * @return the animation to show
      */
-    static AnimationAction getManufactureAnimation(Creature creature) {
+    public static AnimationAction getManufactureAnimation(Creature creature) {
         ArtResource manufacturing = creature.getAnimation(Creature.AnimationType.MANUFACTURING);
         if (manufacturing != null && manufacturing.getType() != ArtResource.ArtResourceType.NONE) {
             return FighterAnimation.MANUFACTURE;
