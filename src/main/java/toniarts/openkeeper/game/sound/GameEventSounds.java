@@ -74,6 +74,15 @@ public final class GameEventSounds {
         switch (event.type) {
             case CREATURE_LEVEL_UP ->
                 add(sounds, subject, ThingSounds.CREATURE_LEVEL_UP, event.position);
+            case CREATURE_COLLECTED_PAY -> {
+                var gold = kwdFile.getObject(toniarts.openkeeper.game.controller.ObjectsController.OBJECT_GOLD_ID);
+                if (gold != null) {
+                    add(sounds, gold.getSoundCategory(), ThingSounds.PICK_UP, event.position);
+                }
+                add(sounds, subject, ThingSounds.CREATURE_HAPPY, event.position);
+            }
+            case CREATURE_COLLECTED_WINNINGS ->
+                add(sounds, subject, ThingSounds.CREATURE_HAPPY, event.position);
             case CREATURE_REBELLED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MOODS004.getId(), null);
             case CREATURE_LAND ->

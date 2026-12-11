@@ -181,5 +181,11 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** A creature withdrew a positive amount of its wages from a gold room. */
+    CREATURE_COLLECTED_PAY,
+
+    /** A creature withdrew a positive amount of its Casino winnings. */
+    CREATURE_COLLECTED_WINNINGS
 }

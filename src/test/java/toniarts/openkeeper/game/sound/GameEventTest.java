@@ -93,6 +93,28 @@ class GameEventTest {
     }
 
     @Test
+    void collectedPayPlaysGoldThenCreatureFeedbackAndWinningsOnlyTheCreature() {
+        Point tile = new Point(4, 7);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreature" -> SoundFixtures.creature("PAID_CREATURE");
+                    case "getObject" -> (int) args[0] == 1 ? SoundFixtures.object("AUTHORED_GOLD") : null;
+                    default -> throw new AssertionError(method.getName());
+                });
+        for (GameEventType type : List.of(GameEventType.CREATURE_COLLECTED_PAY, GameEventType.CREATURE_COLLECTED_WINNINGS)) {
+            service.emit(type, ThingFlag.CREATURE, 7, tile);
+            Object[] args = sent.getLast();
+            assertNull(args[7], "Collection feedback is positional and broadcast");
+            GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                    (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+            var happy = new GameEventSounds.Sound("PAID_CREATURE", ThingSounds.CREATURE_HAPPY, tile);
+            assertEquals(type == GameEventType.CREATURE_COLLECTED_PAY
+                    ? List.of(new GameEventSounds.Sound("AUTHORED_GOLD", ThingSounds.PICK_UP, tile), happy)
+                    : List.of(happy), GameEventSounds.getSounds(event, level));
+        }
+    }
+
+    @Test
     void activatedSpecialSoundSurvivesRemovalOfTheCrate() {
         EntityId special = entityData.createEntity();
         entityData.setComponents(special, new ObjectComponent((short) 117, AbstractRoomController.ObjectType.SPECIAL),
