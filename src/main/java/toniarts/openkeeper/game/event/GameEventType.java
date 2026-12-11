@@ -181,5 +181,8 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** A positive gold receipt, only for its keeper; subjectId is the amount and position is the creature's tile. */
+    GOLD_COLLECTED
 }
