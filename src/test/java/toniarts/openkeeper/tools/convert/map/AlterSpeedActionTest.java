@@ -32,10 +32,13 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.logic.MovementSystem;
 import toniarts.openkeeper.game.logic.CreatureViewSystem;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.FakeMapInformation;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
 import toniarts.openkeeper.utils.Point;
 
@@ -76,7 +79,8 @@ class AlterSpeedActionTest {
         Navigation navigation = new Navigation(new Point(0, 100), null,
                 List.of(new Vector2(0, 0), new Vector2(0, 100)));
         f.data.setComponents(f.actor, new Position(0, new Vector3f()), navigation);
-        MovementSystem movement = new MovementSystem(f.data);
+        var map = new FakeMapInformation(new FakeMapData(1, 1), Map.of());
+        MovementSystem movement = new MovementSystem(f.data, map);
         try {
             advance(movement, 180);
             assertEquals(1 / 60f, frameDistance(f, movement), 0.001f);
@@ -219,8 +223,12 @@ class AlterSpeedActionTest {
                 throw new UnsupportedOperationException(method);
             });
             if (bound) data.setComponent(actor, new toniarts.openkeeper.game.component.Trigger(1));
+            IGameController game = proxy(IGameController.class, (method, args) -> switch (method) {
+                case "getPlayerController" -> null;
+                default -> throw new UnsupportedOperationException(method);
+            });
             CreatureTriggerLogicController scripts = new CreatureTriggerLogicController(
-                    null, info, () -> 0, null, creatures, null, data);
+                    game, info, () -> 0, null, creatures, null, data);
             try {
                 scripts.processTick(0.25f);
             } finally {

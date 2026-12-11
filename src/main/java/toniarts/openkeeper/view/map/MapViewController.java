@@ -58,6 +58,7 @@ import java.nio.FloatBuffer;
 import java.util.*;
 
 import static toniarts.openkeeper.view.lighting.LightConstants.CLAIM_SCAN_LIGHT_INTENSITY;
+import static toniarts.openkeeper.view.lighting.LightConstants.DEFAULT_TORCH_LIGHT_HEIGHT_TILES_FALLBACK;
 
 /**
  * Loads whole maps, and handles the maps
@@ -115,6 +116,8 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private Node roomsNode;
     private final short playerId;
     private final Set<Point> flashedTiles = new HashSet<>();
+    private short[] drawnTerrainIds; // The terrain each tile and its neighbours were last built with, by tile index
+    private short[] drawnOwnerIds; // And the owner
     private final List<EntityInstance<Terrain>> waterBatches = new ArrayList<>(); // Lakes and rivers
     private final List<EntityInstance<Terrain>> lavaBatches = new ArrayList<>(); // Lakes and rivers, but hot
     private Spatial waterSurface; // Currently attached merged water mesh, if any
@@ -212,10 +215,13 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // Go through the map
         int index = 0;
         int tilesCount = getMapData().getSize();
+        drawnTerrainIds = new short[tilesCount];
+        drawnOwnerIds = new short[tilesCount];
 
         for (IMapTileInformation tile : getMapData()) {
 
             try {
+                isDrawnTileChanged(tile);
                 handleTile(tile, terrain);
             } catch (Exception e) {
                 logger.log(Level.ERROR, "Failed to handle tile at " + tile.getLocation() + "!", e);
@@ -433,6 +439,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         Map<CeilingBatchKey, List<Point>> batchTiles = new HashMap<>();
         Map<CeilingBatchKey, Terrain> batchTerrain = new HashMap<>();
         Map<CeilingBatchKey, ArtResource> batchResource = new HashMap<>();
+        int ceilingTileCount = 0;
         for (IMapTileInformation tile : mapData) {
             Terrain terrain = getTerrain(tile);
             Point p = tile.getLocation();
@@ -445,6 +452,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             CeilingBatchKey key = new CeilingBatchKey(terrain.getTerrainId(),
                     ceilingResource != null ? ceilingResource.getName() : null);
             batchTiles.computeIfAbsent(key, k -> new ArrayList<>()).add(p);
+            ceilingTileCount++;
             batchTerrain.putIfAbsent(key, terrain);
             if (ceilingResource != null) {
                 batchResource.putIfAbsent(key, ceilingResource);
@@ -457,10 +465,13 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         Node surface = new Node("Ceiling");
         List<Material> ceilingMaterials = new ArrayList<>();
+        ClearanceFieldSamples clearanceSamples = new ClearanceFieldSamples(clearanceField,
+                ceilingTileCount >= ClearanceFieldSamples.MINIMUM_TILES_FOR_CACHE);
         for (Map.Entry<CeilingBatchKey, List<Point>> batch : batchTiles.entrySet()) {
             CeilingBatchKey key = batch.getKey();
-            Geometry ceilingGeometry = Ceiling.construct(assetManager, clearanceField,
-                    batchTerrain.get(key), batchResource.get(key), batch.getValue(), deformer, pillarTiles);
+            Geometry ceilingGeometry = Ceiling.construct(assetManager,
+                    batchTerrain.get(key), batchResource.get(key), batch.getValue(), deformer,
+                    pillarTiles, clearanceSamples);
             surface.attachChild(ceilingGeometry);
             ceilingMaterials.add(ceilingGeometry.getMaterial());
         }
@@ -553,6 +564,12 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // If this touches any rooms, reconstruct them and add the neighbouring tiles to update list
         for (Point point : points) {
             pointsToUpdate.add(point);
+
+            // Most updates (a dig or claim hit, gold, mana, a tag or a flash)
+            // change only the tile's own look, not its neighbours or rooms
+            if (!isDrawnTileChanged(getMapData().getTile(point))) {
+                continue;
+            }
             RoomInstance roomInstance = roomCoordinates.get(point);
             if (roomInstance != null) {
                 pointsToUpdate.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(getMapData(), point, true)));
@@ -657,6 +674,26 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         // Reconstruct
         handleTile(tile, (Node) map.getChild(TERRAIN_NODE));
+    }
+
+    /**
+     * Checks whether the tile now shows another terrain or owner than it was
+     * last built with, and remembers the current ones. Rooms and neighbouring
+     * walls are built from just these.
+     *
+     * @param tile the tile
+     * @return true if the terrain or the owner changed
+     */
+    private boolean isDrawnTileChanged(IMapTileInformation tile) {
+        int index = tile.getIndex();
+        short terrainId = getTerrain(tile).getTerrainId();
+        short ownerId = tile.getOwnerId();
+        if (drawnTerrainIds[index] == terrainId && drawnOwnerIds[index] == ownerId) {
+            return false;
+        }
+        drawnTerrainIds[index] = terrainId;
+        drawnOwnerIds[index] = ownerId;
+        return true;
     }
 
     /**
@@ -966,9 +1003,9 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         handleSlabLight(p, terrain, tile.getOwnerId());
 
-        // Per-tile ambient and explored flag into the texture the shader blends across tile borders
+        // Per-tile ambient and lighting reveal (including Sight of Evil), blended across tile borders
         lightRules.setTileAmbient(p.x, p.y, getVertexAmbient(terrain, tile.getOwnerId()),
-                fogOfWarInformation.isExplored(p));
+                fogOfWarInformation.isLightingRevealed(p));
 
         // Room
         boolean isRoomTile = terrain.getFlags().contains(Terrain.TerrainFlag.ROOM);
@@ -982,9 +1019,9 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         }
 
         // Torch (see https://github.com/tonihele/OpenKeeper/issues/128). Only on
-        // explored ground: a tile that is merely perceived (claim scan) shows no torches.
+        // lit revealed ground: a tile that is merely perceived (claim scan) shows no torches.
         // After the room is found, as some rooms put their torches between the wall furniture
-        if (torchesEnabled && fogOfWarInformation.isExplored(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
             handleTorch(tile, pageNode, roomInstance);
         }
 
@@ -1076,8 +1113,6 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             } else {
                 name = null;
             }
-            position.y = room.getTorchHeight();
-            lightHeight = room.getTorchHeight();
 
             Color torchColor = room.getTorchColor();
             if (torchColor == null) {
@@ -1087,8 +1122,12 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             int torchRed = LightConstants.withBonus(torchColor.getRed(), room.getFlags().contains(Room.RoomFlag.TORCH_COLOR_RED), LightConstants.TORCH_OVER_BRIGHT_BONUS);
             int torchGreen = LightConstants.withBonus(torchColor.getGreen(), room.getFlags().contains(Room.RoomFlag.TORCH_COLOR_GREEN), LightConstants.TORCH_OVER_BRIGHT_BONUS);
             int torchBlue = LightConstants.withBonus(torchColor.getBlue(), room.getFlags().contains(Room.RoomFlag.TORCH_COLOR_BLUE), LightConstants.TORCH_OVER_BRIGHT_BONUS);
+            boolean defaultLight = false;
             if (torchRed == 0 && torchGreen == 0 && torchBlue == 0) {
-                return; // A room with torchColor == 0 has no torches
+                defaultLight = true;
+                torchRed = LightConstants.getDefaultTorchLightRed(kwdFile);
+                torchGreen = LightConstants.getDefaultTorchLightGreen(kwdFile);
+                torchBlue = LightConstants.getDefaultTorchLightBlue(kwdFile);
             }
             torchRed = Math.min(torchRed, LightConstants.TORCH_MAX_CHANNEL);
             torchGreen = Math.min(torchGreen, LightConstants.TORCH_MAX_CHANNEL);
@@ -1097,8 +1136,9 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             red = torchRed;
             green = torchGreen;
             blue = torchBlue;
-            intensity = room.getTorchIntensity() / 128f;
-            radius = room.getTorchRadius();
+            intensity = defaultLight ? LightConstants.getDefaultTorchLightIntensity(kwdFile) : room.getTorchIntensity() / 128f;
+            radius = defaultLight ? LightConstants.getDefaultTorchLightRadiusTiles(kwdFile) : room.getTorchRadius();
+            position.y = lightHeight = defaultLight ? DEFAULT_TORCH_LIGHT_HEIGHT_TILES_FALLBACK : room.getTorchHeight();
             maxRadius = LightConstants.TORCH_LIGHT_MAX_RADIUS_TILES;
         } else {
             red = LightConstants.getDefaultTorchLightRed(kwdFile);
@@ -1180,7 +1220,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             Point center = getRoomCenterTile(roomInstance);
             // Tile (x, y) is centred on (x, y) in world space, not (x + 0.5, y + 0.5)
             Vector3f position = new Vector3f(center.x, 0.49f, center.y);
-            //lightRules.addPortalLight(roomInstance, position);
+            lightRules.addPortalLight(roomInstance, position);
         }
 
         return roomInstance;
@@ -1539,6 +1579,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      */
     private void handleTerrainLight(IMapTileInformation tile, Terrain terrain, boolean isRoomTile, RoomInstance roomInstance) {
         Point p = tile.getLocation();
+        // The dungeon heart room gets no terrain light
+        if (isRoomTile && roomInstance != null && roomInstance.getRoom() == kwdFile.getDungeonHeart()) {
+            return;
+        }
         Terrain lightingTerrain = isRoomTile
                 ? (isInteriorRoomSlab(p, roomInstance) ? terrain : null)
                 : terrain;
@@ -1548,10 +1592,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // Perceived-but-unexplored, non-room tile: terrains that
         // reveal through fog keep their own light, everything else glows as
         // Claim Scan. The mesh keeps its rock stand-in (see getTerrain()); only
-        // the light looks at the real terrain. Tests explored, not isVisible():
+        // the light looks at the real terrain. Tests lighting reveal, not isVisible():
         // isVisible() is already true for a perceived reveal-through-fog tile
         // (Impenetrable Rock, water, lava), which must glow like any other.
-        if (!isRoomTile && !fogOfWarInformation.isExplored(p) && fogOfWarInformation.isPerceived(p)) {
+        if (!isRoomTile && !fogOfWarInformation.isLightingRevealed(p) && fogOfWarInformation.isPerceived(p)) {
             perceivedUnexplored = true;
             Terrain real = kwdFile.getTerrain(tile.getTerrainId());
             lightingTerrain = real.getFlags().contains(Terrain.TerrainFlag.REVEAL_THROUGH_FOG_OF_WAR)
@@ -1770,7 +1814,9 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             int r = LightConstants.withBonus(c.getRed(), terrain.getFlags().contains(Terrain.TerrainFlag.AMBIENT_COLOR_RED), LightConstants.TERRAIN_OVER_BRIGHT_BONUS);
             int g = LightConstants.withBonus(c.getGreen(), terrain.getFlags().contains(Terrain.TerrainFlag.AMBIENT_COLOR_GREEN), LightConstants.TERRAIN_OVER_BRIGHT_BONUS);
             int b = LightConstants.withBonus(c.getBlue(), terrain.getFlags().contains(Terrain.TerrainFlag.AMBIENT_COLOR_BLUE), LightConstants.TERRAIN_OVER_BRIGHT_BONUS);
-            return new ColorRGBA(r / 255f, g / 255f, b / 255f, 1f);
+            float scale = terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)
+                    && Main.getUserSettings().getAppSettings().isGammaCorrection() ? LightConstants.ROOM_AMBIENT_SCALE : 1f;
+            return new ColorRGBA(r * scale / 255f, g * scale / 255f, b * scale / 255f, 1f);
         }
 
         // Player-coloured (claimed) paths and walls get no owner tint here: they

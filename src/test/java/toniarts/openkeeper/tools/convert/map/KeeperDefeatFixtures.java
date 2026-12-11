@@ -42,7 +42,28 @@ public final class KeeperDefeatFixtures {
     }
 
     /**
-     * The level settings
+     * A terrain of the level
+     *
+     * @param terrainId the terrain id
+     * @param destroyedTypeTerrainId what the terrain turns into when destroyed
+     * @param flags the terrain flags
+     * @return the terrain
+     */
+    public static Terrain terrain(short terrainId, short destroyedTypeTerrainId, Terrain.TerrainFlag... flags) {
+        EnumSet<Terrain.TerrainFlag> set = EnumSet.noneOf(Terrain.TerrainFlag.class);
+        for (Terrain.TerrainFlag flag : flags) {
+            set.add(flag);
+        }
+
+        Terrain terrain = new Terrain();
+        terrain.setTerrainId(terrainId);
+        terrain.setDestroyedTypeTerrainId(destroyedTypeTerrainId);
+        terrain.setFlags(set);
+        return terrain;
+    }
+
+    /**
+     * The level settings, at 4 turns a second
      *
      * @param flags the level flags
      * @return the level
@@ -55,6 +76,7 @@ public final class KeeperDefeatFixtures {
 
         GameLevel level = new GameLevel();
         level.setLvlFlags(set);
+        level.setTicksPerSec(4);
         return level;
     }
 

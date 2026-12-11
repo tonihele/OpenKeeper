@@ -25,13 +25,20 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.task.worker.FetchObjectTask;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -75,6 +82,22 @@ class CreaturePicksUpGoldTest {
     }
 
     @Test
+    void workerIsFullTheLevelsMarginShortOfWhatItCanCarry() {
+        EntityId entityId = entityData.createEntity();
+        CreatureComponent imp = new CreatureComponent();
+        imp.worker = true;
+        entityData.setComponents(entityId, imp, new Gold(818, 1400));
+        CreatureController worker = new CreatureController(entityId, entityData, null, null, null, null,
+                Map.of(MiscType.WORKER_FULL_GOLD_MARGIN, VariableFixtures.miscVariable(MiscType.WORKER_FULL_GOLD_MARGIN, 340)),
+                null, null, null, null, null, null, null);
+
+        // Three swings at a seam of the 3000 gold kind leave an Imp short of full, the fourth takes it over 1060
+        assertFalse(worker.isTooMuchGold());
+        entityData.setComponent(entityId, new Gold(1091, 1400));
+        assertTrue(worker.isTooMuchGold());
+    }
+
+    @Test
     void fullWorkerIsNotSentToFetchGold() {
         FetchObjectTask task = new FetchObjectTask(null, null, treasuryWithSpace(), goldObject(pile(2000)), PLAYER_ID);
 
@@ -90,7 +113,7 @@ class CreaturePicksUpGoldTest {
             calls.add(method.getName());
             return switch (method.getName()) {
                 case "isAssignedTaskValid", "isAtAssignedTaskTarget", "isTooMuchGold" -> true;
-                case "shouldFleeOrAttack", "dropGoldToTreasury" -> false;
+                case "shouldFleeOrAttack", "dropGoldToTreasury", "goGamblingAfterPay" -> false;
                 default -> null;
             };
         });
@@ -99,6 +122,22 @@ class CreaturePicksUpGoldTest {
 
         assertTrue(calls.contains("dropGoldToTreasury"));
         assertFalse(calls.contains("dropGold"));
+    }
+
+    @Test
+    void fullCreatureAddsMinedGoldToThePileAtItsFeet() {
+        EntityId pile = pile(273);
+        entityData.setComponent(pile, new ObjectComponent((short) 1, ObjectType.GOLD));
+        EntityId entityId = entityData.createEntity();
+        entityData.setComponents(entityId, new Gold(300, 300), new Position(0, new Vector3f(5, 0, 7)));
+        CreatureController dwarf = new CreatureController(entityId, entityData, null, null, null, null, Map.of(), null,
+                stub(IEntityPositionLookup.class, Map.of("getEntitiesInLocation", List.of(pile))), null, null,
+                stub(IObjectsController.class, Map.of()), null, null);
+
+        dwarf.addGold(273);
+
+        assertEquals(300, dwarf.getGold());
+        assertEquals(546, entityData.getComponent(pile, Gold.class).gold);
     }
 
     private CreatureController worker(int gold, int maxGold) {
@@ -134,7 +173,8 @@ class CreaturePicksUpGoldTest {
     }
 
     private static IMapController treasuryWithSpace() {
-        IRoomController treasury = stub(IRoomController.class, Map.of("isFullCapacity", false));
+        IRoomObjectControl gold = stub(IRoomObjectControl.class, Map.of("isFullCapacity", false));
+        IRoomController treasury = stub(IRoomController.class, Map.of("getObjectControl", gold));
         return stub(IMapController.class, Map.of("getRoomsByFunction", List.of(treasury)));
     }
 

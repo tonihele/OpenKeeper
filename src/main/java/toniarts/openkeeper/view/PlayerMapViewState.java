@@ -24,11 +24,18 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.simsilica.event.EventBus;
+import com.simsilica.event.EventListener;
+import com.simsilica.event.EventType;
+import toniarts.openkeeper.game.event.ClientEvents;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.view.effect.RoomActionEffects;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
 import toniarts.openkeeper.game.map.IMapInformation;
@@ -40,6 +47,7 @@ import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.modelviewer.Debug;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.FogOfWarController;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
@@ -50,6 +58,7 @@ import toniarts.openkeeper.view.map.MapTileEffectTracker;
 import toniarts.openkeeper.view.map.MapViewController;
 import toniarts.openkeeper.view.map.TerrainDeformer;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
@@ -62,7 +71,10 @@ import java.util.function.Consumer;
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
-public abstract class PlayerMapViewState extends AbstractAppState implements MapListener, PlayerActionListener {
+public abstract class PlayerMapViewState extends AbstractAppState implements MapListener, PlayerActionListener, EventListener<GameEvent> {
+
+    private static final int CASINO_JACKPOT_EFFECT = 91;
+    private static final int CASINO_FIREWORKS_EFFECT = 320;
 
     private Main app;
     private AppStateManager stateManager;
@@ -78,10 +90,18 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     private MapTileEffectTracker tileEffects;
     private final FogOfWarController fogOfWarController;
     private final GameEventSoundPlayer gameEventSoundPlayer;
+    private final DiscoViewState discoViewState;
+    private final EventListener<GameEvent> casinoEffectsListener = this::onCasinoEvent;
 
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
     private final Set<Point> pendingTileUpdates = new HashSet<>();
+
+    // Scripted reveals/conceals (action point triggers) that arrive before the fog has been seeded
+    // would be wiped by the seeding, so they wait for it and are applied right after
+    private final Object fogSeedLock = new Object();
+    private boolean fogSeeded = false;
+    private final List<Runnable> pendingFogChanges = new ArrayList<>();
 
     // Takes in the map entities until the map is complete, see initialize()
     private final AppState mapEntityLoader = new AbstractAppState() {
@@ -122,7 +142,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
                 // Fog must be seeded before the initial geometry is built, since
                 // the renderer consults it while assembling the map
-                fogOfWarController.seedLevelStart();
+                synchronized (fogSeedLock) {
+                    fogOfWarController.seedLevelStart();
+                    fogSeeded = true;
+                    pendingFogChanges.forEach(Runnable::run);
+                    pendingFogChanges.clear();
+                }
 
                 // Snapshot terrain and ownership before rendering any transitions.
                 tileEffects = new MapTileEffectTracker(this, kwdFile, fogOfWarController,
@@ -188,6 +213,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                                         String.format("${speech.%d}", speech - 1));
                             }
                         }));
+        discoViewState = new DiscoViewState(kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is
         // there already and start() loads it, over the network see initialize()
@@ -213,6 +239,9 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
         // Sounds
         this.gameEventSoundPlayer.register();
+        EventBus.addListener(ClientEvents.GAME_EVENT, this);
+        EventBus.addListener(ClientEvents.GAME_EVENT, casinoEffectsListener);
+        this.stateManager.attach(discoViewState);
 
         // Tile flash state
         this.stateManager.attach(flashTileControl);
@@ -226,6 +255,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void cleanup() {
+        EventBus.removeListener(ClientEvents.GAME_EVENT, this);
 
         // Lighting
         mapLoader.getLightRules().destroyCursorLight();
@@ -247,6 +277,8 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
         // Sounds
         this.gameEventSoundPlayer.unregister();
+        EventBus.removeListener(ClientEvents.GAME_EVENT, casinoEffectsListener);
+        stateManager.detach(discoViewState);
 
         // The actual map data
         mapRoomContainer.stop();
@@ -280,6 +312,19 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     }
 
     /**
+     * The visual effects of the Casino's jackpot party, the sounds are played by {@link GameEventSoundPlayer}.
+     */
+    private void onCasinoEvent(EventType<GameEvent> type, GameEvent event) {
+        if (event.type == GameEventType.CASINO_JACKPOT) {
+            app.enqueue(() -> effectManager.load(worldNode, WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.FLOOR_HEIGHT, 0),
+                    CASINO_JACKPOT_EFFECT, false));
+        } else if (event.type == GameEventType.CASINO_FIREWORKS) {
+            app.enqueue(() -> effectManager.load(worldNode, WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.TILE_HEIGHT, 0),
+                    CASINO_FIREWORKS_EFFECT, false));
+        }
+    }
+
+    /**
      * {@code false} while the "GameClientMapLoader" background thread is
      * still populating {@code mapLoader}'s {@code LightRules} (registering
      * terrain materials, torches, etc.). We are disabled until then. Anything
@@ -304,6 +349,27 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
      * @param progress current progress from 0.0 to 1.0
      */
     protected abstract void updateProgress(final float progress);
+
+    @Override
+    public void newEvent(EventType<GameEvent> type, GameEvent event) {
+        RoomActionEffects.Request request = RoomActionEffects.resolve(event, kwdFile);
+        if (request == null) {
+            return;
+        }
+        // Events can arrive on the network/logic thread. Scene changes belong to the renderer.
+        app.enqueue(() -> {
+            if (worldNode == null || !isMapLoaded() || !fogOfWarController.isVisible(event.position)) {
+                return;
+            }
+            var position = WorldUtils.pointToVector3f(event.position);
+            position.y = request.height();
+            if (request.goldValue() != null) {
+                effectManager.loadGoldValue(worldNode, position, request.goldValue(), app.getCamera());
+            } else {
+                effectManager.load(worldNode, position, request.effectId(), false);
+            }
+        });
+    }
 
     @Override
     public void onTilesChange(List<Point> updatedTiles) {
@@ -339,7 +405,20 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
+        synchronized (fogSeedLock) {
+            if (!fogSeeded) {
+                pendingFogChanges.add(() -> fogOfWarController.revealActionPointTiles(points, explore));
+                return;
+            }
+        }
         fogOfWarController.revealActionPointTiles(points, explore);
+    }
+
+    @Override
+    public void onSightOfEvil(Point centre, int radius, int durationTicks, short keeperId) {
+
+        // Fog of war is only touched on the render thread
+        app.enqueue(() -> fogOfWarController.startSightOfEvil(centre, radius, durationTicks));
     }
 
     public IMapInformation getMapInformation() {
