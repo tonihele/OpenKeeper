@@ -206,10 +206,11 @@ class NavigationServiceReachabilityTest {
             default -> null;
         });
         IEntityPositionLookup entityPositionLookup = stub(IEntityPositionLookup.class, (name, args) -> {
-            if ("getBlockingDoor".equals(name)) {
-                return map[(int) args[1]][(int) args[0]] == 'D' && (short) args[2] != KEEPER ? DOOR : null;
-            }
-            return null;
+            return switch (name) {
+                case "getBlockingDoor" -> map[(int) args[1]][(int) args[0]] == 'D' && (short) args[2] != KEEPER ? DOOR : null;
+                case "isDoorKnown" -> true;
+                default -> throw new UnsupportedOperationException(name);
+            };
         });
 
         return new NavigationService(mapController, entityPositionLookup);
