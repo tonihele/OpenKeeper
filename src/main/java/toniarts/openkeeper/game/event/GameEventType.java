@@ -56,6 +56,11 @@ public enum GameEventType {
      * The subject is the attacker's creature type, the target is the victim
      */
     MELEE_HIT,
+    /**
+     * The Horned Reaper is done picking up the Portal Gem at the end of a won
+     * level, the entity is the Reaper
+     */
+    REAPER_GEM_TAKEN,
 
     // Hand, the subject is the creature or object type
     PICKED_UP,
