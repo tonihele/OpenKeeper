@@ -75,7 +75,7 @@ public final class SfxMapFile {
                 groups += count;
                 entry.groups = new SfxGroupEntry[count];
                 entry.eventPointer = rawMapReader.readUnsignedInteger();
-                entry.channelMask = rawMapReader.readUnsignedShort();
+                entry.mixerChannels = rawMapReader.readShortAsFlag(SfxMapFileEntry.MixerChannel.class);
                 entry.eaxEnvironment = rawMapReader.readUnsignedShort();
                 entry.eaxVolume = rawMapReader.readFloat();
                 entry.eaxDecay = rawMapReader.readFloat();

@@ -17,6 +17,8 @@
 package toniarts.openkeeper.tools.convert.sound.sfx;
 
 import java.util.Arrays;
+import java.util.EnumSet;
+import toniarts.openkeeper.tools.convert.IFlagEnum;
 
 /**
  *
@@ -24,11 +26,29 @@ import java.util.Arrays;
  */
 public final class SfxMapFileEntry {
 
+    public enum MixerChannel implements IFlagEnum {
+        MASTER(0x01),
+        MUSIC(0x02),
+        VOICE(0x04),
+        SOUND_EFFECTS(0x08);
+
+        private final long flagValue;
+
+        MixerChannel(long flagValue) {
+            this.flagValue = flagValue;
+        }
+
+        @Override
+        public long getFlagValue() {
+            return flagValue;
+        }
+    }
+
     // private final static byte SIZE = 24; // 24 bytes
 
     private final SfxMapFile parent;
     protected int eventPointer; // Fixed up by DKII at load time
-    protected int channelMask;
+    protected EnumSet<MixerChannel> mixerChannels = EnumSet.noneOf(MixerChannel.class);
     protected int eaxEnvironment;
     protected float eaxVolume;
     protected float eaxDecay;
@@ -48,20 +68,13 @@ public final class SfxMapFileEntry {
     }
 
     /**
-     * Bitmask selecting the mixer volume factors applied to this entry.
-     *
-     * Bit 0: master volume
-     * Bit 1: music volume
-     * Bit 2: voice volume
-     * Bit 3: sound effects volume
-     *
-     * @return the mixer volume mask
+     * @return the mixer volume factors applied to this entry
      */
-    public int getChannelMask() {
-        return channelMask;
+    public EnumSet<MixerChannel> getMixerChannels() {
+        return mixerChannels.clone();
     }
 
-        /**
+    /**
      * @return the EAX environment preset identifier
      */
     public int getEaxEnvironment() {
@@ -91,7 +104,7 @@ public final class SfxMapFileEntry {
 
     @Override
     public String toString() {
-        return "SfxEntry{" + "channelMask=" + channelMask
+        return "SfxEntry{" + "mixerChannels=" + mixerChannels
                 + ", eaxEnvironment=" + eaxEnvironment
                 + ", eaxVolume=" + eaxVolume
                 + ", eaxDecay=" + eaxDecay

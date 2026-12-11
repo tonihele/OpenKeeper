@@ -7,10 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.tools.convert.sound.sfx.SfxMapFile;
+import toniarts.openkeeper.tools.convert.sound.sfx.SfxMapFileEntry.MixerChannel;
 import toniarts.openkeeper.utils.PathUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -241,6 +244,20 @@ class SoundCategoryParserTest {
         assertEquals(0, group.getLinks().size());
         assertTrue(group.getSamples().get(0).getClip() >= 0);
         assertTrue(group.getSamples().get(0).getDurationMs() > 0);
+    }
+
+    @Test
+    void legacyParserReadsMixerChannelsFromTheUnsignedShort() throws IOException {
+        byte[] data = serialize();
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0xE9612C00).putInt(0x11D231D0).putInt(0xB00009B4).putInt(0x03F293C9);
+        Path file = tempFolder.resolve("mixerSFX.map");
+        Files.write(file, data);
+
+        var entry = new SfxMapFile(file).getEntries()[0];
+
+        assertEquals(EnumSet.of(MixerChannel.MASTER, MixerChannel.SOUND_EFFECTS), entry.getMixerChannels());
+        assertEquals(13, entry.getEaxEnvironment());
     }
 
     private SoundCategory parse(String name, byte[] data) throws IOException {
