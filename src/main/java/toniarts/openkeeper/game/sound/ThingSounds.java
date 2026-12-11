@@ -22,6 +22,7 @@ import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -61,7 +62,8 @@ public final class ThingSounds {
     public static final int CREATURE_SACRIFICE = 0xE2;
     public static final int CREATURE_FALL = 0xE6;
     public static final int CREATURE_DIG = 0x334;
-    public static final int CREATURE_CLAIM = 0x10A; // claiming a tile, 0x109 sounds like digging
+    public static final int CREATURE_MINE = 0x109;
+    public static final int CREATURE_CLAIM = 0x10A; // claiming a tile
     public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D; // reinforcing a wall, 0x10C is the repair
     public static final int CREATURE_ELECTROCUTED = 0x156; // on the Electric Chair
@@ -190,6 +192,23 @@ public final class ThingSounds {
             }
         }
         return null;
+    }
+
+    /**
+     * The worker action's voice: gold and gems use mining, ordinary solid
+     * terrain uses digging. A completed tile has no new work sound.
+     *
+     * @param terrain the target tile's terrain definition
+     * @return the event, or -1 if the tile is no longer diggable
+     */
+    public static int getDigEvent(@Nullable Terrain terrain) {
+        if (terrain == null || !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+            return -1;
+        }
+        if (terrain.getGoldValue() > 0) {
+            return CREATURE_MINE;
+        }
+        return terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE) ? -1 : CREATURE_DIG;
     }
 
     /**

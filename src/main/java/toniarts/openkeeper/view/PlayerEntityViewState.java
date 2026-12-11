@@ -602,15 +602,13 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     private boolean isWater(Vector3f position) {
-        if (mapData == null) {
-            return false;
-        }
-        IMapTileInformation tile = mapData.getTile(WorldUtils.vectorToPoint(position));
-        if (tile == null) {
-            return false;
-        }
-        Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
+        Terrain terrain = getTerrain(WorldUtils.vectorToPoint(position));
         return terrain != null && terrain.getFlags().contains(Terrain.TerrainFlag.WATER);
+    }
+
+    private Terrain getTerrain(Point location) {
+        IMapTileInformation tile = mapData != null ? mapData.getTile(location) : null;
+        return tile != null ? kwdFile.getTerrain(tile.getTerrainId()) : null;
     }
 
     private Spatial createCreatureModel(Entity e) {
@@ -630,6 +628,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             if (result != null) {
                 CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state, assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
+                control.setTerrainLookup(this::getTerrain);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
