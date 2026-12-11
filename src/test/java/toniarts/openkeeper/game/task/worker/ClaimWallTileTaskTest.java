@@ -23,6 +23,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.TileWork;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -56,6 +57,7 @@ class ClaimWallTileTaskTest {
         assertEquals(55, reinforcing.blows.size());
         assertEquals(List.of(1, 4, 5, 6), reinforcing.blows.subList(0, 4));
         assertEquals(57, reinforcing.blows.get(54));
+        assertEquals(List.of(new WorkSound(GameEventType.CREATURE_REINFORCE_WALL, new Point(1, 1), 57)), reinforcing.sounds);
     }
 
     @Test
@@ -67,10 +69,11 @@ class ClaimWallTileTaskTest {
 
         assertEquals(12, work(task, repairing));
         assertEquals(List.of(1, 4, 5, 6, 7, 8, 9, 10, 11, 12), repairing.blows);
+        assertEquals(List.of(new WorkSound(GameEventType.CREATURE_REPAIR_WALL, new Point(1, 2), 1)), repairing.sounds);
     }
 
     private static int work(DigTileTask task, Reinforcing reinforcing) {
-        ICreatureController imp = creature();
+        ICreatureController imp = creature(reinforcing);
         task.assign(imp, false);
         for (int tick = 0; tick < 400; tick++) {
             reinforcing.tick = tick;
@@ -82,14 +85,17 @@ class ClaimWallTileTaskTest {
         throw new AssertionError("Still working after 400 ticks");
     }
 
-    private static ICreatureController creature() {
+    private static ICreatureController creature(Reinforcing work) {
         Creature imp = CreatureSleepFixtures.claimer(Creature.AnimationType.SLEEPING, 26, 40);
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" ->
                 imp;
-            case "fireEvent" ->
-                null;
+            case "getCreatureCoordinates" -> new Point(1, 2);
+            case "fireEvent" -> {
+                work.sounds.add(new WorkSound((GameEventType) args[0], (Point) args[1], work.tick));
+                yield null;
+            }
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->
@@ -97,6 +103,9 @@ class ClaimWallTileTaskTest {
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
+    }
+
+    private record WorkSound(GameEventType type, Point position, int tick) {
     }
 
     /**
@@ -108,6 +117,7 @@ class ClaimWallTileTaskTest {
         private final int maxHealth;
         private final int perBlow;
         private final List<Integer> blows = new ArrayList<>();
+        private final List<WorkSound> sounds = new ArrayList<>();
         private int health;
         private int tick = 0;
 

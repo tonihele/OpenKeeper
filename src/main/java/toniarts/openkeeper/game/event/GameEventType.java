@@ -181,5 +181,8 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** A worker started repairing a damaged wall. */
+    CREATURE_REPAIR_WALL
 }
