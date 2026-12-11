@@ -18,4 +18,3 @@ public final class CreatureSizing {
         return definition.getAttributes().getWidth();
     }
 }
-

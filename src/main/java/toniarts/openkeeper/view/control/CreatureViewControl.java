@@ -20,6 +20,8 @@ import com.jme3.anim.AnimComposer;
 import com.jme3.anim.tween.action.Action;
 import com.jme3.asset.AssetManager;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityComponent;
@@ -31,21 +33,34 @@ import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.PortalGem;
+import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.FootstepSounds;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
+import toniarts.openkeeper.tools.convert.KmfModelLoader;
+import toniarts.openkeeper.tools.convert.KmfModelMarkers;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
+import toniarts.openkeeper.view.effect.EffectManagerState;
+import toniarts.openkeeper.view.effect.PortalGemEffect;
 import toniarts.openkeeper.view.text.EntityTextParser;
 
 /**
@@ -70,6 +85,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         new ArtResource("Electrocute6", ArtResource.ArtResourceType.ANIMATING_MESH)
     };
 
+    private EffectManagerState effectManager;
+    private Node portalGemNode;
+    private PortalGemEffect portalGemEffect;
+    private boolean portalGemRendered;
+
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -79,6 +99,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private float previousStepTime = -1;
     private boolean stepWarningLogged;
     private Predicate<Vector3f> waterCheck = position -> false;
+    private int ticksPerSecond;
+    private Vector3f walkedFrom;
 
     public CreatureViewControl(EntityId entityId, EntityData entityData, Creature data, Creature.AnimationType animation,
             AssetManager assetManager, EntityTextParser<Creature> textParser) {
@@ -90,7 +112,18 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         Collection<Class<? extends EntityComponent>> components = super.getWatchedComponents();
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
+        components.add(CreatureComponent.class);
+        components.add(TaskComponent.class);
+        components.add(PortalGem.class);
+        components.add(Death.class);
         return components;
+    }
+
+    @Override
+    public DroppableStatus getDroppableStatus(IMapTileInformation tile, Terrain terrain, short playerId) {
+        CreatureComponent creatureComponent = getEntity().get(CreatureComponent.class);
+        boolean tool = creatureComponent != null && creatureComponent.tool;
+        return DropValidator.canDrop(getEntity().get(Interaction.class), tool, tile, terrain, playerId) ? DroppableStatus.DROPPABLE : DroppableStatus.NOT_DROPPABLE;
     }
 
     @Override
@@ -106,6 +139,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public void setSpatial(Spatial spatial) {
+        clearPortalGemEffect();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -118,6 +152,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public void cleanup() {
         playResearchSound(null);
         digSound = SoundEngine.NO_HANDLE;
+        clearPortalGemEffect();
         super.cleanup();
     }
 
@@ -158,6 +193,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        portalGemRendered = false;
+        updatePortalGemEffect(tpf);
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
         if (currentState == Creature.AnimationType.IN_HAND) {
@@ -175,6 +212,134 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
         playDigSound();
         playFootsteps();
+        playWalk(tpf);
+    }
+
+    /**
+     * The walk and run play as fast as the creature walks
+     */
+    private void playWalk(float tpf) {
+        if (spatial == null) {
+            return;
+        }
+        Vector3f position = spatial.getWorldTranslation();
+        if (walkedFrom == null) {
+            walkedFrom = position.clone();
+        }
+        float speed = getWalkSpeed(position.x - walkedFrom.x, position.z - walkedFrom.z, tpf);
+        walkedFrom.set(position);
+        for (Spatial child : ((Node) spatial).getChildren()) {
+            AnimComposer animComposer = child.getControl(AnimComposer.class);
+
+            // A cycling animation keeps the direction it plays in
+            if (animComposer != null && Math.abs(animComposer.getGlobalSpeed()) != speed) {
+                animComposer.setGlobalSpeed(Math.copySign(speed, animComposer.getGlobalSpeed()));
+            }
+        }
+    }
+
+    /**
+     * How fast the shown animation plays for a step of the creature. DK II
+     * (0x48BE50, 0x4B41E0) plays the walk and the run by the speed of the
+     * creature: the start distance of the animation is the speed, in 1/4096
+     * tiles a second, at which its frames play at their own frame rate. A step
+     * is measured as its longer side plus half the shorter one, and the
+     * animation plays less than a cycle a tick. Without a start distance it
+     * doesn't play. Other animations play as they are.
+     *
+     * @param dx the step along x, in tiles
+     * @param dz the step along z, in tiles
+     * @param tpf how long the step took, in seconds
+     * @return the speed for the animation, 1 plays it at
+     * {@link KmfModelLoader#FRAMES_PER_SECOND}
+     */
+    float getWalkSpeed(float dx, float dz, float tpf) {
+        ArtResource animation = getAnimationData(currentState);
+        if ((currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.RUN) || animation == null) {
+            return 1;
+        }
+        Number startDistance = animation.getData(ArtResource.KEY_START_DIST);
+        Number fps = animation.getData(ArtResource.KEY_FPS);
+        if (startDistance == null || startDistance.floatValue() <= 0 || fps == null || tpf <= 0) {
+            return 0;
+        }
+
+        float longer = Math.max(Math.abs(dx), Math.abs(dz));
+        float shorter = Math.min(Math.abs(dx), Math.abs(dz));
+        float framesPerSecond = fps.floatValue() * (longer + shorter / 2) * 4096 / startDistance.floatValue() / tpf;
+        Number frames = animation.getData(ArtResource.KEY_FRAMES);
+        if (frames != null && ticksPerSecond > 0) {
+            framesPerSecond = Math.min(framesPerSecond, frames.floatValue() * ticksPerSecond * 4095 / 4096);
+        }
+        return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
+    }
+
+    /** Supplies the level definitions for the carried portal gem's sparkles. */
+    public void setEffectManager(EffectManagerState effectManager) {
+        clearPortalGemEffect();
+        this.effectManager = effectManager;
+    }
+
+    private void updatePortalGemEffect(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || getEntity().get(PortalGem.class) == null || getEntity().get(Death.class) != null
+                || currentState == Creature.AnimationType.DEATH_POSE
+                || currentState == Creature.AnimationType.IN_HAND) {
+            clearPortalGemEffect();
+            return;
+        }
+        if (portalGemEffect == null) {
+            var effect = effectManager.getKwdFile().getEffect(PortalGemEffect.EFFECT_ID);
+            if (effect == null) {
+                return;
+            }
+            portalGemNode = new Node("Carried portal gem");
+            // Animation changes hide model children; this attachment must survive them.
+            portalGemNode.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(portalGemNode);
+            portalGemEffect = new PortalGemEffect(effectManager);
+            portalGemNode.attachChild(portalGemEffect);
+        }
+        portalGemEffect.advance(tpf);
+    }
+
+    @Override
+    protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
+        if (portalGemEffect == null || portalGemRendered
+                || spatial.getCullHint() == Spatial.CullHint.Always) {
+            return;
+        }
+
+        portalGemRendered = true;
+
+        Node root = (Node) spatial;
+        Vector3f point = AnimationLoader.getControlPoint(
+                root, KmfModelMarkers.PORTAL_GEM, new Vector3f());
+
+        if (point != null) {
+            portalGemEffect.request(root.localToWorld(point, point));
+            return;
+        }
+
+        // Fall back to the markers for static models.
+        spatial.depthFirstTraversal(child -> {
+            if (Integer.valueOf(KmfModelMarkers.PORTAL_GEM)
+                    .equals(child.getUserData(KmfModelMarkers.MARKER_ID))
+                    && child.getCullHint() != Spatial.CullHint.Always) {
+                portalGemEffect.request(child.getWorldTranslation());
+            }
+        });
+    }
+
+    private void clearPortalGemEffect() {
+        if (portalGemEffect != null) {
+            portalGemEffect.clear();
+            portalGemEffect = null;
+        }
+        if (portalGemNode != null) {
+            portalGemNode.removeFromParent();
+            portalGemNode = null;
+        }
     }
 
     /**
@@ -235,6 +400,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         this.waterCheck = waterCheck;
     }
 
+    /**
+     * @param ticksPerSecond the logic ticks a second of the level, the walk
+     * and run play less than a cycle a tick
+     */
+    public void setTicksPerSecond(int ticksPerSecond) {
+        this.ticksPerSecond = ticksPerSecond;
+    }
+
     private AnimComposer getAnimComposer() {
         ArtResource animation = getDataObject().getAnimation(currentState);
         if (animation == null || !(spatial instanceof Node node)) {
@@ -264,9 +437,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
         // Play immediately
         if (!Objects.equals(currentState, targetState)) {
+            // Task and animation changes can arrive in the same client update.
+            super.controlUpdate(0);
             playAnimation(state);
             if (spatial != null && spatial.getCullHint() != Spatial.CullHint.Always) {
-                int handle = ThingSounds.playCreature(getDataObject(), state, spatial.getWorldTranslation());
+                // Dummy training shares the melee animation, but has its own voice.
+                TaskComponent task = getEntity().get(TaskComponent.class);
+                Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
+                        && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
+                        ? Creature.AnimationType.TRAINING : state;
+                int handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
                 digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
                 playResearchSound(state);
@@ -323,8 +503,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (creatureAi != null) {
             CreatureState state = creatureAi.getCreatureState();
 
-            // Dancing in the Casino and the jackpot celebration go on until the state changes
-            return state == CreatureState.WORK || state == CreatureState.DANCING || state == CreatureState.CELEBRATING;
+            // Dancing in the Casino, the jackpot celebration and sleeping go on until the state changes. DK II starts
+            // the sleep action again each time it ends (0x46FA60)
+            return state == CreatureState.WORK || state == CreatureState.DANCING || state == CreatureState.CELEBRATING
+                    || state == CreatureState.SLEEPING || state == CreatureState.RECUPERATING;
         }
         return false;
     }
