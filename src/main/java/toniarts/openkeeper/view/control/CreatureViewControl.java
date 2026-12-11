@@ -305,12 +305,26 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
-        if (portalGemEffect == null || portalGemRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
+        if (portalGemEffect == null || portalGemRendered
+                || spatial.getCullHint() == Spatial.CullHint.Always) {
             return;
         }
+
         portalGemRendered = true;
+
+        Node root = (Node) spatial;
+        Vector3f point = AnimationLoader.getControlPoint(
+                root, KmfModelMarkers.PORTAL_GEM, new Vector3f());
+
+        if (point != null) {
+            portalGemEffect.request(root.localToWorld(point, point));
+            return;
+        }
+
+        // Fall back to the markers for static models.
         spatial.depthFirstTraversal(child -> {
-            if (Integer.valueOf(KmfModelMarkers.PORTAL_GEM).equals(child.getUserData(KmfModelMarkers.MARKER_ID))
+            if (Integer.valueOf(KmfModelMarkers.PORTAL_GEM)
+                    .equals(child.getUserData(KmfModelMarkers.MARKER_ID))
                     && child.getCullHint() != Spatial.CullHint.Always) {
                 portalGemEffect.request(child.getWorldTranslation());
             }
@@ -432,7 +446,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
                         && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
                         ? Creature.AnimationType.TRAINING : state;
-                int handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+                // Prisoners share the angry animation, but have their own reaction voice.
+                int handle = state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null
+                        ? ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
+                                spatial.getWorldTranslation())
+                        : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
                 digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
                 playResearchSound(state);

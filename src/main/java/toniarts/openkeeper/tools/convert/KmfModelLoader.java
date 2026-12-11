@@ -356,7 +356,7 @@ public final class KmfModelLoader implements AssetLoader {
                     var animGeometries = anim.getGeometries();
                     short frameBase = animGeometries.get(geomIndex).getFrameBase();
                     short nextFrameBase = animGeometries.get(geomIndex + 1).getFrameBase();
-                    float geomFactor = (float) ((frame & 0x7f) - frameBase) / (float) (nextFrameBase - frameBase);
+                    float geomFactor = calculateGeometryFactor(frame, frameBase, nextFrameBase);
                     var coord = animGeometries.get(geomIndex).getGeometry();
 
                     // Store the frame zero coord
@@ -512,10 +512,10 @@ public final class KmfModelLoader implements AssetLoader {
 
         // The control points follow a vertex of a sprite, an id may be listed more than once, the first one counts
         for (AnimControl control : anim.getControls()) {
-            String key = ANIM_CONTROL_POINT + control.getUnknown3();
-            int sprite = control.getUnknown1();
+            String key = ANIM_CONTROL_POINT + control.getControlPointId();
+            int sprite = control.getSpriteIndex();
             if (sprite < geometryIndices.size() && geometryIndices.get(sprite) >= 0 && node.getUserData(key) == null) {
-                node.setUserData(key, geometryIndices.get(sprite) + " " + control.getUnknown2());
+                node.setUserData(key, geometryIndices.get(sprite) + " " + control.getVertexIndex());
             }
         }
         if (frontPoint != null) {
@@ -528,10 +528,19 @@ public final class KmfModelLoader implements AssetLoader {
         var composer = new AnimComposer();
         composer.addAnimClip(animation);
         node.addControl(composer);
-        // we could also do setCurrentAction here but it wouldn't get serialized
-        KmfModelMarkers.addAnimated(node, anim);
 
         return node;
+    }
+
+    static float calculateGeometryFactor(int frame, int frameBase, int nextFrameBase) {
+
+        // A zero-duration transition represents a single pose.
+        if (frameBase == nextFrameBase) {
+            return 0f;
+        }
+
+        return (float) ((frame & 0x7f) - frameBase)
+                / (nextFrameBase - frameBase);
     }
 
     private VertexBuffer[] createIndices(final List<List<Triangle>> trianglesList) {

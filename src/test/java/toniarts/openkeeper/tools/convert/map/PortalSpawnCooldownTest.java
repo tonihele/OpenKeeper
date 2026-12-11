@@ -23,6 +23,7 @@ import com.jme3.network.serializing.serializers.FieldSerializer;
 import java.nio.ByteBuffer;
 import toniarts.openkeeper.game.component.CreatureGenerator;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -59,6 +60,41 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** Tests live spawn decisions; this package also permits parser-only fixture setters. */
 class PortalSpawnCooldownTest {
+
+    @Test
+    void uniqueArrivalAnnouncesOnlySuccessfulSecretLayoutSpawn() {
+        Fixture f = new Fixture(0);
+        f.enableUniqueLayout(true, true);
+        f.tick(15);
+        assertTrue(f.uniqueArrivals.isEmpty(), "Preparation alone must not announce an arrival");
+        f.tick(3);
+        assertEquals(List.of((short) 32), f.spawned);
+        assertEquals(1, f.uniqueArrivals.size());
+        Object[] event = f.uniqueArrivals.getFirst();
+        assertEquals(toniarts.openkeeper.game.event.GameEvent.ThingFlag.ROOM, event[1]);
+        assertEquals(3, event[2]);
+        assertEquals(null, event[3], "The native announcement is non-positional");
+        f.tick(.25f);
+        assertEquals(1, f.uniqueArrivals.size());
+        f.tick(18.75f);
+        assertEquals(List.of((short) 32, (short) 7), f.spawned);
+        assertEquals(1, f.uniqueArrivals.size(), "Ordinary arrivals must not replay the unique announcement");
+    }
+
+    @Test
+    void ordinaryCampaignIncompleteClosedAndFailedUniqueSpawnsStaySilent() {
+        for (int scenario = 0; scenario < 4; scenario++) {
+            Fixture f = new Fixture(0);
+            f.enableUniqueLayout(scenario != 1, scenario != 0);
+            if (scenario == 2) {
+                f.rooms.setPortalsOpen(false);
+            }
+            f.failSpawn = scenario == 3;
+            f.tick(18);
+            assertTrue(f.uniqueArrivals.isEmpty(), "No unique announcement for scenario " + scenario);
+            assertEquals(scenario == 2 ? List.of() : List.of(scenario == 3 ? (short) 32 : (short) 7), f.spawned);
+        }
+    }
 
     @Test
     void latePortalWaitsFullCooldownBeforeAttractingCreature() {
@@ -121,6 +157,28 @@ class PortalSpawnCooldownTest {
         assertEquals(2, f.spawned.size());
         f.tick(0.25f);
         assertEquals(3, f.spawned.size());
+    }
+
+    @Test
+    void poolCountsOnlyCreaturesThatCameThroughAPortal() {
+        Fixture f = new Fixture(0);
+        f.pool.setValue(1);
+
+        // A Goblin the keeper got otherwise, in the level from the start, doesn't use the pool
+        Creature goblin = f.player.getCreatureControl().getTypesAvailable().iterator().next();
+        f.player.getCreatureControl().onCreatureAdded(f.entities.createEntity(), goblin);
+        f.tick(18);
+        assertEquals(1, f.spawned.size());
+
+        // The one that came through the Portal emptied it
+        f.tick(19);
+        f.tick(19);
+        assertEquals(1, f.spawned.size());
+
+        // Losing that Goblin puts it back
+        f.entities.setComponent(f.attracted.get(0), new Death(0));
+        f.tick(19);
+        assertEquals(2, f.spawned.size());
     }
 
     @Test
@@ -300,6 +358,7 @@ class PortalSpawnCooldownTest {
         final GameTimeController timer;
         final PlayerRoomControl rooms;
         final List<Short> spawned;
+        final List<EntityId> attracted = new ArrayList<>();
         final ICreaturesController spawner;
         final CreatureSpawnSystem system;
         final ThreeByThreeController portal;
@@ -307,8 +366,10 @@ class PortalSpawnCooldownTest {
         final Variable.CreaturePool pool;
         final IKwdFile level;
         final IPlayerController player;
+        final GameLevel gameLevel = new GameLevel();
         boolean failSpawn;
         final List<Object[]> preparations = new ArrayList<>();
+        final List<Object[]> uniqueArrivals = new ArrayList<>();
 
         Fixture(float initialTime) {
             entities = new DefaultEntityData();
@@ -323,6 +384,8 @@ class PortalSpawnCooldownTest {
             goblin.setAttractions(new Creature.Attraction[]{lairRequirement});
             Creature imp = new Creature();
             imp.setCreatureId((short) 1);
+            Creature uniqueFirefly = new Creature();
+            uniqueFirefly.setCreatureId((short) 32);
             Room portalDefinition = new Room();
             portalDefinition.setRoomId((short) 3);
             Room lairDefinition = new Room();
@@ -343,6 +406,8 @@ class PortalSpawnCooldownTest {
                 case "getCreaturePool" -> Map.of(7, pool);
                 case "getPortal" -> portalDefinition;
                 case "getRoomById" -> lairDefinition;
+                case "getCreature" -> uniqueFirefly;
+                case "getGameLevel" -> gameLevel;
                 default -> throw new AssertionError(method);
             });
             RoomInstance lair = new RoomInstance(lairDefinition);
@@ -367,7 +432,10 @@ class PortalSpawnCooldownTest {
                     return null;
                 }
                 EntityId id = entities.createEntity();
-                entities.setComponents(id, new CreatureComponent(), new Owner((short) 3, (short) 3), new Health(100, 100));
+                CreatureComponent creature = new CreatureComponent();
+                creature.creatureId = (Short) args[0];
+                entities.setComponents(id, creature, new Owner((short) 3, (short) 3), new Health(100, 100));
+                attracted.add(id);
                 return id;
             });
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> settings =
@@ -384,6 +452,10 @@ class PortalSpawnCooldownTest {
                             assertEquals("emitAt", method);
                             preparations.add(args);
                         }
+                        if (args[0] == GameEventType.PORTAL_UNIQUE_ARRIVED) {
+                            assertEquals("emit", method);
+                            uniqueArrivals.add(args);
+                        }
                         return null;
                     }));
             timer.processTick(initialTime);
@@ -396,6 +468,37 @@ class PortalSpawnCooldownTest {
                     portalId, entities, level, room, null, timer);
             rooms.onBuild(portal);
             listeners.forEach(listener -> listener.onBuild(portal));
+        }
+
+        void enableUniqueLayout(boolean complete, boolean skirmish) {
+            gameLevel.setLvlFlags(skirmish ? java.util.EnumSet.of(GameLevel.LevFlag.IS_SKIRMISH_LEVEL)
+                    : java.util.EnumSet.noneOf(GameLevel.LevFlag.class));
+            Room lair = level.getRoomById(2);
+            for (Point corner : List.of(new Point(10, 10), new Point(12, 10), new Point(10, 12), new Point(12, 12))) {
+                RoomInstance room = new RoomInstance(lair);
+                room.setOwnerId((short) 3);
+                room.addCoordinate(corner);
+                rooms.onBuild(new LairController(entities.createEntity(), entities, level, room, null, timer));
+            }
+            Room hatchery = new Room();
+            hatchery.setRoomId((short) 4);
+            RoomInstance cross = new RoomInstance(hatchery);
+            cross.setOwnerId((short) 3);
+            for (Point tile : List.of(new Point(11, 10), new Point(10, 11), new Point(11, 11), new Point(12, 11))) {
+                cross.addCoordinate(tile);
+            }
+            if (complete) {
+                cross.addCoordinate(new Point(11, 12));
+            }
+            rooms.onBuild(stub(toniarts.openkeeper.game.controller.room.IRoomController.class, (method, args) -> switch (method) {
+                case "getRoom" -> hatchery;
+                case "getRoomInstance" -> cross;
+                case "isDungeonHeart" -> false;
+                case "getEntityId" -> new EntityId(999);
+                case "getMaxCapacity", "getUsedCapacity" -> 0;
+                default -> throw new AssertionError(method);
+            }));
+            system.start();
         }
 
         void generateScriptedGoblin() {
@@ -431,6 +534,15 @@ class PortalSpawnCooldownTest {
 
     private static <T> T stub(Class<T> type, Calls calls) {
         return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
-                (proxy, method, args) -> calls.call(method.getName(), args)));
+                (proxy, method, args) -> {
+                    if (method.getDeclaringClass() == Object.class) {
+                        return switch (method.getName()) {
+                            case "hashCode" -> System.identityHashCode(proxy);
+                            case "equals" -> proxy == args[0];
+                            default -> type.getSimpleName();
+                        };
+                    }
+                    return calls.call(method.getName(), args);
+                }));
     }
 }
