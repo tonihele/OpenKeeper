@@ -127,6 +127,8 @@ public final class GameEventSounds {
                     add(sounds, subject, ThingSounds.OBJECT_SLAPPED, event.position);
                 }
             }
+            case CHICKEN_EATEN ->
+                add(sounds, subject, ThingSounds.CHICKEN_EATEN, event.position);
             case HAND_SLAP ->
                 add(sounds, GlobalCategory.HAND, ThingSounds.SLAP, null);
             case TILES_TAGGED ->
