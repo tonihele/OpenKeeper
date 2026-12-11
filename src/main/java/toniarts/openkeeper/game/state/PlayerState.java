@@ -54,6 +54,7 @@ import toniarts.openkeeper.game.state.session.AutoSave;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.state.session.SaveGameFolder;
+import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -557,6 +558,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             if (state.isPauseable()) {
                 state.setEnabled(!paused);
             }
+        }
+        // Disabling gameplay interaction resets its cursor. The menu owns it after that.
+        if (paused) {
+            app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
+                    ? CursorFactory.getCursor(CursorFactory.CursorType.POINTER, app.getAssetManager()) : null);
         }
     }
 

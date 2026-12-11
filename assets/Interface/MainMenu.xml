@@ -461,6 +461,14 @@
                         <text style="menuTextSmall" text=" Gamma correction" />
                     </panel>
                     <panel childLayout="horizontal" padding="10px">
+                        <control name="checkbox" id="unfinishedExtras">
+                            <effect>
+                                <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
+                            </effect>
+                        </control>
+                        <text style="menuTextSmall" text=" DK II unfinished extras (effects in the game's data that the original never shows)" />
+                    </panel>
+                    <panel childLayout="horizontal" padding="10px">
                         <control name="checkbox" id="hdTextures">
                             <effect>
                                 <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>

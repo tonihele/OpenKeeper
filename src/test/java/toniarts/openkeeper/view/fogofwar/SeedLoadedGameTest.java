@@ -102,6 +102,7 @@ class SeedLoadedGameTest {
 
         controller = new FogOfWarController(entityData, kwdFile, map(), Player.KEEPER1_ID, points -> {
         }, entity -> {
+        }, centre -> {
         });
     }
 

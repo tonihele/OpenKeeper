@@ -73,6 +73,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
     private final short viewerId;
     private final Consumer<Point[]> onTilesDirty;
     private final Consumer<EntityId> onEnemySighted;
+    private final Consumer<Point> onSightOfEvilClosing;
 
     private final FogState state;
     private final LineOfSightTable losTable;
@@ -97,18 +98,20 @@ public final class FogOfWarController implements IFogOfWarInformation {
     private float visionUpdateAccumulator;
 
     private SightOfEvilReveal sightOfEvil;
+    private Point sightOfEvilCentre;
     private double sightOfEvilElapsedTicks;
     private volatile Set<Point> sightOfEvilTiles = Set.of();
 
     public FogOfWarController(EntityData entityData, IKwdFile kwdFile,
             IMapDataInformation<? extends IMapTileInformation> mapData, short viewerId,
-            Consumer<Point[]> onTilesDirty, Consumer<EntityId> onEnemySighted) {
+            Consumer<Point[]> onTilesDirty, Consumer<EntityId> onEnemySighted, Consumer<Point> onSightOfEvilClosing) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.mapData = mapData;
         this.viewerId = viewerId;
         this.onTilesDirty = onTilesDirty;
         this.onEnemySighted = onEnemySighted;
+        this.onSightOfEvilClosing = onSightOfEvilClosing;
 
         this.state = new FogState(viewerId, mapData.getWidth(), mapData.getHeight());
         this.losTable = LineOfSightTable.generate(7);
@@ -550,6 +553,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
      */
     public void startSightOfEvil(Point centre, int radius, int durationTicks) {
         sightOfEvil = new SightOfEvilReveal(centre.x, centre.y, radius, durationTicks, mapData.getWidth(), mapData.getHeight());
+        sightOfEvilCentre = new Point(centre.x, centre.y);
         sightOfEvilElapsedTicks = 0;
     }
 
@@ -562,7 +566,11 @@ public final class FogOfWarController implements IFogOfWarInformation {
     private Set<Point> updateSightOfEvil(float tpf) {
         Set<Point> revealed = new HashSet<>();
         if (sightOfEvil != null) {
+            boolean wasClosing = sightOfEvil.isClosingSoundDue(sightOfEvilElapsedTicks);
             sightOfEvilElapsedTicks += tpf * kwdFile.getGameLevel().getTicksPerSec();
+            if (!wasClosing && sightOfEvil.isClosingSoundDue(sightOfEvilElapsedTicks)) {
+                onSightOfEvilClosing.accept(new Point(sightOfEvilCentre.x, sightOfEvilCentre.y));
+            }
             if (sightOfEvil.isOver(sightOfEvilElapsedTicks)) {
                 sightOfEvil = null;
             } else {
