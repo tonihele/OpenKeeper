@@ -183,6 +183,9 @@ public enum GameEventType {
     /** A possessed worker tried to dig solid rock that cannot be mined. */
     POSSESSED_DIG_BLOCKED,
 
+    /** A Workshop lets off steam; the subject is the room and the place where the steam rises. */
+    WORKSHOP_STEAM,
+
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
     PORTAL_UNIQUE_ARRIVED
 }

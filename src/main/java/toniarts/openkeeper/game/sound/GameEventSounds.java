@@ -191,6 +191,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.CASIN001.getId(), null);
             case CASINO_DISCO_END ->
                 add(sounds, subject, ThingSounds.ROOM_CASINO_DISCO_OVER, event.position);
+            case WORKSHOP_STEAM ->
+                add(sounds, subject, ThingSounds.ROOM_WORKSHOP_STEAM, event.position);
             case CASINO_FIREWORKS ->
                 add(sounds, GlobalCategory.EFFECTS, ThingSounds.FIREWORKS, event.position);
             case CASINO_DISCO_START ->
