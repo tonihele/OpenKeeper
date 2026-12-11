@@ -156,6 +156,7 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.ViewType;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
 import toniarts.openkeeper.game.component.WoodenBridgeDecay;
+import toniarts.openkeeper.game.component.WorkshopSteam;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ObjectiveType;
@@ -359,6 +360,7 @@ public final class NetworkServer {
             Serializer.registerClass(Turncoat.class, new FieldSerializer());
             Serializer.registerClass(Unconscious.class, new FieldSerializer());
             Serializer.registerClass(WithdrawnFrom.class, new FieldSerializer());
+            Serializer.registerClass(WorkshopSteam.class, new FieldSerializer());
         }
     }
 
