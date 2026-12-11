@@ -425,7 +425,7 @@ class PlayerRoomFurnitureTriggerTest {
         final IKwdFile kwd;
         final ILevelInfo level;
         final IGameController game;
-        final PlayerStatsControl stats = new PlayerStatsControl();
+        final PlayerStatsControl stats = new PlayerStatsControl(new Keeper(false,(short)3));
 
         Fixture(ComparisonType comparison, int threshold, int selector) throws IOException {
             this(comparison,threshold,selector,1);
