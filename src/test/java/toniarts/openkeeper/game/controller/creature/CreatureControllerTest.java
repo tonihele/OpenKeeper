@@ -794,6 +794,26 @@ class CreatureControllerTest {
     }
 
     @Test
+    void creatureWithALairWithdrawsToIt() {
+        try (Fixture f = new Fixture(9)) {
+            f.keeper.setDungeonHeartLocation(new Point(3, 4));
+            f.data.setComponent(f.bed, new Position(0, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 4)));
+
+            assertTrue(f.controller.flee());
+
+            assertEquals(new Point(8, 4), f.data.getComponent(f.entity, Navigation.class).target);
+            // It remembers where it withdrew from, as for any withdraw (0x4611D0)
+            assertEquals(new Point(3, 4), f.data.getComponent(f.entity, WithdrawnFrom.class).tile);
+
+            // Its lair out of reach, it doesn't withdraw at all, the heart isn't tried (0x4611D0)
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.walkable = tile -> !tile.equals(new Point(8, 4));
+            assertFalse(f.controller.flee());
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    @Test
     void workerThatCantGetToAnyRoomWithdrawsAwayFromTheEnemyItFights() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             EntityId hero = heroNextToWorker(f, 5.5f, 10);
