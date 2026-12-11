@@ -43,14 +43,14 @@ public final class Room implements Comparable<Room>, ISoundable, IIndexable {
         PLACEABLE_ON_LAVA(0x0002),
         PLACEABLE_ON_LAND(0x0004),
         HAS_WALLS(0x0008),
-        CENTRE(0x0010), // Placement
-        SPECIAL_TILES(0x0020), // Placement
+        CENTRE(0x0010), // Use not found in DKII yet.
+        SPECIAL_TILES(0x0020), // Enables generic floor furniture from the room object slots.
         NORMAL_TILES(0x0040), // Placement
         BUILDABLE(0x0080),
         SPECIAL_WALLS(0x0100), // Placement
-        ATTACKABLE(0x0200),
-        UNKNOWN(0x0400), // FIXME unknown flag. Hero Gate [ Final ], Hero Gate [ Tile ] [ not used ]
-        UNKNOWN_2(0x0800), // FIXME unknown flag
+        TORCH_COLOR_RED(0x0200),
+        TORCH_COLOR_GREEN(0x0400),
+        TORCH_COLOR_BLUE(0x0800),
         HAS_FLAME(0x1000),
         IS_GOOD(0x2000);
         private final long flagValue;
