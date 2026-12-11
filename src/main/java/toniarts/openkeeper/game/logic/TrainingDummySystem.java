@@ -93,7 +93,8 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
         if (nextBlow == null) {
             entityData.setComponent(trainee.getId(), new TrainingBlow(gameTime + swingTime));
         } else if (gameTime >= nextBlow.nextBlowTime) {
-            entityData.setComponent(trainee.getId(), new TrainingBlow(nextBlow.nextBlowTime + swingTime));
+            // DK II swings once, then picks a new spot around the dummy (0x485310): the task ends on the landed blow
+            entityData.setComponent(trainee.getId(), new TrainingBlow(TrainingBlow.LANDED));
             hitDummy(task.targetLocation, gameTime);
         }
     }
