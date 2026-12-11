@@ -40,9 +40,20 @@ public final class PortalGemEffectFixtures {
         element.setMaxHp(40);
         element.setMinScale(0.1f);
         element.setMaxScale(0.15f);
+
+        // The Horned Reaper's eye glow (241) is made the same way, under its own name so a test can tell its emitter apart
+        Effect eyeGlow = new Effect();
+        eyeGlow.setName("Horney Eye Glow Effect");
+        eyeGlow.setFlags(effect.getFlags());
+        eyeGlow.setGenerateIds(effect.getGenerateIds());
+        eyeGlow.setMinHp(effect.getMinHp());
+        eyeGlow.setMaxHp(effect.getMaxHp());
+        eyeGlow.setElementsPerTurn(effect.getElementsPerTurn());
+        eyeGlow.setGenerationType(effect.getGenerationType());
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "getEffect" -> (int) args[0] == 257 ? effect : null;
+                    // The fire on a burning creature (262) is made the same way
+                    case "getEffect" -> (int) args[0] == 241 ? eyeGlow : (int) args[0] == 257 || (int) args[0] == 262 ? effect : null;
                     case "getEffectElement" -> (int) args[0] == 444 ? element : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
@@ -58,9 +69,9 @@ public final class PortalGemEffectFixtures {
         };
     }
 
-    public static Creature creature() {
+    public static Creature creature(Creature.CreatureFlag... flags) {
         Creature creature = new Creature();
-        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.setFlags(flags.length == 0 ? EnumSet.noneOf(Creature.CreatureFlag.class) : EnumSet.copyOf(List.of(flags)));
         return creature;
     }
 }

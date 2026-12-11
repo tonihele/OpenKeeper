@@ -32,11 +32,13 @@ import java.util.Collection;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
@@ -51,6 +53,7 @@ import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.KmfModelMarkers;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
@@ -73,6 +76,21 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private static final long IN_HAND_SOUND_INTERVAL_MS = 8000;
     private static final long DIG_SOUND_RETRY_MS = 250;
     /**
+     * The "firey head effect" at the fire points of a burning creature
+     */
+    private static final int FIRE_EFFECT_ID = 262;
+    /**
+     * The "Horney Eye Glow Effect" at the Horned Reaper's head point
+     */
+    private static final int EYE_GLOW_EFFECT_ID = 241;
+    /**
+     * How long the Horned Reaper's eyes glow when it goes into a fight, and
+     * how long it has to be without an attack target before the next fight
+     * makes them glow again, in seconds
+     */
+    private static final float EYE_GLOW_SECONDS = 3;
+    private static final float EYE_GLOW_REST_SECONDS = 5;
+    /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
      */
@@ -88,7 +106,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private EffectManagerState effectManager;
     private Node portalGemNode;
     private PortalGemEffect portalGemEffect;
-    private boolean portalGemRendered;
+    private PortalGemEffect fireEffect;
+    private PortalGemEffect eyeGlowEffect;
+    private float eyeGlowLeft;
+    private float timeWithoutTarget = EYE_GLOW_REST_SECONDS;
+    private boolean markersRendered;
+    private boolean unfinishedExtras;
 
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
@@ -115,6 +138,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureComponent.class);
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
+        components.add(OnFire.class);
+        components.add(AttackTarget.class);
         components.add(Death.class);
         return components;
     }
@@ -140,6 +165,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public void setSpatial(Spatial spatial) {
         clearPortalGemEffect();
+        clearFireEffect();
+        clearEyeGlow();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -153,6 +180,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         playResearchSound(null);
         digSound = SoundEngine.NO_HANDLE;
         clearPortalGemEffect();
+        clearFireEffect();
+        clearEyeGlow();
         super.cleanup();
     }
 
@@ -193,8 +222,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
-        portalGemRendered = false;
+        markersRendered = false;
         updatePortalGemEffect(tpf);
+        updateFireEffect(tpf);
+        updateEyeGlow(tpf);
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
         if (currentState == Creature.AnimationType.IN_HAND) {
@@ -274,10 +305,22 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
 
-    /** Supplies the level definitions for the carried portal gem's sparkles. */
+    /** Supplies the level definitions for the carried portal gem's sparkles, the fire and the eye glow. */
     public void setEffectManager(EffectManagerState effectManager) {
         clearPortalGemEffect();
+        clearFireEffect();
+        clearEyeGlow();
         this.effectManager = effectManager;
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     private void updatePortalGemEffect(float tpf) {
@@ -303,16 +346,109 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         portalGemEffect.advance(tpf);
     }
 
+    /**
+     * A creature on fire gives off the firey head effect at each of its fire
+     * points every time it is drawn (DKII.EXE 0x5A3AA0, with the flag 0x48BE50
+     * sets while the creature's fire timer runs)
+     */
+    private void updateFireEffect(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || getEntity().get(OnFire.class) == null || getEntity().get(Death.class) != null
+                || currentState == Creature.AnimationType.DEATH_POSE
+                || currentState == Creature.AnimationType.IN_HAND) {
+            clearFireEffect();
+            return;
+        }
+        if (fireEffect == null) {
+            if (effectManager.getKwdFile().getEffect(FIRE_EFFECT_ID) == null) {
+                return;
+            }
+            fireEffect = new PortalGemEffect(effectManager, FIRE_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            fireEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(fireEffect);
+        }
+        fireEffect.advance(tpf);
+    }
+
+    private void clearFireEffect() {
+        if (fireEffect != null) {
+            fireEffect.clear();
+            fireEffect.removeFromParent();
+            fireEffect = null;
+        }
+    }
+
+    /**
+     * The Horned Reaper's eyes glow for a moment when it goes into a fight, that
+     * is when it gets an attack target after a while without one. A new target
+     * in the same fight doesn't start the glow again. DK II has the head point
+     * (7000) and the effect in its data but never starts it, so it only shows
+     * with the unfinished extras on
+     */
+    private void updateEyeGlow(float tpf) {
+        if (!unfinishedExtras || !(spatial instanceof Node node) || effectManager == null
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
+            clearEyeGlow();
+            return;
+        }
+        boolean fighting = getEntity().get(AttackTarget.class) != null;
+        if (fighting && timeWithoutTarget >= EYE_GLOW_REST_SECONDS) {
+            eyeGlowLeft = EYE_GLOW_SECONDS;
+        }
+        timeWithoutTarget = fighting ? 0 : timeWithoutTarget + tpf;
+        eyeGlowLeft = Math.max(0, eyeGlowLeft - tpf);
+        if (eyeGlowLeft <= 0 || getEntity().get(Death.class) != null) {
+            clearEyeGlow();
+            return;
+        }
+        if (eyeGlowEffect == null) {
+            if (effectManager.getKwdFile().getEffect(EYE_GLOW_EFFECT_ID) == null) {
+                return;
+            }
+            eyeGlowEffect = new PortalGemEffect(effectManager, EYE_GLOW_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            eyeGlowEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(eyeGlowEffect);
+        }
+        eyeGlowEffect.advance(tpf);
+    }
+
+    private void clearEyeGlow() {
+        if (eyeGlowEffect != null) {
+            eyeGlowEffect.clear();
+            eyeGlowEffect.removeFromParent();
+            eyeGlowEffect = null;
+        }
+    }
+
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
-        if (portalGemEffect == null || portalGemRendered
-                || spatial.getCullHint() == Spatial.CullHint.Always) {
+        if (markersRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
             return;
         }
 
-        portalGemRendered = true;
+        markersRendered = true;
 
         Node root = (Node) spatial;
+        if (fireEffect != null) {
+
+            // The fire points follow each other from the first fire id in every model
+            Vector3f firePoint = new Vector3f();
+            for (int id = ControlPointType.FIRE.getFirstId(); id <= ControlPointType.FIRE.getLastId()
+                    && AnimationLoader.getControlPoint(root, id, firePoint) != null; id++) {
+                fireEffect.request(root.localToWorld(firePoint, firePoint));
+            }
+        }
+        Vector3f eyes = eyeGlowEffect != null
+                ? AnimationLoader.getControlPoint(root, ControlPointType.REAPER_HEAD.getFirstId(), new Vector3f()) : null;
+        if (eyes != null) {
+            eyeGlowEffect.request(root.localToWorld(eyes, eyes));
+        }
+        if (portalGemEffect == null) {
+            return;
+        }
+
         Vector3f point = AnimationLoader.getControlPoint(
                 root, KmfModelMarkers.PORTAL_GEM, new Vector3f());
 
