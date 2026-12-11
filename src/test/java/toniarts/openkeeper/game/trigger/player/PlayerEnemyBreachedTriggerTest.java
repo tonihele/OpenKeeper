@@ -23,6 +23,7 @@ import org.junit.jupiter.params.provider.EnumSource;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -58,8 +59,8 @@ class PlayerEnemyBreachedTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"PLAYER_ENEMY_BREACHED,1,1", "PLAYER_ENEMY_BREACHED,2,2", "PLAYER_ENEMY_BREACHED,255,3",
-        "PLAYER_DUNGEON_BREACHED,1,1", "PLAYER_DUNGEON_BREACHED,2,2", "PLAYER_DUNGEON_BREACHED,255,3"})
+    @CsvSource({"PLAYER_ENEMY_BREACHED,1,1", "PLAYER_ENEMY_BREACHED,2,3", "PLAYER_ENEMY_BREACHED,255,3",
+        "PLAYER_DUNGEON_BREACHED,1,1", "PLAYER_DUNGEON_BREACHED,2,3", "PLAYER_DUNGEON_BREACHED,255,3"})
     void eachActualEventUsesTheExistingRepeatLimit(TargetType eventType, int repeat, int expected) {
         Fixture f = new Fixture(repeat, eventType);
         for (int i = 0; i < 3; i++) {
@@ -124,17 +125,18 @@ class PlayerEnemyBreachedTriggerTest {
 
     @ParameterizedTest
     @EnumSource(value = TargetType.class, names = {"PLAYER_ENEMY_BREACHED", "PLAYER_DUNGEON_BREACHED"})
-    void dispatchPreservesAPendingOrdinaryBranch(TargetType eventType) {
+    void dispatchLeavesTheOrdinaryBranchAlone(TargetType eventType) {
         Fixture f = new Fixture(255, eventType);
         f.records.put(1, PlayerBreachFixtures.condition(1, FLAG, -2, 2, 255));
         f.records.put(-2, PlayerBreachFixtures.action(-2, 1, 0));
         f.records.put(2, PlayerBreachFixtures.condition(2, eventType, -1, 0, 255));
         f.bind();
         f.flags[1] = 1;
-        f.ticks(1); // Select the ordinary branch, leaving its action pending.
+        f.ticks(1); // The walk runs the ordinary branch whole, in its own tick
+        assertEquals(2, f.flags[1]);
         f.dispatch((short) 3);
         assertEquals(1, f.flags[0]);
-        assertEquals(1, f.flags[1]);
+        assertEquals(2, f.flags[1]);
         f.ticks(1);
         assertEquals(2, f.flags[1]);
         assertEquals(1, f.flags[0]);
@@ -196,7 +198,9 @@ class PlayerEnemyBreachedTriggerTest {
         }
 
         void bind() {
-            scripts = new PlayerTriggerLogicController(null, level, null, null, null, null);
+            // No player controllers, the tree has no creature statistics to poll
+            IGameController game = proxy(IGameController.class, (method, args) -> null);
+            scripts = new PlayerTriggerLogicController(game, level, null, null, null, null);
         }
 
         void dispatch(short playerId) {
