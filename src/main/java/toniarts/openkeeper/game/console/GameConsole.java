@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.console;
 
+import com.jme3.app.SimpleApplication;
 import com.jme3.app.state.AppStateManager;
 import de.lessvoid.nifty.controls.Console;
 import de.lessvoid.nifty.controls.ConsoleCommands;
@@ -26,6 +27,7 @@ import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.view.ControlPointDebugState;
 
 import java.util.Collection;
 
@@ -79,7 +81,8 @@ public final class GameConsole {
         REMOVE_FOW,
         RESET_FOW,
         WIN_LEVEL,
-        JACKPOT;
+        JACKPOT,
+        SHOW_CONTROL_POINTS;
     };
 
     GameConsole(AppStateManager stateManager) {
@@ -160,6 +163,9 @@ public final class GameConsole {
                 case JACKPOT:
                     stateManager.getState(CheatState.class).executeCheat(CheatState.CheatType.valueOf(command));
                     break;
+                case SHOW_CONTROL_POINTS:
+                    toggleControlPoints();
+                    break;
                 default:
                     console.outputError("Not supported");
             }
@@ -238,6 +244,17 @@ public final class GameConsole {
             }
         }
         return null;
+    }
+
+    private void toggleControlPoints() {
+        ControlPointDebugState controlPoints = stateManager.getState(ControlPointDebugState.class);
+        if (controlPoints != null) {
+            stateManager.detach(controlPoints);
+            return;
+        }
+        SimpleApplication app = (SimpleApplication) stateManager.getApplication();
+        stateManager.attach(new ControlPointDebugState(app.getAssetManager(),
+                stateManager.getState(GameClientState.class).getEntityViewState().getRoot(), app.getRootNode()));
     }
 
     private void spawnImps(final int amount, final int level) {

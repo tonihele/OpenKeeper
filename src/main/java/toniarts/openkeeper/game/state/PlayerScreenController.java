@@ -1517,7 +1517,13 @@ public final class PlayerScreenController implements IPlayerScreenController {
      */
     private void updateWorkshopAvailability() {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-        String tint = state.hasWorkshop() ? null : "workshopless";
+        boolean workshopAvailable = state.hasWorkshop();
+        CustomTabGroupControl tabs = hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class);
+        CustomTabControl workshop = hud.findNiftyControl("tab-workshop", CustomTabControl.class);
+        if (tabs != null && workshop != null) {
+            tabs.setTabDimmed(workshop, !workshopAvailable);
+        }
+        String tint = workshopAvailable ? null : "workshopless";
         for (ResearchableEntity door : state.getAvailableDoors()) {
             if (door.isDiscovered()) {
                 updateWorkshopIcon(hud.findElementById("door_" + state.getKwdFile().getDoorById(door.getId()).getDoorId()), tint);
