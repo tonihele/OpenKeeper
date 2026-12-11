@@ -1,0 +1,505 @@
+/*
+ * Copyright (C) 2014-2026 OpenKeeper
+ *
+ * OpenKeeper is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * OpenKeeper is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
+ */
+package toniarts.openkeeper.game.controller.creature;
+
+import com.jme3.math.Vector3f;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.base.DefaultEntityData;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Armour;
+import toniarts.openkeeper.game.component.CastShot;
+import toniarts.openkeeper.game.component.CombatPitFighter;
+import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureSpell;
+import toniarts.openkeeper.game.component.CreatureSpells;
+import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Invisible;
+import toniarts.openkeeper.game.component.Invulnerable;
+import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.ShotFlight;
+import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.controller.ShotsController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.ServerGameEventService;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSpell.AlternativeShot;
+import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * A creature in a fight casting its spells for its own side, with the Heal
+ * Creature of the Warlock in the original data
+ */
+class CreatureSupportSpellTest {
+
+    private static final short KEEPER = Player.KEEPER1_ID;
+    private static final short HEAL_SPELL_ID = 14;
+    private static final short HEAL_SHOT_ID = 53;
+    private static final short MODIFY_HEALTH_SHOT_ID = 4;
+    private static final int HEAL_AMOUNT = 3000;
+    private static final float RECHARGE = 2.5f;
+    private static final float RANGE = 3f;
+    private static final float SHOT_DELAY = 0.5f;
+
+    private EntityData entityData;
+    private List<EntityId> sensedEntities;
+    private List<Object[]> shots;
+    private List<Object[]> firedShots;
+    private Shot shot;
+    private double gameTime;
+    private EntityId us;
+    private EntityId spell;
+    private List<GameEvent> soundEvents;
+    private int releaseSoundEvent;
+    private float forwardOffset;
+    private IKwdFile levelData;
+
+    @BeforeEach
+    void setUp() {
+        entityData = new DefaultEntityData();
+        sensedEntities = new ArrayList<>();
+        soundEvents = new ArrayList<>();
+        releaseSoundEvent = 0;
+        forwardOffset = 0;
+        shots = new ArrayList<>();
+        firedShots = new ArrayList<>();
+        shot = ShotFixtures.healInstantShot(HEAL_SHOT_ID, MODIFY_HEALTH_SHOT_ID);
+        gameTime = 10;
+
+        us = createFighter(KEEPER, new Vector3f(5, 0, 5), 1000);
+        sensedEntities.remove(us);
+        spell = entityData.createEntity();
+        entityData.setComponent(spell, new CreatureSpell(HEAL_SPELL_ID, us, RECHARGE, RANGE));
+        entityData.setComponent(us, new CreatureSpells(List.of(spell)));
+    }
+
+    @AfterEach
+    void close() {
+        entityData.close();
+    }
+
+    @Test
+    void healsABadlyHurtFriendInTheFight() {
+        EntityId friend = createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController();
+
+        assertTrue(controller.castSupportSpell());
+
+        assertEquals(gameTime, entityData.getComponent(spell, CreatureSpell.class).attactStartTime);
+        assertEquals(CreatureState.CAST_SPELL, controller.getStateMachine().getCurrentState());
+        assertEquals(friend, getCastTarget());
+    }
+
+    @Test
+    void theShotLeavesAfterTheShotDelay() {
+        EntityId friend = createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController();
+        assertTrue(controller.castSupportSpell());
+
+        gameTime += SHOT_DELAY / 2;
+        controller.releaseCastShot();
+        assertTrue(shots.isEmpty());
+
+        gameTime += SHOT_DELAY / 2;
+        controller.releaseCastShot();
+        assertEquals(1, shots.size());
+        assertArrayEquals(new Object[]{HEAL_SHOT_ID, HEAL_AMOUNT, 0, KEEPER, new Vector3f(5, 0, 5), friend, us}, shots.get(0));
+        assertNull(entityData.getComponent(us, CastShot.class));
+
+        // The heal is the shot's to do, the cast itself does no damage
+        assertEquals(249, entityData.getComponent(friend, Health.class).health);
+        assertTrue(soundEvents.isEmpty(), "An unauthored release event must stay silent");
+    }
+
+    @Test
+    void authoredReleaseSoundWaitsForTheShotAndPlaysOnceFromItsBank() {
+        releaseSoundEvent = 0x115;
+        shot = ShotFixtures.withSoundCategory(shot, "RELEASE_SHOT_BANK");
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController();
+        assertTrue(controller.castSupportSpell());
+        gameTime += SHOT_DELAY / 2;
+        controller.releaseCastShot();
+        assertTrue(soundEvents.isEmpty());
+        gameTime += SHOT_DELAY / 2;
+        controller.releaseCastShot();
+        controller.releaseCastShot();
+        assertEquals(1, shots.size());
+        assertEquals(1, soundEvents.size());
+        GameEvent event = soundEvents.getFirst();
+        assertEquals(GameEventType.SHOT_LAUNCH, event.type);
+        assertEquals(ThingFlag.CREATURE_SPELL, event.subjectKind);
+        assertEquals(HEAL_SPELL_ID, event.subjectId);
+        assertEquals(List.of(new GameEventSounds.Sound("RELEASE_SHOT_BANK", 0x115, new Point(5, 5))),
+                GameEventSounds.getSounds(event, levelData));
+    }
+
+    @Test
+    void aFlyingReleaseSoundsAtTheProjectileOrigin() {
+        releaseSoundEvent = 0x115;
+        forwardOffset = 1;
+        shot = ShotFixtures.withSoundCategory(ShotFixtures.flyingSupportShot(HEAL_SHOT_ID, Shot.ProcessType.MODIFY_HEALTH), "FLYING_BANK");
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS),
+                AlternativeShot.HEAL, createShotsController(shot));
+        assertTrue(controller.castSupportSpell());
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+        EntityId projectile = entityData.findEntity(null, ShotFlight.class);
+        assertNotNull(projectile);
+        assertEquals(new Vector3f(5, 0, 6), entityData.getComponent(projectile, ShotFlight.class).start);
+        assertEquals(1, soundEvents.size());
+        assertEquals(List.of(new GameEventSounds.Sound("FLYING_BANK", 0x115, new Point(5, 6))),
+                GameEventSounds.getSounds(soundEvents.getFirst(), levelData));
+    }
+
+    @Test
+    void aFlyingShotOnItsCasterUsesOneImmediateReleaseCue() {
+        releaseSoundEvent = 0x115;
+        entityData.setComponent(us, new Health(100, 1000));
+        shot = ShotFixtures.withSoundCategory(ShotFixtures.flyingSupportShot(HEAL_SHOT_ID, Shot.ProcessType.MODIFY_HEALTH), "SELF_BANK");
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS),
+                AlternativeShot.HEAL, createShotsController(shot));
+        assertTrue(controller.castSupportSpell());
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+        assertNull(entityData.findEntity(null, ShotFlight.class));
+        assertEquals(1, soundEvents.size());
+        assertEquals(List.of(new GameEventSounds.Sound("SELF_BANK", 0x115, new Point(5, 5))),
+                GameEventSounds.getSounds(soundEvents.getFirst(), levelData));
+    }
+
+    @Test
+    void cancellingBeforeReleaseMakesNoShotOrReleaseSound() {
+        releaseSoundEvent = 0x115;
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 249);
+        CreatureController controller = createController();
+        assertTrue(controller.castSupportSpell());
+        controller.cancelCastShot();
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+        assertTrue(shots.isEmpty());
+        assertTrue(soundEvents.isEmpty());
+    }
+
+    @Test
+    void aShotThatFliesHitsItsOwnCasterAtOnce() {
+        entityData.setComponent(us, new Health(100, 1000));
+        shot = ShotFixtures.flyingSupportShot(HEAL_SHOT_ID, Shot.ProcessType.MODIFY_HEALTH);
+
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.HEAL,
+                createShotsController(shot));
+        assertTrue(controller.castSupportSpell());
+
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+
+        // No shot is left to fly: a flying shot never hits the creature that shot it
+        assertNull(entityData.findEntity(null, ShotFlight.class));
+        assertEquals(-HEAL_AMOUNT, entityData.getComponent(us, Damage.class).damage);
+    }
+
+    @Test
+    void anInstantShotOnItsOwnCasterIsFiredLikeAnyOther() {
+        entityData.setComponent(us, new Health(100, 1000));
+        CreatureController controller = createController();
+        assertTrue(controller.castSupportSpell());
+
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+
+        assertEquals(1, firedShots.size());
+        assertEquals(us, firedShots.get(0)[5]);
+    }
+
+    @Test
+    void healsTheNearestOfThem() {
+        createFighter(KEEPER, new Vector3f(5, 0, 7.5f), 100);
+        EntityId near = createFighter(KEEPER, new Vector3f(6, 0, 5), 200);
+
+        assertTrue(createController().castSupportSpell());
+
+        assertEquals(near, getCastTarget());
+    }
+
+    @Test
+    void healsItselfToo() {
+        createFighter(KEEPER, new Vector3f(6, 0, 5), 200);
+        entityData.setComponent(us, new Health(100, 1000));
+
+        assertTrue(createController().castSupportSpell());
+
+        assertEquals(us, getCastTarget());
+    }
+
+    @Test
+    void leavesAFriendWithAQuarterOfItsHealthAlone() {
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 250);
+
+        assertFalse(createController().castSupportSpell());
+
+        assertNull(entityData.getComponent(us, CastShot.class));
+        assertNull(entityData.getComponent(spell, CreatureSpell.class).attactStartTime);
+    }
+
+    @Test
+    void healsOnlyOwnFightersInRange() {
+        createFighter(Player.GOOD_PLAYER_ID, new Vector3f(5, 0, 6), 100);
+        createFighter(KEEPER, new Vector3f(5, 0, 8.5f), 100);
+        EntityId idle = createFighter(KEEPER, new Vector3f(5, 0, 6), 100);
+        entityData.setComponent(idle, new CreatureAi(0, CreatureState.IDLE, (short) 1));
+        EntityId pitFighter = createFighter(KEEPER, new Vector3f(5, 0, 6), 100);
+        entityData.setComponent(pitFighter, new CombatPitFighter());
+
+        assertFalse(createController().castSupportSpell());
+    }
+
+    @Test
+    void waitsForTheSpellToRecharge() {
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 100);
+        CreatureController controller = createController();
+
+        assertTrue(controller.castSupportSpell());
+        gameTime += RECHARGE / 2;
+        assertFalse(controller.castSupportSpell());
+        gameTime += RECHARGE;
+        assertTrue(controller.castSupportSpell());
+
+        assertNotNull(entityData.getComponent(us, CastShot.class));
+    }
+
+    @Test
+    void attackSpellsAreNotCastOnFriends() {
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 100);
+
+        assertFalse(createController(EnumSet.of(CreatureSpellFlag.IS_ATTACKING, CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.NONE).castSupportSpell());
+    }
+
+    @Test
+    void spellsWithoutAnEffectYetAreNotCast() {
+        createFighter(KEEPER, new Vector3f(5, 0, 7), 100);
+
+        assertFalse(createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.HASTE).castSupportSpell());
+    }
+
+    @Test
+    void castsArmourOnABadlyHurtFriendWithoutArmour() {
+        EntityId friend = createFighter(KEEPER, new Vector3f(5, 0, 7), 100);
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.ARMOUR);
+
+        assertTrue(controller.castSupportSpell());
+        assertEquals(friend, getCastTarget());
+
+        entityData.setComponent(friend, new Armour(30));
+        gameTime += RECHARGE;
+        assertFalse(controller.castSupportSpell());
+    }
+
+    @Test
+    void armourWearsOff() {
+        entityData.setComponents(us, new Armour(15), new CreatureFall());
+        CreatureController controller = createController();
+
+        controller.processTick(0.25f);
+        assertEquals(15, entityData.getComponent(us, Armour.class).endTime);
+
+        gameTime = 15;
+        controller.processTick(0.25f);
+        assertNull(entityData.getComponent(us, Armour.class));
+    }
+
+    @Test
+    void castsInvulnerableOnABadlyHurtFriendWithoutIt() {
+        EntityId friend = createFighter(KEEPER, new Vector3f(5, 0, 7), 100);
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.INVULNERABLE);
+
+        assertTrue(controller.castSupportSpell());
+        assertEquals(friend, getCastTarget());
+
+        entityData.setComponent(friend, new Invulnerable(30));
+        gameTime += RECHARGE;
+        assertFalse(controller.castSupportSpell());
+    }
+
+    @Test
+    void theInvisibleShotLandsOnItsCaster() {
+
+        // The Thief's and the Rogue's Invisible, its shot flies
+        shot = ShotFixtures.flyingSupportShot(HEAL_SHOT_ID, Shot.ProcessType.INVISIBLE);
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_SELF), AlternativeShot.INVISIBLE,
+                createShotsController(shot));
+        assertTrue(controller.castSupportSpell());
+
+        gameTime += SHOT_DELAY;
+        controller.releaseCastShot();
+
+        assertEquals(gameTime + HEAL_AMOUNT, entityData.getComponent(us, Invisible.class).endTime);
+    }
+
+    @Test
+    void turnsInvisibleInAFightUntilItWearsOff() {
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_SELF), AlternativeShot.INVISIBLE);
+
+        assertTrue(controller.castSupportSpell());
+        assertEquals(us, getCastTarget());
+
+        entityData.setComponents(us, new Invisible(30), new CreatureFall(), new CreatureAi(0, CreatureState.FIGHT, (short) 1));
+        gameTime += RECHARGE;
+        assertFalse(controller.castSupportSpell());
+
+        gameTime = 30;
+        controller.processTick(0.25f);
+        assertNull(entityData.getComponent(us, Invisible.class));
+    }
+
+    @Test
+    void hitsDoAnInvulnerableCreatureNoHarmUntilItWearsOff() {
+        EntityId enemy = createFighter(Player.KEEPER2_ID, new Vector3f(5, 0, 6), 1000);
+        entityData.setComponents(enemy, new Invulnerable(15), new CreatureFall());
+        CreatureController controller = createController();
+
+        controller.setDamage(enemy, 100);
+        assertNull(entityData.getComponent(enemy, Damage.class));
+
+        gameTime = 15;
+        new CreatureController(enemy, entityData, new Creature(), null, null, stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null),
+                new HashMap<>(), null, null, null, null, null, null, null).processTick(0.25f);
+        controller.setDamage(enemy, 100);
+        assertEquals(100, entityData.getComponent(enemy, Damage.class).damage);
+    }
+
+    private EntityId getCastTarget() {
+        return entityData.getComponent(us, CastShot.class).target;
+    }
+
+    private EntityId createFighter(short ownerId, Vector3f position, int health) {
+        EntityId entity = entityData.createEntity();
+        entityData.setComponents(entity, new CreatureComponent(), new Owner(ownerId, ownerId), new Health(health, 1000),
+                new Position(0, position), new CreatureAi(0, CreatureState.FIGHT, (short) 1));
+        sensedEntities.add(entity);
+        return entity;
+    }
+
+    private CreatureController createController() {
+        return createController(EnumSet.of(CreatureSpellFlag.CREATURE, CreatureSpellFlag.CAST_ON_OTHERS), AlternativeShot.HEAL);
+    }
+
+    private CreatureController createController(EnumSet<CreatureSpellFlag> flags, AlternativeShot alternativeShot) {
+        return createController(flags, alternativeShot, stub(IShotsController.class, (name, args) -> {
+            if (name.equals("createShot")) {
+                shots.add(args);
+            } else if (name.equals("fireShot")) {
+                firedShots.add(args);
+            }
+            return null;
+        }));
+    }
+
+    /**
+     * The real shots, with the one shot there is
+     */
+    private IShotsController createShotsController(Shot shot) {
+        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getShotById" ->
+                shot;
+            case "getGameLevel" ->
+                ShotFixtures.gameLevel(4);
+            default ->
+                null;
+        });
+        return new ShotsController(kwdFile, entityData, null, () -> gameTime, null, null, null, null, null, stub(GameEventService.class, (name, args) -> null));
+    }
+
+    private CreatureController createController(EnumSet<CreatureSpellFlag> flags, AlternativeShot alternativeShot, IShotsController shotsController) {
+        toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = ShotFixtures.withSoundEvent(
+                ShotFixtures.creatureSpell(HEAL_SPELL_ID, flags, alternativeShot, HEAL_SHOT_ID, HEAL_AMOUNT), releaseSoundEvent);
+        IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null);
+        IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
+                (name, args) -> "getSensedEntities".equals(name) ? new HashSet<>(sensedEntities) : null);
+        levelData = stub(IKwdFile.class, (kwdName, kwdArgs) -> switch (kwdName) {
+                    case "getCreatureSpellById" ->
+                        creatureSpell;
+                    case "getShotById" ->
+                        shot;
+                    default ->
+                        null;
+                });
+        ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> name.equals("getLevelData") ? levelData : null);
+        PlayerService players = stub(PlayerService.class, (name, args) -> {
+            if (name.equals("sendEvent")) {
+                assertNull(entityData.getComponent(us, CastShot.class), "Only a released cast requests sound");
+                assertNull(args[7], "The release cue is positional and sent to all players");
+                soundEvents.add(new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                        (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]));
+            }
+            return null;
+        });
+        Creature caster = ShotFixtures.withShotOffset(ShotFixtures.caster(HEAL_SPELL_ID, SHOT_DELAY), forwardOffset, 0);
+        return new CreatureController(us, entityData, caster, null, null, gameTimer, new HashMap<>(), null,
+                positionLookup, null, levelInfo, null, shotsController, new ServerGameEventService(entityData, players));
+    }
+
+    @FunctionalInterface
+    private interface Answer {
+
+        Object answer(String name, Object[] args);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T stub(Class<T> type, Answer answer) {
+        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
+            Object result = answer.answer(method.getName(), args);
+            if (result == null && method.getReturnType() == boolean.class) {
+                return false;
+            }
+            return result;
+        });
+    }
+
+}
