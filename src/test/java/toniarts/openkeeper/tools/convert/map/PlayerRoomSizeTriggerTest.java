@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerControl;
@@ -184,9 +185,11 @@ class PlayerRoomSizeTriggerTest {
         }
 
         IPlayerController player(PlayerRoomControl rooms) {
+            PlayerStatsControl stats = new PlayerStatsControl();
             return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                     new Class<?>[]{IPlayerController.class}, (p, m, a) -> switch (m.getName()) {
                         case "getRoomControl" -> rooms;
+                        case "getStatsControl" -> stats;
                         default -> throw new UnsupportedOperationException(m.getName());
                     });
         }
