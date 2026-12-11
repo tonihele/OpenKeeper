@@ -215,6 +215,21 @@ public final class ShotFixtures {
         return creatureSpell;
     }
 
+    public static CreatureSpell withSoundEvent(CreatureSpell spell, int event) {
+        spell.setSoundEvent(event);
+        return spell;
+    }
+
+    public static Shot withSoundCategory(Shot shot, String category) {
+        shot.setSoundCategory(category);
+        return shot;
+    }
+
+    public static Creature withShotOffset(Creature creature, float forward, float up) {
+        creature.getSpells().getFirst().setShotOffset(0, -forward, up);
+        return creature;
+    }
+
     public static GameLevel gameLevel(int ticksPerSecond) {
         GameLevel gameLevel = new GameLevel();
         gameLevel.setTicksPerSec(ticksPerSecond);
