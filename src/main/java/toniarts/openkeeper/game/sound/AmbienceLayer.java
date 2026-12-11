@@ -200,7 +200,7 @@ final class AmbienceLayer {
                 scheduled = true;
                 nextAt = now + REPEATER_GAP_MS + delay;
             }
-            case REPEAT_LOOP_EACH -> {
+            case LOOP_EACH -> {
                 // the voice loops by itself, the layer only has to replace it if it goes away
                 scheduled = false;
                 nextAt = now;

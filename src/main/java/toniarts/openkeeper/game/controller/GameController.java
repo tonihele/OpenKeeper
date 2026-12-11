@@ -74,7 +74,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private final EntityData entityData;
     private final PlayerService playerService;
 
+    private EffectGeneratorsController effectGenerators;
     private TriggerControl triggerControl = null;
+    private PlayerTriggerLogicController playerTriggers;
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
     private GameWorldController gameWorldController;
@@ -111,6 +113,20 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         createNewGame();
     }
 
+    @Override
+    public void onEnemyBreached(short playerId) {
+        if (playerTriggers != null) {
+            playerTriggers.onEnemyBreached(playerId);
+        }
+    }
+
+    @Override
+    public void onDungeonBreached(short playerId) {
+        if (playerTriggers != null) {
+            playerTriggers.onDungeonBreached(playerId);
+        }
+    }
+
     public void createNewGame() {
         levelInfo.load();
         // The players
@@ -136,7 +152,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         // The triggers
         controllers.add(new PartyTriggerLogicController(this, levelInfo, gameTimer,
-                gameWorldController.getMapController(), gameWorldController.getCreaturesController()));
+                gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService));
         controllers.add(new CreatureTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService, entityData));
@@ -148,16 +164,21 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 playerService, entityData, gameWorldController.getDoorsController()));
         controllers.add(new ActionPointTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                positionSystem));
-        controllers.add(new PlayerTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, positionSystem));
+        playerTriggers = new PlayerTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService));
+                playerService);
+        controllers.add(playerTriggers);
         controllers.add(gameTimer);
+        effectGenerators = new EffectGeneratorsController(levelInfo.kwdFile.getThings(Thing.EffectGenerator.class),
+                gameWorldController.getMapController(), gameTimer, gameEventService);
+        controllers.add(effectGenerators);
         controllers.add(positionSystem);
+        controllers.add((IGameLogicUpdatable) navigationService);
 
         int triggerId = levelInfo.kwdFile.getGameLevel().getTriggerId();
         if (triggerId != 0) {
-            triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), triggerId);
+            triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService, triggerId);
         }
 
     }
@@ -270,18 +291,13 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     @Override
     public void processTick(float tpf) {
 
+        gameWorldController.processRoomActions();
+
         // Update time for AI
         GdxAI.getTimepiece().update(tpf);
 
         // Time limit is a special timer, it just ticks towards 0 if it is set
-        if (levelInfo.timeLimit != null) {
-            levelInfo.timeLimit -= tpf;
-
-            // We rest on zero
-            if (levelInfo.timeLimit < 0) {
-                levelInfo.timeLimit = 0f;
-            }
-        }
+        updateTimeLimit(tpf);
 
         // Advance game timers
         for (GameTimer timer : levelInfo.timers.getArray()) {
@@ -293,15 +309,58 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
 
         controllers.stream().forEach(controller -> controller.processTick(tpf));
+    }
 
-        if (levelInfo.timeLimit != null && levelInfo.timeLimit <= 0) {
-            //TODO:
-            throw new RuntimeException("Level time limit exceeded!");
+    private void updateTimeLimit(float tpf) {
+        Float previous = levelInfo.timeLimit;
+        if (previous == null) {
+            return;
         }
+
+        levelInfo.timeLimit = advanceTimeLimit(previous, tpf);
+
+        // The game itself does nothing more than note that the time is up,
+        // the level script is what loses or wins the level
+        if (isTimeLimitReached(previous, levelInfo.timeLimit)) {
+            logger.log(Level.INFO, "Level time limit reached");
+        }
+    }
+
+    /**
+     * Counts the level time limit down. It rests on zero
+     *
+     * @param timeLimit the time left
+     * @param tpf the time passed
+     * @return the time left now
+     */
+    static float advanceTimeLimit(float timeLimit, float tpf) {
+        return Math.max(timeLimit - tpf, 0f);
+    }
+
+    /**
+     * Tells if the level time limit ran out just now
+     *
+     * @param previous the time left before
+     * @param current the time left now
+     * @return true on the tick the time ran out, false before and after
+     */
+    static boolean isTimeLimitReached(float previous, float current) {
+        return previous > 0f && current <= 0f;
+    }
+
+    @Override
+    public void setEffectGeneratorEnabled(short generatorId, boolean enabled) {
+        effectGenerators.setEnabled(generatorId, enabled);
     }
 
     @Override
     public void endGame(short playerId, boolean win) {
+
+        // A player's game ends only once, the first result stands
+        Keeper keeper = levelInfo.getPlayer(playerId);
+        if (keeper != null && !keeper.claimResult()) {
+            return;
+        }
 
         // Determine what happens to the game & players
         gameResult = new GameResult();
@@ -396,6 +455,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void stop() {
+        gameWorldController.clearRoomActions();
         controllers.stream().forEach(IGameLogicUpdatable::stop);
         controllers.clear();
     }
@@ -434,6 +494,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private final SafeArrayList<GameTimer> timers = new SafeArrayList<>(GameTimer.class, LEVEL_TIMER_MAX_COUNT);
         private final Map<Integer, ActionPoint> actionPointsById = new HashMap<>();
         private final List<ActionPoint> actionPoints = new ArrayList<>();
+        private boolean creatureMoodsEnabled = false;
+        private boolean systemMessagesEnabled = false;
+        private boolean timerSpeechEnabled = false;
 
         public LevelInfo(IKwdFile kwdFile) {
             this.kwdFile = kwdFile;
@@ -513,6 +576,36 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         @Override
         public List<ActionPoint> getActionPoints() {
             return actionPoints;
+        }
+
+        @Override
+        public boolean isCreatureMoodsEnabled() {
+            return creatureMoodsEnabled;
+        }
+
+        @Override
+        public void setCreatureMoodsEnabled(boolean enabled) {
+            this.creatureMoodsEnabled = enabled;
+        }
+
+        @Override
+        public boolean isSystemMessagesEnabled() {
+            return systemMessagesEnabled;
+        }
+
+        @Override
+        public void setSystemMessagesEnabled(boolean enabled) {
+            this.systemMessagesEnabled = enabled;
+        }
+
+        @Override
+        public boolean isTimerSpeechEnabled() {
+            return timerSpeechEnabled;
+        }
+
+        @Override
+        public void setTimerSpeechEnabled(boolean enabled) {
+            this.timerSpeechEnabled = enabled;
         }
 
         @Override
