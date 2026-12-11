@@ -175,6 +175,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Node rootNode;
     private final IMapDataInformation<? extends IMapTileInformation> mapData;
     private final IFogOfWarInformation fogOfWarInformation;
+    private boolean unfinishedExtras;
 
     private final TextParser textParser;
     private final Node root;
@@ -283,6 +284,16 @@ public class PlayerEntityViewState extends AbstractAppState {
         burningSounds = new BurningSoundState(kwdFile, entityData, fogOfWarInformation);
         shotSounds = new ShotSoundState(kwdFile, entityData, fogOfWarInformation);
         shotModelContainer = new ShotModelContainer(entityData);
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     @Override
@@ -940,6 +951,22 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
     }
 
+    private void showPossessionEffect(GameEvent event) {
+        if (!isInitialized() || event.entity == null) {
+            return;
+        }
+        Shot shot = kwdFile.getShotById((short) event.subjectId);
+        if (shot == null || shot.getProcessType() != Shot.ProcessType.POSSESS_CREATURE) {
+            return;
+        }
+        // Instant possession shots have no ShotViewState. Use the client model, since
+        // client entity data does not support individual component lookups.
+        Spatial creature = getEntitySpatial(event.entity);
+        if (creature != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(creature.getLocalTranslation()))) {
+            playShotEffects(shot, creature.getLocalTranslation());
+        }
+    }
+
     private void onGameEvent(EventType<GameEvent> type, GameEvent event) {
         if (event.type == GameEventType.CREATURE_LEVEL_UP && event.entity != null) {
 
@@ -949,6 +976,8 @@ public class PlayerEntityViewState extends AbstractAppState {
             stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
+        } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
+            stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
         }
     }
 
