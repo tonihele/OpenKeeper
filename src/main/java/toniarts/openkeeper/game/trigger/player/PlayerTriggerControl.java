@@ -207,6 +207,10 @@ public class PlayerTriggerControl extends TriggerControl {
                 return compare(trigger, creaturesController.getAngryCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
                         trigger.getUserData("value", int.class));
 
+            case PLAYER_CREATURES_AT_LEVEL:
+                return compare(trigger, creaturesController.getCreatureCountAtLevel(playerId, trigger.getUserData("level", short.class)),
+                        trigger.getUserData("value", int.class));
+
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
                 return getPlayer().isKilledBy(trigger.getUserData("playerId", short.class));
@@ -282,7 +286,7 @@ public class PlayerTriggerControl extends TriggerControl {
 
         // STUB: creatures by level / in the dying state / the size of the current creature group
         putStub(result, "The player creature control only keeps the creature IDs by type, going through them for these needs the creature controller of every one of them",
-                TriggerGeneric.TargetType.PLAYER_CREATURES_AT_LEVEL, TriggerGeneric.TargetType.PLAYER_CREATURES_DYING,
+                TriggerGeneric.TargetType.PLAYER_CREATURES_DYING,
                 TriggerGeneric.TargetType.PLAYER_CREATURES_GROUPED);
         return result;
     }
