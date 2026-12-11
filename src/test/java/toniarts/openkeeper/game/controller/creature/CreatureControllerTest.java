@@ -721,6 +721,7 @@ class CreatureControllerTest {
             f.data.setComponent(hero, new AttackTarget(f.entity));
             f.controller.shouldFleeOrAttack();
             assertEquals(CreatureState.FLEE, f.state());
+            assertEquals(List.of(GameEventType.CREATURE_FLED), f.events);
             // 2 tiles either way of (4, 5), a tile down and right of the heart's centre
             assertTrue(Set.of(new Point(6, 7), new Point(2, 7), new Point(6, 3), new Point(2, 3))
                     .contains(f.data.getComponent(f.entity, Navigation.class).target));
@@ -730,6 +731,7 @@ class CreatureControllerTest {
             f.controller.getStateMachine().update();
             assertEquals(CreatureState.FLEE, f.state());
             assertNotNull(f.data.getComponent(f.entity, Navigation.class));
+            assertEquals(List.of(GameEventType.CREATURE_FLED, GameEventType.CREATURE_FLED), f.events);
 
             // The enemy has turned to someone else
             f.data.setComponent(hero, new AttackTarget(f.data.createEntity()));
@@ -816,6 +818,7 @@ class CreatureControllerTest {
             assertFalse(f.controller.shouldFleeOrAttack());
             assertNull(f.state());
             assertNull(f.data.getComponent(f.entity, Navigation.class));
+            assertTrue(f.events.isEmpty());
 
             // Already withdrawing, it goes back to work once it stops
             f.walkable = tile -> true;
