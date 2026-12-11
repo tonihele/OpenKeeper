@@ -21,16 +21,20 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.HealthGain;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
-import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.trap.ITrapController;
 import toniarts.openkeeper.game.controller.trap.TrapController;
+import toniarts.openkeeper.game.listener.MapListener;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Trap;
@@ -45,7 +49,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
-public final class TrapsController implements ITrapsController {
+public final class TrapsController implements ITrapsController, MapListener {
     
     private static final Logger logger = System.getLogger(TrapsController.class.getName());
 
@@ -125,9 +129,15 @@ public final class TrapsController implements ITrapsController {
     private void setArmed(EntityId entity, Trap trap) {
         entityData.setComponent(entity, new Health(trap.getHealth(), trap.getHealth()));
 
-        // Regeneration
+        // A trap heals itself every second, wherever it stands
         if (trap.getHealthGain() > 0) {
-            entityData.setComponent(entity, new Regeneration(trap.getHealthGain(), null));
+            entityData.setComponent(entity, new HealthGain(trap.getHealthGain(), null));
+        }
+
+        // An armed trap costs its owner mana every second, whether it needs mana to fire or not (DKII.EXE 0x4A96D0,
+        // 0x4C1B60). The upkeep goes with the trap entity
+        if (trap.getManaUsage() > 0) {
+            entityData.setComponent(entity, new Mana(-trap.getManaUsage()));
         }
     }
 
@@ -159,6 +169,50 @@ public final class TrapsController implements ITrapsController {
     @Override
     public boolean isValidEntity(EntityId entityId) {
         return entityData.getComponent(entityId, TrapComponent.class) != null;
+    }
+
+    /**
+     * A trap, armed or a blueprint, stands only on a tile of its keeper. On a
+     * tile that changes keeper it is gone, and nothing is left of it, no crate
+     * and no gold (DKII.EXE trap tick 0x4A84E0)
+     *
+     * @param updatedTiles the tiles that changed
+     */
+    @Override
+    public void onTilesChange(List<Point> updatedTiles) {
+        for (Point tile : updatedTiles) {
+            IMapTileInformation mapTile = gameController.getGameWorldController().getMapController().getMapData().getTile(tile);
+            for (EntityId entity : gameController.getEntityLookupService().getEntitiesInLocation(tile)) {
+                if (isValidEntity(entity) && mapTile.getOwnerId() != entityData.getComponent(entity, Owner.class).ownerId) {
+                    entityData.removeEntity(entity);
+                }
+            }
+        }
+    }
+
+    @Override
+    public void onTileFlash(List<Point> points, boolean enabled, short keeperId) {
+        // Not interested
+    }
+
+    @Override
+    public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
+        // Not interested
+    }
+
+    @Override
+    public void onFogOfWarDisabled(short keeperId) {
+        // Not interested
+    }
+
+    @Override
+    public void onFogOfWarReset(short keeperId) {
+        // Not interested
+    }
+
+    @Override
+    public void onSightOfEvil(Point centre, int radius, int durationTicks, short keeperId) {
+        // Not interested
     }
 
 }
