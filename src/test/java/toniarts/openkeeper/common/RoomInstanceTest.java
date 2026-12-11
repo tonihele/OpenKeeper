@@ -21,15 +21,18 @@ import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The reference tile DK II keeps for each room.
+ * The reference tile DK II keeps for each room, and its furniture chessboard.
  */
 class RoomInstanceTest {
 
     private static final short TREASURY = 1;
     private static final short PORTAL = 3;
     private static final short DUNGEON_HEART = 5;
+    private static final short GUARD_ROOM = 9;
     private static final short HERO_GATE = 18;
 
     @Test
@@ -65,6 +68,21 @@ class RoomInstanceTest {
         room.addCoordinate(new Point(12, 5));
 
         assertEquals(new Point(10, 7), room.getReferenceTile());
+    }
+
+    @Test
+    void theFurnitureChessboardStartsOnTheInsideTileWithTheSmallestX() {
+
+        // A 3x3 room always gets furniture on its middle tile, whatever the parity of x + y
+        assertTrue(createRoom(GUARD_ROOM, 10, 10, 12, 12).isOnFurnitureChessboard(new Point(11, 11)));
+        assertTrue(createRoom(GUARD_ROOM, 10, 11, 12, 13).isOnFurnitureChessboard(new Point(11, 12)));
+
+        // 5x5 at (1, 0): the inside tiles start at (2, 1), x + y odd, side by side tiles never both qualify
+        RoomInstance room = createRoom(GUARD_ROOM, 1, 0, 5, 4);
+        assertTrue(room.isOnFurnitureChessboard(new Point(2, 1)));
+        assertFalse(room.isOnFurnitureChessboard(new Point(3, 1)));
+        assertFalse(room.isOnFurnitureChessboard(new Point(2, 2)));
+        assertTrue(room.isOnFurnitureChessboard(new Point(3, 2)));
     }
 
     private static RoomInstance createRoom(short roomId, int x1, int y1, int x2, int y2) {

@@ -122,6 +122,40 @@ public final class RoomInstance extends EntityInstance<Room> {
     }
 
     /**
+     * Is the tile on the furniture chessboard of a Guard Room, Workshop or
+     * Casino (DK II 0x454110). Its x + y has to have the same parity as the
+     * room's inside tile with the smallest x, the top one of those
+     * (0x4EF5E0), so that tile always gets furniture. An inside tile has all
+     * eight neighbours in the room, the caller checks that for the tile.
+     *
+     * @param p the map tile
+     * @return true if furniture may stand on the tile
+     */
+    public boolean isOnFurnitureChessboard(Point p) {
+        Point anchor = null;
+        for (Point tile : getCoordinates()) {
+            if ((anchor == null || tile.x < anchor.x) && isInsideTile(tile)) {
+                anchor = tile;
+            }
+        }
+        int parity = anchor == null ? 0 : (anchor.x + anchor.y) & 1;
+
+        return ((p.x + p.y + parity) & 1) == 0;
+    }
+
+    private boolean isInsideTile(Point p) {
+        for (int x = p.x - 1; x <= p.x + 1; x++) {
+            for (int y = p.y - 1; y <= p.y + 1; y++) {
+                if (!hasCoordinate(new Point(x, y))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Get the tile DK II keeps for a room (0x4E4590, worked out again
      * whenever the room changes). Its computer players drop creatures on it
      * and measure from it. A Portal takes the tile one in diagonally from

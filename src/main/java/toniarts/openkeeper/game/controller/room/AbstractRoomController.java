@@ -98,7 +98,12 @@ public abstract class AbstractRoomController extends AbstractRoomInformation imp
         /**
          * No touching!
          */
-        ISOLATED;
+        ISOLATED,
+        /**
+         * Inside tiles on a chessboard pattern of absolute tile coordinates
+         * (DK II 0x454110, Guard Room, Workshop and Casino)
+         */
+        CHESSBOARD_INSIDE;
     }
 
     private static final float WALL_OBJECT_DISTANCE = 0x700 / 4096f;
@@ -218,6 +223,10 @@ public abstract class AbstractRoomController extends AbstractRoomInformation imp
                         NW = hasSameTile(objectMap, x - 1, y - 1);
                         if (getRoomObjectLayout() == RoomObjectLayout.ALLOW_DIAGONAL_NEIGHBOUR_ONLY
                                 && (N || E || S || W)) {
+                            continue;
+                        }
+                        if (getRoomObjectLayout() == RoomObjectLayout.CHESSBOARD_INSIDE
+                                && !roomInstance.isOnFurnitureChessboard(new Point(start.x + x, start.y + y))) {
                             continue;
                         }
                         if (getRoomObjectLayout() == RoomObjectLayout.ISOLATED
