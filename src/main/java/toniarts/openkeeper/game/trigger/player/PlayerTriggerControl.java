@@ -28,6 +28,7 @@ import java.util.function.Consumer;
 import java.util.function.Predicate;
 import java.util.function.ToIntBiFunction;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.ITrapsController.TrapCountMode;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -194,6 +195,24 @@ public class PlayerTriggerControl extends TriggerControl {
         }
 
         switch (targetType) {
+            case PLAYER_TRAPS: {
+                short trapId = trigger.getUserData("targetId", short.class);
+                if (trigger.getComparison() == TriggerGeneric.ComparisonType.NONE) {
+                    return getPlayerController(playerId).getTrapControl().getTypes().entrySet().stream()
+                            .anyMatch(entry -> (trapId == 0 || entry.getKey().getTrapId() == trapId)
+                            && entry.getValue().isDiscovered());
+                }
+                short trapFlags = trigger.getUserData("flag", short.class);
+                TrapCountMode mode = (trapFlags & 8) != 0 ? TrapCountMode.BLUEPRINTS
+                        : (trapFlags & 16) != 0 ? TrapCountMode.BUILT : TrapCountMode.ALL;
+                // Native filtered modes count all trap types, ignoring the authored selector.
+                int target = gameController.getGameWorldController().getTrapsController()
+                        .getTrapCount(playerId, mode == TrapCountMode.ALL ? trapId : 0, mode);
+                // The native evaluator always uses the fixed numeric operand.
+                int value = trigger.getUserData("value", int.class);
+                return compare(trigger, target, value);
+            }
+
             case PLAYER_KEEPER_SPELL: {
 
                 // Is the spell available. Nothing is compared here, the original ignores the flag
@@ -276,9 +295,8 @@ public class PlayerTriggerControl extends TriggerControl {
         putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
                 TriggerGeneric.TargetType.PLAYER_CREATURES_KILLED, TriggerGeneric.TargetType.PLAYER_KILLS_CREATURES);
 
-        // STUB: owned doors / traps by type, blueprints and built ones separately
-        putStub(result, "The door and trap controls only know the availability, their count is a constant 0 and nothing tells blueprints from built",
-                TriggerGeneric.TargetType.PLAYER_DOORS, TriggerGeneric.TargetType.PLAYER_TRAPS);
+        // STUB: owned doors by type, blueprints and built ones separately
+        result.put(TriggerGeneric.TargetType.PLAYER_DOORS, "The door control keeps availability only");
 
         // STUB: creatures by level / in the dying state / the size of the current creature group
         putStub(result, "The player creature control only keeps the creature IDs by type, going through them for these needs the creature controller of every one of them",
