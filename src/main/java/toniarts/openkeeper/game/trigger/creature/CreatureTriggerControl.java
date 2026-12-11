@@ -130,6 +130,23 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         }
     }
 
+    /**
+     * A creature's tree lives with the creature. DK II walks it from the
+     * creature's own update (0x488930), so once the creature is gone nothing
+     * in its tree is evaluated or run any more. The death itself is still
+     * raised, see {@link #pollEvents()}.
+     */
+    @Override
+    protected void updateControl(float tpf) {
+        if (!isArmed()) {
+            return;
+        }
+        pollEvents();
+        if (!instanceControl.isDead()) {
+            walk(root, getRootRepeat());
+        }
+    }
+
     @Override
     protected void pollEvents() {
         super.pollEvents();
