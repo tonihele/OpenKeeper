@@ -45,6 +45,7 @@ import toniarts.openkeeper.utils.Point;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
@@ -54,6 +55,8 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.controller.DoorPlacementValidator;
+import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.KeeperSpellCastValidator;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
@@ -70,6 +73,7 @@ import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.PlayerScreenController;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.gui.CursorFactory;
+import toniarts.openkeeper.gui.nifty.MapHoverHint;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -81,6 +85,7 @@ import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
+import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
@@ -103,6 +108,21 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
     private static final float CURSOR_UPDATE_INTERVAL = 0.25f;
 
+    /**
+     * The status texts DK II shows for these room types (by room ID) instead
+     * of the tooltip texts the room data has
+     */
+    private static final Map<Short, String> ROOM_STATUS_TEXT_IDS = Map.of(
+            (short) 1, "2581", // Treasury
+            (short) 4, "2580", // Hatchery
+            (short) 6, "2582", // Library
+            (short) 7, "2583", // Training Room
+            (short) 9, "2585", // Guard Room
+            (short) 10, "2584", // Workshop
+            (short) 11, "2586", // Prison
+            (short) 14, "2587", // Graveyard
+            (short) 15, "2781"); // Casino
+
     private Main app;
     private GameClientState gameClientState;
     private AssetManager assetManager;
@@ -115,6 +135,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private final EntitySet constructionBlockingObjects;
     private final EntitySet constructionBlockingDoors;
     private final EntitySet constructionBlockingTraps;
+    private final ConstructionBlockingTiles constructionBlockingTiles = new ConstructionBlockingTiles();
     private final IMapInformation mapInformation;
     private final TextParser textParser;
     private SelectionHandler selectionHandler;
@@ -143,6 +164,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private final Set<Integer> keys = new HashSet<>();
     private IEntityViewControl interactiveControl;
     private Label tooltip;
+    private MapHoverHint fogHint;
     private KeeperHandState keeperHandState;
     private PlayerEntityViewState playerEntityViewState;
 
@@ -152,8 +174,11 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         this.kwdFile = kwdFile;
         this.entityData = entityData;
         constructionBlockingObjects = entityData.getEntities(ObjectComponent.class, Position.class);
-        constructionBlockingDoors = entityData.getEntities(DoorComponent.class, Position.class);
+        constructionBlockingDoors = entityData.getEntities(DoorComponent.class, Position.class, Owner.class);
         constructionBlockingTraps = entityData.getEntities(TrapComponent.class, Position.class, Owner.class);
+        constructionBlockingTiles.addAll(constructionBlockingObjects, this::isConstructionBlockingObject);
+        constructionBlockingTiles.addAll(constructionBlockingDoors, entity -> true);
+        constructionBlockingTiles.addAll(constructionBlockingTraps, entity -> true);
         this.mapInformation = mapInformation;
         this.textParser = textParser;
 
@@ -173,6 +198,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         PlayerScreenController psc = this.stateManager.getState(PlayerState.class).getScreen();
         this.view = psc.getGuiConstraint();
         this.tooltip = psc.getTooltip();
+        fogHint = new MapHoverHint(view, Utils.getMainTextResourceBundle().getString("348"));
 
         // Init the keeper hand
         keeperHandState = new InteractionKeeperHandState();
@@ -195,6 +221,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        if (!enabled && fogHint != null) {
+            fogHint.clear();
+        }
 
         if (enabled && !inputListenerAdded) {
             app.getInputManager().addRawInputListener(inputListener);
@@ -218,6 +247,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     @Override
     public void cleanup() {
         cancelTagSelection();
+        fogHint.clear();
         playerEntityViewState = null;
         this.stateManager.detach(keeperHandState);
         keeperHandState = null;
@@ -244,9 +274,15 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             return;
         }
 
-        constructionBlockingObjects.applyChanges();
-        constructionBlockingDoors.applyChanges();
-        constructionBlockingTraps.applyChanges();
+        if (constructionBlockingObjects.applyChanges()) {
+            constructionBlockingTiles.applyChanges(constructionBlockingObjects, this::isConstructionBlockingObject);
+        }
+        if (constructionBlockingDoors.applyChanges()) {
+            constructionBlockingTiles.applyChanges(constructionBlockingDoors, entity -> true);
+        }
+        if (constructionBlockingTraps.applyChanges()) {
+            constructionBlockingTiles.applyChanges(constructionBlockingTraps, entity -> true);
+        }
 
         boolean pointedTileChanged = selectionHandler.update(mousePosition);
         if (pointedTileChanged && tagSelection != null && selectionHandler.isActive()) {
@@ -254,7 +290,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         cursorIcon.update(mousePosition, interactionState.getType(), isOnMap && !isOnGui,
                 selectionHandler.getSelectionColor() != SelectionHandler.ColorIndicator.RED, cursorPrice);
-        if (isOnMap && !isOnGui && !isTaggable) {
+        if (isOnMap && !isOnGui && !isTaggable && !isPointedTileUnexplored()) {
             updateInteractiveObjectOnCursor();
         }
         updateCursorLight();
@@ -277,6 +313,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             updateStateFlags();
             timeFromLastUpdate = 0;
         }
+        fogHint.update(isPointedTileUnexplored(), tpf);
     }
 
     @Override
@@ -368,13 +405,15 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             changed = true;
         }
 
-        if (changed) {
+        // Spell validity also depends on the pointed tile, mana and target state,
+        // which can change without any of the general interaction flags changing.
+        if (changed || interactionState.getType() == Type.SPELL) {
             updateCursor();
         }
     }
 
     private boolean isInteractable() {
-        if (isOnGui || !isOnMap || isTaggable) {
+        if (isOnGui || !isOnMap || isTaggable || isPointedTileUnexplored()) {
             setInteractiveControl(null);
         }
 
@@ -408,6 +447,15 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                 || interactiveControl.isInteractable(player.getPlayerId()));
     }
 
+    private boolean isPointedTileUnexplored() {
+        if (isOnGui || !isOnMap) {
+            return false;
+        }
+        IFogOfWarInformation fog = gameClientState.getFogOfWarInformation();
+        Point p = selectionHandler.getPointedTileIndex();
+        return fog != null && mapInformation.getMapData().getTile(p) != null && !fog.isExplored(p);
+    }
+
     private String getTileTooltip(Point p) {
         IMapTileInformation tile = mapInformation.getMapData().getTile(p);
         if (tile == null) {
@@ -425,11 +473,12 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
 
         // Text 0 is "Jelly", the terrains that have it have no tooltip
-        if (terrain.getTooltipStringId() == 0) {
+        int textId = textParser.getMapTileTextParser().getTooltipTextId(tile, terrain, player.getPlayerId());
+        if (textId == 0) {
             return "";
         }
 
-        return textParser.getMapTileTextParser().parseText(Utils.getMainTextResourceBundle().getString(Integer.toString(terrain.getTooltipStringId())), tile);
+        return textParser.getMapTileTextParser().parseText(Utils.getMainTextResourceBundle().getString(Integer.toString(textId)), tile);
     }
 
     private String getRoomTooltip(IMapTileInformation tile, Terrain terrain) {
@@ -437,9 +486,14 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             return Utils.getMainTextResourceBundle().getString("2471");
         }
 
-        // Override dungeon heart JELLY text
+        // Override dungeon heart JELLY text and the portal text, DK II ignores the stored ids
         Room room = kwdFile.getRoomByTerrain(terrain.getTerrainId());
-        String bundleKey = kwdFile.getDungeonHeart() == room ? "2579" : Integer.toString(room.getTooltipStringId());
+        String bundleKey = ROOM_STATUS_TEXT_IDS.getOrDefault(room.getRoomId(), Integer.toString(room.getTooltipStringId()));
+        if (kwdFile.getDungeonHeart() == room) {
+            bundleKey = "2579";
+        } else if (kwdFile.getPortal() == room) {
+            bundleKey = "2790";
+        }
 
         return textParser.getRoomTextParser().parseText(Utils.getMainTextResourceBundle().getString(bundleKey),
                 tile.getRoomId(), gameClientState.getPlayer(tile.getOwnerId()));
@@ -478,17 +532,29 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
         // See the results so we see what is going on
         Node object;
+        IEntityViewControl hit = null;
         for (int i = 0; i < results.size(); i++) {
 
             // TODO: Now just creature control, but all interaction objects
             object = results.getCollision(i).getGeometry().getParent().getParent();
             IEntityViewControl control = object.getControl(IEntityViewControl.class);
             if (control != null) {
-                setInteractiveControl(control);
-                return;
+
+                // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
+                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(object);
+                hit = victim != null ? victim : control;
+                break;
             }
         }
-        setInteractiveControl(null);
+
+        // And so does the tile of the device, the cursor anywhere on it picks the victim
+        if (!(hit instanceof CreatureViewControl)) {
+            IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(selectionHandler.getPointedTileIndex());
+            if (victim != null) {
+                hit = victim;
+            }
+        }
+        setInteractiveControl(hit);
     }
 
     private void setInteractiveControl(IEntityViewControl interactiveControl) {
@@ -678,6 +744,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
             timeFromLastUpdate = 0;
             updateStateFlags();
+            fogHint.update(isPointedTileUnexplored(), 0f);
             //updateCursor();
         }
 
@@ -722,7 +789,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     gameClientState.getGameClientService().placeTrap((short) interactionState.getItemId(), p);
                 }
             } else if (interactionState.getType() == Type.DOOR) {
-                //TODO put door
+                Point p = selectionHandler.getPointedTileIndex();
+                if (isDoorPlacementValid(p)) {
+                    gameClientState.getGameClientService().placeDoor((short) interactionState.getItemId(), p);
+                }
             } else if (interactionState.getType() == Type.NONE
                     && interactiveControl != null && !keeperHandState.isFull()
                     && interactiveControl.isPickable(player.getPlayerId())) {
@@ -771,16 +841,16 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                 gameClientState.commitTagPreview();
                 tagSelection = null;
             } else if (interactionState.getType() == Type.ROOM
-                    && RoomPlacementValidator.validate(kwdFile, mapInformation, getConstructionBlockingTiles(),
+                    && RoomPlacementValidator.validate(kwdFile, mapInformation, constructionBlockingTiles,
                             selectionArea.getRealStart(), selectionArea.getRealEnd(), player.getPlayerId(),
                             (short) interactionState.getItemId(),
                             gameClientState.getPlayer(player.getPlayerId()).getGold()).isValid()) {
                 gameClientState.getGameClientService().build(selectionArea.getRealStart(), selectionArea.getRealEnd(), (short) interactionState.getItemId());
             } else if (interactionState.getType() == Type.SELL) {
 
-                // Started on a trap: sell just that one, a trap is never sold together with rooms
+                // Started on a trap or a door: sell just that one, they are never sold together with rooms
                 Point realStart = WorldUtils.vectorToPoint(selectionArea.getRealStart());
-                if (hasSellableTrap(realStart)) {
+                if (hasSellableTrap(realStart) || hasSellableDoor(realStart)) {
                     Vector2f tile = WorldUtils.pointToVector2f(realStart);
                     gameClientState.getGameClientService().sell(tile, tile);
                 } else {
@@ -807,7 +877,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                 IEntityViewControl entityViewControl = keeperHandState.getItem();
                 if (entityViewControl != null) {
                     IMapTileInformation mapTile = gameClientState.getMapClientService().getMapData().getTile(p);
-                    if (entityViewControl.getDroppableStatus(mapTile, gameClientState.getMapClientService().getTerrain(mapTile), player.getPlayerId()) != IEntityViewControl.DroppableStatus.NOT_DROPPABLE) {
+                    if (mapTile != null && !isDropBlocked(entityViewControl, p)
+                            && entityViewControl.getDroppableStatus(mapTile, gameClientState.getMapClientService().getTerrain(mapTile), player.getPlayerId()) != IEntityViewControl.DroppableStatus.NOT_DROPPABLE) {
                         gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p, selectionHandler.getActualPointedPosition(), interactiveControl != null ? interactiveControl.getEntityId() : null);
 
                         // Show the hand letting go of it, the updateCursor() call below picks it up
@@ -861,11 +932,14 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         public void onKeyEvent(KeyInputEvent evt) {
             updateModifierKeys(evt);
 
-            if (evt.isPressed()) {
-                handleKeyPress(evt);
+            // Typing in the debug console mustn't work the keys, a "g" would hide the HUD
+            ConsoleState console = stateManager.getState(ConsoleState.class);
+            if (!evt.isPressed() || (console != null && console.isEnabled())) {
+                return;
             }
 
-            if (evt.isPressed() && evt.getKeyCode() == (int) Settings.Setting.TOGGLE_GUI.getDefaultValue()) {
+            handleKeyPress(evt);
+            if (evt.getKeyCode() == (int) Settings.Setting.TOGGLE_GUI.getDefaultValue()) {
                 stateManager.getState(PlayerState.class).getScreen().toggleGui();
             }
         }
@@ -946,23 +1020,18 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         int manaCost = stateManager.getState(PlayerState.class).getScreen().getSpellManaCost(keeperSpell);
         Creature creature = object != null && object.getDataObject() instanceof Creature targetCreature ? targetCreature : null;
         Short owner = object != null ? object.getControlId() : null;
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, manaCost);
-    }
-
-    private Set<Point> getConstructionBlockingTiles() {
-        Set<Point> blockedTiles = new HashSet<>();
-        addConstructionBlockingTiles(blockedTiles, constructionBlockingObjects, this::isConstructionBlockingObject);
-        addConstructionBlockingTiles(blockedTiles, constructionBlockingDoors, entity -> true);
-        addConstructionBlockingTiles(blockedTiles, constructionBlockingTraps, entity -> true);
-        return blockedTiles;
+        boolean chicken = object instanceof CreatureViewControl creatureControl && creatureControl.isChicken();
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, chicken, manaCost);
     }
 
     private boolean isTrapPlacementValid(Point tile) {
         Set<Point> occupiedTiles = new HashSet<>();
         addConstructionBlockingTiles(occupiedTiles, constructionBlockingDoors, entity -> true);
         addConstructionBlockingTiles(occupiedTiles, constructionBlockingTraps, entity -> true);
+        boolean hasWorkshop = gameClientState.getRoomsInformation()
+                .getRoomCount(player.getPlayerId(), TrapPlacementValidator.WORKSHOP_ROOM_ID) > 0;
         return TrapPlacementValidator.validate(mapInformation, occupiedTiles, tile, player.getPlayerId(),
-                kwdFile.getTrapById(interactionState.getItemId()),
+                kwdFile.getTrapById(interactionState.getItemId()), hasWorkshop,
                 gameClientState.getPlayer(player.getPlayerId()).getGold()) == TrapPlacementValidator.Failure.NONE;
     }
 
@@ -970,6 +1039,35 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         for (Entity trap : constructionBlockingTraps) {
             if (TrapSellRules.isSellable(trap.get(Owner.class).ownerId, player.getPlayerId())
                     && WorldUtils.vectorToPoint(trap.get(Position.class).position).equals(tile)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isDropBlocked(IEntityViewControl item, Point tile) {
+        Set<Point> doorTiles = new HashSet<>();
+        addConstructionBlockingTiles(doorTiles, constructionBlockingDoors, door -> !door.get(DoorComponent.class).blueprint);
+        return DropValidator.isBlocked(kwdFile, mapInformation.getMapData(), doorTiles, tile,
+                item.getDataObject() instanceof Creature creature && !creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
+    }
+
+    private boolean isDoorPlacementValid(Point tile) {
+        Set<Point> occupiedTiles = new HashSet<>();
+        addConstructionBlockingTiles(occupiedTiles, constructionBlockingDoors, entity -> true);
+        addConstructionBlockingTiles(occupiedTiles, constructionBlockingTraps, entity -> true);
+        return DoorPlacementValidator.validate(mapInformation, occupiedTiles, tile, player.getPlayerId(),
+                kwdFile.getDoorById(interactionState.getItemId()),
+                gameClientState.getPlayer(player.getPlayerId()).getGold()) == DoorPlacementValidator.Failure.NONE;
+    }
+
+    /**
+     * A keeper sells its own doors, built or blueprints
+     */
+    private boolean hasSellableDoor(Point tile) {
+        for (Entity door : constructionBlockingDoors) {
+            if (door.get(Owner.class).ownerId == player.getPlayerId()
+                    && WorldUtils.vectorToPoint(door.get(Position.class).position).equals(tile)) {
                 return true;
             }
         }
@@ -1099,11 +1197,15 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                 return getDropColor(point);
             }
             if (interactionState.getType() == Type.SELL) {
-                return gameClientState.getMapClientService().isSellable(point, player.getPlayerId()) || hasSellableTrap(point)
+                return gameClientState.getMapClientService().isSellable(point, player.getPlayerId())
+                        || hasSellableTrap(point) || hasSellableDoor(point)
                         ? ColorIndicator.BLUE : ColorIndicator.RED;
             }
             if (interactionState.getType() == Type.TRAP) {
                 return isTrapPlacementValid(point) ? ColorIndicator.BLUE : ColorIndicator.RED;
+            }
+            if (interactionState.getType() == Type.DOOR) {
+                return isDoorPlacementValid(point) ? ColorIndicator.BLUE : ColorIndicator.RED;
             }
             if (isInvalidRoomSelection(point)) {
                 return ColorIndicator.RED;
@@ -1113,7 +1215,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
         private ColorIndicator getDropColor(Point point) {
             IMapTileInformation tile = gameClientState.getMapClientService().getMapData().getTile(point);
-            if (tile == null) {
+            if (tile == null || isDropBlocked(keeperHandState.getItem(), point)) {
                 return ColorIndicator.RED;
             }
             IEntityViewControl.DroppableStatus status = keeperHandState.getItem().getDroppableStatus(
@@ -1144,7 +1246,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         private long getRoomCost() {
             SelectionArea area = getSelectionArea();
             RoomPlacementValidator.Result result = RoomPlacementValidator.validate(kwdFile, mapInformation,
-                    getConstructionBlockingTiles(), area.getRealStart(), area.getRealEnd(), player.getPlayerId(),
+                    constructionBlockingTiles, area.getRealStart(), area.getRealEnd(), player.getPlayerId(),
                     (short) interactionState.getItemId(), Integer.MAX_VALUE);
             if (!result.isValid()) {
                 return 0;

@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -78,6 +79,8 @@ class PossessedAttackTest {
     private EntityData entityData;
     private Map<Point, Terrain> terrain;
     private List<Point> dugTiles;
+    private List<GameEventType> emittedEvents;
+    private int tileGold;
     private Map<Variable.CreatureStats.StatType, Variable.CreatureFirstPerson> firstPersonStats;
     private Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private double gameTime;
@@ -88,6 +91,7 @@ class PossessedAttackTest {
         entityData = new DefaultEntityData();
         terrain = new HashMap<>();
         dugTiles = new ArrayList<>();
+        emittedEvents = new ArrayList<>();
         firstPersonStats = new HashMap<>();
         gameSettings = new HashMap<>();
         gameTime = 10;
@@ -126,8 +130,9 @@ class PossessedAttackTest {
         EntityId enemy = createCreature(HERO, new Vector3f(5, 0, 5.8f));
         CreatureController controller = createController();
 
+        // 1.25 x the recharge, divided by the 0.8 work modifier as for every attack (0x48C9B0)
         controller.executePossessedAttack();
-        gameTime += RECHARGE;
+        gameTime += RECHARGE * 1.5f;
         controller.executePossessedAttack();
         assertEquals(DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
 
@@ -145,7 +150,7 @@ class PossessedAttackTest {
         CreatureController controller = createController();
 
         controller.executePossessedAttack();
-        gameTime += RECHARGE / 2;
+        gameTime += RECHARGE * 0.75f;
         controller.executePossessedAttack();
 
         assertEquals(2 * DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
@@ -207,8 +212,9 @@ class PossessedAttackTest {
         EntityId enemy = createCreature(HERO, new Vector3f(5, 0, 5.8f));
         CreatureController controller = createController();
 
+        // A possessed creature's recharge is divided by its 0.8 work modifier too (0x514830 asks 0x48C9B0)
         controller.executePossessedAttack();
-        gameTime += RECHARGE / 2;
+        gameTime += RECHARGE;
         controller.executePossessedAttack();
         assertEquals(DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
 
@@ -236,7 +242,7 @@ class PossessedAttackTest {
         assertTrue(entityData.getComponent(us, Possessed.class).isAttackPending());
 
         controller.executePossessedAttack();
-        gameTime += RECHARGE;
+        gameTime += 2 * RECHARGE;
         controller.setPossessedAttack(true);
         controller.executePossessedAttack();
         controller.setPossessedAttack(false);
@@ -257,7 +263,7 @@ class PossessedAttackTest {
     }
 
     @Test
-    void possessedWorkerCannotDigImpenetrableRock() {
+    void possessedWorkerReactsToImpenetrableRockWithoutDigging() {
         makeWorker();
         terrain.put(new Point(5, 6), ROCK);
 
@@ -265,6 +271,30 @@ class PossessedAttackTest {
 
         assertTrue(dugTiles.isEmpty());
         assertNull(entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+        assertEquals(List.of(GameEventType.POSSESSED_DIG_BLOCKED), emittedEvents);
+    }
+
+    @Test
+    void possessedWorkerCanMineGemsWithoutBlockedDigFeedback() {
+        makeWorker();
+        Point tile = new Point(5, 6);
+        terrain.put(tile, ROCK);
+        tileGold = 100;
+
+        createController().executePossessedAttack();
+
+        assertEquals(List.of(tile), dugTiles);
+        assertTrue(emittedEvents.isEmpty());
+    }
+
+    @Test
+    void possessedWorkerGetsNoBlockedDigFeedbackFacingOpenFloor() {
+        makeWorker();
+
+        createController().executePossessedAttack();
+
+        assertTrue(dugTiles.isEmpty());
+        assertTrue(emittedEvents.isEmpty());
     }
 
     @Test
@@ -309,7 +339,7 @@ class PossessedAttackTest {
         Terrain tileTerrain = terrain.getOrDefault(new Point(x, y), FLOOR);
         return stub(IMapTileInformation.class, (name, args) -> switch (name) {
             case "getTerrainId" -> tileTerrain.getTerrainId();
-            case "getGold" -> 0;
+            case "getGold" -> tileGold;
             case "getLocation" -> new Point(x, y);
             default -> null;
         });
@@ -348,8 +378,14 @@ class PossessedAttackTest {
 
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> name.equals("getLevelData")
                 ? stub(IKwdFile.class, (kwdName, kwdArgs) -> kwdName.equals("getCreatureFirstPersonStats") ? firstPersonStats : null) : null);
+        GameEventService events = stub(GameEventService.class, (name, args) -> {
+            if (name.equals("emit")) {
+                emittedEvents.add((GameEventType) args[0]);
+            }
+            return null;
+        });
         return new CreatureController(us, entityData, new Creature(), null, null, gameTimer, gameSettings, creaturesController,
-                positionLookup, mapController, levelInfo, null, null, stub(GameEventService.class, (name, args) -> null));
+                positionLookup, mapController, levelInfo, null, null, events);
     }
 
     @FunctionalInterface
