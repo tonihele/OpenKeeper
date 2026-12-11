@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.TrapsController;
 import toniarts.openkeeper.game.controller.player.PlayerTrapControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerControl;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.ComparisonType;
@@ -335,8 +336,10 @@ class PlayerTrapsTriggerTest {
                 case "getTrapsController" -> traps;
                 default -> throw new UnsupportedOperationException(method);
             });
+            PlayerStatsControl stats = new PlayerStatsControl();
             IPlayerController player = proxy(IPlayerController.class, (method,args)->switch(method) {
                 case "getTrapControl" -> available;
+                case "getStatsControl" -> stats;
                 default -> throw new UnsupportedOperationException(method);
             });
             game = proxy(IGameController.class, (method,args)->switch(method) {

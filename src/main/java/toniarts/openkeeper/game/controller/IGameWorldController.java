@@ -30,7 +30,6 @@ import toniarts.openkeeper.utils.Point;
  */
 public interface IGameWorldController {
 
-
     /**
      * Add a lump sum of gold to a player, distributes the gold to the available
      * rooms
@@ -132,6 +131,17 @@ public interface IGameWorldController {
      * @param playerId the player who is selling the room
      */
     public void sell(Vector2f start, Vector2f end, short playerId);
+
+    /**
+     * Level script terrain change. Does nothing when the tile already has the
+     * terrain. Otherwise the tile leaves its room, a room terrain builds a room
+     * tile for the player, and the alter terrain effect plays.
+     *
+     * @param p the tile
+     * @param terrainId the new terrain
+     * @param playerId the player the tile is given to
+     */
+    void alterTerrain(Point p, short terrainId, short playerId);
 
     /**
      * Removes room tiles without treating the removal as a player sale.
