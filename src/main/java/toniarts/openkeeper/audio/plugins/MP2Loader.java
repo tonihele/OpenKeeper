@@ -27,8 +27,6 @@ import java.io.BufferedInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
-import java.lang.System.Logger;
-import java.lang.System.Logger.Level;
 import toniarts.openkeeper.audio.plugins.decoder.AudioInformation;
 import toniarts.openkeeper.audio.plugins.decoder.Decoder;
 import toniarts.openkeeper.audio.plugins.decoder.MediaInformation;
@@ -41,8 +39,6 @@ import toniarts.openkeeper.audio.plugins.decoder.UnsupportedMediaException;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class MP2Loader implements AssetLoader {
-    
-    private static final Logger logger = System.getLogger(MP2Loader.class.getName());
 
     public static final String FILE_EXTENSION = "mp2";
 
@@ -154,9 +150,8 @@ public final class MP2Loader implements AssetLoader {
                 }
                 return audioData;
             }
-        } catch (IOException | UnsupportedMediaException ex) {
-            logger.log(Level.ERROR, "Failed to read a frame!", ex);
-            throw new IOException("Failed to read a frame!");
+        } catch (UnsupportedMediaException ex) {
+            throw new IOException("Failed to read MP2 data", ex);
         }
     }
 
@@ -172,7 +167,8 @@ public final class MP2Loader implements AssetLoader {
             }
             return data;
         } catch (IOException e) {
-            return new AudioBuffer(); // Failed
+            // TODO(#1364): Accept a complete single MPEG frame so silent clips such as kill_blank.mp2 can play.
+            throw new IOException("Failed to decode " + info.getKey().getName(), e);
         } finally {
             if (inputStream != null) {
                 inputStream.close();

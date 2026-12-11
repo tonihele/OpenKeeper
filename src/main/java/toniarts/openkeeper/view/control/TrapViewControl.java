@@ -18,21 +18,30 @@ package toniarts.openkeeper.view.control;
 
 import com.jme3.anim.AnimComposer;
 import com.jme3.asset.AssetManager;
+import com.jme3.math.Vector3f;
+import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import java.util.Collection;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
+import toniarts.openkeeper.game.component.TrapRecharging;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.TextParameter;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
+import toniarts.openkeeper.view.effect.procedural.ProceduralMeshFactory;
 import toniarts.openkeeper.view.text.EntityTextParser;
 
 /**
@@ -43,10 +52,29 @@ import toniarts.openkeeper.view.text.EntityTextParser;
 public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState> {
 
     private boolean initialized = false;
+    private Node readyArcs;
+    private boolean unfinishedExtras;
 
     public TrapViewControl(EntityId entityId, EntityData entityData, Trap data, TrapViewState viewState,
             AssetManager assetManager, EntityTextParser<Trap> textParser) {
         super(entityId, entityData, data, viewState, assetManager, textParser);
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
+    }
+
+    @Override
+    protected Collection<Class<? extends EntityComponent>> getWatchedComponents() {
+        Collection<Class<? extends EntityComponent>> components = super.getWatchedComponents();
+        components.add(TrapRecharging.class);
+        return components;
     }
 
     @Override
@@ -78,6 +106,46 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
         return textParser.parseText(tooltip, getEntity(), trap);
     }
 
+
+    @Override
+    protected void controlUpdate(float tpf) {
+        super.controlUpdate(tpf);
+        updateReadyArcs();
+    }
+
+    /**
+     * A trap with arc points, the Lightning Trap, shows arcs between them while
+     * it is armed and ready to fire. DK II has the points and draws such arcs
+     * on the Electric Chair (0x5A3AA0), but never switches them on for a trap,
+     * so they only show with the unfinished extras on. The arcs are part of
+     * the trap's model, so they hide with it
+     */
+    private void updateReadyArcs() {
+        Node mesh = !unfinishedExtras || currentState.blueprint || getEntity().get(TrapRecharging.class) != null
+                ? null : findArcMesh();
+        if (readyArcs != null && readyArcs.getParent() != mesh) {
+            readyArcs.removeFromParent();
+            readyArcs = null;
+        }
+        if (readyArcs == null && mesh != null) {
+            readyArcs = ProceduralMeshFactory.createLightningTrapArcs(mesh, assetManager);
+            mesh.attachChild(readyArcs);
+        }
+    }
+
+    private Node findArcMesh() {
+        for (Spatial child : ((Node) spatial).getChildren()) {
+            Map<Integer, List<Vector3f>> points = child.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
+            if (child instanceof Node mesh && points != null && child.getCullHint() != Spatial.CullHint.Always) {
+                for (int id : points.keySet()) {
+                    if (ControlPointType.of(id) == ControlPointType.ELECTRIC_ARC) {
+                        return mesh;
+                    }
+                }
+            }
+        }
+        return null;
+    }
 
     @Override
     public boolean isStopAnimation() {

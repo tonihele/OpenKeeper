@@ -17,9 +17,13 @@
 package toniarts.openkeeper.tools.convert.kmf;
 
 import com.jme3.asset.DesktopAssetManager;
+import com.jme3.export.binary.BinaryExporter;
+import com.jme3.export.binary.BinaryImporter;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -34,6 +38,7 @@ class StaticTransparencyConversionTest {
         var source = new Mesh();
         source.setName("Synthetic model");
         source.setPos(0, 0, 0);
+        source.setControls(List.of());
         source.setGeometries(List.of(new Vector3f(0, -1, 0), new Vector3f(1, -1, 0), new Vector3f(0, -1, -1),
                 new Vector3f(0, 1, 0), new Vector3f(1, 1, 0), new Vector3f(0, 1, -1)));
         var vertices = new ArrayList<MeshVertex>();
@@ -69,5 +74,33 @@ class StaticTransparencyConversionTest {
             assertEquals(Spatial.BatchHint.Never, triangle.getBatchHint());
         }
         assertEquals(2, ((Geometry) model.getChild("Synthetic model_1")).getMesh().getTriangleCount());
+    }
+
+    @Test
+    void staticControlPointSurvivesModelExport() throws Exception {
+        var source = new Mesh();
+        source.setName("Static mesh with a control point");
+        source.setPos(4, 5, 6);
+        source.setGeometries(List.of(new Vector3f(1, 2, 3), new Vector3f(2, 3, 4)));
+        source.setSprites(List.of());
+        var control = new MeshControl();
+        control.setGeometryIndex(0);
+        control.setControlPointId(4000);
+        var secondControl = new MeshControl();
+        secondControl.setGeometryIndex(1);
+        secondControl.setControlPointId(4000);
+        source.setControls(List.of(control, secondControl));
+
+        var convert = KmfModelLoader.class.getDeclaredMethod("handleMesh", Mesh.class, Map.class);
+        convert.setAccessible(true);
+        var model = (Node) convert.invoke(new KmfModelLoader(), source, Map.of());
+        var binary = new ByteArrayOutputStream();
+        BinaryExporter.getInstance().save(model, binary);
+        var reloaded = (Node) new BinaryImporter().load(new ByteArrayInputStream(binary.toByteArray()));
+
+        assertEquals(Map.of(4000, List.of(new com.jme3.math.Vector3f(1, -3, 2),
+                        new com.jme3.math.Vector3f(2, -4, 3))),
+                reloaded.getUserData(KmfModelLoader.MESH_CONTROL_POINTS));
+        assertEquals(new com.jme3.math.Vector3f(4, -6, 5), reloaded.getLocalTranslation());
     }
 }
