@@ -61,6 +61,7 @@ import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DroppedJobs;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
@@ -1587,6 +1588,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         } else if (!pitFighter) {
             entityData.setComponent(entity, new Owner(owner.ownerId, owner.ownerId));
         }
+
+        // Like in DK II, the creature takes on the job of the room it lands in
+        DroppedJobs.rememberDroppedJob(entityData, kwdFile, tortureOrImprisonment ? null : roomController, entity);
     }
 
     /**
