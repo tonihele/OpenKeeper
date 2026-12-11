@@ -26,7 +26,6 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import javax.annotation.Nullable;
 import toniarts.openkeeper.game.sound.SoundVoice.Behaviour;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
@@ -49,19 +48,12 @@ public class SoundEngine {
     public static final int MAX_AUDIBLE_VOICES = 24;
 
     /**
-     * Positional voices further away than this many tiles are not realised.
-     * The distance is measured between tile coordinates, not world units.
-     */
-    public static final int MAX_ELIGIBLE_DISTANCE = 12;
-    /**
      * A one-shot that has not got a voice by then is dropped, it would only be late
      */
     private static final long MAX_PENDING_AGE_MS = 500;
     public static final int FADE_IN_MS = 250;
     public static final int FADE_OUT_MS = 250;
     public static final int CHANNEL_COUNT = 16;
-    // sounds are as loud as they get within this many tiles (on the ground) of the listener
-    private static final float REF_DISTANCE = 12.0f;
 
     private final AudioBackend.AudioBackendFactory factory;
     private final SoundThrottle throttle = new SoundThrottle();
@@ -74,7 +66,6 @@ public class SoundEngine {
     private final int[] channelVolume = new int[CHANNEL_COUNT];
     private final boolean[] channelMuted = new boolean[CHANNEL_COUNT];
 
-    private int masterVolume = 100;
     private int generationCounter = 1;
     private Point listener = new Point();
     private boolean paused;
@@ -121,14 +112,13 @@ public class SoundEngine {
             return NO_HANDLE;
         }
         // a sound beyond the audible distance is not accepted at all, only the repeating beds wait for the listener
-        boolean repeating = event.getBehaviour() == Behaviour.REPEAT
-                || event.getBehaviour() == Behaviour.REPEAT_LOOP_EACH;
-        if (position != null && (event.isDeferred() || !repeating) && !isEligible(position)) {
-            return NO_HANDLE;
-        }
-
+        boolean persistent = event.getBehaviour().isPersistent();
         SoundVoice voice = createVoice(category, event, position, property);
         if (voice == null) {
+            return NO_HANDLE;
+        }
+        if ((event.isDeferred() || !persistent) && !isEligible(voice)) {
+            releaseSlot(voice.getSlot());
             return NO_HANDLE;
         }
         if (event.isDeferred()) {
@@ -145,7 +135,7 @@ public class SoundEngine {
      * previewing in the tools. Not tracked, so it can not be stopped.
      */
     public synchronized void playClip(String assetPath) {
-        AudioBackend backend = factory.create(AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(assetPath), masterVolume / 100.0f));
+        AudioBackend backend = factory.create(AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(assetPath), getMasterVolume() / 100.0f));
         if (backend != null) {
             backend.play();
         }
@@ -160,6 +150,7 @@ public class SoundEngine {
 
         SoundEventGroup group = selectGroup(event, property);
         if (group == null) {
+            releaseSlot(slot);
             return null;
         }
         SoundSample sample = group.pickSample();
@@ -331,11 +322,11 @@ public class SoundEngine {
     }
 
     public int getMasterVolume() {
-        return masterVolume;
+        return getChannelVolume(0);
     }
 
     public void setMasterVolume(int volume) {
-        masterVolume = SoundRng.clampVolume(volume);
+        setChannelVolume(0, volume);
     }
 
     public int getChannelVolume(int channel) {
@@ -417,33 +408,18 @@ public class SoundEngine {
         return true;
     }
 
-    private enum Chain {
-        NONE,
-        REPEATER,
-        SEGMENTED_LOOP
-    }
-
     /**
-     * Whether the engine itself plays the clips of the event one after another once the event is started, see
-     * {@link #chainOf}.
+     * Whether the engine itself plays the clips of the event one after another once the event is started
      */
     static boolean chainsItself(SoundEvent event) {
-        return chainOf(event) != Chain.NONE;
-    }
-
-    /**
-     * Repeaters and segmented loops play a clip after another, they never end by themselves.
-     */
-    private static Chain chainOf(SoundEvent event) {
-        Set<SoundEventFlag> flags = event.getFlags();
-        if (!flags.contains(SoundEventFlag.REPEATING)
-                || flags.contains(SoundEventFlag.PROPERTY_LINKS)
-                || flags.contains(SoundEventFlag.LOOP_EACH)
-                || flags.contains(SoundEventFlag.LINEAR_SEQUENCE)
-                || flags.contains(SoundEventFlag.BACKEND_EVENT)) {
-            return Chain.NONE;
+        if (event.hasPropertyLinks()) {
+            return false;
         }
-        return flags.contains(SoundEventFlag.SEGMENTED) ? Chain.SEGMENTED_LOOP : Chain.REPEATER;
+
+        return switch (event.getBehaviour()) {
+            case REPEAT, SEGMENTED_LOOP, LINEAR_SEQUENCE, LINEAR_SEQUENCE_LOOP -> true;
+            default -> false;
+        };
     }
 
     /**
@@ -466,35 +442,37 @@ public class SoundEngine {
         if (voice.isChainEnded() || now < voice.getChainNextAt()) {
             return;
         }
-        Chain chain = chainOf(voice.getEvent());
-        if (chain == Chain.REPEATER && voice.getChainDelay() == 0) {
+        Behaviour behaviour = voice.getEvent().getBehaviour();
+        if (behaviour == Behaviour.REPEAT && voice.getChainDelay() == 0) {
             voice.setChainEnded(true);
             return;
         }
 
-        List<SoundEventGroup> groups = voice.getEvent().getGroups();
-        SoundEventGroup group = groups.size() > 1
-                ? SoundRng.pick(groups, SoundEventGroup::getCumulativeWeight) : groups.get(0);
+        SoundEventGroup group = selectNextGroup(voice, behaviour);
+        if (group == null) {
+            voice.setChainEnded(true);
+            return;
+        }
         SoundSample sample = group.pickSample();
         if (sample == null) {
             voice.setChainEnded(true);
             return;
         }
-        AudioBackend childBackend = createBackend(voice, sample, SoundRng.pitch(group) / 100.0f);
+        AudioBackend childBackend = createBackend(voice, sample, SoundRng.pitch(group) / 100.0f, group.getMaxDistance());
         if (childBackend != null) {
             int volume = SoundRng.volume(group);
             childBackend.setGain(effectiveGain(voice, volume));
             childBackend.play();
             voice.getChildren().add(new SoundVoice.Child(childBackend, volume));
         }
-        scheduleNextChild(voice, chain, group, sample, now);
+        scheduleNextChild(voice, behaviour, group, sample, now);
     }
 
-    private static void scheduleNextChild(SoundVoice voice, Chain chain, SoundEventGroup group, SoundSample sample,
+    private static void scheduleNextChild(SoundVoice voice, Behaviour behaviour, SoundEventGroup group, SoundSample sample,
             long now) {
         int delay = SoundRng.delay(group);
         voice.setChainDelay(delay);
-        voice.setChainNextAt(now + (chain == Chain.REPEATER ? 250L + delay : Math.max(1, sample.getDurationMs())));
+        voice.setChainNextAt(now + (behaviour == Behaviour.REPEAT ? 250L + delay : Math.max(1, sample.getDurationMs())));
     }
 
     /**
@@ -505,7 +483,7 @@ public class SoundEngine {
     }
 
     private float effectiveGain(SoundVoice voice, int volume) {
-        float gain = volume / 100.0f * (masterVolume / 100.0f);
+        float gain = volume / 100.0f;
         int mask = voice.getChannelMask();
         for (int channel = 0; channel < CHANNEL_COUNT; channel++) {
             if ((mask & (1 << channel)) == 0) {
@@ -517,6 +495,36 @@ public class SoundEngine {
             gain *= channelVolume[channel] / 100.0f;
         }
         return Math.max(0.0f, Math.min(1.0f, gain));
+    }
+
+    @Nullable
+    private static SoundEventGroup selectNextGroup(SoundVoice voice, Behaviour behaviour) {
+        List<SoundEventGroup> groups = voice.getEvent().getGroups();
+
+        if (groups.isEmpty()) {
+            return null;
+        }
+
+        return switch (behaviour) {
+            case LINEAR_SEQUENCE, LINEAR_SEQUENCE_LOOP -> {
+                int nextIndex = voice.getChainGroupIndex() + 1;
+
+                if (nextIndex >= groups.size()) {
+                    if (behaviour == Behaviour.LINEAR_SEQUENCE) {
+                        yield null;
+                    }
+
+                    nextIndex = 0;
+                }
+
+                voice.setChainGroupIndex(nextIndex);
+                yield groups.get(nextIndex);
+            }
+            case REPEAT, SEGMENTED_LOOP -> groups.size() > 1
+                    ? SoundRng.pick(groups, SoundEventGroup::getCumulativeWeight)
+                    : groups.get(0);
+            default -> null;
+        };
     }
 
     private void realisePending(long now) {
@@ -550,10 +558,8 @@ public class SoundEngine {
         Iterator<SoundVoice> it = pending.iterator();
         while (it.hasNext()) {
             SoundVoice voice = it.next();
-            if (isRepeating(voice) || voice.isStopped()) {
-                continue;
-            }
-            if (!isEligible(voice) || now - voice.getStartTime() > MAX_PENDING_AGE_MS) {
+            if (voice.isStopped() || (!voice.getEvent().getBehaviour().isPersistent()
+                    && (!isEligible(voice) || now - voice.getStartTime() > MAX_PENDING_AGE_MS))) {
                 it.remove();
                 voices.remove(voice.getHandle());
                 releaseSlot(voice.getSlot());
@@ -561,23 +567,12 @@ public class SoundEngine {
         }
     }
 
-    private static boolean isRepeating(SoundVoice voice) {
-        Behaviour behaviour = voice.getEvent().getBehaviour();
-        return behaviour == Behaviour.REPEAT || behaviour == Behaviour.REPEAT_LOOP_EACH;
-    }
-
     /**
      * Whether a positional voice is close enough to be heard at all.
      */
     private boolean isEligible(SoundVoice voice) {
-        return isEligible(voice.getPosition());
-    }
-
-    private boolean isEligible(@Nullable Point position) {
-        if (position == null) {
-            return true;
-        }
-        return listener.distance(position) <= MAX_ELIGIBLE_DISTANCE;
+        Point position = voice.getPosition();
+        return position == null || listener.distance(position) <= AudioSpec.qmixerMaximumInTiles(voice.getMaxDistance());
     }
 
     private int countAudible() {
@@ -603,10 +598,10 @@ public class SoundEngine {
         voice.setRealised(true);
         voice.setGain(effectiveGain(voice));
         backend.setGain(voice.getGain());
-        Chain chain = chainOf(voice.getEvent());
-        if (chain != Chain.NONE) {
+        Behaviour behaviour = voice.getEvent().getBehaviour();
+        if (chainsItself(voice.getEvent())) {
             voice.setChained(true);
-            scheduleNextChild(voice, chain, voice.getGroup(), voice.getSample(), now);
+            scheduleNextChild(voice, behaviour, voice.getGroup(), voice.getSample(), now);
         }
         voices.put(voice.getHandle(), voice);
         return true;
@@ -614,28 +609,26 @@ public class SoundEngine {
 
     @Nullable
     private AudioBackend createBackend(SoundVoice voice) {
-        return createBackend(voice, voice.getSample(), voice.getPitch());
+        return createBackend(voice, voice.getSample(), voice.getPitch(), voice.getMaxDistance());
     }
 
     @Nullable
-    private AudioBackend createBackend(SoundVoice voice, SoundSample sample, float pitch) {
+    private AudioBackend createBackend(SoundVoice voice, SoundSample sample, float pitch, float maximum) {
         String path = sample.getAssetPath();
         if (path == null) {
             return null;
         }
 
-        boolean looping = voice.getEvent().getBehaviour() == Behaviour.REPEAT_LOOP_EACH;
-        boolean streamed = looping || sample.getDurationMs() > 20_000;
-        AudioSpec spec = AudioSpec.stereo(AssetsConverter.SOUNDS_FOLDER + '/' + path, 1.0f, looping, streamed)
+        boolean looping = voice.getEvent().getBehaviour() == Behaviour.LOOP_EACH;
+        // MP2 streams cannot seek back to the start; looping clips need buffered audio.
+        boolean streamed = !looping && sample.getDurationMs() > 20_000;
+        AudioSpec spec = AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(AssetsConverter.SOUNDS_FOLDER + '/' + path),
+                1.0f, looping, streamed)
                 .withPitch(pitch);
         if (voice.isPositional()) {
             Point position = voice.getPosition();
             assert position != null;
-            spec = spec.withPosition(position.x, 0.0f, position.y);
-        }
-        if (voice.getMaxDistance() > 0.0f) {
-            spec = new AudioSpec(spec.assetPath(), spec.positional(), spec.looping(), spec.streamed(), spec.gain(),
-                    spec.pitch(), spec.x(), spec.y(), spec.z(), REF_DISTANCE, voice.getMaxDistance());
+            spec = spec.withPosition(position.x, 0.0f, position.y).withQmixerDistance(maximum);
         }
         try {
             return factory.create(spec);

@@ -18,9 +18,11 @@ package toniarts.openkeeper.game.sound;
 
 import com.jme3.math.Vector3f;
 import javax.annotation.Nullable;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -42,6 +44,8 @@ public final class ThingSounds {
     public static final int CREATURE_ANGRY = 0xCC;
     public static final int CREATURE_EAT = 0xCD;
     public static final int CREATURE_SLEEP = 0xCE;
+    public static final int CREATURE_TORTURED = 0xCF; // on the Torture Wheel
+    public static final int CREATURE_IMPRISONED = 0xD0;
     public static final int CREATURE_RESEARCH = 0xD1;
     public static final int CREATURE_MANUFACTURE = 0xD2;
     public static final int CREATURE_TRAIN = 0xD3;
@@ -51,17 +55,29 @@ public final class ThingSounds {
     public static final int CREATURE_HIT = 0xDB;
     public static final int CREATURE_DIE = 0xDA;
     public static final int CREATURE_LAND = 0xF6;
+    public static final int CREATURE_DIG_BLOCKED = 0x335;
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;
     public static final int CREATURE_DRINK = 0xE1;
+    public static final int CREATURE_SACRIFICE = 0xE2;
     public static final int CREATURE_FALL = 0xE6;
     public static final int CREATURE_DIG = 0x334;
     public static final int CREATURE_CLAIM = 0x10A; // claiming a tile, 0x109 sounds like digging
+    public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D; // reinforcing a wall, 0x10C is the repair
+    public static final int CREATURE_ELECTROCUTED = 0x156; // on the Electric Chair
+    public static final int CREATURE_ON_FIRE = 0x340;
+    public static final int CREATURE_TORTURE_FIRE = 0x31B; // upside down over the coals, on a wheel on the wall
+    public static final int CREATURE_TORTURE_WATER = 0x31C; // upside down over the water, on a wheel on the wall
 
     // Hand
     public static final int TAG = 0xEC;
+
+    // Cheat input, from the GUI_BUTTON_SIZE bank
+    public static final int CHEAT_ENTER = 0x134;
+    public static final int CHEAT_ACCEPTED = 0x133;
+    public static final int CHEAT_REJECTED = 0x135;
 
     // Front end
     public static final int FRONT_END_HOVER = 0x30F;
@@ -70,13 +86,23 @@ public final class ThingSounds {
     public static final int AMBIENT_BED = 0x2EA;
     public static final int AMBIENT_BED_2 = 0x2EB;
 
+    // Terrain
+    public static final int TERRAIN_COMPLETE = 0x10C;
+
+    // Shots
+    public static final int SHOT_LOOP = 0xF2;
+
     // Rooms
     public static final int ROOM_LAY_TILE = 0x2F8;
     public static final int ROOM_SELL = 0xF5;
+    public static final int ROOM_PORTAL_UNIQUE_ARRIVAL = 0x34B;
     public static final int ROOM_WORKSHOP_AIR = 0x2E8;
     public static final int ROOM_WORKSHOP_STEAM = 0x2E9;
     public static final int ROOM_LIBRARY_PAPER = 0x2FD;
     public static final int ROOM_HEART_BEAT = 0x150;
+    public static final int ROOM_CASINO_DISCO_MUSIC = 0x316;
+    public static final int ROOM_CASINO_DISCO_OVER = 0x33E; // the needle comes off the record
+    public static final int FIREWORKS = 0x344; // in the global effects bank
     public static final String CATEGORY_WORKSHOP = "ROOM_WORKSHOP";
     public static final String CATEGORY_LIBRARY = "ROOM_LIBRARY";
     public static final String CATEGORY_DUNGEON_HEART = "ROOM_DUNGEON_HEART";
@@ -91,6 +117,7 @@ public final class ThingSounds {
     public static final int TRAP_TRIGGER = 0xEB;
 
     // Shots, spells
+    public static final int SIGHT_OF_EVIL_CLOSE = 0xE8;
     public static final int SHOT_LAUNCH = 0xEF;
     public static final int SHOT_FLIGHT = 0xF2;
 
@@ -101,6 +128,7 @@ public final class ThingSounds {
     public static final int DESTROYED = 0xF4;
     public static final int ROOM_EVENT = 0xF5;
     public static final int MANUFACTURED = 0x10F;
+    public static final int ELECTRIC_CHAIR_ZAP = 0xFB;
 
     private ThingSounds() {
         // Static helper
@@ -128,6 +156,31 @@ public final class ThingSounds {
     }
 
     /**
+     * Sound events requested by the native special activation handlers
+     * (0x4A3FC0 and its callees). Resolve clips through the object's sound bank.
+     *
+     * @return the sound event, or -1 for an unsupported special
+     */
+    public static int getSpecialActivationEvent(int objectId) {
+        return switch (objectId) {
+            case ObjectsController.OBJECT_SPECIAL_INCREASE_LEVEL_ID -> 0x80;
+            case ObjectsController.OBJECT_SPECIAL_REVEAL_MAP_ID -> 0x84;
+            case ObjectsController.OBJECT_SPECIAL_MAKE_SAFE_ID -> 0x85;
+            case ObjectsController.OBJECT_SPECIAL_DESTROY_WALLS_ID -> 0x86;
+            case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID -> 0x88;
+            case ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID -> 0x89;
+            case ObjectsController.OBJECT_SPECIAL_STUN_IMPS_ID -> 0x8A;
+            case ObjectsController.OBJECT_SPECIAL_RECEIVE_IMPS_ID -> 0x8B;
+            case ObjectsController.OBJECT_SPECIAL_MAKE_HAPPY_ID -> 0x8C;
+            case ObjectsController.OBJECT_SPECIAL_MAKE_UNHAPPY_ID -> 0x8D;
+            case ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID -> 0x8E;
+            case ObjectsController.OBJECT_SPECIAL_HEAL_ALL_ID -> 0x310;
+            case ObjectsController.OBJECT_SPECIAL_LOCATE_HIDDEN_LAND_ID -> 0x8F;
+            default -> -1;
+        };
+    }
+
+    /**
      * The Create Imp spell's sound category, its cast sound is not tied to actually casting the spell, the free
      * imps and the Receive Imps special make it too.
      *
@@ -138,6 +191,17 @@ public final class ThingSounds {
         for (KeeperSpell keeperSpell : kwdFile.getKeeperSpells()) {
             if (keeperSpell.getFlags().contains(KeeperSpell.KeeperSpellFlag.CREATE_WORKER)) {
                 return keeperSpell.getSoundCategory();
+            }
+        }
+        return null;
+    }
+
+    /** The sound bank authored for the Sight of Evil shot. */
+    @Nullable
+    public static String getSightOfEvilCategory(IKwdFile kwdFile) {
+        for (Shot shot : kwdFile.getShots()) {
+            if (shot.getProcessType() == Shot.ProcessType.SIGHT_OF_EVIL) {
+                return shot.getSoundCategory();
             }
         }
         return null;

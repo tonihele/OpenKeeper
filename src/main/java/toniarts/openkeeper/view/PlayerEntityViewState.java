@@ -21,8 +21,12 @@ import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.control.AbstractControl;
+import com.jme3.system.Timer;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityContainer;
 import com.simsilica.es.EntityData;
@@ -39,31 +43,39 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.ObjectViewState;
-import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.sound.SoundManager;
+import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Light;
+import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.control.CreatureFlowerControl;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.DoorFlowerControl;
@@ -72,6 +84,9 @@ import toniarts.openkeeper.view.control.EntityViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
 import toniarts.openkeeper.view.control.IUnitFlowerControl;
 import toniarts.openkeeper.view.control.ObjectViewControl;
+import toniarts.openkeeper.view.control.SpecialObjectViewControl;
+import toniarts.openkeeper.view.control.ShotFlightControl;
+import toniarts.openkeeper.view.control.TortureWheelSpinControl;
 import toniarts.openkeeper.view.control.TrapFlowerControl;
 import toniarts.openkeeper.view.control.TrapViewControl;
 import toniarts.openkeeper.view.effect.EffectManagerState;
@@ -96,6 +111,20 @@ import toniarts.openkeeper.view.text.TextParser;
 public class PlayerEntityViewState extends AbstractAppState {
 
     private static final Logger logger = System.getLogger(PlayerEntityViewState.class.getName());
+
+    /**
+     * "Creature Dazed Effect", the stars over a creature lying stunned after it was dropped
+     */
+    private static final int DAZED_EFFECT_ID = 101;
+    private static final String DAZED_NODE_NAME = "Dazed";
+    /**
+     * The control point of the creature animations at the head
+     */
+    private static final int HEAD_CONTROL_POINT = ControlPointType.HEAD.getFirstId();
+    /**
+     * "Blood Pool Effect", under the head of a creature that died and left a body
+     */
+    private static final int BLOOD_POOL_EFFECT_ID = 140;
 
     /**
      * "Level up Effect", the sparkles around a creature that gained a level
@@ -138,6 +167,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     };
 
     private AppStateManager stateManager;
+    private Timer timer; // The clock the torture wheels and their victims share
     private final IKwdFile kwdFile;
     private final AssetManager assetManager;
     private final EntityData entityData;
@@ -145,6 +175,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Node rootNode;
     private final IMapDataInformation<? extends IMapTileInformation> mapData;
     private final IFogOfWarInformation fogOfWarInformation;
+    private boolean unfinishedExtras;
 
     private final TextParser textParser;
     private final Node root;
@@ -158,8 +189,14 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final DoorModelContainer doorModelContainer;
     private final TrapModelContainer trapModelContainer;
     private final RoomEffectContainer roomEffectContainer;
+    private final PortalEffectState portalEffects;
+    private final HaulingSoundState haulingSounds;
+    private final BurningSoundState burningSounds;
+    private final ShotSoundState shotSounds;
     private final ShotModelContainer shotModelContainer;
     private final EventListener<GameEvent> gameEventListener = this::onGameEvent;
+    private final EventListener<GeneratedEffect> generatedEffectListener = (type, effect) ->
+            stateManager.getApplication().enqueue(() -> showGeneratedEffect(effect));
 
     private final ILoader<ObjectViewState> objectLoader;
     private final ILoader<CreatureViewState> creatureLoader;
@@ -169,11 +206,21 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private final Map<EntityId, IUnitFlowerControl> flowerControls = new HashMap<>();
     private final Map<EntityId, IEntityViewControl> entityViewControls = new HashMap<>();
+    private final Map<EntityId, VisualEffect> shotTrails = new HashMap<>();
     private Spatial hiddenSpatial;
     private final Map<EntityId, Short> lightOwners = new HashMap<>(); // Owner a PLAYER_COLOURED light was built for
     /** Arches, big steps, plug and obstacle */
     private static final Set<Integer> DUNGEON_HEART_PART_IDS = Set.of(86, 88, 96, 100);
     private final Map<EntityId, TrackedLight> trackedLights = new HashMap<>(); // Things with a light, driven every frame
+    /** DK II lifts the victim on a torture wheel by 0x200 (1/8 tile) */
+    private static final float TORTURE_WHEEL_VICTIM_LIFT = 0.125f;
+    /** The coals and water troughs under the wheels on the wall, and their effects (DK II 0x499300) */
+    private static final short TORTURE_WHEEL_OBJECT_ID = 8;
+    private static final short ELECTRIC_CHAIR_OBJECT_ID = 61;
+    private static final short TORTURE_COALS_OBJECT_ID = 62;
+    private static final short TORTURE_WATER_OBJECT_ID = 63;
+    private static final int TORTURE_COALS_EFFECT_ID = 274;
+    private static final int TORTURE_WATER_EFFECT_ID = 279;
 
     /**
      * A thing whose light is created and positioned every frame (see
@@ -232,13 +279,28 @@ public class PlayerEntityViewState extends AbstractAppState {
         doorModelContainer = new DoorModelContainer(entityData);
         trapModelContainer = new TrapModelContainer(entityData);
         roomEffectContainer = new RoomEffectContainer(entityData);
+        portalEffects = new PortalEffectState(kwdFile, entityData, rootNode, fogOfWarInformation);
+        haulingSounds = new HaulingSoundState(kwdFile, entityData, fogOfWarInformation);
+        burningSounds = new BurningSoundState(kwdFile, entityData, fogOfWarInformation);
+        shotSounds = new ShotSoundState(kwdFile, entityData, fogOfWarInformation);
         shotModelContainer = new ShotModelContainer(entityData);
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     @Override
     public void initialize(final AppStateManager stateManager, final Application app) {
         super.initialize(stateManager, app);
         this.stateManager = stateManager;
+        this.timer = app.getTimer();
 
         // Attach the entities
         rootNode.attachChild(root);
@@ -250,8 +312,22 @@ public class PlayerEntityViewState extends AbstractAppState {
         doorModelContainer.start();
         trapModelContainer.start();
         roomEffectContainer.start();
+        stateManager.attach(portalEffects);
+        stateManager.attach(haulingSounds);
+        stateManager.attach(burningSounds);
+        stateManager.attach(shotSounds);
         shotModelContainer.start();
         EventBus.addListener(ClientEvents.GAME_EVENT, gameEventListener);
+        EventBus.addListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
+    }
+
+    @Override
+    public void setEnabled(boolean enabled) {
+        super.setEnabled(enabled);
+        portalEffects.setEnabled(enabled);
+        haulingSounds.setEnabled(enabled);
+        burningSounds.setEnabled(enabled);
+        shotSounds.setEnabled(enabled);
     }
 
     @Override
@@ -301,6 +377,98 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
     }
 
+    /**
+     * The torture wheels spin all the time, and their victims with them. Each
+     * gets a control, and they share the same clock so they stay at the same
+     * angle.
+     */
+    private void setTortureWheelSpin(Spatial object, boolean spinning, boolean victim) {
+        TortureWheelSpinControl control = object.getControl(TortureWheelSpinControl.class);
+        if (spinning && control == null) {
+            float ticksPerSecond = kwdFile.getGameLevel().getTicksPerSec();
+            object.addControl(victim
+                    ? new TortureWheelSpinControl(timer::getTimeInSeconds, ticksPerSecond,
+                            () -> findObjectOnTile(object, o -> o.getCurrentState().state == GameObject.State.TORTURE_WHEEL_SPIN),
+                            () -> findObjectOnTile(object, o -> o.getCurrentState().objectId == TORTURE_COALS_OBJECT_ID
+                                    || o.getCurrentState().objectId == TORTURE_WATER_OBJECT_ID),
+                            trough -> splashTrough(object, trough))
+                    : new TortureWheelSpinControl(timer::getTimeInSeconds, ticksPerSecond));
+        } else if (!spinning && control != null) {
+            object.removeControl(control);
+        }
+    }
+
+    /**
+     * Gets the victim on a torture device
+     *
+     * @param device the model of an object
+     * @return the control of the creature tortured on the device, {@code null}
+     * if the object is no torture device or there is nobody on it
+     */
+    public IEntityViewControl getTortureVictimOn(Spatial device) {
+        ObjectViewControl deviceControl = device.getControl(ObjectViewControl.class);
+        if (deviceControl == null || deviceControl.getCurrentState() == null
+                || (deviceControl.getCurrentState().objectId != TORTURE_WHEEL_OBJECT_ID
+                && deviceControl.getCurrentState().objectId != ELECTRIC_CHAIR_OBJECT_ID)) {
+            return null;
+        }
+        return getTortureVictimOn(WorldUtils.vectorToPoint(device.getLocalTranslation()));
+    }
+
+    /**
+     * Gets the victim on a torture device on a tile
+     *
+     * @param tile the tile
+     * @return the control of the creature tortured on a device on the tile,
+     * {@code null} if there is nobody
+     */
+    public IEntityViewControl getTortureVictimOn(Point tile) {
+        if (tile == null) {
+            return null;
+        }
+        for (Spatial creature : creatureModelContainer.getModels()) {
+            CreatureViewControl control = creature.getControl(CreatureViewControl.class);
+            // A victim on a wheel turns with it, whatever animation its kind plays there
+            if (control != null && (creature.getControl(TortureWheelSpinControl.class) != null
+                    || control.getCurrentState() == Creature.AnimationType.TORTURED_WHEEL
+                    || control.getCurrentState() == Creature.AnimationType.TORTURED_CHAIR
+                    || control.getCurrentState() == Creature.AnimationType.TORTURED_CHAIR_SKELETON)
+                    && WorldUtils.vectorToPoint(creature.getLocalTranslation()).equals(tile)) {
+                return control;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Finds an object on the same tile as the given one
+     */
+    private Spatial findObjectOnTile(Spatial like, Predicate<ObjectViewControl> filter) {
+        Point tile = WorldUtils.vectorToPoint(like.getLocalTranslation());
+        for (Spatial object : objectModelContainer.getModels()) {
+            ObjectViewControl control = object.getControl(ObjectViewControl.class);
+            if (control != null && control.getCurrentState() != null && filter.test(control)
+                    && WorldUtils.vectorToPoint(object.getLocalTranslation()).equals(tile)) {
+                return object;
+            }
+        }
+        return null;
+    }
+
+    private void splashTrough(Spatial victim, Spatial trough) {
+        boolean coals = trough.getControl(ObjectViewControl.class).getCurrentState().objectId == TORTURE_COALS_OBJECT_ID;
+        stateManager.getState(EffectManagerState.class).load(nodeObjects, trough.getWorldTranslation().clone(),
+                coals ? TORTURE_COALS_EFFECT_ID : TORTURE_WATER_EFFECT_ID, false);
+
+        // And the victim cries out, from its own sounds (DK II 0x499300)
+        CreatureViewControl creature = victim.getControl(CreatureViewControl.class);
+        if (creature != null && creature.getDataObject() != null) {
+            SoundManager.playSound(creature.getDataObject().getSoundCategory(),
+                    coals ? ThingSounds.CREATURE_TORTURE_FIRE : ThingSounds.CREATURE_TORTURE_WATER,
+                    WorldUtils.vectorToPoint(victim.getWorldTranslation()));
+        }
+    }
+
     protected LightRules getLightRules() {
         PlayerMapViewState mapViewState = stateManager.getState(PlayerMapViewState.class);
         // Guard against racing the map loader thread's LightRules writes
@@ -315,8 +483,13 @@ public class PlayerEntityViewState extends AbstractAppState {
         doorModelContainer.stop();
         trapModelContainer.stop();
         roomEffectContainer.stop();
+        stateManager.detach(portalEffects);
+        stateManager.detach(haulingSounds);
+        stateManager.detach(burningSounds);
+        stateManager.detach(shotSounds);
         shotModelContainer.stop();
         EventBus.removeListener(ClientEvents.GAME_EVENT, gameEventListener);
+        EventBus.removeListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
 
         // Detach entities
         rootNode.detachChild(root);
@@ -414,10 +587,17 @@ public class PlayerEntityViewState extends AbstractAppState {
                         ? kwdFile.getCreature(objectViewState.lairCreatureTypeId) : null;
                 boolean uniqueCreatureBed = lairCreatureType != null
                         && lairCreatureType.getFlags().contains(CreatureFlag.IS_UNIQUE);
-                EntityViewControl control = new ObjectViewControl(e.getId(), entityData,
-                        kwdFile.getObject(objectViewState.objectId), objectViewState, assetManager,
-                        textParser != null ? textParser.getObjectTextParser() : null, mapData,
-                        uniqueCreatureBed);
+                GameObject object = kwdFile.getObject(objectViewState.objectId);
+                var objectTextParser = textParser != null ? textParser.getObjectTextParser() : null;
+                int ticksPerSecond = kwdFile.getGameLevel().getTicksPerSec();
+                ObjectViewControl control;
+                if (object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_SPECIAL)) {
+                    control = new SpecialObjectViewControl(e.getId(), entityData, object, objectViewState,
+                            assetManager, objectTextParser, mapData, uniqueCreatureBed, ticksPerSecond);
+                } else {
+                    control = new ObjectViewControl(e.getId(), entityData, object, objectViewState,
+                            assetManager, objectTextParser, mapData, uniqueCreatureBed, ticksPerSecond);
+                }
                 result.addControl(control);
 
                 result.setCullHint(objectViewState.visible ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
@@ -461,6 +641,8 @@ public class PlayerEntityViewState extends AbstractAppState {
             if (result != null) {
                 CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state, assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
+                control.setEffectManager(stateManager.getState(EffectManagerState.class));
+                control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
 
                 CreatureFlowerControl flowerControl = new CreatureFlowerControl(e.getId(), entityData, creature, assetManager);
@@ -543,14 +725,41 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (result == null) {
             result = new Node("Wat"); // FIXME: Yeah...
         }
+        if (shotViewState.velocity != null) {
+            Node flyingShot = new Node(result.getName());
+            flyingShot.attachChild(result);
+            flyingShot.addControl(new ShotFlightControl(shotViewState.velocity));
+            addShotTrail(e.getId(), kwdFile.getShotById(shotViewState.shotId), flyingShot);
+            result = flyingShot;
+        }
         nodeShots.attachChild(result);
 
+        Shot shot = kwdFile.getShotById(shotViewState.shotId);
         Vector3f position = e.get(Position.class).position;
         if (fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
-            playShotEffects(kwdFile.getShotById(shotViewState.shotId), position);
+            playShotEffects(shot, position);
         }
 
         return result;
+    }
+
+    /**
+     * A flying shot drags its general effect along, like the fire trail of the
+     * cannon ball. DKII.EXE moves the effect with the shot every turn
+     * (0x4AB180). The effect lasts as long as the shot flies.
+     */
+    private void addShotTrail(EntityId entityId, Shot shot, Node flyingShot) {
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        if (effectManagerState == null) {
+            return;
+        }
+
+        // The effect generates its elements every turn it lives, the fire around the cannon ball for one
+        VisualEffect trail = effectManagerState.load(flyingShot, null, shot.getGeneralEffectId(), false);
+        if (trail != null) {
+            trail.generateThroughoutLifetime();
+            shotTrails.put(entityId, trail);
+        }
     }
 
     /**
@@ -571,6 +780,18 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
     }
 
+    /**
+     * A temple's reward appears in the room's first effect. Not shown in the
+     * fog of war.
+     */
+    private void showSacrificeRewardEffect(GameEvent event) {
+        Room room = kwdFile.getRoomById(event.subjectId);
+        if (room != null && !room.getEffects().isEmpty() && fogOfWarInformation.isVisible(event.position)) {
+            Vector3f location = WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.FLOOR_HEIGHT, 0);
+            stateManager.getState(EffectManagerState.class).load(nodeObjects, location, room.getEffects().get(0), false);
+        }
+    }
+
     private void updateCreatureModelAnimation(Spatial object, Entity e) {
         CreatureViewState viewState = e.get(CreatureViewState.class);
 
@@ -579,15 +800,13 @@ public class PlayerEntityViewState extends AbstractAppState {
         IEntityViewControl control = object.getControl(IEntityViewControl.class);
         boolean wasAlreadyDead = control.getCurrentState() == Creature.AnimationType.DEATH_POSE;
         control.setTargetState(viewState.state);
+        setTortureWheelSpin(object, viewState.state == Creature.AnimationType.TORTURED_WHEEL, true);
 
-        // Trigger the death effect once, when the creature actually dies
+        updateDazedEffect(object, viewState, e.get(Position.class));
+
+        // Trigger the death effects once, when the creature actually dies
         if (!wasAlreadyDead && viewState.state == Creature.AnimationType.DEATH_POSE) {
-            int deathEffectId = control.getDeathEffectId();
-            if (deathEffectId == 0) {
-                // use the default puddle of blood
-                deathEffectId = 129;
-            }
-            stateManager.getState(EffectManagerState.class).load(nodeCreatures, object.getWorldTranslation(), deathEffectId, true, control.getOwnerId());
+            showDeathEffects(object, control);
         }
 
         // Dead bodies are charred
@@ -595,6 +814,97 @@ public class PlayerEntityViewState extends AbstractAppState {
             CharredOverlay.apply(object, assetManager);
         }
         applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), true);
+    }
+
+    /**
+     * Like the original, a dying creature plays its own death effect where it is, and the body it leaves gets a
+     * pool of blood once, on the floor under the head of the shown animation. A creature without a head point, like
+     * the knights, gets the pool where it is.
+     */
+    private void showDeathEffects(Spatial object, IEntityViewControl control) {
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        Vector3f position = object.getWorldTranslation();
+        effectManagerState.load(nodeCreatures, position.clone(), control.getDeathEffectId(), false, control.getOwnerId());
+
+        Vector3f bloodPool = position.clone();
+        Vector3f head = new Vector3f();
+        if (object instanceof Node creatureNode && AnimationLoader.getControlPoint(creatureNode, HEAD_CONTROL_POINT, head) != null) {
+            creatureNode.localToWorld(head, head);
+            bloodPool.set(head.x, position.y, head.z);
+        }
+        effectManagerState.load(nodeCreatures, bloodPool, BLOOD_POOL_EFFECT_ID, false, control.getOwnerId());
+    }
+
+    /**
+     * A creature that lands stunned from the hand gets the dazed stars over its head, once per landing. The
+     * creature gets a new model when it is dropped, so whether the stars were already played is remembered on the
+     * model until the creature gets up.
+     */
+    private void updateDazedEffect(Spatial object, CreatureViewState viewState, Position position) {
+        if (viewState.state != Creature.AnimationType.FALLBACK) {
+            object.setUserData(DAZED_NODE_NAME, null);
+            return;
+        }
+        Creature creature = kwdFile.getCreature(viewState.creatureId);
+        if (position.position.y > WorldUtils.FLOOR_HEIGHT || creature.getAttributes().getStunDuration() == 0
+                || object.getUserData(DAZED_NODE_NAME) != null || !(object instanceof Node creatureNode)) {
+            return;
+        }
+        object.setUserData(DAZED_NODE_NAME, true);
+        Node dazedNode = getDazedEffectNode(creatureNode, creature);
+        stateManager.getState(EffectManagerState.class).load(dazedNode, null, DAZED_EFFECT_ID, false);
+
+        // Like the original, the stars follow the head's control point while the creature falls over
+        HeadFollowControl headFollowControl = dazedNode.getControl(HeadFollowControl.class);
+        headFollowControl.setEnabled(true);
+        headFollowControl.update(0);
+    }
+
+    /**
+     * The node at the creature's head that holds its dazed stars. Changing the animation removes all the
+     * creature's children that aren't marked as kept, so the stars get a kept node of their own.
+     */
+    private static Node getDazedEffectNode(Node creatureNode, Creature creature) {
+        Node dazedNode = (Node) creatureNode.getChild(DAZED_NODE_NAME);
+        if (dazedNode == null) {
+            dazedNode = new Node(DAZED_NODE_NAME);
+            dazedNode.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            dazedNode.addControl(new HeadFollowControl(creature.getAttributes().getHeight()));
+            creatureNode.attachChild(dazedNode);
+        }
+        return dazedNode;
+    }
+
+    /**
+     * Keeps a node at the head's control point while the creature moves, like the original ties the dazed stars to
+     * the control point. Some creatures, like the knights, have no head point, for them the front of the fallen
+     * body is used. Stops once the effects on the node are gone.
+     */
+    private static final class HeadFollowControl extends AbstractControl {
+
+        private final float height;
+        private final Vector3f head = new Vector3f();
+
+        private HeadFollowControl(float height) {
+            this.height = height;
+        }
+
+        @Override
+        protected void controlUpdate(float tpf) {
+            if (((Node) spatial).getQuantity() == 0) {
+                setEnabled(false);
+                return;
+            }
+            if (AnimationLoader.getControlPoint(spatial.getParent(), HEAD_CONTROL_POINT, head) == null
+                    && AnimationLoader.getFrontPoint(spatial.getParent(), head) == null) {
+                head.set(0, height, 0);
+            }
+            spatial.setLocalTranslation(head);
+        }
+
+        @Override
+        protected void controlRender(RenderManager rm, ViewPort vp) {
+        }
     }
 
     private void updateDoorModelState(Spatial object, Entity e) {
@@ -616,6 +926,7 @@ public class PlayerEntityViewState extends AbstractAppState {
 
             control.setTargetState(viewState);
         }
+        setTortureWheelSpin(object, viewState.state == GameObject.State.TORTURE_WHEEL_SPIN, false);
         applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), viewState.visible);
 
         GameObject gameObject = kwdFile.getObject(viewState.objectId);
@@ -625,13 +936,48 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
     }
 
+    private void showGeneratedEffect(GeneratedEffect effect) {
+        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
+                || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(effect.position()))) {
+            return;
+        }
+        VisualEffect visual = stateManager.getState(EffectManagerState.class)
+                .load(root, effect.position(), effect.effectId(), false);
+        if (visual != null) {
+            if (kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN) {
+                visual.generateThroughoutLifetime();
+            }
+            visual.getEffectNode().rotate(0, effect.yaw(), 0);
+        }
+    }
+
+    private void showPossessionEffect(GameEvent event) {
+        if (!isInitialized() || event.entity == null) {
+            return;
+        }
+        Shot shot = kwdFile.getShotById((short) event.subjectId);
+        if (shot == null || shot.getProcessType() != Shot.ProcessType.POSSESS_CREATURE) {
+            return;
+        }
+        // Instant possession shots have no ShotViewState. Use the client model, since
+        // client entity data does not support individual component lookups.
+        Spatial creature = getEntitySpatial(event.entity);
+        if (creature != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(creature.getLocalTranslation()))) {
+            playShotEffects(shot, creature.getLocalTranslation());
+        }
+    }
+
     private void onGameEvent(EventType<GameEvent> type, GameEvent event) {
         if (event.type == GameEventType.CREATURE_LEVEL_UP && event.entity != null) {
 
             // The events come from the game loop's thread
             stateManager.getApplication().enqueue(() -> showLevelUpEffect(event.entity));
+        } else if (event.type == GameEventType.SACRIFICE_REWARD && event.position != null) {
+            stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
+        } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
+            stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
         }
     }
 
@@ -639,14 +985,15 @@ public class PlayerEntityViewState extends AbstractAppState {
      * The banner's effect, in its keeper's colour. Not shown in the fog of war.
      */
     private void showCallToArmsEffect(EntityId entityId) {
-        Spatial banner = isInitialized() ? getEntitySpatial(entityId) : null;
-        Owner owner = entityData.getComponent(entityId, Owner.class);
-        if (banner == null || owner == null) {
+
+        // The client must not look up components from the entity data, the banner's control knows its owner
+        IEntityViewControl banner = isInitialized() ? getEntityViewControl(entityId) : null;
+        if (banner == null || banner.getSpatial() == null) {
             return;
         }
-        Vector3f location = banner.getLocalTranslation();
+        Vector3f location = banner.getSpatial().getLocalTranslation();
         if (fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(location))) {
-            stateManager.getState(EffectManagerState.class).load(nodeObjects, location.clone(), CALL_TO_ARMS_EFFECT_ID, false, owner.ownerId);
+            stateManager.getState(EffectManagerState.class).load(nodeObjects, location.clone(), CALL_TO_ARMS_EFFECT_ID, false, banner.getOwnerId());
         }
     }
 
@@ -719,10 +1066,6 @@ public class PlayerEntityViewState extends AbstractAppState {
             LightSource source = lightRules.addThingLight(id, object.getLocalTranslation(), light, ownerId,
                     intensity, honourPulse, !possessed);
             source.setObjectLight(objectLight);
-            if (objectLight) {
-                source.setRadius(Math.min(source.getRadius() * LightConstants.OBJECT_LIGHT_RADIUS_SCALE,
-                        LightConstants.MAX_LIGHT_RADIUS_TILES));
-            }
         } else {
             lightRules.updateThingLightPosition(id, object.getLocalTranslation(), offset);
         }
@@ -770,9 +1113,21 @@ public class PlayerEntityViewState extends AbstractAppState {
             if (!dirty.contains(tile)) {
                 continue;
             }
-            boolean baseVisible = !(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible;
+            boolean baseVisible = (!(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible)
+                    && isTrapShown(control);
             applyFogCullHint(spatial, tile, baseVisible);
         }
+    }
+
+    /**
+     * Hidden traps and blueprints are shown only to their owner
+     *
+     * @param control the view control of the entity
+     * @return false if the entity is a trap the player doesn't get to see
+     */
+    private boolean isTrapShown(IEntityViewControl<?, ?> control) {
+        return !(control instanceof TrapViewControl trapControl)
+                || trapControl.getCurrentState().isShownTo(trapControl.getOwnerId(), playerId);
     }
 
     private void updateModelPosition(Spatial object, Entity e) {
@@ -867,6 +1222,9 @@ public class PlayerEntityViewState extends AbstractAppState {
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "CreatureModelContainer.updateObject({0})", e);
             updateModelPosition(object, e);
+            if (e.get(CreatureViewState.class).state == Creature.AnimationType.TORTURED_WHEEL) {
+                object.move(0, TORTURE_WHEEL_VICTIM_LIFT, 0);
+            }
             updateCreatureModelAnimation(object, e);
         }
 
@@ -886,8 +1244,16 @@ public class PlayerEntityViewState extends AbstractAppState {
      */
     private final class DoorModelContainer extends EntityContainer<Spatial> {
 
+        private boolean stopped = false;
+
         public DoorModelContainer(EntityData ed) {
             super(ed, Position.class, DoorViewState.class); // Stuff with position is on the map
+        }
+
+        @Override
+        public void stop() {
+            stopped = true;
+            super.stop();
         }
 
         @Override
@@ -908,6 +1274,14 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         @Override
         protected void removeObject(Spatial object, Entity e) {
+
+            // A door that goes, destroyed or sold, leaves its death effect, a blueprint just vanishes
+            DoorViewState viewState = e.get(DoorViewState.class);
+            if (!stopped && viewState != null && !viewState.blueprint) {
+                Door door = kwdFile.getDoorById(viewState.doorId);
+                stateManager.getState(EffectManagerState.class).load(nodeDoors, object.getWorldTranslation().clone(),
+                        door.getDeathEffectId(), false);
+            }
             removeModel(object, e);
             notifyTerrainOfDoor(e, false);
         }
@@ -950,9 +1324,13 @@ public class PlayerEntityViewState extends AbstractAppState {
         @Override
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "TrapModelContainer.updateObject({0})", e);
+            TrapViewControl control = object.getControl(TrapViewControl.class);
+            if (control != null) {
+                control.setTargetState(e.get(TrapViewState.class));
+            }
             updateModelPosition(object, e);
             //updateModelAnimation(object, e);
-            applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), true);
+            applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), isTrapShown(control));
         }
 
         @Override
@@ -985,7 +1363,8 @@ public class PlayerEntityViewState extends AbstractAppState {
             // tile centre
             Vector3f location = WorldUtils.pointToVector3f(roomEffect.location)
                     .addLocal(0, WorldUtils.FLOOR_HEIGHT, 0.5f + roomEffect.offsetZ);
-            VisualEffect visualEffect = stateManager.getState(EffectManagerState.class).load(root, location, roomEffect.effectId, true);
+            VisualEffect visualEffect = stateManager.getState(EffectManagerState.class).load(root, location, roomEffect.effectId, !roomEffect.once,
+                    Player.NEUTRAL_PLAYER_ID, roomEffect.emitOverLifetime);
             if (visualEffect != null && roomEffect.yaw != 0) {
                 visualEffect.getEffectNode().rotate(0, roomEffect.yaw, 0);
             }
@@ -1030,6 +1409,10 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         @Override
         protected void removeObject(Spatial object, Entity e) {
+            VisualEffect trail = shotTrails.remove(e.getId());
+            if (trail != null) {
+                trail.removeEffect();
+            }
             removeModel(object, e);
         }
     }

@@ -66,6 +66,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     private InputManager inputManager;
 
     private final IContainer container;
+    private PlayerCameraRotateControl rotateControl;
     private PlayerCamera camera;
     private Camera storedCamera;
     private final Player player;
@@ -192,10 +193,10 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         GameClientState gs = this.stateManager.getState(GameClientState.class);
         Thing.Camera result = null;
 
+        // Like in DK II (0x449A30), a later record of the same mode replaces the earlier one
         for (Thing.Camera thing : gs.getLevelData().getThings(Thing.Camera.class)) {
             if (thing.getId() == id) {
                 result = thing;
-                break;
             }
         }
 
@@ -301,7 +302,14 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     }
 
     public void rotateAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-        container.addControl(new PlayerCameraRotateControl(camera, relative, angle, time));
+
+        // Only one orbit at a time, and it starts from the point
+        if (rotateControl != null) {
+            container.removeControl(rotateControl);
+        }
+        camera.setLookAt(point);
+        rotateControl = new PlayerCameraRotateControl(camera, relative, angle, time);
+        container.addControl(rotateControl);
     }
 
     @Override
@@ -323,7 +331,10 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         camera.update(tpf);
 
         updateEdgeScroll(tpf);
+        updateAudioListener();
+    }
 
+    public void updateAudioListener() {
         // Update audio listener position. The camera hovers high up and behind what it looks at, and the more
         // it is zoomed out the further behind. Listen from right above the look at point instead, so that
         // the rooms and creatures on the screen do not get further away as you zoom out.

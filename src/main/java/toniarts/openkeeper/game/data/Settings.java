@@ -80,6 +80,8 @@ public final class Settings {
         SSAO_INTENSITY(Float.class, 3.92f, SettingCategory.GRAPHICS),
         SSAO_SCALE(Float.class, 0.33f, SettingCategory.GRAPHICS),
         SSAO_BIAS(Float.class, 0.1f, SettingCategory.GRAPHICS),
+        // Effects that are in Dungeon Keeper II's data but the original never shows
+        UNFINISHED_EXTRAS(Boolean.class, false, SettingCategory.GRAPHICS),
         // Lighting
         AMBIENT_LIGHT(Float.class, 0f, SettingCategory.GRAPHICS),
         CHEAP_LIGHTING(Boolean.class, false, SettingCategory.GRAPHICS),
@@ -175,7 +177,11 @@ public final class Settings {
         GAME_NAME(String.class, "My OpenKeeper game", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_IP(String.class, "127.0.0.1", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_PORT(Integer.class, 7575, SettingCategory.MISCELLANEOUS),
+        // Computer players
+        COMPUTER_PLAYER(Boolean.class, true, SettingCategory.MISCELLANEOUS),
+        COMPUTER_PLAYER_LOG(Boolean.class, false, SettingCategory.MISCELLANEOUS),
         // Sound settings
+        AUDIO_OUTPUT_MODE(String.class, "AUTO", SettingCategory.SOUND),
         MASTER_VOLUME(Float.class, 1.0f, SettingCategory.SOUND),
         VOICE_VOLUME(Float.class, 1.0f, SettingCategory.SOUND),
         VOICE_ENABLED(Boolean.class, true, SettingCategory.SOUND),
