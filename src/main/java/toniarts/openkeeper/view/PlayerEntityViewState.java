@@ -137,6 +137,12 @@ public class PlayerEntityViewState extends AbstractAppState {
     private static final int CALL_TO_ARMS_EFFECT_ID = 330;
 
     /**
+     * "Reaper Blood Drip Effect", the drip from the Horned Reaper's scythe.
+     * DK II has it in its data but never starts it
+     */
+    private static final int BLOOD_DRIP_EFFECT_ID = 280;
+
+    /**
      * Used where no fog of war applies: everything is simply always visible.
      */
     private static final IFogOfWarInformation ALWAYS_VISIBLE = new IFogOfWarInformation() {
@@ -938,17 +944,34 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private void showGeneratedEffect(GeneratedEffect effect) {
         if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
-                || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(effect.position()))) {
+                || effect.effectId() == BLOOD_DRIP_EFFECT_ID && !unfinishedExtras) {
+            return;
+        }
+        Vector3f position = getEffectPosition(effect);
+        if (!fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
             return;
         }
         VisualEffect visual = stateManager.getState(EffectManagerState.class)
-                .load(root, effect.position(), effect.effectId(), false);
+                .load(root, position, effect.effectId(), false);
         if (visual != null) {
             if (kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN) {
                 visual.generateThroughoutLifetime();
             }
             visual.getEffectNode().rotate(0, effect.yaw(), 0);
         }
+    }
+
+    /**
+     * Where a generated effect goes: at the control point of the entity's model when the shown animation has the
+     * point, like the strike point of a melee hit (0x498E30), and at the effect's own position otherwise
+     */
+    private Vector3f getEffectPosition(GeneratedEffect effect) {
+        Spatial spatial = effect.entity() != null ? getEntitySpatial(effect.entity()) : null;
+        Vector3f point = new Vector3f();
+        if (spatial instanceof Node model && AnimationLoader.getControlPoint(model, effect.controlPointId(), point) != null) {
+            return root.worldToLocal(model.localToWorld(point, point), point);
+        }
+        return effect.position();
     }
 
     private void showPossessionEffect(GameEvent event) {
