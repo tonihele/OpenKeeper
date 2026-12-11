@@ -450,12 +450,19 @@ public final class PlayerScreenController implements IPlayerScreenController {
             menuButton.startEffect(EffectEventId.onCustom, null, "select");
         } else {
             menuButton.stopEffect(EffectEventId.onCustom);
+            if (pauseMenuSettings != null) {
+                pauseMenuSettings.cleanup();
+                pauseMenuSettings = null;
+            }
         }
         // skipcq: JAVA-W1062
         nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
         if (paused) {
             this.playButtonSound("GUI_BUTTON_OPTIONS");
             pauseMenuNavigate(PauseMenuState.MAIN.name(), null, null, null);
+        } else if (pauseMenuSettings != null) {
+            pauseMenuSettings.cleanup();
+            pauseMenuSettings = null;
         }
     }
 
@@ -1510,7 +1517,13 @@ public final class PlayerScreenController implements IPlayerScreenController {
      */
     private void updateWorkshopAvailability() {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-        String tint = state.hasWorkshop() ? null : "workshopless";
+        boolean workshopAvailable = state.hasWorkshop();
+        CustomTabGroupControl tabs = hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class);
+        CustomTabControl workshop = hud.findNiftyControl("tab-workshop", CustomTabControl.class);
+        if (tabs != null && workshop != null) {
+            tabs.setTabDimmed(workshop, !workshopAvailable);
+        }
+        String tint = workshopAvailable ? null : "workshopless";
         for (ResearchableEntity door : state.getAvailableDoors()) {
             if (door.isDiscovered()) {
                 updateWorkshopIcon(hud.findElementById("door_" + state.getKwdFile().getDoorById(door.getId()).getDoorId()), tint);
