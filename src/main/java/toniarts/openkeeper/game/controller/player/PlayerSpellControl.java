@@ -67,11 +67,9 @@ public final class PlayerSpellControl extends AbstractResearchablePlayerControl<
     public void onResearchResultsAdded(KeeperSpell keeperSpell) {
         ResearchableEntity playerSpell = get(keeperSpell);
         if (playerSpell != null) {
-            if (!playerSpell.isDiscovered()) {
-                playerSpell.setDiscovered(true);
-            } else {
-                playerSpell.setUpgraded(true);
-            }
+
+            // A book only gives the spell, DK II upgrades it without a book (0x4E0F00)
+            playerSpell.setDiscovered(true);
 
             // Notify listeners
             if (playerListeners != null) {
@@ -88,11 +86,8 @@ public final class PlayerSpellControl extends AbstractResearchablePlayerControl<
         if (playerSpell != null) {
 
             // TODO: On add / removal we should really check our storages, what if we add an extra book we already have (or should we prevent it), what if we remove the extra books, we should still have everything
-            if (playerSpell.isUpgraded()) {
-                playerSpell.setUpgraded(false);
-            } else {
-                playerSpell.setDiscovered(false);
-            }
+            // The upgrade is not in the book, DK II keeps it for when the spell is back (0x4E1590)
+            playerSpell.setDiscovered(false);
 
             // Notify listeners
             if (playerListeners != null) {
