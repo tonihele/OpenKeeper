@@ -15,6 +15,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.network.game.GameClientService;
@@ -86,8 +87,8 @@ class GuiButtonPressedTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1", "2,2", "255,4"})
-    void usesExistingRepeatLimits(int repeats, int expected) {
+    @CsvSource({"0,0", "1,1", "2,4", "255,4"})
+    void usesTheSharedTriggerRepeatRules(int repeats, int expected) {
         Fixture f = new Fixture(1,7,repeats);
         for (int i=0;i<4;i++) f.press(3,1,7);
         f.tick();
@@ -132,7 +133,7 @@ class GuiButtonPressedTriggerTest {
         f.triggers.put(2,condition);
         f.first=2;
         f.load();
-        f.tick(); // ordinary traversal is now below the enclosing condition
+        f.tick();
         f.press(3,1,7);
         f.tick();
         f.tick();
@@ -140,18 +141,19 @@ class GuiButtonPressedTriggerTest {
     }
 
     @Test
-    void dispatchDoesNotMoveAnUnrelatedOrdinaryTraversalCursor() {
+    void dispatchLeavesOrdinaryConditionsActive() {
         Fixture f = new Fixture(1,7,255);
         TriggerGeneric condition = f.flagCondition(2,0,0,-2);
         f.event.setIdNext(2);
         f.triggers.put(2,condition);
         f.triggers.put(-2,f.increment(-2,9));
         f.load();
-        f.tick(); // both players enter the ordinary condition
+        f.tick();
+        assertEquals(2, f.flag(9));
         f.press(3,1,7);
-        f.tick(); // normal action still runs alongside the button event
-        assertEquals(1,f.flag(3));
-        assertEquals(2,f.flag(9));
+        f.tick();
+        assertEquals(1, f.flag(3));
+        assertEquals(4, f.flag(9));
     }
 
     @ParameterizedTest
@@ -346,7 +348,13 @@ class GuiButtonPressedTriggerTest {
             }
             players.get((short)3).setTriggerId(first);
             players.get((short)4).setTriggerId(otherId(first));
-            logic = new PlayerTriggerLogicController(null,level,null,null,null,null);
+            IGameController game = proxy(IGameController.class, (name, args) -> {
+                if (name.equals("getPlayerController")) {
+                    return null;
+                }
+                throw new UnsupportedOperationException(name);
+            });
+            logic = new PlayerTriggerLogicController(game, level, null, null, null, null);
         }
 
         private int otherId(int id) {return id==0 ? 0 : id>0 ? id+1000 : id-1000;}

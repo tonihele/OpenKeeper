@@ -27,8 +27,8 @@ import com.jme3.scene.SceneGraphVisitor;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
 import com.jme3.texture.Texture;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import toniarts.openkeeper.utils.AssetUtils;
 
 /**
@@ -40,7 +40,7 @@ import toniarts.openkeeper.utils.AssetUtils;
  */
 public class HighlightBlinkControl extends AbstractControl {
 
-    private static final Logger logger = Logger.getLogger(HighlightBlinkControl.class.getName());
+    private static final Logger logger = System.getLogger(HighlightBlinkControl.class.getName());
     private static final float BLINK_DURATION = 8f;
     private static final float BLINK_SPEED = 2f;
 
