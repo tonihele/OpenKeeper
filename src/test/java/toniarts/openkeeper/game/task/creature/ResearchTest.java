@@ -21,18 +21,28 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.controller.IObjectsController;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomSpellBookControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.ResearchOrderFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.ResearchOrder.ResearchOrderType;
 import toniarts.openkeeper.utils.Point;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ResearchTest {
@@ -75,5 +85,40 @@ class ResearchTest {
 
         assertFalse(research.isValid(null));
         assertTrue(research.isRemovable());
+    }
+
+    /**
+     * DK II marks the spell upgraded when its upgrade is researched and puts
+     * no second book on the shelf (0x4E0F00), so the upgrades take no Library
+     * space
+     */
+    @Test
+    void spellUpgradeMakesNoBook() {
+        short spellId = 4;
+        Keeper keeper = new Keeper(false, (short) 3);
+        PlayerSpell spell = new PlayerSpell(spellId, true);
+        keeper.getAvailableSpells().add(spell);
+        PlayerResearchControl researchControl = new PlayerResearchControl(keeper, proxy(IKwdFile.class, "getResearchOrder",
+                List.of(ResearchOrderFixtures.researchOrder(ResearchOrderType.SPELL, spellId, 1000))));
+        researchControl.initialize();
+        IRoomController library = proxy(IRoomController.class, "getObjectControl", proxy(IRoomObjectControl.class, "isFullCapacity", false));
+
+        // Any call to the objects controller would be a book being made
+        Research research = new Research(null, null, new Point(1, 1), keeper.getId(), library, null,
+                researchControl, proxy(IObjectsController.class, null, null));
+        research.executeTask(proxy(ICreatureController.class, "getResearchPerTick", 1000), 0);
+
+        assertTrue(spell.isUpgraded());
+        assertEquals(0, spell.getResearch());
+        assertNull(keeper.getCurrentResearch());
+    }
+
+    private static <T> T proxy(Class<T> type, String methodName, Object value) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type}, (proxy, method, args) -> {
+            if (method.getName().equals(methodName)) {
+                return value;
+            }
+            throw new UnsupportedOperationException(method.getName());
+        }));
     }
 }

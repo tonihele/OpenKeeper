@@ -40,6 +40,7 @@ public final class CreaturePortraitScrollControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.nifty = nifty;
         viewport = screen.findElementById("tab-creature-viewport");
         visibleWindow = screen.findElementById("tab-creature-visible");
