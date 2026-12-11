@@ -4,6 +4,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,9 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.CreatureSpell;
+import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.utils.Point;
 
@@ -36,6 +40,44 @@ class GameEventTest {
     private EntityData entityData;
     private ServerGameEventService service;
     private final List<Object[]> sent = new ArrayList<>();
+
+    @Test
+    void creatureReleaseWithMissingDataOrZeroEventStaysSilent() {
+        CreatureSpell[] spells = {ShotFixtures.withSoundEvent(ShotFixtures.creatureSpell((short) 1,
+                EnumSet.noneOf(CreatureSpell.CreatureSpellFlag.class), CreatureSpell.AlternativeShot.NONE, (short) 1, 0), 0x115)};
+        Shot[] shots = {ShotFixtures.withSoundCategory(ShotFixtures.fireball(), "SHOT_BANK")};
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreatureSpellById" -> spells[0];
+                    case "getShotById" -> shots[0];
+                    default -> null;
+                });
+        GameEvent event = new GameEvent(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, 1,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SHOT_BANK", 0x115, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+        CreatureSpell definition = spells[0];
+        spells[0] = null;
+        assertTrue(GameEventSounds.getSounds(event, level).isEmpty());
+        spells[0] = definition;
+        Shot shot = shots[0];
+        shots[0] = null;
+        assertTrue(GameEventSounds.getSounds(event, level).isEmpty());
+        shots[0] = shot;
+        ShotFixtures.withSoundEvent(spells[0], 0);
+        assertTrue(GameEventSounds.getSounds(event, level).isEmpty());
+    }
+
+    @Test
+    void aGenericShotLaunchStillUsesItsOrdinaryLaunchEvent() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
+                        ? ShotFixtures.withSoundCategory(ShotFixtures.fireball(), "SHOT_BANK") : null);
+        GameEvent event = new GameEvent(GameEventType.SHOT_LAUNCH, ThingFlag.SHOT, 1,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SHOT_BANK", 0xEF, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+    }
 
     @BeforeEach
     void setUp() {
