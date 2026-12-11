@@ -37,6 +37,8 @@ import de.lessvoid.nifty.tools.SizeValue;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.List;
+import java.util.HashSet;
+import java.util.Set;
 import org.bushe.swing.event.EventTopicSubscriber;
 import toniarts.openkeeper.gui.nifty.flowlayout.CustomScroll;
 
@@ -191,6 +193,7 @@ public final class CustomTabGroupControl extends AbstractController implements T
      * This is the content panel that stores all tabs.
      */
     private Element contentPanel;
+    private final Set<Tab> dimmedTabs = new HashSet<>();
 
     /**
      * The instance of the Nifty-GUI that is parent to this tab group control.
@@ -452,8 +455,20 @@ public final class CustomTabGroupControl extends AbstractController implements T
     }
 
     /**
-     * Check the visibility settings of all tabs and correct it as needed.
+     * Apply a prerequisite tint to a tab without disabling selection.
      */
+    public void setTabDimmed(Tab tab, boolean dimmed) {
+        int index = indexOf(tab);
+        if (index < 0) {
+            return;
+        }
+        boolean changed = dimmed ? dimmedTabs.add(tab) : dimmedTabs.remove(tab);
+        if (changed) {
+            NiftyUtils.setImageDimmed(getButton(index), dimmed);
+        }
+    }
+
+    /** Check the visibility settings of all tabs and correct them as needed. */
     private void checkVisibility() {
         if (contentPanel == null) {
             return;
@@ -499,6 +514,10 @@ public final class CustomTabGroupControl extends AbstractController implements T
                     //addMargin(i, button);
                 }
                 button.setRenderOrder(0);
+            }
+            // Changing a Nifty style recreates its image renderer.
+            if (dimmedTabs.contains(tab.getNiftyControl(Tab.class))) {
+                NiftyUtils.setImageDimmed(button, true);
             }
         }
 

@@ -1,6 +1,7 @@
 plugins {
     id 'eclipse'
     id 'idea'
+    id 'jacoco'
 }
 
 ext {
@@ -45,6 +46,7 @@ configure([project(":core"), project(":client")]) {
     apply plugin: "java"
     apply plugin: "eclipse"
     apply plugin: "idea"
+    apply plugin: "jacoco"
 
     configurations.configureEach {
         resolutionStrategy.dependencySubstitution {
@@ -96,6 +98,34 @@ configure([project(":core"), project(":client")]) {
     compileJava {
         // disable the warnings
         options.compilerArgs += ["-Xlint:deprecation"]
+    }
+}
+
+// Test coverage of the core and the client together: "gradlew test" also writes
+// build/reports/jacoco/test/jacocoTestReport.xml, which the CI sends to DeepSource
+def coveredProjects = [project(":core"), project(":client")]
+
+tasks.register("jacocoTestReport", JacocoReport) {
+    group = "verification"
+    description = "Reports the test coverage of the core and the client together"
+    executionData.setFrom(files(coveredProjects.collect { it.layout.buildDirectory.file("jacoco/test.exec") }).filter { it.exists() })
+    sourceDirectories.setFrom(files(coveredProjects.collect { it.sourceSets.main.allSource.srcDirs }))
+    classDirectories.setFrom(files(coveredProjects.collect { it.sourceSets.main.output }))
+    reports {
+        xml.required = true
+        xml.outputLocation = layout.buildDirectory.file("reports/jacoco/test/jacocoTestReport.xml")
+        html.required = true
+        html.outputLocation = layout.buildDirectory.dir("reports/jacoco/test/html")
+    }
+}
+
+// The coverage is reported after the tests of either project
+coveredProjects.each { covered ->
+    covered.tasks.named("test") {
+        finalizedBy rootProject.tasks.named("jacocoTestReport")
+    }
+    tasks.named("jacocoTestReport") {
+        mustRunAfter covered.tasks.named("test")
     }
 }
 

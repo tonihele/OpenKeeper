@@ -16,6 +16,9 @@ jobs:
 
     steps:
     - uses: actions/checkout@v7
+      with:
+        # DeepSource matches the coverage to the commit it analyzes, which is the head of a pull request
+        ref: ${{ github.event.pull_request.head.sha || github.sha }}
     - name: Set up JDK
       uses: actions/setup-java@v6
       with:
@@ -24,6 +27,11 @@ jobs:
     - uses: Trass3r/setup-cpp@master
     - name: Build with Gradle
       run: ./gradlew build
+    - name: Keep the test coverage for the coverage workflow
+      uses: actions/upload-artifact@v7
+      with:
+        name: coverage
+        path: build/reports/jacoco/test/jacocoTestReport.xml
     - uses: actions/upload-artifact@v7
       with:
         name: distribution
