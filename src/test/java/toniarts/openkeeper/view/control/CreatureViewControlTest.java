@@ -19,9 +19,13 @@ package toniarts.openkeeper.view.control;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
+import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -39,7 +43,7 @@ class CreatureViewControlTest {
         EntityId creature = entityData.createEntity();
         entityData.setComponent(creature, new Owner((short) 4, (short) 4));
 
-        CreatureViewControl control = new CreatureViewControl(creature, entityData, new Creature(), null, null, new CreatureTextParser(null));
+        CreatureViewControl control = new CreatureViewControl(creature, entityData, new Creature(), null, null, null, new CreatureTextParser(null));
 
         assertEquals("", control.getTooltip((short) 3));
     }
@@ -49,7 +53,7 @@ class CreatureViewControlTest {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
         entityData.setComponent(creature, new Owner((short) 3, (short) 3));
-        CreatureViewControl control = new CreatureViewControl(creature, entityData, new Creature(), null, null, new CreatureTextParser(null));
+        CreatureViewControl control = new CreatureViewControl(creature, entityData, new Creature(), null, null, null, new CreatureTextParser(null));
 
         // The game logic removes the creature while it is still under the cursor
         entityData.removeEntity(creature);
@@ -119,11 +123,24 @@ class CreatureViewControlTest {
         assertEquals(1, mistress(Creature.AnimationType.IDLE_1, 573).getWalkSpeed(MISTRESS_START_DISTANCE / 10, 0, 0.1f));
     }
 
+    @Test
+    void aChickenStandingStillHoldsItsWalk() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(0, CreatureState.CHICKEN, (short) 1));
+        Creature data = CreatureFixtures.creatureWithAnimation(Creature.AnimationType.STAND_STILL, 48, 20, 573);
+        CreatureViewControl control = new CreatureViewControl(creature, entityData, data, Creature.AnimationType.STAND_STILL,
+                GameObjectFixtures.gameObject((short) 9, new ArtResource("Chicken-Walk", ArtResource.ArtResourceType.ANIMATING_MESH)),
+                null, null);
+
+        assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
+    }
+
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
         Creature data = CreatureFixtures.creatureWithAnimation(animation, 48, 20, startDistance);
-        return new CreatureViewControl(creature, entityData, data, animation, null, null);
+        return new CreatureViewControl(creature, entityData, data, animation, null, null, null);
     }
 
 }
