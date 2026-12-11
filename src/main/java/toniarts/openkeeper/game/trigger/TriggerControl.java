@@ -442,6 +442,10 @@ public class TriggerControl extends Control {
                 levelInfo.setTimerSpeechEnabled(trigger.getUserData("available", short.class) == 1);
                 return true;
 
+            case SET_SLAPS_LIMIT:
+                gameController.getGameWorldController().setSlapsLimit(trigger.getUserData("value", int.class)); // 0 = Off
+                break;
+            
             case TOGGLE_EFFECT_GENERATOR:
                 gameController.setEffectGeneratorEnabled(trigger.getUserData("generatorId", short.class),
                         trigger.getUserData("available", short.class) == 1);
