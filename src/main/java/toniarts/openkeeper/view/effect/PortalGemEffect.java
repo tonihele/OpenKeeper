@@ -17,7 +17,13 @@ import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.utils.AssetUtils;
 
-/** Native marker-driven effect 257; particles outlive and trail the carrier. */
+/**
+ * Native marker-driven effect, made at model points each time the model is
+ * drawn (DKII.EXE 0x5A3AA0): 257 for the carried portal gem, or 262 at the
+ * fire points of a burning creature. The charge up of a spell follows a
+ * casting creature's hand.
+ * Particles outlive and trail the carrier.
+ */
 public final class PortalGemEffect extends EffectParticleEmitter {
     public static final int EFFECT_ID = 257;
     private static final float STEPS_PER_SECOND = 20;
@@ -27,6 +33,8 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     private final List<Generator> generators = new ArrayList<>();
     private final Vector3f origin = new Vector3f();
     private float stepRemainder;
+    private float sizeFactor = 1;
+    private float speedFactor = 1;
 
     private static final class Generator {
         final Vector3f position;
@@ -51,7 +59,17 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     }
 
     public PortalGemEffect(EffectManagerState manager) {
-        this(manager, manager.getKwdFile().getEffect(EFFECT_ID));
+        this(manager, EFFECT_ID);
+    }
+
+    /**
+     * An emitter of another marker-driven effect
+     *
+     * @param manager the effect manager
+     * @param effectId the effect
+     */
+    public PortalGemEffect(EffectManagerState manager, int effectId) {
+        this(manager, manager.getKwdFile().getEffect(effectId));
     }
 
     private PortalGemEffect(EffectManagerState manager, Effect effect) {
@@ -60,7 +78,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
 
     private PortalGemEffect(EffectManagerState manager, Effect effect, EffectElement element) {
         // A particle pool bounds allocation; it does not determine emission density.
-        super("Carried portal gem", ParticleMesh.Type.Triangle, 2048,
+        super(effect.getName(), ParticleMesh.Type.Triangle, 2048,
                 element.getAirFriction(), element.getElasticity(), false, effect.getWhirlpoolRate());
         this.effect = effect;
         this.element = element;
@@ -87,20 +105,41 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         setParticleInfluencer(new DefaultParticleInfluencer() {
             @Override
             public void influenceParticle(Particle particle, EmitterShape shape) {
-                particle.position.set(EffectControl.randomOriginOffset(effect)).addLocal(origin);
+                particle.position.set(EffectControl.randomOriginOffset(effect)).multLocal(sizeFactor).addLocal(origin);
                 float angle = FastMath.nextRandomFloat() * FastMath.TWO_PI;
                 float horizontal = random(element.getMinSpeedXy(), element.getMaxSpeedXy()) * 1.25f;
                 particle.velocity.set(-FastMath.sin(angle) * horizontal,
                         random(element.getMinSpeedYz(), element.getMaxSpeedYz()) * 1.25f,
-                        FastMath.cos(angle) * horizontal);
+                        FastMath.cos(angle) * horizontal).multLocal(speedFactor);
                 particle.life = particle.startlife = FastMath.nextRandomInt(element.getMinHp(), element.getMaxHp()) / STEPS_PER_SECOND;
                 var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1),
-                        random(element.getMinScale(), element.getMaxScale()));
+                        random(element.getMinScale(), element.getMaxScale()) * sizeFactor);
                 appearances.put(particle, appearance);
                 particle.size = appearance.size;
                 particle.imageIndex = appearance.frame;
             }
         });
+    }
+
+    /**
+     * Scales the effect made from now on, the size of its elements and how far
+     * from the point they start, for an effect whose data size doesn't fit the
+     * point it is shown at
+     *
+     * @param sizeFactor the factor, 1 for the size in the data
+     */
+    public void setSizeFactor(float sizeFactor) {
+        this.sizeFactor = sizeFactor;
+    }
+
+    /**
+     * Scales how fast the elements made from now on leave the point, so that
+     * a scaled down effect also stays close to it
+     *
+     * @param speedFactor the factor, 1 for the speed in the data
+     */
+    public void setSpeedFactor(float speedFactor) {
+        this.speedFactor = speedFactor;
     }
 
     private static float random(float min, float max) {
@@ -110,6 +149,21 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     /** Called once for each visible marker during model submission, like DKII. */
     public void request(Vector3f worldPosition) {
         generators.add(new Generator(worldPosition, FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp())));
+    }
+
+    /**
+     * Keeps one effect going at a point that moves, such as a hand: the running
+     * effect moves to the point, and a new one starts there when it has run
+     * out
+     *
+     * @param worldPosition where the point is now
+     */
+    public void follow(Vector3f worldPosition) {
+        if (generators.isEmpty()) {
+            request(worldPosition);
+        } else {
+            generators.getLast().position.set(worldPosition);
+        }
     }
 
     /** Generation occurs before the parent effect's lifetime is decremented. */
