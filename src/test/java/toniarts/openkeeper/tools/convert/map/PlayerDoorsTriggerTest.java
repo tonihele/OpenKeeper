@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerDoorControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerControl;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.ComparisonType;
@@ -228,8 +229,10 @@ class PlayerDoorsTriggerTest {
                 case "getDoorsController" -> doors;
                 default -> throw new UnsupportedOperationException(method);
             });
+            PlayerStatsControl stats = new PlayerStatsControl();
             IPlayerController player = proxy(IPlayerController.class, (method,args)->switch(method) {
                 case "getDoorControl" -> available;
+                case "getStatsControl" -> stats;
                 default -> throw new UnsupportedOperationException(method);
             });
             game = proxy(IGameController.class, (method,args)->switch(method) {
