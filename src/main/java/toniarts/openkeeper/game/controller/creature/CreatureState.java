@@ -92,6 +92,12 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // A hero that frees its friends from the enemy Prison it stands in
+            if (entity.startJailBreak()) {
+                workResult.accept(true);
+                return;
+            }
+
             // See if we should just follow
             if (entity.getParty() != null && !entity.getParty().isPartyLeader(entity)) {
                 entity.setFollowTarget(entity.getParty().getPartyLeader().getEntityId());
@@ -368,6 +374,10 @@ public enum CreatureState implements State<ICreatureController> {
                 }
             } else if (entity.isStopped()) {
                 entity.navigateToAssignedTask();
+            } else {
+
+                // A worker on its way claims the floor that digging has left as it walks over it
+                entity.claimDugFloorOnTheWay();
             }
         }
 
@@ -671,7 +681,15 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void update(ICreatureController entity) {
+            if (!entity.isImprisoned()) {
 
+                // Set free, say when the Prison was lost
+                entity.getStateMachine().changeState(IDLE);
+            } else {
+
+                // In a jail break the prisoner walks out through the door of the Prison (DK II state 0x79, 0x4739E0)
+                entity.escapePrison();
+            }
         }
 
         @Override
@@ -1129,6 +1147,30 @@ public enum CreatureState implements State<ICreatureController> {
                     entity.wanderOnOwnLand();
                 }
             }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, JAIL_BREAK {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.unassingCurrentTask();
+            entity.stopCreature();
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // A hero goes to the door of the Prison and lets its friends out (DK II state 0x7A, 0x473C60)
+            entity.freePrisoners();
         }
 
         @Override
