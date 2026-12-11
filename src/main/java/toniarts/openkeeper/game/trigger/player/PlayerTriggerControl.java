@@ -248,7 +248,7 @@ public class PlayerTriggerControl extends TriggerControl {
         result.put(TriggerGeneric.TargetType.PLAYER_ROOM_SIZE,
                 (pid, trigger) -> getLargestRoomSize(pid, trigger.getUserData("roomId", short.class)));
         result.put(TriggerGeneric.TargetType.PLAYER_SLAPS, (pid, trigger) -> getSlapCount(pid));
-        result.put(TriggerGeneric.TargetType.PLAYER_GOLD, (pid, trigger) -> getPlayer(pid).getGold());
+        result.put(TriggerGeneric.TargetType.PLAYER_GOLD, (pid, trigger) -> getPlayerController(pid).getGoldControl().getGold());
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD_MINED, (pid, trigger) -> getPlayer(pid).getGoldMined());
         result.put(TriggerGeneric.TargetType.PLAYER_MANA, (pid, trigger) -> getPlayer(pid).getMana());
         return result;

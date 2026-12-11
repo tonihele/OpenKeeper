@@ -181,7 +181,7 @@ class DoorsControllerTest {
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, DoorFixtures.miscVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 10),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, DoorFixtures.miscVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, DoorFixtures.miscVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0)),
-                null, null, List.of(), null, () -> gameTime, (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
+                null, null, null, List.of(), null, () -> gameTime, (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
                         new Class<?>[]{GameEventService.class}, (proxy, method, args) -> null));
 
         // The timer started at zero, so for the first ten seconds the door gains its health gain on every tick
