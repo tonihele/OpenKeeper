@@ -633,21 +633,6 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
     }
 
-    void focusVictoryFireworks(Point heart, boolean possessing) {
-        if (cameraState != null && cameraState.isInitialized()) {
-            if (possessing) {
-                cameraState.getCamera().initialize();
-            }
-            cameraState.setCameraLookAt(heart);
-            cameraState.updateAudioListener();
-        }
-        if (possessing) {
-            GameClientState gameState = stateManager.getState(GameClientState.class);
-            gameState.setPossessedCreature(null);
-            gameState.setCeilingVisible(false);
-        }
-    }
-
     /**
      * End the game for the player
      *

@@ -47,8 +47,6 @@ import toniarts.openkeeper.game.state.loading.SingleBarLoadingState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
-import toniarts.openkeeper.game.state.session.LocalGameSession;
-import toniarts.openkeeper.tools.convert.map.GameLevel.LevFlag;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Trap;
@@ -88,8 +86,6 @@ import java.util.stream.Collectors;
 public final class GameClientState extends AbstractPauseAwareState {
 
     private static final Logger logger = System.getLogger(GameClientState.class.getName());
-    private static final int VICTORY_FIREWORKS_DELAY_TICKS = 6;
-    private static final int POSSESSED_VICTORY_FIREWORKS_DELAY_TICKS = 14;
 
     private final Main app;
 
@@ -124,6 +120,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     private FullscreenMapState fullscreenMapState;
     private MusicLevelState musicLevelState;
     private EffectManagerState effectManagerState;
+    private VictoryFireworksState victoryFireworksState;
     private TextParser textParser;
     private GuardPostCounter guardPostCounter;
     private volatile EntitySet portalLimits;
@@ -209,6 +206,10 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
         stateManager.detach(minimapPanelState);
         stateManager.detach(fullscreenMapState);
+        if (victoryFireworksState != null) {
+            stateManager.detach(victoryFireworksState);
+            victoryFireworksState = null;
+        }
         stateManager.detach(effectManagerState);
         stateManager.detach(guardPostCounter);
         stateManager.detach(playerModelViewState);
@@ -249,33 +250,6 @@ public final class GameClientState extends AbstractPauseAwareState {
             copyPortalLimits(portalLimits.getAddedEntities());
             copyPortalLimits(portalLimits.getChangedEntities());
         }
-    }
-
-    private void scheduleVictoryFireworks() {
-        if (Main.isLevelArgumentGiven() || !(gameClientService instanceof LocalGameSession)
-                || playerMapViewState == null || !playerMapViewState.isMapLoaded()) {
-            return;
-        }
-
-        // DK II's other campaign levels have their own victory sequence.
-        var level = kwdFile.getGameLevel();
-        var flags = level.getLvlFlags();
-        boolean myPetDungeon = flags.contains(LevFlag.IS_MY_PET_DUNGEON_LEVEL)
-                || (campaignLevel != null && campaignLevel.getType() == CampaignLevel.LevelType.MPD);
-        if (!myPetDungeon && !flags.contains(LevFlag.IS_SECRET_LEVEL) && !flags.contains(LevFlag.IS_SPECIAL_LEVEL)) {
-            return;
-        }
-
-        Keeper keeper = getPlayer();
-        Point heart = keeper == null || keeper.isDestroyed() ? null : keeper.getDungeonHeartLocation();
-        if (heart == null) {
-            return;
-        }
-
-        boolean possessing = possessedCreature != null;
-        int delayTicks = possessing ? POSSESSED_VICTORY_FIREWORKS_DELAY_TICKS : VICTORY_FIREWORKS_DELAY_TICKS;
-        playerState.focusVictoryFireworks(heart, possessing);
-        playerMapViewState.scheduleVictoryFireworks(heart, keeper.getId(), (float) delayTicks / level.getTicksPerSec());
     }
 
     /**
@@ -707,8 +681,10 @@ public final class GameClientState extends AbstractPauseAwareState {
         public void onGameEnded(boolean win) {
             app.enqueue(() -> {
                 if (playerState != null) {
-                    if (win) {
-                        scheduleVictoryFireworks();
+                    if (win && victoryFireworksState == null) {
+                        victoryFireworksState = VictoryFireworksState.start(stateManager, GameClientState.this,
+                                gameClientService, playerMapViewState, effectManagerState, campaignLevel,
+                                possessedCreature != null);
                     }
                     playerState.endGame(win);
                 }
