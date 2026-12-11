@@ -25,6 +25,8 @@ import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
 
@@ -32,6 +34,14 @@ class CreatureViewControlTest {
      * The Mistress walk, Mis_Walk: 48 frames at 20 a second, start distance 573
      */
     private static final float MISTRESS_START_DISTANCE = 573 / 4096f;
+
+    @Test
+    void shakingSkeletonRepeatsWhileTheShockIsActive() {
+        var control = mistress(Creature.AnimationType.TORTURED_CHAIR_SKELETON, 0);
+        assertFalse(control.isStopAnimation());
+
+        assertTrue(mistress(Creature.AnimationType.TORTURED_CHAIR, 0).isStopAnimation());
+    }
 
     @Test
     void creatureOfAnotherKeeperHasNoTooltip() {
