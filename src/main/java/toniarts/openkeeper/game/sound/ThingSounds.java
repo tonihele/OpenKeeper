@@ -22,6 +22,7 @@ import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -114,6 +115,7 @@ public final class ThingSounds {
     public static final int TRAP_TRIGGER = 0xEB;
 
     // Shots, spells
+    public static final int SIGHT_OF_EVIL_CLOSE = 0xE8;
     public static final int SHOT_LAUNCH = 0xEF;
     public static final int SHOT_FLIGHT = 0xF2;
 
@@ -187,6 +189,17 @@ public final class ThingSounds {
         for (KeeperSpell keeperSpell : kwdFile.getKeeperSpells()) {
             if (keeperSpell.getFlags().contains(KeeperSpell.KeeperSpellFlag.CREATE_WORKER)) {
                 return keeperSpell.getSoundCategory();
+            }
+        }
+        return null;
+    }
+
+    /** The sound bank authored for the Sight of Evil shot. */
+    @Nullable
+    public static String getSightOfEvilCategory(IKwdFile kwdFile) {
+        for (Shot shot : kwdFile.getShots()) {
+            if (shot.getProcessType() == Shot.ProcessType.SIGHT_OF_EVIL) {
+                return shot.getSoundCategory();
             }
         }
         return null;
