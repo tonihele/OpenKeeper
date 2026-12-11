@@ -126,6 +126,7 @@ public final class ThingSounds {
     public static final int DESTROYED = 0xF4;
     public static final int ROOM_EVENT = 0xF5;
     public static final int MANUFACTURED = 0x10F;
+    public static final int FORGE_HIT = 0x112;
     public static final int ELECTRIC_CHAIR_ZAP = 0xFB;
 
     private ThingSounds() {
