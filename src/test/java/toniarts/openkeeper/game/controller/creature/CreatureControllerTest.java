@@ -1369,6 +1369,7 @@ class CreatureControllerTest {
             });
             IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (method, args) -> switch (method) {
                 case "getWidth", "getHeight" -> 32;
+                case "getTile" -> null; // No tile by the heart to walk to
                 default -> throw new UnsupportedOperationException(method);
             });
             IMapController map = proxy(IMapController.class, (method, args) -> switch (method) {
