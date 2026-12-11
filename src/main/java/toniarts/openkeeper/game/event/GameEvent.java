@@ -60,7 +60,8 @@ public final class GameEvent {
         ROOM,
         TERRAIN,
         SHOT,
-        KEEPER_SPELL
+        KEEPER_SPELL,
+        CREATURE_SPELL
     }
 
     public GameEvent(GameEventType type, ThingFlag subjectKind, int subjectId, ThingFlag targetKind, int targetId,

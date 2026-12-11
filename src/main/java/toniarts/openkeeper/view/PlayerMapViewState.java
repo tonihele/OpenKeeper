@@ -24,16 +24,17 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
-import com.simsilica.es.EntityData;
-import com.simsilica.es.EntityId;
 import com.simsilica.event.EventBus;
 import com.simsilica.event.EventListener;
 import com.simsilica.event.EventType;
+import toniarts.openkeeper.game.event.ClientEvents;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.view.effect.RoomActionEffects;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.Settings;
-import toniarts.openkeeper.game.event.ClientEvents;
-import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
@@ -57,6 +58,7 @@ import toniarts.openkeeper.view.map.MapTileEffectTracker;
 import toniarts.openkeeper.view.map.MapViewController;
 import toniarts.openkeeper.view.map.TerrainDeformer;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
@@ -69,7 +71,7 @@ import java.util.function.Consumer;
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
-public abstract class PlayerMapViewState extends AbstractAppState implements MapListener, PlayerActionListener {
+public abstract class PlayerMapViewState extends AbstractAppState implements MapListener, PlayerActionListener, EventListener<GameEvent> {
 
     private static final int CASINO_JACKPOT_EFFECT = 91;
     private static final int CASINO_FIREWORKS_EFFECT = 320;
@@ -94,6 +96,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
     private final Set<Point> pendingTileUpdates = new HashSet<>();
+
+    // Scripted reveals/conceals (action point triggers) that arrive before the fog has been seeded
+    // would be wiped by the seeding, so they wait for it and are applied right after
+    private final Object fogSeedLock = new Object();
+    private boolean fogSeeded = false;
+    private final List<Runnable> pendingFogChanges = new ArrayList<>();
 
     // Takes in the map entities until the map is complete, see initialize()
     private final AppState mapEntityLoader = new AbstractAppState() {
@@ -134,7 +142,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
                 // Fog must be seeded before the initial geometry is built, since
                 // the renderer consults it while assembling the map
-                fogOfWarController.seedLevelStart();
+                synchronized (fogSeedLock) {
+                    fogOfWarController.seedLevelStart();
+                    fogSeeded = true;
+                    pendingFogChanges.forEach(Runnable::run);
+                    pendingFogChanges.clear();
+                }
 
                 // Snapshot terrain and ownership before rendering any transitions.
                 tileEffects = new MapTileEffectTracker(this, kwdFile, fogOfWarController,
@@ -226,6 +239,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
         // Sounds
         this.gameEventSoundPlayer.register();
+        EventBus.addListener(ClientEvents.GAME_EVENT, this);
         EventBus.addListener(ClientEvents.GAME_EVENT, casinoEffectsListener);
         this.stateManager.attach(discoViewState);
 
@@ -241,6 +255,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void cleanup() {
+        EventBus.removeListener(ClientEvents.GAME_EVENT, this);
 
         // Lighting
         mapLoader.getLightRules().destroyCursorLight();
@@ -336,6 +351,27 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     protected abstract void updateProgress(final float progress);
 
     @Override
+    public void newEvent(EventType<GameEvent> type, GameEvent event) {
+        RoomActionEffects.Request request = RoomActionEffects.resolve(event, kwdFile);
+        if (request == null) {
+            return;
+        }
+        // Events can arrive on the network/logic thread. Scene changes belong to the renderer.
+        app.enqueue(() -> {
+            if (worldNode == null || !isMapLoaded() || !fogOfWarController.isVisible(event.position)) {
+                return;
+            }
+            var position = WorldUtils.pointToVector3f(event.position);
+            position.y = request.height();
+            if (request.goldValue() != null) {
+                effectManager.loadGoldValue(worldNode, position, request.goldValue(), app.getCamera());
+            } else {
+                effectManager.load(worldNode, position, request.effectId(), false);
+            }
+        });
+    }
+
+    @Override
     public void onTilesChange(List<Point> updatedTiles) {
         fogOfWarController.onTileOwnerChanged(updatedTiles);
     }
@@ -369,6 +405,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
+        synchronized (fogSeedLock) {
+            if (!fogSeeded) {
+                pendingFogChanges.add(() -> fogOfWarController.revealActionPointTiles(points, explore));
+                return;
+            }
+        }
         fogOfWarController.revealActionPointTiles(points, explore);
     }
 
