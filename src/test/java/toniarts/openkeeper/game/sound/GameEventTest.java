@@ -93,6 +93,25 @@ class GameEventTest {
     }
 
     @Test
+    void uniquePortalArrivalUsesTheAuthoredPortalBankForEveryoneWithoutAPosition() {
+        service.emit(GameEventType.PORTAL_UNIQUE_ARRIVED, ThingFlag.ROOM, 25, (Point) null);
+        assertEquals(1, sent.size());
+        Object[] args = sent.getFirst();
+        assertNull(args[7], "The native request has no owner-only audience gate");
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) ->
+                        method.getName().equals("getRoomById") && (int) values[0] == 25
+                                ? SoundFixtures.room("CUSTOM_PORTAL") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("CUSTOM_PORTAL", 0x34B, null)),
+                GameEventSounds.getSounds(event, level));
+        IKwdFile missing = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> null);
+        assertTrue(GameEventSounds.getSounds(event, missing).isEmpty());
+    }
+
+    @Test
     void activatedSpecialSoundSurvivesRemovalOfTheCrate() {
         EntityId special = entityData.createEntity();
         entityData.setComponents(special, new ObjectComponent((short) 117, AbstractRoomController.ObjectType.SPECIAL),
