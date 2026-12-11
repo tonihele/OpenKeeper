@@ -33,6 +33,12 @@ public final class SoundFixtures {
         return terrain;
     }
 
+    public static Trap trap(String soundCategory) {
+        Trap trap = new Trap();
+        trap.setSoundCategory(soundCategory);
+        return trap;
+    }
+
     public static Shot shot(Shot.ProcessType processType, String soundCategory) {
         Shot shot = new Shot();
         shot.setProcessType(processType);
