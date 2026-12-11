@@ -309,6 +309,10 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapLoader.getLightRules().update(tpf, app.getCamera());
     }
 
+    public Node getWorldNode() {
+        return worldNode;
+    }
+
     public MapViewController getMapLoader() {
         return mapLoader;
     }

@@ -1209,7 +1209,9 @@ public final class CreatureController extends EntityController implements ICreat
         IEntityController attackTargetController = null;
 
         // A Horned Reaper picks his prey over the whole map and hunts it down even when it runs (DKII.EXE 0x45E1B0)
-        if (attackTarget == null || isIncapacitated(attackTarget.entityId)
+        // One that has left the map, picked up or gone, is no target any more
+        if (attackTarget == null || entityData.getComponent(attackTarget.entityId, Position.class) == null
+                || isIncapacitated(attackTarget.entityId)
                 || isFleeing(attackTarget.entityId) && !creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
                 || isCaptive(attackTarget.entityId) || isInvisible(attackTarget.entityId)
                 || !isEnemy(attackTarget.entityId)

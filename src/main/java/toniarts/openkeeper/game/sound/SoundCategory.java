@@ -290,13 +290,12 @@ public final class SoundCategory {
         Cursor cursor = new Cursor(data);
 
         try {
-cursor.skip(SFX_ENTRY_COUNT_OFFSET);
-int entryCount = cursor.readInt();
+            cursor.skip(SFX_ENTRY_COUNT_OFFSET);
+            int entryCount = cursor.readInt();
             for (int i = 0; i < entryCount; i++) {
                 int eventCount = cursor.readInt();
                 cursor.skipInt();
-                channelMask = cursor.readUnsignedByte();
-                cursor.skip(1);
+                channelMask = cursor.readUnsignedShort();
                 eaxEnvironment = cursor.readUnsignedShort();
                 eaxVolume = cursor.readFloat();
                 eaxDecay = cursor.readFloat();

@@ -729,6 +729,21 @@ class CreatureControllerTest {
     }
 
     @Test
+    void dropsAnAttackTargetThatIsNoLongerOnTheMap() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 4, 3);
+            f.data.setComponent(f.entity, new AttackTarget(hero));
+
+            // Its keeper picks the enemy up
+            f.data.removeComponent(hero, Position.class);
+            f.sensed = Set.of();
+
+            assertNull(f.controller.getAttackTarget());
+            assertNull(f.data.getComponent(f.entity, AttackTarget.class));
+        }
+    }
+
+    @Test
     void workerWithdrawsFromAnEnemyAfterItThatItCantSense() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             EntityId archer = heroNextToWorker(f, 8, 20);
