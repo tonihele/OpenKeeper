@@ -70,6 +70,9 @@ public final class ThingSounds {
     public static final int CREATURE_TORTURE_FIRE = 0x31B; // upside down over the coals, on a wheel on the wall
     public static final int CREATURE_TORTURE_WATER = 0x31C; // upside down over the water, on a wheel on the wall
 
+    /** The corpse-owned buzzing voice from the OBJECT_FLIES category. */
+    public static final int CORPSE_FLIES = 0x152;
+
     // Hand
     public static final int TAG = 0xEC;
 
