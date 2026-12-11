@@ -36,6 +36,7 @@ public final class ShotFixtures {
      * fireball
      */
     public static final short FIREBALL_ID = 1;
+    public static final short GUIDED_BOLT_ID = 35;
 
     /**
      * The Vampire's Raise Dead
@@ -89,6 +90,11 @@ public final class ShotFixtures {
      */
     public static final short HAIL_STORM_CLOUD_ID = 17;
 
+    /**
+     * Create Creature, the shot a Skeleton Army shot dies into
+     */
+    public static final short CREATE_CREATURE_ID = 2;
+
     private ShotFixtures() {
     }
 
@@ -116,6 +122,21 @@ public final class ShotFixtures {
         shot.setHitThingEffectId(FIREBALL_HIT_EFFECT_ID);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.DIE_OVER_TIME,
                 Shot.ShotFlag.MOVE_TOWARDS_TARGET, Shot.ShotFlag.RECOIL));
+        return shot;
+    }
+
+    /**
+     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
+     * the original data
+     *
+     * @return the shot
+     */
+    public static Shot guidedBolt() {
+        Shot shot = fireball();
+        shot.setShotId(GUIDED_BOLT_ID);
+        shot.setProcessType(Shot.ProcessType.GUIDED);
+        shot.setSpeed(0.7f);
+
         return shot;
     }
 
@@ -203,6 +224,18 @@ public final class ShotFixtures {
         return shot;
     }
 
+    /**
+     * Shot 2, Create Creature, with the values of the original data: it does
+     * what it does when its one turn is over
+     */
+    public static Shot createCreature() {
+        Shot shot = shot(CREATE_CREATURE_ID, Shot.ProcessType.CREATE_CREATURE, 1, EnumSet.of(Shot.ShotProcessFlag.AT_END));
+        shot.setCollideType(Shot.CollideType.NONE);
+        shot.setDamageType(Shot.DamageType.NONE);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME));
+        return shot;
+    }
+
     public static CreatureSpell creatureSpell(short creatureSpellId, EnumSet<CreatureSpell.CreatureSpellFlag> flags, CreatureSpell.AlternativeShot alternativeShot,
             short shotTypeId, int shotData1) {
         CreatureSpell creatureSpell = new CreatureSpell();
@@ -267,6 +300,7 @@ public final class ShotFixtures {
         Shot shot = shot(shotId, Shot.ProcessType.INSTANTANEOUS_HIT, 1, EnumSet.of(Shot.ShotProcessFlag.CONSTANT));
         shot.setCollideType(Shot.CollideType.OWN_CREATURES);
         shot.setDeathShotId(deathShotId);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_THING));
         return shot;
     }
 
@@ -308,6 +342,10 @@ public final class ShotFixtures {
 
     public static KeeperSpell keeperSpell(KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost) {
         return keeperSpell(castRule, targetRule, manaCost, 0, (short) 1);
+    }
+
+    public static KeeperSpell keeperSpell(short keeperSpellId, KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost) {
+        return keeperSpell(castRule, targetRule, manaCost, 0, keeperSpellId);
     }
 
     public static KeeperSpell keeperSpell(KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost, float rechargeTime, short keeperSpellId) {
