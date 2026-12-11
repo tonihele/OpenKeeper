@@ -44,7 +44,7 @@ class ClaimTileTaskTakeoverTest {
 
     private final Set<Point> tagged = new HashSet<>();
     private final Set<Point> gold = new HashSet<>();
-    private final ClaimTileTask task = new ClaimTileTask(navigationService(), mapController(), new Point(10, 10), (short) 3);
+    private final ClaimTileTask task = new ClaimTileTask(navigationService(), mapController(), new Point(10, 10), (short) 3, 4);
 
     @Test
     void nearerWorkerTakesTheClaimOver() {
@@ -118,7 +118,7 @@ class ClaimTileTaskTakeoverTest {
     }
 
     private ClaimTileTask dugFloor() {
-        return new ClaimTileTask(navigationService(), mapController(), new Point(10, 10), (short) 3, true);
+        return new ClaimTileTask(navigationService(), mapController(), new Point(10, 10), (short) 3, 4, true);
     }
 
     /**

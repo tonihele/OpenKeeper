@@ -152,6 +152,7 @@ import java.util.stream.Collectors;
 public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private static final Logger logger = System.getLogger(TaskManager.class.getName());
+    private static final int MAX_WORKERS_LOOKING_FOR_WORK = 4;
 
     /**
      * How far around the drop a dropped worker looks for work first, in tiles
@@ -189,7 +190,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     private final Map<EntityId, ICreatureController> creaturesByEntities = new HashMap<>();
     private final Map<Short, IPlayerController> playerControllers;
     private final Map<IRoomController, Map<Long, Point>> roomTasks = new HashMap<>();
-    private final Map<ICreatureController, Consumer<Boolean>> unemployedCreatures = new HashMap<>();
+    private final Map<ICreatureController, Consumer<Boolean>> unemployedCreatures = new LinkedHashMap<>();
     private final Set<ICreatureController> escapedThieves = new HashSet<>();
     private final TaskWorkerPriorityComparator taskWorkerPriorityComparator = new TaskWorkerPriorityComparator();
 
@@ -795,7 +796,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         // Dig
         if (mapController.isSelected(mapTile, playerId)) {
             addTask(playerId, new DigTileTask(navigationService, mapController, tile, playerId, entityData, entityPositionLookup,
-                    (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue()));
+                    (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue(),
+                    levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
         } // Claim wall
         else if (mapController.isClaimableWall(mapTile, terrain, playerId)) {
 
@@ -805,13 +807,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
         } // Claim
         else if (mapController.isClaimableTile(mapTile, terrain, playerId)) {
-            addTask(playerId, new ClaimTileTask(navigationService, mapController, tile, playerId, dug));
+            addTask(playerId, new ClaimTileTask(navigationService, mapController, tile, playerId,
+                    levelInfo.getLevelData().getGameLevel().getTicksPerSec(), dug));
         } // Repair wall
         else if (mapController.isRepairableWall(mapTile, terrain, playerId)) {
             addTask(playerId, new RepairWallTileTask(navigationService, mapController, tile, playerId));
         } // Claim room
         else if (mapController.isClaimableRoom(mapTile, terrain, playerId)) {
-            addTask(playerId, new ClaimRoomTask(navigationService, mapController, tile, playerId));
+            addTask(playerId, new ClaimRoomTask(navigationService, mapController, tile, playerId, levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
         }
     }
 
@@ -1565,22 +1568,36 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             return;
         }
 
-        unemployedCreatures
+        // The queue is from the last tick, workers that have got something else to do since don't look for work
+        Map<Short, List<Entry<ICreatureController, Consumer<Boolean>>>> workersByOwnerId = unemployedCreatures
                 .entrySet()
                 .stream()
-                .collect(Collectors.groupingBy((creature) -> creature.getKey().getOwnerId()))
-                .entrySet()
-                .forEach((creaturesByOwnerId) -> {
-                    processUnemployedWorkers(taskQueues.getOrDefault(creaturesByOwnerId.getKey(), Collections.emptySet()), creaturesByOwnerId.getValue());
-                });
+                .filter((creature) -> creature.getKey().getStateMachine().isInState(CreatureState.IDLE))
+                .collect(Collectors.groupingBy((creature) -> creature.getKey().getOwnerId()));
         unemployedCreatures.clear();
+        workersByOwnerId.forEach((ownerId, workers) -> {
+            processUnemployedWorkers(taskQueues.getOrDefault(ownerId, Collections.emptySet()), workers);
+        });
     }
 
     private void processUnemployedWorkers(Set<Task> tasks, List<Entry<ICreatureController, Consumer<Boolean>>> workers) {
+
+        // Only so many of a player's workers look for work on one tick, the others wander off and look again later. In
+        // DK II the idle imp state (0x463DF0) counts the searches of the player's imps (CPlayer +0x7a, reset every tick
+        // in 0x4B9EC0) and sends the fifth and the next ones to wander. A just dropped imp (CState +0x99) always looks and
+        // isn't counted
+        int searching = 0;
+        Map<ICreatureController, Consumer<Boolean>> unemployedWorkers = new HashMap<>();
+        for (Entry<ICreatureController, Consumer<Boolean>> worker : workers) {
+            JobPicked lastWork = entityData.getComponent(worker.getKey().getEntityId(), JobPicked.class);
+            boolean dropped = lastWork != null && lastWork.dropArea != null;
+            if (dropped || searching++ < MAX_WORKERS_LOOKING_FOR_WORK) {
+                unemployedWorkers.put(worker.getKey(), worker.getValue());
+            } else {
+                worker.getValue().accept(Boolean.FALSE);
+            }
+        }
         Set<Task> taskQueue = new HashSet<>(tasks);
-        Map<ICreatureController, Consumer<Boolean>> unemployedWorkers = workers
-                .stream()
-                .collect(Collectors.toMap((entry) -> entry.getKey(), (entry) -> entry.getValue()));
 
         // Process each available task for each available worker
         List<TaskWorkerPriority> priorizedTasks = new LinkedList<>();
