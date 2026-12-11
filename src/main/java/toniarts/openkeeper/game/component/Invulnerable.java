@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014-2015 OpenKeeper
+ * Copyright (C) 2014-2017 OpenKeeper
  *
  * OpenKeeper is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -14,32 +14,27 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.view.map;
+package toniarts.openkeeper.game.component;
 
-import com.jme3.math.FastMath;
-import toniarts.openkeeper.utils.Point;
-import java.util.List;
+import com.simsilica.es.EntityComponent;
 
 /**
- * Single wall section
- *
- * @author Toni Helenius <helenius.toni@gmail.com>
+ * The creature has been made invulnerable: the hits and shots of other creatures
+ * do it no harm until the spell wears off
  */
-public record WallSection(toniarts.openkeeper.view.map.WallSection.WallDirection direction, List<Point> coordinates) {
+public final class Invulnerable implements EntityComponent {
 
-    public enum WallDirection {
+    /**
+     * The game time the spell wears off
+     */
+    public double endTime;
 
-        EAST(-FastMath.HALF_PI), NORTH(0), WEST(FastMath.HALF_PI), SOUTH(FastMath.PI);
+    public Invulnerable() {
+        // For serialization
+    }
 
-        WallDirection(float angle) {
-            this.angle = angle;
-        }
-
-        public float getAngle() {
-            return angle;
-        }
-
-        private final float angle;
+    public Invulnerable(double endTime) {
+        this.endTime = endTime;
     }
 
 }
