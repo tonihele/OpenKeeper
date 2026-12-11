@@ -6,6 +6,7 @@ plugins {
     id 'eclipse'
     id 'maven-publish'
     id 'idea'
+    id 'jacoco'
 }
 
 ext {
@@ -121,6 +122,18 @@ dependencies {
 
 test {
     useJUnitPlatform()
+}
+
+// Test coverage: "gradlew test" also writes build/reports/jacoco/test/jacocoTestReport.xml, which the CI sends to DeepSource
+test {
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
 
 // Tests read OpenKeeper's System.Logger output through java.util.logging handlers, so keep it on JUL there
