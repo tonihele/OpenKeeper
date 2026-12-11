@@ -45,7 +45,9 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -247,8 +249,10 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
         // The shot starts half a tile above the door
         Vector3f shotStart = doorEntity.get(Position.class).position.add(0, WorldUtils.TILE_HEIGHT / 2, 0);
-        shotsController.fireShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId, shotStart, target,
-                doorEntity.getId(), 0);
+        if (shotsController.fireShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId, shotStart, target,
+                doorEntity.getId(), 0)) {
+            notifyShotLaunch(trap, shotStart);
+        }
         entityData.setComponent(doorEntity.getId(), new TrapFiring(gameTime + trap.getRechargeTime(), TrapFiring.NOT_CHARGING, 0));
     }
 
@@ -282,6 +286,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
             shotsController.createShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId,
                     trapPosition.clone(), target, null);
         }
+        notifyShotLaunch(trap, trapPosition);
         if (trap.getFlags().contains(Trap.TrapFlag.REVEAL_WHEN_FIRED)) {
             reveal(trapEntity);
         }
@@ -301,6 +306,13 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
 
         return true;
+    }
+
+    /** The shot's own launch cue, separate from the trap's activation sound. */
+    private void notifyShotLaunch(Trap trap, Vector3f position) {
+        if (trap.getShotTypeId() != 0) {
+            gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.SHOT, trap.getShotTypeId(), position);
+        }
     }
 
     /**
