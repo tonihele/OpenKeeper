@@ -50,6 +50,17 @@ public interface ITaskManager {
     boolean assignGoldToTreasuryTask(ICreatureController creature);
 
     /**
+     * A worker on its way to digging, claiming, wall work or loose gold claims
+     * the floor that digging has left when it walks over it, more than 2 tiles
+     * from its work and with no digging tagged around it (DKII.EXE 0x464170,
+     * 0x469600). It lets go of its work and claims the tile instead
+     *
+     * @param creature the walking worker
+     * @return true if the worker got the claim of the tile it is on
+     */
+    boolean assignDugFloorOnTheWay(ICreatureController creature);
+
+    /**
      * Assign a task according to the creature's objectives
      *
      * @param creature the creature
@@ -101,6 +112,24 @@ public interface ITaskManager {
     boolean assignEatTask(ICreatureController creature);
 
     /**
+     * Assigns the big winner of a Casino to collect its jackpot from the
+     * nearest Treasury or Dungeon Heart it can reach
+     *
+     * @param creature the big winner
+     * @return true if the task was assigned
+     */
+    boolean assignCollectWinningsTask(ICreatureController creature);
+
+    /**
+     * Sends the creature to collect its pay from the nearest of its keeper's
+     * gold rooms that holds gold and that it can reach
+     *
+     * @param creature the creature that is owed pay
+     * @return true if the task was assigned
+     */
+    boolean assignCollectPayTask(ICreatureController creature);
+
+    /**
      * Adds a creature to unemployment queue. You need to separately process the
      * queue
      *
@@ -113,5 +142,13 @@ public interface ITaskManager {
      * Processes the unemployed workers
      */
     void processUnemployedWorkerQueue();
+
+    /**
+     * Adds a task to the player's task queue
+     *
+     * @param playerId the player
+     * @param task the task
+     */
+    void addTask(short playerId, Task task);
 
 }
