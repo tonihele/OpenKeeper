@@ -22,6 +22,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.LightningStruck;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -36,8 +37,9 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * Lightning, the keeper's Thunderbolt. Strikes the target at once: deals the
- * shot data 1 as damage, knocks a creature off its feet and leaves the bolt
- * for the view to draw where the target stands.
+ * shot data 1 as damage, knocks a creature off its feet, starts the
+ * creature's lightning timer and leaves the bolt for the view to draw where
+ * the target stands.
  * <p>
  * Every cast is a separate strike, nothing is shared between casts, so the
  * player can fire as fast as they can click and pay for it.
@@ -45,6 +47,11 @@ import toniarts.openkeeper.utils.WorldUtils;
 public final class LightningShotProcessor implements IShotProcessor {
 
     private static final Logger logger = System.getLogger(LightningShotProcessor.class.getName());
+
+    /**
+     * How many game ticks the lightning timer of a struck creature runs (0x4AF1E0)
+     */
+    private static final int LIGHTNING_TIMER_TICKS = 20;
 
     private final EntityData entityData;
     private final IGameTimer gameTimer;
@@ -84,8 +91,15 @@ public final class LightningShotProcessor implements IShotProcessor {
             }
             EntityController.setDamage(entityData, target, damage);
 
-            if (creature != null && canBeKnockedDown(target, creature)) {
-                creaturesController.createController(target).knockDown();
+            if (creature != null) {
+
+                // The lightning timer starts also for the creatures that stay on their feet
+                double gameTime = gameTimer.getGameTime();
+                entityData.setComponent(target, new LightningStruck(gameTime,
+                        gameTime + (double) LIGHTNING_TIMER_TICKS / kwdFile.getGameLevel().getTicksPerSec()));
+                if (canBeKnockedDown(target, creature)) {
+                    creaturesController.createController(target).knockDown();
+                }
             }
         }
 
