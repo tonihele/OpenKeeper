@@ -141,6 +141,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private final Vector2f mousePosition = new Vector2f(Vector2f.ZERO);
     private final InteractionState interactionState = new InteractionState();
     private float timeFromLastUpdate = CURSOR_UPDATE_INTERVAL;
+    private boolean refreshCursor;
     private Element view;
 
     private boolean isOnGui = false;
@@ -224,6 +225,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         if (enabled && !inputListenerAdded) {
             app.getInputManager().addRawInputListener(inputListener);
             inputListenerAdded = true;
+            refreshCursor = true;
         } else if (!enabled && inputListenerAdded) {
             app.getInputManager().removeRawInputListener(inputListener);
             inputListenerAdded = false;
@@ -302,6 +304,11 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             //updateCursor();
             updateStateFlags();
             timeFromLastUpdate = 0;
+        }
+        if (refreshCursor) {
+            updateStateFlags();
+            updateCursor();
+            refreshCursor = false;
         }
         fogHint.update(isPointedTileUnexplored(), tpf);
     }
@@ -391,7 +398,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             changed = true;
         }
 
-        if (changed) {
+        // Spell validity also depends on the pointed tile, mana and target state,
+        // which can change without any of the general interaction flags changing.
+        if (changed || interactionState.getType() == Type.SPELL) {
             updateCursor();
         }
     }
@@ -516,17 +525,29 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
         // See the results so we see what is going on
         Node object;
+        IEntityViewControl hit = null;
         for (int i = 0; i < results.size(); i++) {
 
             // TODO: Now just creature control, but all interaction objects
             object = results.getCollision(i).getGeometry().getParent().getParent();
             IEntityViewControl control = object.getControl(IEntityViewControl.class);
             if (control != null) {
-                setInteractiveControl(control);
-                return;
+
+                // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
+                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(object);
+                hit = victim != null ? victim : control;
+                break;
             }
         }
-        setInteractiveControl(null);
+
+        // And so does the tile of the device, the cursor anywhere on it picks the victim
+        if (!(hit instanceof CreatureViewControl)) {
+            IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(selectionHandler.getPointedTileIndex());
+            if (victim != null) {
+                hit = victim;
+            }
+        }
+        setInteractiveControl(hit);
     }
 
     private void setInteractiveControl(IEntityViewControl interactiveControl) {
@@ -828,7 +849,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                 IEntityViewControl entityViewControl = keeperHandState.getItem();
                 if (entityViewControl != null) {
                     IMapTileInformation mapTile = gameClientState.getMapClientService().getMapData().getTile(p);
-                    if (!isDropBlocked(entityViewControl, p)
+                    if (mapTile != null && !isDropBlocked(entityViewControl, p)
                             && entityViewControl.getDroppableStatus(mapTile, gameClientState.getMapClientService().getTerrain(mapTile), player.getPlayerId()) != IEntityViewControl.DroppableStatus.NOT_DROPPABLE) {
                         gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p, selectionHandler.getActualPointedPosition(), interactiveControl != null ? interactiveControl.getEntityId() : null);
 

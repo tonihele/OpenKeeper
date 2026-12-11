@@ -150,7 +150,7 @@ class CreatureStateTest {
 
         CreatureState.CAST_SPELL.update(creature);
 
-        assertEquals(List.of("isScared", "releaseCastShot", "isStateTimeExceeded", "changeState FIGHT"), calls);
+        assertEquals(List.of("isCornered", "isScared", "releaseCastShot", "isStateTimeExceeded", "changeState FIGHT"), calls);
     }
 
     @Test
@@ -180,6 +180,17 @@ class CreatureStateTest {
                         yield defaultValue(method.getReturnType());
                     }
                 });
+    }
+
+    @Test
+    void prisonerSetFreeLeavesTheImprisonedState() {
+        AtomicReference<CreatureState> currentState = new AtomicReference<>(CreatureState.IMPRISONED);
+        ICreatureController creature = creature(stateMachine(currentState), false, new AtomicReference<>(false));
+
+        // The Prison was lost: the creature is no longer imprisoned
+        CreatureState.IMPRISONED.update(creature);
+
+        assertEquals(CreatureState.IDLE, currentState.get());
     }
 
     private static void assertMissingLairChangesStateToIdle(CreatureState state) {

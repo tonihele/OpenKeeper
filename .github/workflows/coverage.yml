@@ -1,0 +1,39 @@
+# Sends the test coverage of a finished CI run to DeepSource. It runs in this repository after the CI,
+# also after the CI of pull requests from forks, which can't send it themselves. It only reads the
+# coverage report that the CI run kept, it doesn't check out or run any code.
+name: Test coverage
+
+on:
+  workflow_run:
+    workflows: ["Java CI with Gradle"]
+    types: [completed]
+
+permissions:
+  actions: read    # to get the coverage report of the CI run
+  id-token: write  # for DeepSource to authenticate the upload (OIDC), no secret needed
+
+jobs:
+  report:
+    if: github.repository == 'tonihele/OpenKeeper' && github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Get the coverage report of the CI run
+      uses: actions/download-artifact@v7
+      with:
+        name: coverage
+        run-id: ${{ github.event.workflow_run.id }}
+        github-token: ${{ github.token }}
+    - name: Report the test coverage to DeepSource
+      env:
+        # The commit that the CI tested, the head of a pull request
+        GIT_COMMIT_SHA: ${{ github.event.workflow_run.head_sha }}
+        # Optional, OIDC is used without it
+        DEEPSOURCE_DSN: ${{ secrets.DEEPSOURCE_DSN }}
+      run: |
+        curl -fsSL https://cli.deepsource.com/install | BINDIR=./bin sh
+        if [ -n "$DEEPSOURCE_DSN" ]; then
+          ./bin/deepsource report --analyzer test-coverage --key java --value-file ./jacocoTestReport.xml
+        else
+          ./bin/deepsource report --analyzer test-coverage --key java --value-file ./jacocoTestReport.xml --use-oidc
+        fi

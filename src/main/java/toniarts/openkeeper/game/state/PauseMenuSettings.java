@@ -21,6 +21,7 @@ import com.jme3.system.AppSettings;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.NiftyIdCreator;
 import de.lessvoid.nifty.builder.ControlBuilder;
+import de.lessvoid.nifty.builder.EffectBuilder;
 import de.lessvoid.nifty.builder.PanelBuilder;
 import de.lessvoid.nifty.controls.CheckBox;
 import de.lessvoid.nifty.controls.CheckBoxStateChangedEvent;
@@ -28,6 +29,7 @@ import de.lessvoid.nifty.controls.DropDown;
 import de.lessvoid.nifty.controls.DropDownSelectionChangedEvent;
 import de.lessvoid.nifty.controls.ListBox;
 import de.lessvoid.nifty.controls.Slider;
+import de.lessvoid.nifty.controls.SliderChangedEvent;
 import de.lessvoid.nifty.controls.checkbox.builder.CheckboxBuilder;
 import de.lessvoid.nifty.controls.dropdown.builder.DropDownBuilder;
 import de.lessvoid.nifty.controls.label.builder.LabelBuilder;
@@ -35,18 +37,21 @@ import de.lessvoid.nifty.controls.slider.builder.SliderBuilder;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.screen.Screen;
 import org.bushe.swing.event.EventTopicSubscriber;
+import toniarts.openkeeper.gui.nifty.SoundSliderControl;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.sound.AudioOutput;
 import toniarts.openkeeper.game.sound.AudioOutputMode;
 import de.lessvoid.nifty.controls.Label;
 import toniarts.openkeeper.gui.nifty.table.TableRow;
+import toniarts.openkeeper.gui.nifty.ListBoxScrollbarControl;
 import toniarts.openkeeper.utils.DisplayMode;
 import toniarts.openkeeper.utils.DisplayModeUtils;
 
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
@@ -61,12 +66,16 @@ final class PauseMenuSettings {
 
     private static final String LABEL_STYLE = "textSmall";
 
+    private boolean soundSettingsActive;
     private final Nifty nifty;
     private final Main app;
     private final Screen screen;
+    private final List<SoundSliderControl> parchmentSliders = new ArrayList<>();
+    private final List<Element> rows = new ArrayList<>();
 
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> resolutionSubscriber = this::onResolutionChanged;
     private final EventTopicSubscriber<CheckBoxStateChangedEvent> fullscreenSubscriber = this::onFullscreenChanged;
+    private final EventTopicSubscriber<SliderChangedEvent> volumeSubscriber = this::onSoundVolumeChanged;
 
     PauseMenuSettings(Nifty nifty, Main app, Screen screen) {
         this.nifty = nifty;
@@ -83,6 +92,7 @@ final class PauseMenuSettings {
         addDropDown(left, "OpenGL", "openGl", "220px");
         addCheckBox(left, " SSAO", "ssao");
         addCheckBox(left, "Gamma correction", "gammaCorrection");
+        addCheckBox(left, " DK II unfinished extras", "unfinishedExtras");
 
         addDropDown(right, "Bit depth", "bitDepth", "100px");
         addDropDown(right, "Refresh rate", "refreshRate", "100px");
@@ -114,14 +124,18 @@ final class PauseMenuSettings {
 
         DropDown refresh = find("refreshRate", DropDown.class);
         DropDown bitDepths = find("bitDepth", DropDown.class);
-        if (resolutionSelectedIndex >= 0) {
-            refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
-            refresh.selectItem(settings.getFrequency());
-            bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
-            bitDepths.selectItem(settings.getDepthBits());
-        } else {
-            refresh.addAllItems(mdm.getRefreshRates());
-            bitDepths.addAllItems(mdm.getBitDepths());
+        DisplayMode mode = resolutionSelectedIndex >= 0 ? resolutions.get(resolutionSelectedIndex) : mdm;
+        refresh.addAllItems(mode.getRefreshRates());
+        refresh.selectItem(settings.getFrequency());
+        bitDepths.addAllItems(mode.getBitDepths());
+        bitDepths.selectItem(settings.getDepthBits());
+
+        // The stored values aren't always listed, OK needs a selection
+        if (refresh.getSelection() == null) {
+            refresh.selectItemByIndex(refresh.itemCount() - 1);
+        }
+        if (bitDepths.getSelection() == null) {
+            bitDepths.selectItemByIndex(bitDepths.itemCount() - 1);
         }
         if (!settings.isFullscreen()) {
             refresh.disable();
@@ -154,6 +168,8 @@ final class PauseMenuSettings {
 
         find("ssao", CheckBox.class).setChecked(Main.getUserSettings().getBoolean(Settings.Setting.SSAO));
         find("gammaCorrection", CheckBox.class).setChecked(settings.isGammaCorrection());
+        find("unfinishedExtras", CheckBox.class).setChecked(
+                Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
     }
 
     /**
@@ -176,6 +192,8 @@ final class PauseMenuSettings {
         settings.setSetting(Settings.Setting.ANISOTROPY, find("anisotropicFiltering", DropDown.class).getSelection());
         settings.setSetting(Settings.Setting.SSAO, find("ssao", CheckBox.class).isChecked());
         settings.getAppSettings().setGammaCorrection(find("gammaCorrection", CheckBox.class).isChecked());
+        settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS,
+                find("unfinishedExtras", CheckBox.class).isChecked());
 
         save();
         app.setViewProcessors();
@@ -225,6 +243,13 @@ final class PauseMenuSettings {
         find("voiceEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.VOICE_ENABLED));
         find("musicEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.MUSIC_ENABLED));
         find("sfxEnabled", CheckBox.class).setChecked(settings.getBoolean(Settings.Setting.SFX_ENABLED));
+
+        soundSettingsActive = true;
+
+        for (String id : List.of("masterVolume", "musicVolume", "voiceVolume", "sfxVolume")) {
+            nifty.unsubscribe(id, volumeSubscriber);
+            nifty.subscribe(screen, id, SliderChangedEvent.class, volumeSubscriber);
+        }
     }
 
     void applySound() {
@@ -246,13 +271,14 @@ final class PauseMenuSettings {
         AudioOutput.Result result = AudioOutput.apply(mode);
         find("audioOutputStatus", Label.class).setText(result.applied() ? "" : result.message());
         Main.setupNiftySound(nifty);
+        Main.applySoundSettings();
         save();
     }
 
     // ------------------------------------------------------------ controls
 
     void buildControls(Element left, Element right) {
-        new ControlBuilder("keyboardSetup", "table") {
+        Element keyboardSetup = new ControlBuilder("keyboardSetup", "table") {
             {
                 parameter("vertical", "on");
                 parameter("displayItems", "8");
@@ -263,6 +289,7 @@ final class PauseMenuSettings {
                 width("90%");
             }
         }.build(left);
+        ListBoxScrollbarControl.enableFor(keyboardSetup);
 
         addSlider(right, "${menu.1466}", "mouseSensitivity", null, 0.5f, 2f, 0.1f);
         addSlider(right, "${menu.1469}", "gameSpeed", null, 0.25f, 4f, 0.25f);
@@ -291,8 +318,35 @@ final class PauseMenuSettings {
     // ------------------------------------------------------------- helpers
 
     void cleanup() {
+        for (SoundSliderControl slider : parchmentSliders) {
+            slider.cancelDrag();
+        }
+        parchmentSliders.clear();
         nifty.unsubscribe("resolution", resolutionSubscriber);
         nifty.unsubscribe("fullscreen", fullscreenSubscriber);
+
+        if (soundSettingsActive) {
+            soundSettingsActive = false;
+
+            for (String id : List.of("masterVolume", "musicVolume",
+                    "voiceVolume", "sfxVolume")) {
+                nifty.unsubscribe(id, volumeSubscriber);
+            }
+
+            Main.restoreSoundSettings(nifty);
+        }
+    }
+
+    private void onSoundVolumeChanged(String id, SliderChangedEvent event) {
+        if (!soundSettingsActive) {
+            return;
+        }
+
+        Main.previewSoundSettings(nifty,
+                find("masterVolume", Slider.class).getValue(),
+                find("musicVolume", Slider.class).getValue(),
+                find("voiceVolume", Slider.class).getValue(),
+                find("sfxVolume", Slider.class).getValue());
     }
 
     private void save() {
@@ -304,20 +358,31 @@ final class PauseMenuSettings {
     }
 
     private <T extends de.lessvoid.nifty.controls.NiftyControl> T find(String id, Class<T> type) {
+
+        // The previous page is only marked for removal, until the end of the frame
+        // the screen still has its controls with the same ids
+        for (Element row : rows) {
+            T control = row.findNiftyControl(id, type);
+            if (control != null) {
+                return control;
+            }
+        }
         return screen.findNiftyControl(id, type);
     }
 
-    private static Element addRow(Element parent) {
-        return new PanelBuilder("row-" + NiftyIdCreator.generate()) {
+    private Element addRow(Element parent) {
+        Element row = new PanelBuilder("row-" + NiftyIdCreator.generate()) {
             {
                 childLayoutHorizontal();
                 width("100%");
                 paddingBottom("4px");
             }
         }.build(parent);
+        rows.add(row);
+        return row;
     }
 
-    private static void addLabel(Element parent, String text) {
+    private void addLabel(Element parent, String text) {
         new LabelBuilder("label-" + NiftyIdCreator.generate(), text) {
             {
                 style(LABEL_STYLE);
@@ -329,7 +394,7 @@ final class PauseMenuSettings {
         }.build(parent);
     }
 
-    private static void addDropDown(Element parent, String label, String id, String width) {
+    private void addDropDown(Element parent, String label, String id, String width) {
         Element row = addRow(parent);
         new LabelBuilder("label-" + NiftyIdCreator.generate(), label) {
             {
@@ -343,15 +408,19 @@ final class PauseMenuSettings {
             {
                 width(width);
                 valignCenter();
+                if ("audioOutputMode".equals(id)) {
+                    onClickEffect(optionClickSound());
+                }
             }
         }.build(row);
     }
 
-    private static void addCheckBox(Element parent, String label, String id) {
+    private void addCheckBox(Element parent, String label, String id) {
         Element row = addRow(parent);
         new CheckboxBuilder(id) {
             {
                 valignCenter();
+                onClickEffect(optionClickSound());
             }
         }.build(row);
         new LabelBuilder("label-" + NiftyIdCreator.generate(), label) {
@@ -363,7 +432,7 @@ final class PauseMenuSettings {
         }.build(row);
     }
 
-    private static void addSlider(Element parent, String label, String id, String checkBoxId, float min, float max, float step) {
+    private void addSlider(Element parent, String label, String id, String checkBoxId, float min, float max, float step) {
         Element row = addRow(parent);
         new LabelBuilder("label-" + NiftyIdCreator.generate(), label) {
             {
@@ -373,8 +442,14 @@ final class PauseMenuSettings {
                 valignCenter();
             }
         }.build(row);
-        new SliderBuilder(id, false) {
+        boolean parchmentLoop = switch (id) {
+            case "masterVolume", "sfxVolume", "mouseSensitivity", "gameSpeed", "scrollSpeed" -> true;
+            default -> false;
+        };
+        Element slider = new SliderBuilder(id, false) {
             {
+                parameter("soundCategory", "OPTIONS");
+                parameter("parchmentLoop", Boolean.toString(parchmentLoop));
                 min(min);
                 max(max);
                 initial(max);
@@ -389,8 +464,22 @@ final class PauseMenuSettings {
                 {
                     valignCenter();
                     marginLeft("10px");
+                    onClickEffect(optionClickSound());
                 }
             }.build(row);
         }
+        if (parchmentLoop) {
+            parchmentSliders.add(slider.getNiftyControl(SoundSliderControl.class));
+        }
+    }
+
+    private static EffectBuilder optionClickSound() {
+        return new EffectBuilder("engineSound") {
+            {
+                effectParameter("category", "OPTIONS");
+                effectParameter("event", "0x30A");
+                neverStopRendering(true);
+            }
+        };
     }
 }

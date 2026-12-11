@@ -23,6 +23,8 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.event.EventBus;
+import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -47,6 +49,7 @@ import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.DoorComponent;
@@ -57,6 +60,7 @@ import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
 import toniarts.openkeeper.game.component.KeeperAiEnemy;
 import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
+import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -64,6 +68,7 @@ import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Threat;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -78,9 +83,14 @@ import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
 import toniarts.openkeeper.game.controller.player.PlayerTrapControl;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
+import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.RoomWanted;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -100,6 +110,7 @@ import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoodCare;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withNeutralRoomRange;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withPrisonerFate;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSightOfEvil;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSpeed;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoreSpace;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withTraps;
 import static toniarts.openkeeper.tools.convert.map.AiFixtures.withRetreatHealth;
@@ -109,7 +120,6 @@ import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
-import toniarts.openkeeper.tools.convert.map.HeroGateFixtures;
 import static toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.variable;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
@@ -162,7 +172,9 @@ class KeeperAiSystemTest {
     private static final short HORNY = 9;
     private static final short EATER = 8;
     private static final short THUNDERBOLT = 6;
+    private static final short INFERNO = 9;
     private static final short HEAL = 10;
+    private static final short CHICKEN = 11;
     private static final int ROOM_COST = 10;
     private static final Point HEART = new Point(3, 6);
     /**
@@ -170,6 +182,11 @@ class KeeperAiSystemTest {
      * on the heart's edge
      */
     private static final Point HEART_DROP = new Point(HEART.x + 2, HEART.y);
+    /**
+     * DK II's reference tile of the 5 x 5 heart round {@link #HEART}, one past
+     * its middle. The computer player starts its walks and tunnels there
+     */
+    private static final Point HEART_REFERENCE = new Point(HEART.x + 1, HEART.y + 1);
     private static final int NORTH = 0;
     private static final int WEST = 1;
     private static final int EAST = 3;
@@ -206,6 +223,8 @@ class KeeperAiSystemTest {
     private short rejectedRoomBuildId;
     private int rejectedBuildAttempts;
     private boolean chargeGoldForBuild;
+    private boolean queueBuilds;
+    private final List<Runnable> queuedBuilds = new ArrayList<>();
 
     /**
      * Kept out of the level's room list, which sets the lobby build order
@@ -259,15 +278,18 @@ class KeeperAiSystemTest {
     private final Map<EntityId, EntityId> droppedOn = new HashMap<>();
     private final Map<Point, List<EntityId>> hatcheryFood = new HashMap<>();
     private final List<Point> dropAttempts = new ArrayList<>();
-    private boolean rejectPreferredHeartDrop;
-    private Room dungeonHeartTileRoom;
+    private final Set<Point> refusedDrops = new HashSet<>();
     private final List<EntityId> slapped = new ArrayList<>();
     private final List<IRoomController> neutralRooms = new ArrayList<>();
-    private final KeeperSpell thunderbolt = battleSpell(THUNDERBOLT, 100, KeeperSpell.KeeperSpellFlag.ATTACKING);
-    private final KeeperSpell heal = battleSpell(HEAL, 100, KeeperSpell.KeeperSpellFlag.DEFENSIVE);
+    private final KeeperSpell thunderbolt = battleSpell(THUNDERBOLT, 100, 0, KeeperSpell.KeeperSpellFlag.ATTACKING);
+    private final KeeperSpell inferno = battleSpell(INFERNO, 100, 60, KeeperSpell.KeeperSpellFlag.ATTACKING);
+    private final KeeperSpell heal = battleSpell(HEAL, 100, 0, KeeperSpell.KeeperSpellFlag.DEFENSIVE);
+    private final KeeperSpell chicken = battleSpell(CHICKEN, 100, 60, KeeperSpell.KeeperSpellFlag.ATTACKING);
     private final Map<Short, EntityId> battleCasts = new HashMap<>();
     private PlayerRoomControl enemyRoomControl;
     private boolean reachable;
+    private final Set<Point> closedTiles = new HashSet<>();
+    private final List<List<Point>> routesAsked = new ArrayList<>();
     private final Set<Short> fullRooms = new HashSet<>();
 
     @Test
@@ -291,8 +313,8 @@ class KeeperAiSystemTest {
             tagged.clear();
         }
 
-        // From the heart to the portal, and that is all
-        assertEquals(Set.of(new Point(6, 6), new Point(7, 6), new Point(7, 5), new Point(8, 5), new Point(8, 4), new Point(9, 4), new Point(9, 3)), dug);
+        // From the heart's reference tile to the portal, and that is all
+        assertEquals(Set.of(new Point(6, 7), new Point(6, 6), new Point(7, 6), new Point(7, 5), new Point(8, 5), new Point(8, 4), new Point(9, 4), new Point(9, 3)), dug);
         assertEquals(KeeperAi.Task.FINISH, getKeeperAi().task);
     }
 
@@ -385,6 +407,18 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void measuresAPortalFromItsTopLeftTile() {
+        KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 7, 1), 1000);
+        roomControl.onBuild(createRoom(LAIR, new Point(14, 8)));
+
+        // The Lair is the nearest room, 41 from the middle of the Portal but 61 from its top left tile, 49 is in range
+        createNeutralPortal(new Point(10, 3));
+        system.processTick(0.25f);
+
+        assertEquals(KeeperAi.Task.PLAN, getKeeperAi().task);
+    }
+
+    @Test
     void leavesAPortalOutsideItsBuildAreaAlone() {
         KeeperAiSystem system = createSystem(withBuildAreaEndX(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 9), 1000);
         createNeutralPortal(new Point(10, 3));
@@ -397,10 +431,10 @@ class KeeperAiSystemTest {
     @Test
     void digsAPathRoundRockThatCanNotBeDug() {
         KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
-        createNeutralPortal(new Point(10, 6));
-        map[5][8] = 'X';
+        createNeutralPortal(new Point(10, 7));
         map[6][8] = 'X';
         map[7][8] = 'X';
+        map[8][8] = 'X';
 
         Set<Point> dug = new HashSet<>();
         for (int tick = 0; tick < 100 && (tick == 0 || getKeeperAi().task == KeeperAi.Task.DIG_PATH); tick++) {
@@ -413,10 +447,10 @@ class KeeperAiSystemTest {
         }
 
         // Both ways round take as much digging, DK II then goes round with the rock on its right
-        assertEquals(Set.of(new Point(6, 6), new Point(7, 6), new Point(7, 5), new Point(7, 4), new Point(8, 4), new Point(9, 4), new Point(9, 5), new Point(9, 6)), dug);
+        assertEquals(Set.of(new Point(6, 7), new Point(7, 7), new Point(7, 6), new Point(7, 5), new Point(8, 5), new Point(9, 5), new Point(9, 6), new Point(9, 7)), dug);
 
         // The Portal behind the last tile is open land, the path ends there
-        assertEquals(new Point(9, 6), getKeeperAi().current);
+        assertEquals(new Point(9, 7), getKeeperAi().current);
         assertNotEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
     }
 
@@ -476,15 +510,15 @@ class KeeperAiSystemTest {
     void bridgesWaterWithTheWoodenBridgeWhenThatIsTheOnlyBridgeItHas() {
         KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
         roomControl.setTypeAvailable(bridges.get(WOODEN_BRIDGE), true, true);
-        createNeutralPortal(new Point(9, 6));
-        map[6][7] = 'W';
+        createNeutralPortal(new Point(9, 7));
+        map[7][7] = 'W';
 
         digPath(system);
 
         // The rock up to the water is dug, the water bridged and the rock behind it dug
-        assertEquals(List.of(new Point(7, 6)), built);
+        assertEquals(List.of(new Point(7, 7)), built);
         assertEquals(List.of(WOODEN_BRIDGE), builtRoomIds);
-        assertEquals('.', map[6][8]);
+        assertEquals('.', map[7][8]);
         assertEquals(KeeperAi.Task.FINISH, getKeeperAi().task);
     }
 
@@ -492,8 +526,8 @@ class KeeperAiSystemTest {
     void waitsOnTheTileWhileItIsShortOfGoldForTheBridge() {
         KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
         roomControl.setTypeAvailable(bridges.get(WOODEN_BRIDGE), true, true);
-        createNeutralPortal(new Point(9, 6));
-        map[6][7] = 'W';
+        createNeutralPortal(new Point(9, 7));
+        map[7][7] = 'W';
         chargeGoldForBuild = true;
         keeper.setGold(ROOM_COST - 1);
 
@@ -508,7 +542,7 @@ class KeeperAiSystemTest {
         // DK II stays on the tile until it can build the bridge
         assertTrue(built.isEmpty());
         assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
-        assertEquals(new Point(7, 6), getKeeperAi().current);
+        assertEquals(new Point(7, 7), getKeeperAi().current);
         assertEquals(0, getKeeperAi().failedTargetTicks[0]);
 
         keeper.setGold(ROOM_COST);
@@ -516,7 +550,7 @@ class KeeperAiSystemTest {
             system.processTick(0.25f);
         }
 
-        assertEquals(List.of(new Point(7, 6)), built);
+        assertEquals(List.of(new Point(7, 7)), built);
         assertEquals(List.of(WOODEN_BRIDGE), builtRoomIds);
     }
 
@@ -524,14 +558,14 @@ class KeeperAiSystemTest {
     void buildsABridgeWhenItHasExactlyEnoughGold() {
         KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
         roomControl.setTypeAvailable(bridges.get(WOODEN_BRIDGE), true, true);
-        createNeutralPortal(new Point(9, 6));
-        map[6][7] = 'W';
+        createNeutralPortal(new Point(9, 7));
+        map[7][7] = 'W';
         chargeGoldForBuild = true;
         keeper.setGold(ROOM_COST);
 
         digPath(system);
 
-        assertEquals(List.of(new Point(7, 6)), built);
+        assertEquals(List.of(new Point(7, 7)), built);
         assertEquals(List.of(WOODEN_BRIDGE), builtRoomIds);
         assertEquals(0, keeper.getGold());
         assertEquals(KeeperAi.Task.FINISH, getKeeperAi().task);
@@ -542,8 +576,8 @@ class KeeperAiSystemTest {
         KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
         roomControl.setTypeAvailable(bridges.get(WOODEN_BRIDGE), true, true);
         roomControl.setTypeAvailable(bridges.get(STONE_BRIDGE), true, true);
-        createNeutralPortal(new Point(9, 6));
-        map[6][7] = 'W';
+        createNeutralPortal(new Point(9, 7));
+        map[7][7] = 'W';
         rejectedRoomBuildId = WOODEN_BRIDGE;
 
         for (int tick = 0; tick < 20; tick++) {
@@ -557,16 +591,16 @@ class KeeperAiSystemTest {
         assertTrue(rejectedBuildAttempts > 1);
         assertTrue(built.isEmpty());
         assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
-        assertEquals(new Point(7, 6), getKeeperAi().current);
+        assertEquals(new Point(7, 7), getKeeperAi().current);
         assertEquals(0, getKeeperAi().failedTargetTicks[0]);
     }
 
     @Test
     void stillTagsTheGoldWhenThePathIsGivenUp() {
         KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
-        createNeutralPortal(new Point(9, 6));
-        map[6][7] = 'W';
-        map[7][9] = 'G';
+        createNeutralPortal(new Point(9, 7));
+        map[7][7] = 'W';
+        map[8][9] = 'G';
 
         system.processTick(0.25f);
         assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
@@ -585,20 +619,20 @@ class KeeperAiSystemTest {
 
         // No bridge to cross the water with, DK II still goes on to the task the path was for
         assertTrue(getKeeperAi().failedTargetTicks[0] > 0);
-        assertTrue(taggedHistory.contains(new Point(9, 7)));
+        assertTrue(taggedHistory.contains(new Point(9, 8)));
     }
 
     @Test
     void leavesAPortalBehindLavaAloneForAWhileWhenItHasOnlyTheWoodenBridge() {
         KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
         roomControl.setTypeAvailable(bridges.get(WOODEN_BRIDGE), true, true);
-        createNeutralPortal(new Point(9, 6));
-        map[6][7] = 'L';
+        createNeutralPortal(new Point(9, 7));
+        map[7][7] = 'L';
 
         // DK II's computer player bridges lava only with the Stone Bridge
         digPath(system);
         assertTrue(built.isEmpty());
-        assertEquals(new Point(7, 6), getKeeperAi().current);
+        assertEquals(new Point(7, 7), getKeeperAi().current);
 
         // The plans after that pass the Portal over, 2 minutes at 4 ticks a second
         for (int tick = 0; tick < 470; tick++) {
@@ -611,7 +645,7 @@ class KeeperAiSystemTest {
         for (int tick = 0; tick < 100 && built.isEmpty(); tick++) {
             system.processTick(0.25f);
         }
-        assertEquals(List.of(new Point(7, 6)), built);
+        assertEquals(List.of(new Point(7, 7)), built);
         assertEquals(List.of(STONE_BRIDGE), builtRoomIds);
     }
 
@@ -634,7 +668,6 @@ class KeeperAiSystemTest {
 
     @Test
     void dropsRestedFightersOnAnAttackUntilTheirThreatMakesUpWhatItNeeds() {
-        KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
         EntityId fighter = createCreature(PLAYER_ID, new Point(5, 4), 100, 100, CreatureState.FIGHT);
         entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(6, 4), 100, 100, CreatureState.FIGHT)));
         createCreature(ENEMY_ID, new Point(8, 4), 100, 100, CreatureState.IDLE);
@@ -653,6 +686,10 @@ class KeeperAiSystemTest {
         EntityId third = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
         createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
 
+        // On the map from before the computer player started, so none of them just came
+        KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
+        gameTime = 100;
+
         // 175 % of the enemy's 200 less its own 100 near the fight, and the first one is dropped at once
         system.processTick(0.25f);
         assertEquals(1, getKeeperAi().attacks);
@@ -662,11 +699,35 @@ class KeeperAiSystemTest {
             system.processTick(0.25f);
         }
 
-        // The sleeper counts as rested and goes first, then the next two
-        assertEquals(3, dropped.size());
+        // Not the sleeper, it rests
+        assertEquals(Set.of(first, second, third), dropped.keySet());
         assertEquals(new Point(5, 4), dropped.get(first));
-        assertTrue(dropped.containsKey(second) || dropped.containsKey(third));
-        assertTrue(!dropped.containsKey(horny) && !dropped.containsKey(worker) && !dropped.containsKey(fighter));
+        assertEquals(0, getKeeperAi().attacks);
+    }
+
+    @Test
+    void dropsNoCreatureThatRestsFleesOrHeedsTheCallToArmsOnAnAttackButOneItJustDropped() {
+        EntityId fighter = createCreature(PLAYER_ID, new Point(5, 4), 100, 100, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(6, 4), 100, 100, CreatureState.FIGHT)));
+        createCreature(ENEMY_ID, new Point(8, 4), 100, 100, CreatureState.IDLE);
+        createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.EATING);
+        entityData.setComponent(createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK),
+                new TaskComponent(1, null, new Point(1, 4), TaskType.COLLECT_PAY, 0, true));
+        entityData.setComponent(createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK),
+                new TaskComponent(2, null, new Point(1, 4), TaskType.CLAIM_LAIR, 0, true));
+        createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.FLEE);
+        createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.CALL_TO_ARMS);
+        entityData.setComponent(createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE), new CreatureFall());
+        EntityId justDropped = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        entityData.setComponent(justDropped, new KeeperAiDropped(90));
+        KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
+        gameTime = 100;
+        for (int tick = 0; tick < 10; tick++) {
+            system.processTick(0.25f);
+        }
+
+        // DK II's 0x4FE0B0 has no wait after a drop, unlike its other hand work
+        assertEquals(Map.of(justDropped, new Point(5, 4)), dropped);
         assertEquals(0, getKeeperAi().attacks);
     }
 
@@ -682,7 +743,7 @@ class KeeperAiSystemTest {
         // The turn went to an imp
         assertTrue(dropped.isEmpty());
         assertEquals(1, impSpells.size());
-        assertNull(entityData.getComponent(stunned, KeeperAiDropped.class));
+        assertFalse(pickedUp.contains(stunned));
     }
 
     @Test
@@ -702,6 +763,26 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void healsNoCreatureThatIsKnockedOut() {
+        KeeperAiSystem system = createSystem(withBattleSpells(ai(0, 0, 9, 1, 50, 0, List.of()), 0, 4, 0), 1000);
+        spellControl.setTypeAvailable(heal, true, true);
+        EntityId fighter = createCreature(PLAYER_ID, new Point(5, 4), 60, 100, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(6, 4), 100, 100, CreatureState.FIGHT)));
+        EntityId knockedOut = createCreature(PLAYER_ID, new Point(4, 4), 0, 100, CreatureState.UNCONSCIOUS);
+        entityData.setComponent(knockedOut, new Unconscious(0));
+
+        system.processTick(0.25f);
+
+        assertTrue(battleCasts.isEmpty());
+
+        // A hurt one still standing gets it
+        EntityId hurt = createCreature(PLAYER_ID, new Point(4, 5), 49, 100, CreatureState.IDLE);
+        system.processTick(0.25f);
+
+        assertEquals(Map.of(HEAL, hurt), battleCasts);
+    }
+
+    @Test
     void strikesAnEnemyNearAFightWhenItAttacksAndTheSpellMakesItsRoll() {
         KeeperAiSystem system = createSystem(withBattleSpells(ai(0, 0, 9, 1, 50, 0, List.of()), 0, 0, 4), 1000);
         spellControl.setTypeAvailable(heal, true, true);
@@ -714,6 +795,30 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertEquals(Map.of(THUNDERBOLT, enemy), battleCasts);
+    }
+
+    @Test
+    void passesOverAFightSpellThatIsStillRecharging() {
+        KeeperAiSystem system = createSystem(withBattleSpells(ai(0, 0, 9, 1, 50, 0, List.of()), 0, 0, 4), 1000);
+        spellControl.setTypeAvailable(inferno, true, true);
+        spellControl.setTypeAvailable(chicken, true, true);
+        EntityId fighter = createCreature(PLAYER_ID, new Point(5, 4), 40, 100, CreatureState.FIGHT);
+        EntityId enemy = createCreature(ENEMY_ID, new Point(6, 4), 100, 100, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new AttackTarget(enemy));
+        gameTime = 100;
+        entityData.setComponent(entityData.createEntity(), new KeeperSpellCast(PLAYER_ID, INFERNO, 90));
+
+        system.processTick(0.25f);
+
+        // Inferno comes first by id, but it was cast 10 seconds ago
+        assertEquals(Map.of(CHICKEN, enemy), battleCasts);
+
+        // Once it has recharged it is the one again
+        battleCasts.clear();
+        gameTime = 150;
+        system.processTick(0.25f);
+
+        assertEquals(Map.of(INFERNO, enemy), battleCasts);
     }
 
     @Test
@@ -752,37 +857,45 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void dropsWhatElseIsLeftInItsHandAtTheDungeonHeart() {
-        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+    void keepsACreatureItHasNoRoomForInItsHandAndSpendsItsTurnOnIt() {
+        KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
+        roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
         roomControl.onBuild(createRoom(LAIR, new Point(2, 4)));
         EntityId creature = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
         handControl.push(creature, 0.0);
 
         system.processTick(0.25f);
 
-        assertEquals(Map.of(creature, HEART_DROP), dropped);
+        // DK II's computer player drops nothing else, and trying takes the rest of its turn, so nothing is planned
+        assertTrue(dropAttempts.isEmpty());
+        assertEquals(creature, handControl.peek());
+        assertEquals(KeeperAi.Task.PLAN, getKeeperAi().task);
     }
 
     @Test
-    void dropsCreatureOnNearbyOwnLandWhenThePreferredHeartTileRejectsIt() {
-        for (int y = HEART.y - 1; y <= HEART.y + 1; y++) {
-            for (int x = HEART.x - 1; x <= HEART.x + 1; x++) {
-                map[y][x] = 'H';
-            }
+    void triesToPutDownWhatIsOnTopOfItsHandWithEachAction() {
+        KeeperAiSystem system = createSystem(withSpeed(ai(0, 0, 9, 1, 50, 0, List.of()), 3), 1000);
+        roomControl.onBuild(createRoom(LIBRARY, new Point(2, 4)));
+        refusedDrops.add(new Point(2, 4));
+        List<EntityId> held = new ArrayList<>();
+        for (int i = 0; i < 2; i++) {
+            EntityId creature = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
+            CreatureComponent creatureComponent = new CreatureComponent();
+            creatureComponent.creatureId = EATER;
+            entityData.setComponent(creature, creatureComponent);
+            handControl.push(creature, 0.0);
+            held.add(creature);
         }
-        map[HEART_DROP.y][HEART_DROP.x] = 'X';
-        dungeonHeartTileRoom = HeroGateFixtures.heroGateRoom(DUNGEON_HEART, "Dungeon Heart", Room.TileConstruction._5_BY_5_ROTATED);
-        rejectPreferredHeartDrop = true;
-        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
-        EntityId creature = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
-        handControl.push(creature, 0.0);
 
+        // The room doesn't take the top one, it tries again with every action and tries no other tile
         system.processTick(0.25f);
+        assertEquals(List.of(new Point(2, 4), new Point(2, 4), new Point(2, 4)), dropAttempts);
+        assertTrue(dropped.isEmpty());
 
-        assertEquals(HEART_DROP, dropAttempts.get(0));
-        assertEquals(2, dropAttempts.size());
-        assertNotEquals(HEART, dropped.get(creature));
-        assertNull(handControl.peek());
+        // Then both go down in one turn
+        refusedDrops.clear();
+        system.processTick(0.25f);
+        assertEquals(Map.of(held.get(0), new Point(2, 4), held.get(1), new Point(2, 4)), dropped);
     }
 
     @Test
@@ -863,11 +976,13 @@ class KeeperAiSystemTest {
         assertEquals(0, entityData.getComponent(enemy, KeeperAiNoPrisoner.class).players);
     }
 
-    private void createNeutralPortal(Point centre) {
+    private IRoomController createNeutralPortal(Point centre) {
         IRoomController portal = createRoom(PORTAL, centre);
         portal.getRoomInstance().setOwnerId(Player.NEUTRAL_PLAYER_ID);
         neutralRooms.add(portal);
         map[centre.y][centre.x] = 'P';
+
+        return portal;
     }
 
     private void planAgain() {
@@ -912,22 +1027,78 @@ class KeeperAiSystemTest {
 
     @Test
     void leavesAHurtCreatureItJustDroppedAloneForAWhile() {
-        KeeperAiSystem system = createSystem(withRetreatHealth(ai(0, 0, 9, 1, 50, 0, List.of()), 20), 1000);
         EntityId hurt = createCreature(PLAYER_ID, new Point(1, 8), 5, 100, CreatureState.IDLE);
+        KeeperAiSystem system = createSystem(withRetreatHealth(ai(0, 0, 9, 1, 50, 0, List.of()), 20), 1000);
+        gameTime = 100;
         system.processTick(0.25f);
         dropped.clear();
 
-        // It walks out of the heart again
+        // It lands a tick later, then walks out of the heart again
+        gameTime = 100.25;
+        system.processTick(0.25f);
+        entityData.removeComponent(hurt, CreatureFall.class);
         entityData.setComponent(hurt, new Position(0, WorldUtils.pointToVector3f(1, 8)));
-        gameTime = 74;
+        gameTime = 100.5;
+        system.processTick(0.25f);
+        gameTime = 175.25;
         system.processTick(0.25f);
 
         assertTrue(dropped.isEmpty());
 
-        gameTime = 75;
+        gameTime = 175.5;
         system.processTick(0.25f);
 
         assertEquals(Map.of(hurt, HEART_DROP), dropped);
+    }
+
+    @Test
+    void leavesACreatureAnyHandDroppedAloneWhileItFallsAndForAWhileAfter() {
+        EntityId hurt = createCreature(PLAYER_ID, new Point(1, 8), 5, 100, CreatureState.IDLE);
+        KeeperAiSystem system = createSystem(withRetreatHealth(ai(0, 0, 9, 1, 50, 0, List.of()), 20), 1000);
+
+        // Another keeper drops it there
+        entityData.setComponent(hurt, new CreatureFall());
+        gameTime = 100;
+        system.processTick(0.25f);
+        entityData.removeComponent(hurt, CreatureFall.class);
+        gameTime = 100.25;
+        system.processTick(0.25f);
+        gameTime = 175;
+        system.processTick(0.25f);
+
+        assertTrue(dropped.isEmpty());
+
+        gameTime = 175.25;
+        system.processTick(0.25f);
+
+        assertEquals(Map.of(hurt, HEART_DROP), dropped);
+    }
+
+    @Test
+    void leavesANewCreatureAloneForAWhileButNotInTheFirst75SecondsOfTheGame() {
+        KeeperAiSystem system = createSystem(withRetreatHealth(ai(0, 0, 9, 1, 50, 0, List.of()), 20), 1000);
+        EntityId early = createCreature(PLAYER_ID, new Point(1, 8), 5, 100, CreatureState.IDLE);
+        gameTime = 75;
+        system.processTick(0.25f);
+
+        // At the start every creature is new, DK II leaves that out
+        assertEquals(Map.of(early, HEART_DROP), dropped);
+
+        // One that arrives later is left alone
+        entityData.removeEntity(early);
+        dropped.clear();
+        gameTime = 100;
+        EntityId late = createCreature(PLAYER_ID, new Point(1, 8), 5, 100, CreatureState.IDLE);
+        system.processTick(0.25f);
+        gameTime = 174.75;
+        system.processTick(0.25f);
+
+        assertTrue(dropped.isEmpty());
+
+        gameTime = 175;
+        system.processTick(0.25f);
+
+        assertEquals(Map.of(late, HEART_DROP), dropped);
     }
 
     @Test
@@ -973,6 +1144,7 @@ class KeeperAiSystemTest {
     @Test
     void castsCallToArmsOnAFighterThatFacesMoreThreatThanItTakesOnWithoutTheFlag() {
         KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 1000);
+        reachable = true;
         spellControl.setTypeAvailable(callToArms, true, true);
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
         EntityId enemy = createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT);
@@ -1007,8 +1179,30 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void castsNoCallToArmsOnAFightItsCreaturesCannotWalkTo() {
+        KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 1000);
+        spellControl.setTypeAvailable(callToArms, true, true);
+        EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
+        createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
+        gameTime = 10;
+        system.processTick(0.25f);
+
+        assertTrue(callToArmsCasts.isEmpty());
+
+        // The way is asked from the tile 2 east of the heart's centre to the fighter
+        reachable = true;
+        gameTime = 20;
+        system.processTick(0.25f);
+
+        assertTrue(routesAsked.contains(List.of(HEART_DROP, new Point(8, 3))));
+        assertEquals(List.of(new Point(8, 3)), callToArmsCasts);
+    }
+
+    @Test
     void liftsTheCallToArmsAfterItsTimeAndWaitsBeforeTheNext() {
         KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 50, 2, 1, 5, 1, 90), 1000);
+        reachable = true;
         spellControl.setTypeAvailable(callToArms, true, true);
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
         entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
@@ -1035,6 +1229,7 @@ class KeeperAiSystemTest {
     @Test
     void liftsTheCallToArmsWhenTheEnemiesAroundTheFlagAreGone() {
         KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 50, 240, 1, 5, 1, 90), 1000);
+        reachable = true;
         spellControl.setTypeAvailable(callToArms, true, true);
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
         EntityId enemy = createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT);
@@ -1056,6 +1251,7 @@ class KeeperAiSystemTest {
     @Test
     void liftsTheCallToArmsWhenItHasTooFewFightersLeft() {
         KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 50, 240, 1, 5, 2, 90), 1000);
+        reachable = true;
         spellControl.setTypeAvailable(callToArms, true, true);
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
         entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
@@ -1183,6 +1379,27 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void theCreatureItDropsOnItsPortalToMakeRoomForAResearcherLeavesTheDungeon() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+        roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
+        ThreeByThreeController portal = createPortal(new Point(11, 2));
+        roomControl.onBuild(portal);
+        spellControl.setTypeAvailable(heal, true, false);
+        EntityId researcher = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.WORK);
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = EATER;
+        entityData.setComponent(researcher, creatureComponent);
+        EntityId other = createCreature(PLAYER_ID, new Point(8, 4), 100, 100, CreatureState.IDLE);
+        creatureControl.onCreatureAdded(researcher, creatureWithJobs(EATER, Creature.JobType.RESEARCH));
+        creatureControl.onCreatureAdded(other, CombatExperienceFixtures.creature((short) 0));
+
+        system.processTick(0.25f);
+
+        assertEquals(Set.of(other), dropped.keySet());
+        assertTrue(portal.isLeavingDungeon(dropped.get(other), PLAYER_ID, false));
+    }
+
+    @Test
     void makesNoRoomForAResearcherWithNothingToResearch() {
         KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
         roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
@@ -1199,13 +1416,14 @@ class KeeperAiSystemTest {
 
     @Test
     void picksUpAnIdleCreatureToResearchWhileThereIsResearchToDo() {
-        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
-        roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
-        spellControl.setTypeAvailable(heal, true, true);
         EntityId creature = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = EATER;
         entityData.setComponent(creature, creatureComponent);
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+        roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
+        spellControl.setTypeAvailable(heal, true, true);
+        gameTime = 100;
         for (int tick = 0; tick < 200; tick++) {
             system.processTick(0.25f);
         }
@@ -1221,14 +1439,16 @@ class KeeperAiSystemTest {
 
         assertEquals(Map.of(creature, new Point(1, 4)), dropped);
 
-        // Still idle, but just dropped
+        // Still idle, but just dropped: it falls and lands
         dropped.clear();
+        system.processTick(0.25f);
+        entityData.removeComponent(creature, CreatureFall.class);
         for (int tick = 0; tick < 200; tick++) {
             system.processTick(0.25f);
         }
         assertTrue(dropped.isEmpty());
 
-        gameTime = 75;
+        gameTime = 175;
         for (int tick = 0; tick < 200 && dropped.isEmpty(); tick++) {
             system.processTick(0.25f);
         }
@@ -1247,6 +1467,25 @@ class KeeperAiSystemTest {
         }
 
         assertEquals(List.of(idle), slapped);
+    }
+
+    @Test
+    void slapsNoCreatureThatIsUnhappyOrFleesAsIdle() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+        EntityId unhappy = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
+        entityData.setComponent(unhappy, new CreatureMood().add(CreatureMood.REASON_NO_PAY, 1000));
+        createCreature(PLAYER_ID, new Point(8, 4), 100, 100, CreatureState.FLEE);
+        for (int tick = 0; tick < 2000; tick++) {
+            system.processTick(0.25f);
+        }
+        assertTrue(slapped.isEmpty());
+
+        // DK II gives an unhappy creature a status of its own, once content it is idle
+        entityData.removeComponent(unhappy, CreatureMood.class);
+        for (int tick = 0; tick < 2000 && slapped.isEmpty(); tick++) {
+            system.processTick(0.25f);
+        }
+        assertEquals(List.of(unhappy), slapped);
     }
 
     @Test
@@ -1270,12 +1509,20 @@ class KeeperAiSystemTest {
     void dropsAnEnemyPrisonerIntoTheCombatPitToFight() {
         KeeperAiSystem system = createSystem(withPrisonerFate(ai(0, 0, 9, 1, 50, 0, List.of()), AI.ImprisonedCreatureFatePolicy.PLACE_IN_PIT), 1000);
         roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
-        roomControl.onBuild(createRoom(COMBAT_PIT, new Point(5, 4)));
+        RoomInstance pit = new RoomInstance(rooms.get(COMBAT_PIT));
+        pit.setOwnerId(PLAYER_ID);
+        for (int x = 3; x <= 7; x++) {
+            for (int y = 2; y <= 6; y++) {
+                pit.addCoordinate(new Point(x, y));
+            }
+        }
+        roomControl.onBuild(new CombatPitController(entityData.createEntity(), entityData, null, pit, null));
         EntityId prisoner = createPrisoner(new Point(1, 4));
         for (int tick = 0; tick < 400 && dropped.isEmpty(); tick++) {
             system.processTick(0.25f);
         }
 
+        // On the pit's reference tile, as DK II, not any of the 9 tiles the creatures fight on
         assertEquals(Map.of(prisoner, new Point(5, 4)), dropped);
     }
 
@@ -1375,16 +1622,16 @@ class KeeperAiSystemTest {
 
     @Test
     void carriesAnUnhappyCreatureWithoutWorkToTheRoomForAJobItLikesUnlessItJustDroppedIt() {
-        KeeperAiSystem system = createSystem(withMoodCare(ai(0, 0, 9, 1, 50, 0, List.of()), true, false, false), 1000);
-        roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
         EntityId justDropped = createUnhappyCreature(CreatureMood.REASON_NO_WORK, 1000);
         EntityId creature = createUnhappyCreature(CreatureMood.REASON_NO_WORK, 1000);
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = EATER;
         entityData.setComponent(justDropped, creatureComponent);
         entityData.setComponent(creature, creatureComponent);
-        entityData.setComponent(justDropped, new KeeperAiDropped(0));
-        gameTime = 10;
+        KeeperAiSystem system = createSystem(withMoodCare(ai(0, 0, 9, 1, 50, 0, List.of()), true, false, false), 1000);
+        roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
+        entityData.setComponent(justDropped, new KeeperAiDropped(30));
+        gameTime = 100;
 
         system.processTick(0.25f);
 
@@ -1412,6 +1659,19 @@ class KeeperAiSystemTest {
         gameTime = 100;
         system.processTick(0.25f);
         assertEquals(Map.of(creature, new Point(5, 4)), dropped);
+    }
+
+    @Test
+    void theAngryCreatureItDropsOnItsPortalLeavesTheDungeon() {
+        KeeperAiSystem system = createSystem(withMoodCare(ai(0, 0, 9, 1, 50, 0, List.of()), true, true, true), 1000);
+        ThreeByThreeController portal = createPortal(new Point(11, 2));
+        roomControl.onBuild(portal);
+        EntityId creature = createUnhappyCreature(CreatureMood.REASON_NO_PAY, 40000);
+
+        system.processTick(0.25f);
+
+        assertEquals(Set.of(creature), dropped.keySet());
+        assertTrue(portal.isLeavingDungeon(dropped.get(creature), PLAYER_ID, false));
     }
 
     @Test
@@ -1557,11 +1817,11 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void aComputerPlayerTypeStartsWithSomeMana() {
+    void aComputerPlayerGetsNoStartingManaAsDk2AddsItBeforeTheMaximumIsSet() {
         lobbyType = AI.AIType.PARANOID;
         createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
 
-        assertEquals(1100, keeper.getMana());
+        assertEquals(1000, keeper.getMana());
     }
 
     @Test
@@ -1599,7 +1859,7 @@ class KeeperAiSystemTest {
             system.processTick(0.25f);
 
             assertEquals(2, lines.size());
-            assertEquals("AI tick 120 player 3 PLAN: next FIND_ROOM_SITE at 3,6 (room 1 is next, looking west)", lines.getLast());
+            assertEquals("AI tick 120 player 3 PLAN: next FIND_ROOM_SITE at 4,7 (room 1 is next, looking west)", lines.getLast());
         } finally {
             logger.removeHandler(handler);
         }
@@ -1706,10 +1966,10 @@ class KeeperAiSystemTest {
         createCreature(PLAYER_ID, new Point(1, 8), 100, 100, CreatureState.WORK);
         system.processTick(0.25f);
 
-        // From its own heart to the enemy's, by the settings
+        // From its own heart to the enemy's, both their reference tiles, by the settings
         assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
-        assertEquals(HEART, getKeeperAi().current);
-        assertEquals(new Point(13, 6), getKeeperAi().target);
+        assertEquals(HEART_REFERENCE, getKeeperAi().current);
+        assertEquals(new Point(14, 7), getKeeperAi().target);
         assertEquals(ENEMY_ID, getKeeperAi().invasionTargetId);
 
         // DK II keeps 4 bits of the 50 tunnels, so 2, one of them dug now
@@ -1773,10 +2033,10 @@ class KeeperAiSystemTest {
             tagged.clear();
         }
 
-        // The tunnel stops next to the enemy's land, that tile is not dug
-        assertEquals(new Point(11, 6), getEnemy().breachTiles[0]);
-        assertEquals(new Point(13, 6), getEnemy().breachTargets[0]);
-        assertEquals('G', map[6][11]);
+        // The tunnel along the row of the heart's reference tile stops next to the enemy's land, that tile is not dug
+        assertEquals(new Point(11, 7), getEnemy().breachTiles[0]);
+        assertEquals(new Point(14, 7), getEnemy().breachTargets[0]);
+        assertEquals('#', map[7][11]);
         assertEquals(0, getKeeperAi().invasionTargetId);
 
         // That was its only tunnel, so it breaks through and then waits
@@ -1785,8 +2045,8 @@ class KeeperAiSystemTest {
         }
 
         assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
-        assertEquals(new Point(11, 6), getKeeperAi().current);
-        assertEquals(new Point(13, 6), getKeeperAi().target);
+        assertEquals(new Point(11, 7), getKeeperAi().current);
+        assertEquals(new Point(14, 7), getKeeperAi().target);
         assertEquals(0, getKeeperAi().invasionTargetId);
         assertEquals(5 * 4, getKeeperAi().cannotAttackTicks);
     }
@@ -1796,7 +2056,7 @@ class KeeperAiSystemTest {
         KeeperAiSystem system = createSystem(withInvasion(ai(0, 0, 9, 1, 50, 0, List.of()), 5, 1,
                 AI.CallToArmsUsagePolicy.AT_HEART_WITH_CREATURES, 0), 1000);
         spellControl.setTypeAvailable(callToArms, true, true);
-        enemyRoomControl.onBuild(createRoom(DUNGEON_HEART, new Point(8, 6)));
+        enemyRoomControl.onBuild(createRoom(DUNGEON_HEART, new Point(7, 6)));
         KeeperAiEnemy invaded = new KeeperAiEnemy(PLAYER_ID, ENEMY_ID, 0);
         invaded.invaded = true;
         entityData.setComponent(entityData.createEntity(), invaded);
@@ -1810,15 +2070,49 @@ class KeeperAiSystemTest {
         reachable = true;
         system.processTick(0.25f);
 
-        // On a corner of the enemy's heart
+        // 2 tiles from the enemy heart's reference tile (8, 7) on both axes
         assertEquals(1, callToArmsCasts.size());
         assertEquals(2, Math.abs(callToArmsCasts.getFirst().x - 8));
-        assertEquals(2, Math.abs(callToArmsCasts.getFirst().y - 6));
+        assertEquals(2, Math.abs(callToArmsCasts.getFirst().y - 7));
         assertTrue(getKeeperAi().callToArms);
 
         // Its land near the flag gets half of its threat of 200
         assertEquals(1, getKeeperAi().attacks);
         assertEquals(100, getKeeperAi().attackNeeds[0]);
+    }
+
+    @Test
+    void callsItsCreaturesToArmsInTheMiddleOfAWalledInEnemyHeartOnceTheyCanWalkToTheHeart() {
+        KeeperAiSystem system = createSystem(withInvasion(ai(0, 0, 9, 1, 50, 0, List.of()), 5, 1,
+                AI.CallToArmsUsagePolicy.AT_HEART, 0), 1000);
+        spellControl.setTypeAvailable(callToArms, true, true);
+        enemyRoomControl.onBuild(createRoom(DUNGEON_HEART, new Point(7, 6)));
+        KeeperAiEnemy invaded = new KeeperAiEnemy(PLAYER_ID, ENEMY_ID, 0);
+        invaded.invaded = true;
+        entityData.setComponent(entityData.createEntity(), invaded);
+        createCreature(PLAYER_ID, new Point(1, 4), 100, 100, CreatureState.WORK);
+        reachable = true;
+
+        // The heart's middle and the walls round it can't be walked to, so of
+        // DK II's four tiles 2 from the reference tile (8, 7) only (6, 5), in
+        // the heart's middle, is left
+        for (int x = 4; x <= 10; x++) {
+            for (int y = 3; y <= 9; y++) {
+                if (Math.max(Math.abs(x - 7), Math.abs(y - 6)) != 2) {
+                    closedTiles.add(new Point(x, y));
+                }
+            }
+        }
+
+        for (int tick = 0; tick < 100 && callToArmsCasts.isEmpty(); tick++) {
+            system.processTick(0.25f);
+        }
+
+        // The flag goes on DK II's tile, the way is asked to the nearest tile
+        // of the heart a creature can stand on
+        assertEquals(List.of(new Point(6, 5)), callToArmsCasts);
+        assertTrue(routesAsked.stream().anyMatch(route -> route.get(1).equals(new Point(6, 4))));
+        assertTrue(getKeeperAi().callToArms);
     }
 
     @Test
@@ -1882,10 +2176,11 @@ class KeeperAiSystemTest {
 
         system.processTick(0.25f);
 
-        // Both creatures are near the flag, so it goes 2 tiles on
+        // Both creatures are near the flag, so it goes on to the gate, where the way turns to the heart
         assertEquals(1, callToArmsCasts.size());
         Point moved = callToArmsCasts.getFirst();
-        assertEquals(2, Math.abs(moved.x - 5) + Math.abs(moved.y - 6));
+        assertEquals(6, moved.y);
+        assertTrue(moved.x >= 11);
         assertEquals(moved, getKeeperAi().rallyTile);
     }
 
@@ -2104,6 +2399,66 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void letsGoOfItsNewestGoldTagOnlyAndHeadsForNoGoldWhileTheOthersStayTagged() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 1000, List.of()), 0);
+        tagGoldAt(new Point(10, 6));
+
+        // The seam's two tiles are tagged on the first two ticks, the newer one is let go 240 ticks after
+        system.processTick(0.25f);
+        system.processTick(0.25f);
+        for (int tick = 0; tick < 239; tick++) {
+            system.processTick(0.25f);
+        }
+
+        assertEquals(Set.of(new Point(10, 6), new Point(11, 6)), tagged);
+
+        system.processTick(0.25f);
+
+        assertEquals(Set.of(new Point(10, 6)), tagged);
+
+        // With gold still tagged it starts no gold trip, however low it is on gold
+        for (int tick = 0; tick < 2000; tick++) {
+            system.processTick(0.25f);
+            assertNotEquals(KeeperAi.Task.GO_TO_GOLD, getKeeperAi().task);
+        }
+        assertEquals(Set.of(new Point(10, 6)), tagged);
+
+        // Once that tile is mined out it heads for gold again
+        map[6][10] = '.';
+        system.processTick(0.25f);
+        system.processTick(0.25f);
+
+        assertEquals(KeeperAi.Task.GO_TO_GOLD, getKeeperAi().task);
+    }
+
+    @Test
+    void letsGoOfTheNewestGoldTagThatIsStillThere() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 1000, List.of()), 0);
+        tagGoldAt(new Point(10, 6));
+        system.processTick(0.25f);
+        system.processTick(0.25f);
+
+        // The newest tile is mined out before the pass, so the pass lets go of the one tagged before it
+        map[6][11] = '.';
+        tagged.remove(new Point(11, 6));
+        for (int tick = 0; tick < 240; tick++) {
+            system.processTick(0.25f);
+        }
+
+        assertTrue(tagged.isEmpty());
+    }
+
+    /**
+     * Has the computer player tag the gold round a tile from its next tick on
+     */
+    private void tagGoldAt(Point target) {
+        KeeperAi keeperAi = new KeeperAi(getKeeperAi());
+        keeperAi.task = KeeperAi.Task.TAG_GOLD;
+        keeperAi.target = target;
+        entityData.setComponent(entityData.findEntity(null, KeeperAi.class), keeperAi);
+    }
+
+    @Test
     void hasTheRoomSiteDugOutAndBuildsTheRoomOnIt() {
         KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 1000);
         roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
@@ -2118,9 +2473,10 @@ class KeeperAiSystemTest {
             tagged.clear();
         }
 
-        // West is impenetrable and south too narrow, so it goes north of the heart with a tile in between
+        // West is impenetrable and south too narrow, so it goes north of the heart with a tile in between,
+        // on the line through the heart's reference tile
         Set<Point> site = new HashSet<>();
-        for (int x = 2; x <= 4; x++) {
+        for (int x = 3; x <= 5; x++) {
             for (int y = 1; y <= 3; y++) {
                 site.add(new Point(x, y));
             }
@@ -2186,6 +2542,37 @@ class KeeperAiSystemTest {
         assertEquals(2, buildAttempts.size());
         assertNotEquals(buildAttempts.get(0), buildAttempts.get(1));
         assertEquals(2, rejectedBuildAttempts);
+    }
+
+    @Test
+    void buildsARoomTileEveryOtherTickWhenTheGameBuildsItATickLater() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 1000);
+        roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
+        queueBuilds = true;
+
+        List<Integer> buildTicks = new ArrayList<>();
+        for (int tick = 0; tick < 200 && built.size() < 9; tick++) {
+            queuedBuilds.forEach(Runnable::run);
+            queuedBuilds.clear();
+            int attempts = buildAttempts.size();
+            system.processTick(0.25f);
+            if (buildAttempts.size() > attempts) {
+                buildTicks.add(tick);
+            }
+            for (Point p : tagged) {
+                map[p.y][p.x] = '.';
+            }
+            tagged.clear();
+        }
+
+        // Each tile is built once and none is taken for refused. With the whole site dug out and claimed it builds
+        // on one tile and moves on with the next action, two ticks a tile at one action a tick (0x4FD2B0)
+        assertEquals(9, built.size());
+        assertEquals(9, buildAttempts.size());
+        assertEquals(0, rejectedBuildAttempts);
+        for (int i = 1; i < buildTicks.size(); i++) {
+            assertEquals(2, buildTicks.get(i) - buildTicks.get(i - 1));
+        }
     }
 
     @Test
@@ -2332,10 +2719,13 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void wantsABiggerLairWhenItHasClaimedAPortal() {
+    void wantsABiggerLairWhenItHasTakenAPortalFromAnotherPlayerButNotWhenItClaimsANeutralOne() {
+        IRoomController neutral = createNeutralPortal(new Point(13, 4));
         KeeperAiSystem system = createSystem(withMoreSpace(ai(0, 0, 9, 1, 50, 0, List.of(LAIR)), AI.RoomExpandPolicy.EXPAND_EXISTING, true), 1000);
         roomControl.setTypeAvailable(rooms.get(LAIR), true, true);
         roomControl.onBuild(createRoom(LAIR, new Point(9, 2), new Point(11, 4)));
+        neutral.getRoomInstance().setOwnerId(PLAYER_ID);
+        roomControl.onBuild(neutral);
 
         system.processTick(0.25f);
 
@@ -2346,6 +2736,56 @@ class KeeperAiSystemTest {
 
         assertEquals(KeeperAi.Task.TAG_ROOM, getKeeperAi().task);
         assertEquals(LAIR, getKeeperAi().roomId);
+    }
+
+    @Test
+    void queuesTheRoomsItsCreaturesAskForAndPlansThemInTurnBeforeItsBuildOrder() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 1000);
+        roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
+        roomControl.setTypeAvailable(rooms.get(LAIR), true, true);
+        roomControl.setTypeAvailable(rooms.get(TRAINING_ROOM), true, true);
+        system.start();
+        try {
+
+            // The first ask is planned before the Treasury of its build order, the next one waits its turn
+            EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.LAIR));
+            EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.TRAINEE));
+            system.processTick(0.25f);
+
+            assertEquals(KeeperAi.Task.FIND_ROOM_SITE, getKeeperAi().task);
+            assertEquals(LAIR, getKeeperAi().roomId);
+            assertEquals(TRAINING_ROOM, getKeeperAi().roomAsks[0]);
+
+            // It takes the place of the Portal plan lined up next. The Lair isn't asked for again while its ask
+            // lasts, and nothing is queued for a room it may not build
+            EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.GOLD));
+            EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.LAIR));
+            EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.WORSHIPPER));
+            system.processTick(0.25f);
+
+            assertEquals(TRAINING_ROOM, getKeeperAi().wantedRoomId);
+            assertEquals(TREASURY, getKeeperAi().roomAsks[0]);
+            assertEquals(0, getKeeperAi().roomAsks[1]);
+
+            // The Treasury asked for before it had one is planned in its turn all the same
+            roomControl.onBuild(createRoom(TREASURY, new Point(9, 2), new Point(11, 4)));
+            planAgain();
+            system.processTick(0.25f);
+
+            assertEquals(TRAINING_ROOM, getKeeperAi().roomId);
+
+            system.processTick(0.25f);
+
+            assertEquals(TREASURY, getKeeperAi().wantedRoomId);
+            assertEquals(0, getKeeperAi().roomAsks[0]);
+
+            planAgain();
+            system.processTick(0.25f);
+
+            assertEquals(TREASURY, getKeeperAi().roomId);
+        } finally {
+            system.stop();
+        }
     }
 
     private KeeperAi getKeeperAi() {
@@ -2372,7 +2812,7 @@ class KeeperAiSystemTest {
         handControl = new PlayerHandControl(keeper, 8, entityData);
         trapControl = new PlayerTrapControl(keeper, List.of(sentry));
         doorControl = new PlayerDoorControl(keeper, List.of(woodenDoor));
-        spellControl = new PlayerSpellControl(keeper, List.of(createImp, callToArms, thunderbolt, heal, sightOfEvil, createGold));
+        spellControl = new PlayerSpellControl(keeper, List.of(createImp, callToArms, thunderbolt, inferno, heal, chicken, sightOfEvil, createGold));
         spellControl.setTypeAvailable(createImp, true, true);
         Keeper enemyKeeper = new Keeper(false, enemyId);
         enemyKeeper.setPlayer(new Player());
@@ -2411,7 +2851,7 @@ class KeeperAiSystemTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getGameLevel" -> gameLevel(4);
-            case "getKeeperSpells" -> List.of(createImp, heal, thunderbolt);
+            case "getKeeperSpells" -> List.of(createImp, heal, thunderbolt, inferno, chicken);
             case "getCreature" -> ((Number) args[0]).shortValue() == EATER ? creatureWithJobs(EATER, Creature.JobType.RESEARCH, Creature.JobType.EAT)
                     : ((Number) args[0]).shortValue() == HORNY
                     ? CombatExperienceFixtures.creature(HORNY, Creature.CreatureFlag.IS_HORNY) : CombatExperienceFixtures.creature((short) 0);
@@ -2422,7 +2862,7 @@ class KeeperAiSystemTest {
             case "getDoors" -> List.of(woodenDoor);
             case "getVariables" -> variables;
             case "getRoomById" -> rooms.getOrDefault(((Number) args[0]).shortValue(), bridges.get(((Number) args[0]).shortValue()));
-            case "getRoomByTerrain" -> dungeonHeartTileRoom != null && ((Number) args[0]).shortValue() == DUNGEON_HEART ? dungeonHeartTileRoom : null;
+            case "getRoomByTerrain" -> null;
             case "getKeeperSpellById" -> ((Number) args[0]).shortValue() == CALL_TO_ARMS ? callToArms
                     : ((Number) args[0]).shortValue() == SIGHT_OF_EVIL ? sightOfEvil
                     : ((Number) args[0]).shortValue() == CREATE_GOLD ? createGold : null;
@@ -2457,7 +2897,7 @@ class KeeperAiSystemTest {
                                 keeper.setMana(keeper.getMana() - 100);
                                 return null;
                             }
-                            if ((short) args[0] == HEAL || (short) args[0] == THUNDERBOLT) {
+                            if (List.of(HEAL, THUNDERBOLT, INFERNO, CHICKEN).contains((short) args[0])) {
                                 battleCasts.put((short) args[0], (EntityId) args[1]);
                                 keeper.setMana(keeper.getMana() - 100);
                                 return null;
@@ -2492,12 +2932,15 @@ class KeeperAiSystemTest {
                         case "drop" -> {
                             Point tile = (Point) args[1];
                             dropAttempts.add(tile);
-                            if (!rejectPreferredHeartDrop || !HEART_DROP.equals(tile)) {
+                            if (!refusedDrops.contains(tile)) {
                                 dropped.put(handControl.pop(), tile);
                                 if (args[3] != null) {
                                     droppedOn.put((EntityId) args[0], (EntityId) args[3]);
                                 }
                                 entityData.setComponent((EntityId) args[0], new Position(0, new Vector3f(((Vector2f) args[2]).x, 0, ((Vector2f) args[2]).y)));
+                                if (entityData.getComponent((EntityId) args[0], CreatureComponent.class) != null) {
+                                    entityData.setComponent((EntityId) args[0], new CreatureFall());
+                                }
                             }
                         }
                         case "build" -> {
@@ -2505,16 +2948,25 @@ class KeeperAiSystemTest {
                             short roomId = (short) args[3];
                             buildAttempts.add(p);
                             Room room = rooms.getOrDefault(roomId, bridges.get(roomId));
-                            if (roomId == rejectedRoomBuildId || chargeGoldForBuild && keeper.getGold() < room.getCost()) {
-                                rejectedBuildAttempts++;
-                                return null;
+                            Runnable place = () -> {
+                                if (roomId == rejectedRoomBuildId || chargeGoldForBuild && keeper.getGold() < room.getCost()) {
+                                    rejectedBuildAttempts++;
+                                } else {
+                                    built.add(p);
+                                    builtRoomIds.add(roomId);
+                                    if (chargeGoldForBuild) {
+                                        keeper.setGold(keeper.getGold() - room.getCost());
+                                    }
+                                    map[p.y][p.x] = 'H';
+                                }
+                            };
+
+                            // The game builds a room a tick later, in DK II's diagonal waves (#903)
+                            if (queueBuilds) {
+                                queuedBuilds.add(place);
+                            } else {
+                                place.run();
                             }
-                            built.add(p);
-                            builtRoomIds.add(roomId);
-                            if (chargeGoldForBuild) {
-                                keeper.setGold(keeper.getGold() - room.getCost());
-                            }
-                            map[p.y][p.x] = 'H';
                         }
                         default -> throw new UnsupportedOperationException(method.getName());
                     }
@@ -2523,18 +2975,41 @@ class KeeperAiSystemTest {
 
         INavigationService navigationService = (INavigationService) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{INavigationService.class}, (proxy, method, args) -> {
-                    if (!"findPath".equals(method.getName())) {
+                    if (!"findPath".equals(method.getName()) && !"isReachable".equals(method.getName())
+                            && !"findGate".equals(method.getName())) {
                         throw new UnsupportedOperationException(method.getName());
                     }
-                    return findPath((Point) args[0], (Point) args[1]);
+                    Point from = (Point) args[0];
+                    Point to = (Point) args[1];
+                    routesAsked.add(List.of(from, to));
+                    Object path = findPath(from, to);
+                    return switch (method.getName()) {
+                        case "isReachable" -> path != null;
+
+                        // The only gate is where the way along x turns along y
+                        case "findGate" -> path == null ? null : from.x != to.x && from.y != to.y ? new Point(to.x, from.y) : to;
+                        default -> path;
+                    };
                 });
 
         return new KeeperAiSystem(entityData, kwdFile, Map.of(PLAYER_ID, playerController, enemyId, enemyController), gameWorldController,
                 navigationService, () -> gameTime, logDecisions);
     }
 
+    /**
+     * A room round a tile: a Dungeon Heart of 5 x 5 tiles, a Portal of 3 x 3,
+     * any other room just the tile. Only the tile is marked on the map
+     */
     private IRoomController createRoom(short roomId, Point centre) {
-        return createRoom(roomId, centre, centre);
+        IRoomController room = createRoom(roomId, centre, centre);
+        int size = roomId == DUNGEON_HEART ? 2 : roomId == PORTAL || roomId == HERO_PORTAL ? 1 : 0;
+        for (int x = centre.x - size; x <= centre.x + size; x++) {
+            for (int y = centre.y - size; y <= centre.y + size; y++) {
+                room.getRoomInstance().addCoordinate(new Point(x, y));
+            }
+        }
+
+        return room;
     }
 
     private IRoomController createRoom(short roomId, Point corner, Point oppositeCorner) {
@@ -2553,6 +3028,12 @@ class KeeperAiSystemTest {
             case "getRoom" -> rooms.get(roomId);
             case "isDungeonHeart" -> roomId == DUNGEON_HEART;
             case "getRoomInstance" -> roomInstance;
+
+            // As in OpenKeeper, the middle 3 x 3 of the Dungeon Heart can't be stood on
+            case "isTileAccessible" -> roomId != DUNGEON_HEART
+                    || Math.abs(((Point) args[1]).x - roomInstance.getCenter().x) > 1
+                    || Math.abs(((Point) args[1]).y - roomInstance.getCenter().y) > 1;
+            case "getAccessibleTile" -> InvocationHandler.invokeDefault(proxy, method, args);
             case "isFullCapacity" -> fullRooms.contains(roomId);
             case "hasObjectControl" -> roomId == HATCHERY;
             case "getObjectControl" -> Proxy.newProxyInstance(getClass().getClassLoader(),
@@ -2561,6 +3042,23 @@ class KeeperAiSystemTest {
             case "equals" -> proxy == args[0];
             default -> throw new UnsupportedOperationException(method.getName());
         });
+    }
+
+    /**
+     * A Portal of 3 x 3 tiles that sends a creature dropped on its middle out
+     * of the dungeon
+     */
+    private ThreeByThreeController createPortal(Point corner) {
+        RoomInstance roomInstance = new RoomInstance(rooms.get(PORTAL));
+        roomInstance.setOwnerId(PLAYER_ID);
+        for (int x = corner.x; x < corner.x + 3; x++) {
+            for (int y = corner.y; y < corner.y + 3; y++) {
+                roomInstance.addCoordinate(new Point(x, y));
+                map[y][x] = 'H';
+            }
+        }
+
+        return new ThreeByThreeController(entityData.createEntity(), entityData, null, roomInstance, null, () -> gameTime);
     }
 
     private IMapController createMapController() {
@@ -2626,7 +3124,7 @@ class KeeperAiSystemTest {
      * A way along x and then along y, when the way is open
      */
     private GraphPath<IMapTileInformation> findPath(Point from, Point to) {
-        if (!reachable) {
+        if (!reachable || closedTiles.contains(to)) {
             return null;
         }
         DefaultGraphPath<IMapTileInformation> path = new DefaultGraphPath<>();

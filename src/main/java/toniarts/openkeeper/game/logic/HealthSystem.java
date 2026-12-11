@@ -53,12 +53,14 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -147,11 +149,12 @@ public final class HealthSystem extends GameTimeCounter {
 
         damageEntities = entityData.getEntities(Health.class, Damage.class);
 
-        // Have the position also here, since the player may move imprisoned entities between jails, kinda still imprisoned but not counting towards death at the time
-        imprisonedEntities = entityData.getEntities(CreatureImprisoned.class, Health.class, CreatureComponent.class, Position.class);
+        // Mind the position also here, since the player may move imprisoned entities between jails, kinda still imprisoned but not counting towards death at the time
+        // It is read when needed instead of being in the set, a set gets every change of its components, and Position changes with every step of every creature
+        imprisonedEntities = entityData.getEntities(CreatureImprisoned.class, Health.class, CreatureComponent.class);
 
-        // Have the position also here, since the player may move tortured entities between torture rooms, kinda still tortured but not counting towards death at the time
-        torturedEntities = entityData.getEntities(CreatureTortured.class, Health.class, CreatureComponent.class, Position.class);
+        // The same for the tortured entities the player moves between torture rooms
+        torturedEntities = entityData.getEntities(CreatureTortured.class, Health.class, CreatureComponent.class);
 
         regeneratedEntities = entityData.getEntities(Health.class, Regeneration.class, Owner.class);
         healthGainEntities = entityData.getEntities(Health.class, HealthGain.class);
@@ -193,6 +196,10 @@ public final class HealthSystem extends GameTimeCounter {
             // stops while the creature is carried (DKII.EXE 0x4599D0 skips the
             // tick when 0x4B5DE0 says it is being dragged)
             if (unconscious != null) {
+
+                // Nothing hurts or heals a knocked out creature, a heal cast on it is not kept for when it is
+                // imprisoned or carried to its lair. DK II leaves the health of a dying creature alone (0x4B2CE0)
+                entityData.removeComponent(entityId, Damage.class);
                 if (entityData.getComponent(entityId, HauledBy.class) != null) {
                     entityData.setComponent(entityId, new Unconscious(unconscious.startTime + tpf));
                 } else if (timeElapsed - unconscious.startTime >= timeToDeath) {
@@ -294,6 +301,13 @@ public final class HealthSystem extends GameTimeCounter {
         // Death or destruction!!!!
         // No body, just vanish from the world
         if (!isLeaveDeadBody(entityId)) {
+            ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
+            if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID) {
+                gameEventService.emit(GameEventType.CHICKEN_KILLED, entityId);
+            }
+            if (entityData.getComponent(entityId, TrapComponent.class) != null) {
+                gameEventService.emit(GameEventType.TRAP_DESTROYED, entityId);
+            }
             shatter(entityId);
             triggerDestroyedEffect(entityId);
             entityPositionLookup.getEntityController(entityId).remove();
@@ -307,13 +321,14 @@ public final class HealthSystem extends GameTimeCounter {
         }
 
         // Tortured entities just die outright
-        if (torturedEntities.containsId(entityId)) {
+        boolean onMap = entityData.getComponent(entityId, Position.class) != null;
+        if (onMap && torturedEntities.containsId(entityId)) {
             processDeath(entityId);
             return;
         }
 
         // If there is enough capacity for skeletons, imprisoned enties will rise as skeletons
-        if (imprisonedEntities.containsId(entityId)) {
+        if (onMap && imprisonedEntities.containsId(entityId)) {
             Owner owner = entityData.getComponent(entityId, Owner.class);
             Short creatureId = getRoomCreatureId(entityId);
             if (creatureId != null && !damageEntities.containsId(entityId) && canRiseAsSkeleton(owner, creatureId)) {
@@ -445,7 +460,10 @@ public final class HealthSystem extends GameTimeCounter {
             if (damage.damage < 0 || !isHorny(entityId)) {
                 delta -= damage.damage;
                 if (damage.damage > 0) {
-                    gameEventService.emit(GameEventType.CREATURE_HURT, entityId);
+                    // DK II suppresses the Heart's damage sound while the game clock is still zero.
+                    if (gameTime != 0 || !DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
+                        gameEventService.emit(GameEventType.CREATURE_HURT, entityId);
+                    }
                     extendStun(entityId, gameTime);
                 }
             }
@@ -456,7 +474,7 @@ public final class HealthSystem extends GameTimeCounter {
 
         // Imprisonment
         entity = imprisonedEntities.getEntity(entityId);
-        if (entity != null) {
+        if (entity != null && entityData.getComponent(entityId, Position.class) != null) {
             CreatureImprisoned imprisoned = entity.get(CreatureImprisoned.class);
             if (elapsedTime - imprisoned.healthCheckTime >= 1) {
                 entityData.setComponent(entity.getId(), new CreatureImprisoned(imprisoned.startTime, imprisoned.healthCheckTime + 1));
@@ -468,7 +486,7 @@ public final class HealthSystem extends GameTimeCounter {
 
         // Torture
         entity = torturedEntities.getEntity(entityId);
-        if (entity != null) {
+        if (entity != null && entityData.getComponent(entityId, Position.class) != null) {
             CreatureTortured tortured = entity.get(CreatureTortured.class);
             double interval = CreatureTorturingSystem.getTortureInterval(levelInfo.getLevelData().getGameLevel().getTicksPerSec());
             if (elapsedTime - tortured.healthCheckTime >= interval) {

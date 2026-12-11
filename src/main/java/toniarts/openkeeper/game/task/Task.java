@@ -85,6 +85,17 @@ public interface Task {
     boolean isFull();
 
     /**
+     * Lets a worker take a full task over from the one assigned to it, where
+     * the original does that. The one that loses the task looks for work again
+     *
+     * @param creature the worker that wants the task
+     * @return {@code true} if the task has room for the worker now
+     */
+    default boolean makeRoomFor(ICreatureController creature) {
+        return false;
+    }
+
+    /**
      * Task priority, added to distance when evaluating tasks to give out. The
      * bigger the number, the less urgent the task is
      *
@@ -122,6 +133,15 @@ public interface Task {
      * @return true to face the task
      */
     boolean isFaceTarget();
+
+    /**
+     * The tile the creature turns to when it faces the task
+     *
+     * @return the tile, by default the task location
+     */
+    default Point getFaceLocation() {
+        return getTaskLocation();
+    }
 
     /**
      * Where exactly the creature stands to do the task. If it differs from the
