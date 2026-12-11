@@ -131,6 +131,8 @@ public final class GameEventSounds {
                 add(sounds, GlobalCategory.HAND, ThingSounds.SLAP, null);
             case TILES_TAGGED ->
                 add(sounds, GlobalCategory.HAND, ThingSounds.TAG, null);
+            case HORNY_READY ->
+                add(sounds, SoundCategory.SPEECH_HORNY, HornyType.HORNG014.getId(), null);
             case SHOT_LAUNCH -> {
                 if (event.subjectKind == ThingFlag.CREATURE_SPELL) {
                     var spell = kwdFile.getCreatureSpellById((short) event.subjectId);
