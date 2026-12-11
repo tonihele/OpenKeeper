@@ -181,5 +181,8 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** A creature begins the standing phase of Guard Room duty. */
+    CREATURE_STANDING_GUARD
 }
