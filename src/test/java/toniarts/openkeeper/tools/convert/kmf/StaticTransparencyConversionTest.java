@@ -59,6 +59,7 @@ class StaticTransparencyConversionTest {
             sprites.add(sprite);
         }
         source.setSprites(sprites);
+        source.setControls(List.of());
         var assets = new DesktopAssetManager(true);
         var transparent = new com.jme3.material.Material(assets, "Common/MatDefs/Light/Lighting.j3md");
         transparent.setTransparent(true);
@@ -83,11 +84,11 @@ class StaticTransparencyConversionTest {
         source.setGeometries(List.of(new Vector3f(1, 2, 3), new Vector3f(2, 3, 4)));
         source.setSprites(List.of());
         var control = new MeshControl();
-        control.setUnknown1(0);
-        control.setUnknown2(4000);
+        control.setGeometryIndex(0);
+        control.setControlPointId(4000);
         var secondControl = new MeshControl();
-        secondControl.setUnknown1(1);
-        secondControl.setUnknown2(4000);
+        secondControl.setGeometryIndex(1);
+        secondControl.setControlPointId(4000);
         source.setControls(List.of(control, secondControl));
 
         var convert = KmfModelLoader.class.getDeclaredMethod("handleMesh", Mesh.class, Map.class);
