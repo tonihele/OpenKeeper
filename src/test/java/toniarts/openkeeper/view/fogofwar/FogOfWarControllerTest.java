@@ -77,6 +77,8 @@ class FogOfWarControllerTest {
     private FogOfWarController controller;
     private final List<Point> dirtyTiles = new ArrayList<>();
     private final Set<Point> ownedTiles = new HashSet<>();
+    private int sightOfEvilClosingCount;
+    private Point sightOfEvilClosingCentre;
 
     @BeforeEach
     void setUp() {
@@ -96,6 +98,9 @@ class FogOfWarControllerTest {
         });
         controller = new FogOfWarController(entityData, kwdFile, neutralFloorMap(), VIEWER,
                 points -> dirtyTiles.addAll(Arrays.asList(points)), entityId -> {
+                }, centre -> {
+                    sightOfEvilClosingCount++;
+                    sightOfEvilClosingCentre = centre;
                 });
     }
 
@@ -184,6 +189,73 @@ class FogOfWarControllerTest {
         controller.update(8);
         lights.update(sources, null);
         assertEquals(0, uploaded.get(0), "Temporary lights must disappear when the spell ends");
+    }
+
+    @Test
+    void closingCueFiresWithTwentyTicksRemainingAndOnlyOnce() {
+        controller.start();
+        controller.seedLevelStart();
+        Point cast = new Point(10, 10);
+        controller.startSightOfEvil(cast, 7, 64);
+        controller.update(10.75f); // 43 of 64 ticks: the reveal is shrinking, but the sound is not due yet.
+        assertEquals(0, sightOfEvilClosingCount);
+        controller.update(.25f);
+        assertEquals(1, sightOfEvilClosingCount);
+        assertEquals(cast, sightOfEvilClosingCentre);
+        controller.update(4.75f);
+        controller.update(.25f);
+        controller.update(2);
+        assertEquals(1, sightOfEvilClosingCount);
+    }
+
+    @Test
+    void recastingReplacesTheOldClockAndKeepsTheOriginalCastPositionAtAnEdge() {
+        controller.start();
+        controller.seedLevelStart();
+        controller.startSightOfEvil(new Point(10, 10), 7, 64);
+        controller.update(10.75f);
+        Point replacement = new Point(0, 0);
+        controller.startSightOfEvil(replacement, 7, 64);
+        controller.update(.25f);
+        assertEquals(0, sightOfEvilClosingCount);
+        controller.update(10.75f);
+        assertEquals(1, sightOfEvilClosingCount);
+        assertEquals(replacement, sightOfEvilClosingCentre, "The sound uses the cast tile, not the clipped reveal centre");
+    }
+
+    @Test
+    void expirySkippedInOneUpdateDoesNotPlayALateClosingCue() {
+        controller.start();
+        controller.seedLevelStart();
+        controller.startSightOfEvil(new Point(10, 10), 7, 64);
+        controller.update(20);
+        assertEquals(0, sightOfEvilClosingCount);
+    }
+
+    @Test
+    void shortSpellsNeverCrossTheNativeClosingCueThreshold() {
+        controller.start();
+        controller.seedLevelStart();
+        for (int duration : new int[]{0, 12, 20}) {
+            controller.startSightOfEvil(new Point(10, 10), 7, duration);
+            controller.update(1);
+            controller.update(10);
+        }
+        assertEquals(0, sightOfEvilClosingCount);
+    }
+
+    @Test
+    void eachReplacementCanPlayItsOwnClosingCue() {
+        controller.start();
+        controller.seedLevelStart();
+        controller.startSightOfEvil(new Point(10, 10), 7, 64);
+        controller.update(11);
+        assertEquals(1, sightOfEvilClosingCount);
+        controller.startSightOfEvil(new Point(5, 5), 7, 96);
+        controller.update(18.75f);
+        assertEquals(1, sightOfEvilClosingCount);
+        controller.update(.25f);
+        assertEquals(2, sightOfEvilClosingCount);
     }
 
     @Test
