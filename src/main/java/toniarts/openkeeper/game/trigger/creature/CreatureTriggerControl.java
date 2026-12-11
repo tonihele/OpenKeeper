@@ -251,9 +251,9 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
                 return true;
 
             case ALTER_SPEED:
-                // STUB: 0 = walk, otherwise run. The creature controller has no movement speed to
-                // set, the speed comes from the creature's state and its attributes
-                logStub(trigger, "The creature controller has no movement speed to set, the speed comes from the creature's state and its attributes");
+                if (instanceControl != null) {
+                    instanceControl.setMovementSpeed(trigger.getUserData("available", short.class) != 0);
+                }
                 return true;
 
             case REMOVE_FROM_MAP:
