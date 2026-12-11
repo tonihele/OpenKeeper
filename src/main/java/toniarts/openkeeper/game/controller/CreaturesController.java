@@ -71,6 +71,8 @@ import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.PortalCreatureChoice;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -292,6 +294,7 @@ public final class CreaturesController implements ICreaturesController {
         CreatureComponent creature = entityData.getComponent(entity, CreatureComponent.class);
         int remainingHealth = Math.min(health.health, health.maxHealth / 6);
         if (creature.diesInstantly || remainingHealth <= 0) {
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
             entityData.removeComponent(entity, Health.class);
             entityData.removeComponent(entity, CreatureAi.class);
             entityData.removeComponent(entity, Regeneration.class);
@@ -413,6 +416,8 @@ public final class CreaturesController implements ICreaturesController {
         // Visuals
         Creature.AnimationType animationType = getStartingAnimation(healthComponent, creatureState);
         entityData.setComponent(entity, new CreatureViewState(creatureId, gameTimer.getGameTime(), animationType));
+
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
 
         return entity;
     }
@@ -836,8 +841,7 @@ public final class CreaturesController implements ICreaturesController {
 
         // Like in DK II, the creature takes the gold it carries with it
         entityData.removeComponent(entityId, Gold.class);
-        createController(entityId).removePossession();
-        entityData.removeEntity(entityId);
+        createController(entityId).remove();
     }
 
     @Override
@@ -854,6 +858,7 @@ public final class CreaturesController implements ICreaturesController {
         // Remove the entity and create new one, it is the easiest solution for now
         // We could go through all the components via reflection, remove them, and code all controllers to be change aware...
         // But for now, create a new entity
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entityId);
         entityData.removeEntity(entityId);
         EntityId newEntityId = entityData.createEntity();
 
@@ -865,19 +870,25 @@ public final class CreaturesController implements ICreaturesController {
 
     public int getAngryCreatureCount(short playerId, short creatureId) {
         int count = 0;
-        for (EntityId entityId : getPlayerEntities(playerId, CreatureComponent.class, Health.class, CreatureMood.class)) {
-            short type = entityData.getComponent(entityId, CreatureComponent.class).creatureId;
-            if (creatureId != 0 && type != creatureId) {
-                continue;
-            }
-            Creature creature = kwdFile.getCreature(type);
-            if (creature == null || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
+        IPlayerController player = gameController.getPlayerController(playerId);
+        if (player == null) {
+            return count;
+        }
+
+        // The player's record already has the living creatures by type, no need to search the entities for them
+        for (Map.Entry<Creature, Set<EntityId>> creatures : player.getCreatureControl().getTypes().entrySet()) {
+            Creature creature = creatures.getKey();
+            if ((creatureId != 0 && creature.getCreatureId() != creatureId)
+                    || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
                 continue;
             }
             int unhappyThreshold = CreatureMood.toRuntimeThreshold(
                     creature.getAttributes().getUnhappyThreshold());
-            if (entityData.getComponent(entityId, CreatureMood.class).getState(unhappyThreshold) == 2) {
-                count++;
+            for (EntityId entityId : creatures.getValue()) {
+                CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+                if (mood != null && mood.getState(unhappyThreshold) == 2) {
+                    count++;
+                }
             }
         }
         return count;

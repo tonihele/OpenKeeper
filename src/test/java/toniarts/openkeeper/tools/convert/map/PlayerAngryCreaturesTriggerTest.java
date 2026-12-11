@@ -43,6 +43,9 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.controller.CreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerControl;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.ComparisonType;
 
@@ -139,6 +142,7 @@ class PlayerAngryCreaturesTriggerTest {
             f.data.setComponent(id, new Owner((short) 1, (short) 1));
             assertFalse(f.fires());
             f.data.setComponent(id, new Owner((short) 3, (short) 3));
+            f.creature((short) 14, (short) 4, false); // Only so that the other type is known
             CreatureComponent changed = new CreatureComponent();
             changed.creatureId = 14;
             f.data.setComponent(id, changed);
@@ -210,7 +214,17 @@ class PlayerAngryCreaturesTriggerTest {
                         case "setFlag" -> { flag.set((int) a[1]); yield null; }
                         default -> throw new UnsupportedOperationException(m.getName());
                     });
-            creatures = new CreaturesController(kwd, data, Map.of(), null, null, null, level);
+
+            // The test writes the components itself, without the game's events, so the player's record
+            // of its creatures is read anew from the entities whenever it is asked for
+            IGameController game = (IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(),
+                    new Class<?>[]{IGameController.class}, (p, m, a) -> {
+                        PlayerCreatureControl record = new PlayerCreatureControl(new Keeper(false, (Short) a[0]), null, definitions.values());
+                        record.seed(data);
+                        return Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
+                                new Class<?>[]{IPlayerController.class}, (p2, m2, a2) -> record);
+                    });
+            creatures = new CreaturesController(kwd, data, Map.of(), null, game, null, level);
         }
 
         EntityId creature(short type, short owner, boolean angry) {
@@ -220,6 +234,7 @@ class PlayerAngryCreaturesTriggerTest {
             data.setComponents(id, creature, new Health(100, 100), new Owner(owner, owner));
             definitions.computeIfAbsent(type, key -> {
                 Creature definition = new Creature();
+                definition.setCreatureId(type);
                 definition.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
                 definition.getAttributes().setUnhappyThreshold((short) 50);
                 return definition;
