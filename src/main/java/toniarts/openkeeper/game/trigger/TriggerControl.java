@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
@@ -435,7 +436,10 @@ public class TriggerControl extends Control {
                 return true;
 
             case SET_SYSTEM_MESSAGES:
-                levelInfo.setSystemMessagesEnabled(trigger.getUserData("available", short.class) == 1);
+                // One switch for the whole level, the scripted speeches and texts are not affected
+                boolean systemMessages = trigger.getUserData("available", short.class) == 1;
+                levelInfo.setSystemMessagesEnabled(systemMessages);
+                playerService.setSystemMessagesEnabled(systemMessages);
                 return true;
 
             case SET_TIMER_SPEECH:
