@@ -881,6 +881,9 @@ class CreatureControllerTest {
             f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
             assertTrue(f.controller.flee());
             assertNull(f.data.getComponent(f.entity, WithdrawnFrom.class));
+
+            // Its walk to the heart may end inside the heart's obstacle
+            assertTrue(f.data.getComponent(f.entity, Navigation.class).endInObstacle);
         }
     }
 
@@ -1236,6 +1239,27 @@ class CreatureControllerTest {
             f.data.removeComponent(f.entity, Navigation.class);
             assertTrue(f.controller.isAtAssignedTaskTarget());
             assertEquals(1, f.targetQueries);
+        }
+    }
+
+    /**
+     * A walk ends this short of its end when the creature is pushed off a
+     * spot another creature stands on, so a trainee stopped there doesn't
+     * walk to its spot by the dummy again
+     */
+    @Test
+    void doesNotWalkAgainToAWorkSpotWhereAPushedWalkStopped() {
+        try (Fixture f = new Fixture(9)) {
+            f.startWork(TaskType.TRAIN);
+            f.tasks.put(-1L, proxy(Task.class, (method, args) -> switch (method) {
+                case "getTarget" -> new Vector2f(3, 5);
+                case "getWorkPosition" -> new Vector2f(3.3f, 4);
+                default -> throw new UnsupportedOperationException(method);
+            }));
+
+            f.controller.navigateToAssignedTask();
+
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
         }
     }
 
