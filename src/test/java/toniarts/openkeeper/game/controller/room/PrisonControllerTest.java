@@ -16,23 +16,36 @@
  */
 package toniarts.openkeeper.game.controller.room;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.ServerGameEventService;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.task.worker.CarryEnemyCreatureToPrison;
 import toniarts.openkeeper.tools.convert.map.GameObject;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.RoomFixtures.roomWithObjects;
 
@@ -82,6 +95,53 @@ class PrisonControllerTest {
         assertFalse(prison.isPrisonOpen());
         assertTrue(prison.switchFurniture(doorBar));
         assertTrue(prison.isPrisonOpen());
+    }
+
+    @Test
+    void onlyBarSwitchesPlayPositionalLockAndUnlockFromTheRoomBank() {
+        EntityData entityData = new DefaultEntityData();
+        try {
+            List<GameEvent> sent = new ArrayList<>();
+            PlayerService players = (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
+                    new Class<?>[]{PlayerService.class}, (proxy, method, args) -> {
+                        if (method.getName().equals("sendEvent")) {
+                            assertNull(args[7], "The bar sound is positional, heard by everyone");
+                            sent.add(new GameEvent((GameEventType) args[0], (GameEvent.ThingFlag) args[1], (int) args[2],
+                                    (GameEvent.ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]));
+                        }
+                        return null;
+                    });
+            PrisonController prison = buildPrison(entityData, 3, new ServerGameEventService(entityData, players));
+            EntityId bar = entityData.createEntity();
+            entityData.setComponents(bar, new ObjectComponent((short) 116, null), new Position(0, new Vector3f(2, 0, 3)));
+            EntityId door = entityData.createEntity();
+            entityData.setComponents(door, new ObjectComponent((short) 109, null), new Position(0, new Vector3f(2, 0, 3)));
+            assertFalse(prison.switchFurniture(door));
+            prison.setOpen(false);
+            prison.setOpen(false);
+            prison.construct();
+            prison.setOpen(true);
+            assertTrue(sent.isEmpty(), "Initialization, rebuilding and setting intake directly are silent");
+
+            assertTrue(prison.switchFurniture(bar));
+            assertTrue(prison.switchFurniture(bar));
+            assertEquals(2, sent.size(), "Exactly one cue per successful switch");
+            IKwdFile level = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+                    new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+                        case "getRoomById" -> { assertEquals(11, args[0]); yield SoundFixtures.room("PRISON_ROOM"); }
+                        case "getObject" -> SoundFixtures.object("");
+                        default -> null;
+                    });
+            assertEquals(GameEventType.PRISON_INTAKE_CLOSED, sent.get(0).type);
+            assertEquals(GameEventType.PRISON_INTAKE_OPENED, sent.get(1).type);
+            assertEquals(bar, sent.get(0).entity);
+            assertEquals(List.of(new GameEventSounds.Sound("PRISON_ROOM", 0xE9, new Point(2, 3))),
+                    GameEventSounds.getSounds(sent.get(0), level));
+            assertEquals(List.of(new GameEventSounds.Sound("PRISON_ROOM", 0xEA, new Point(2, 3))),
+                    GameEventSounds.getSounds(sent.get(1), level));
+        } finally {
+            entityData.close();
+        }
     }
 
     @Test
@@ -156,6 +216,10 @@ class PrisonControllerTest {
     }
 
     private static PrisonController buildPrison(EntityData entityData, int size) {
+        return buildPrison(entityData, size, null);
+    }
+
+    private static PrisonController buildPrison(EntityData entityData, int size, GameEventService events) {
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class},
@@ -178,7 +242,7 @@ class PrisonControllerTest {
             }
         }
 
-        PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null);
+        PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null, events);
         room.construct();
         return room;
     }

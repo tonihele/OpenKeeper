@@ -181,5 +181,10 @@ public enum GameEventType {
     TRAP_DESTROYED,
 
     /** A possessed worker tried to dig solid rock that cannot be mined. */
-    POSSESSED_DIG_BLOCKED
+    POSSESSED_DIG_BLOCKED,
+
+    /** The keeper opened Prison intake using its bar; the subject is the room, at the bar's tile. */
+    PRISON_INTAKE_OPENED,
+    /** The keeper closed Prison intake using its bar; the subject is the room, at the bar's tile. */
+    PRISON_INTAKE_CLOSED
 }

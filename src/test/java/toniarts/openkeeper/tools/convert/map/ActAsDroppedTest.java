@@ -103,7 +103,7 @@ class ActAsDroppedTest {
         }
         IObjectsController objectsController = stub(IObjectsController.class,
                 (method, args) -> method.equals("loadObject") ? entityData.createEntity() : null);
-        PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, prison, objectsController, null);
+        PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, prison, objectsController, null, null);
         room.construct();
         IMapController mapController = stub(IMapController.class, (method, args) -> room);
         IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> 0.0);

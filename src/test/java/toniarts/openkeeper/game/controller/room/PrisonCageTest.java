@@ -51,7 +51,7 @@ class PrisonCageTest {
                 roomInstance.addCoordinate(new Point(x, y));
             }
         }
-        PrisonController prison = new PrisonController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null);
+        PrisonController prison = new PrisonController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null, null);
         prison.construct();
 
         for (Point tile : roomInstance.getCoordinates()) {
