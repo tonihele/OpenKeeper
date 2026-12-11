@@ -953,6 +953,22 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
     }
 
+    private void showPossessionEffect(GameEvent event) {
+        if (!isInitialized() || event.entity == null) {
+            return;
+        }
+        Shot shot = kwdFile.getShotById((short) event.subjectId);
+        if (shot == null || shot.getProcessType() != Shot.ProcessType.POSSESS_CREATURE) {
+            return;
+        }
+        // Instant possession shots have no ShotViewState. Use the client model, since
+        // client entity data does not support individual component lookups.
+        Spatial creature = getEntitySpatial(event.entity);
+        if (creature != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(creature.getLocalTranslation()))) {
+            playShotEffects(shot, creature.getLocalTranslation());
+        }
+    }
+
     private void onGameEvent(EventType<GameEvent> type, GameEvent event) {
         if (event.type == GameEventType.CREATURE_LEVEL_UP && event.entity != null) {
 
@@ -964,6 +980,8 @@ public class PlayerEntityViewState extends AbstractAppState {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
         } else if (event.type == GameEventType.LAVA_SPILL && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showLavaSpill(event.entity, event.subjectId));
+        } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
+            stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
         }
     }
 
