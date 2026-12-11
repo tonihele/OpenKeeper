@@ -129,8 +129,9 @@ public final class GameEventSounds {
             }
             case HAND_SLAP ->
                 add(sounds, GlobalCategory.HAND, ThingSounds.SLAP, null);
-            case TILES_TAGGED ->
-                add(sounds, GlobalCategory.HAND, ThingSounds.TAG, null);
+            case TILES_TAGGED -> {
+                // The initiating client already played the tag sound on mouse press.
+            }
             case SHOT_LAUNCH -> {
                 if (event.subjectKind == ThingFlag.CREATURE_SPELL) {
                     var spell = kwdFile.getCreatureSpellById((short) event.subjectId);
