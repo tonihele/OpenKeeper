@@ -179,7 +179,7 @@ public final class GameEventSounds {
                             RoomCaptureSpeech.forRoom(kwdFile.getRoomById(event.subjectId)).getId(), null);
                 }
             }
-            case CHICKEN_KILLED, TRAP_DESTROYED ->
+            case CHICKEN_KILLED, TRAP_DESTROYED, SHOT_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
             case TERRAIN_DESTROYED ->
                 add(sounds, subject, ThingSounds.DESTROYED, event.position);
