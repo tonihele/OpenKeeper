@@ -167,7 +167,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 playerService, positionSystem));
         playerTriggers = new PlayerTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService);
+                playerService, entityData);
         controllers.add(playerTriggers);
         controllers.add(gameTimer);
         effectGenerators = new EffectGeneratorsController(levelInfo.kwdFile.getThings(Thing.EffectGenerator.class),

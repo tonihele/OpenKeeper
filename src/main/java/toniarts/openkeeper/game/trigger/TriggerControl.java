@@ -475,9 +475,6 @@ public class TriggerControl extends Control {
             // highlight in the game's view
             case DISPLAY_SLAB_OWNER ->
                 "the view has no tile owner highlight";
-            // STUB: GUI hint for the next room to build, the HUD has no such hint
-            case DISPLAY_NEXT_ROOM_TYPE ->
-                "the HUD has no next room hint";
             default ->
                 null;
         };

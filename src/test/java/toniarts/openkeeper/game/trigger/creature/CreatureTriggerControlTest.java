@@ -95,7 +95,7 @@ class CreatureTriggerControlTest {
                 fail(method);
         });
         IGameController game = proxy(IGameController.class, (method, args) -> null); // No player controllers
-        CreatureTriggerControl control = new CreatureTriggerControl(game, levelInfo, null, null, null, 1, TRIGGER_PLAYER_ID, null, false);
+        CreatureTriggerControl control = new CreatureTriggerControl(game, levelInfo, null, null, null, 1, TRIGGER_PLAYER_ID, null, null, false);
 
         Method setThing = AbstractThingTriggerControl.class.getDeclaredMethod("setThing", Object.class);
         setThing.setAccessible(true);
