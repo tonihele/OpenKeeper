@@ -1546,6 +1546,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
         boolean hasWorkshop = state.hasWorkshop();
         int gold = state.getPlayer().getGold();
+        CustomTabGroupControl tabs = hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class);
+        CustomTabControl workshop = hud.findNiftyControl("tab-workshop", CustomTabControl.class);
+        if (tabs != null && workshop != null) {
+            tabs.setTabDimmed(workshop, !hasWorkshop);
+        }
         for (ResearchableEntity door : state.getAvailableDoors()) {
             if (door.isDiscovered()) {
                 Door data = state.getKwdFile().getDoorById(door.getId());
