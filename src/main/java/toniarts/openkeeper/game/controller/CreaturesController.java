@@ -862,6 +862,13 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     @Override
+    public int getCreatureCount(short creatureId) {
+        return entityData.findEntities(creatureId == 0 ? null
+                : new FieldFilter<>(CreatureComponent.class, "creatureId", creatureId),
+                CreatureComponent.class, Health.class).size();
+    }
+
+    @Override
 
     public int getAngryCreatureCount(short playerId, short creatureId) {
         int count = 0;
