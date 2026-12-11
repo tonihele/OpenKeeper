@@ -175,7 +175,7 @@ public final class GameLoopManager {
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController()),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
-                        gameController.getGameTimer(), gameController.getNavigationService()),
+                        gameController.getGameTimer(), levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
                 new CallToArmsSystem(entityData, level, playerControllers.values(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer(), gameEventService),
                 new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
