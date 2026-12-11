@@ -17,6 +17,12 @@ public interface GameEventService {
     void emitEffect(int effectId, Vector3f position, float yaw);
 
     /**
+     * Emits one finite visual effect at a control point of an entity's model, such as the strike point of a melee
+     * hit, seen by all players. Where the model doesn't have the point, the effect is at the position instead.
+     */
+    void emitEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
+
+    /**
      * An event about a thing type, seen by everyone
      */
     void emit(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId,

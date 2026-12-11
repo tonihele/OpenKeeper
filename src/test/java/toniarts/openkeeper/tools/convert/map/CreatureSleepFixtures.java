@@ -48,6 +48,11 @@ public final class CreatureSleepFixtures {
         creature.setShotDelay(shotDelay);
     }
 
+    public static void setMelee(Creature creature, Creature.AttackType attackType, Material material) {
+        creature.setMeleeAttackType(attackType);
+        creature.setMaterial(material);
+    }
+
     public static void setSwing(Creature creature, Creature.AnimationType animation, int frames, int fps, int startFrames, int endFrames,
             ArtResource.ArtResourceFlag... flags) {
         ArtResource swing = new ArtResource();
