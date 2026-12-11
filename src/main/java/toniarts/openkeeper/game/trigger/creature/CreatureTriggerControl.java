@@ -247,7 +247,7 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
                 return true;
 
             case SHOW_HEALTH_FLOWER:
-                getPlayerService().showUnitFlower(instanceControl.getEntityId(), trigger.getUserData("value", Integer.class), getPlayer().getId());
+                getPlayerService().showUnitFlower(instanceControl.getEntityId(), trigger.getUserData("value", Integer.class), getAudienceId());
                 return true;
 
             case ALTER_SPEED:
@@ -269,8 +269,8 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
             case ZOOM_TO:
 
                 // DK II ignores the zoom while the keeper is possessing a creature, as it does the action point zooms
-                if (!getPlayer().isPossession()) {
-                    getPlayerService().zoomViewToEntity(instanceControl.getEntityId(), getPlayer().getId());
+                if (!isPossessing(getAudienceId())) {
+                    getPlayerService().zoomViewToEntity(instanceControl.getEntityId(), getAudienceId());
                 }
                 return true;
 
