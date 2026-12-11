@@ -141,6 +141,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 gameWorldController.getCreaturesController(), gameWorldController.getDoorsController(),
                 gameWorldController.getObjectsController());
         gameWorldController.setEntityPositionLookup(positionSystem);
+        gameWorldController.setRoomAttackMessages(new RoomAttackMessages(entityData, playerService, gameTimer));
 
         // Navigation
         navigationService = new NavigationService(gameWorldController.getMapController(), positionSystem);
@@ -500,6 +501,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         public LevelInfo(IKwdFile kwdFile) {
             this.kwdFile = kwdFile;
+            creatureMoodsEnabled = true; // The original turns them on at the start of every level
         }
 
         public void load() {

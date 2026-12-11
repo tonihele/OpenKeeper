@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureDisturbanceSystem;
 import toniarts.openkeeper.game.logic.CreatureExperienceSystem;
 import toniarts.openkeeper.game.logic.CreatureFallSystem;
+import toniarts.openkeeper.game.logic.CreatureMoodSwitchSystem;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.CreatureSleepSystem;
 import toniarts.openkeeper.game.logic.CreatureSpawnSystem;
@@ -162,6 +163,9 @@ public final class GameLoopManager {
                 new PlayerManufactureSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
                         gameController.getGameTimer()),
                 (IGameLogicUpdatable) gameController,
+
+                // Right after the level script, so a switch it flips holds for the rest of the tick
+                new CreatureMoodSwitchSystem(entityData, levelInfo::isCreatureMoodsEnabled),
                 Settings.getInstance().getBoolean(Settings.Setting.COMPUTER_PLAYER)
                 ? new KeeperAiSystem(entityData, level, playerControllers, gameWorldController, gameController.getNavigationService(),
                         gameController.getGameTimer(),
