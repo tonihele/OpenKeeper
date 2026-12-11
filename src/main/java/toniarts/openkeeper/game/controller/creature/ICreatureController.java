@@ -72,6 +72,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public void navigateToRandomPointInCombatPit();
 
+    /**
+     * A prisoner with nothing to do. Now and then it walks to a tile of the
+     * cage next to the one it stands on. When it is hungry, or food was
+     * dropped into the cage, it eats the food in the Prison, the nearest
+     * first
+     */
+    public void idleInPrison();
+
     public IPartyController getParty();
 
     public StateMachine<ICreatureController, CreatureState> getStateMachine();
@@ -433,6 +441,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean isSlapped();
 
+    /**
+     * One tick of Jack out of its box: it loses 1 health and walks on to the
+     * tile diagonally past the middle of its keeper's Dungeon Heart, and once
+     * it stands there it loses 50 health a tick (DKII.EXE 0x46E820)
+     */
+    public void walkToHeartToDie();
+
     public boolean isPortalGemInPosession();
 
     /**
@@ -581,8 +596,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * The way out of a prisoner in a jail break, for a prisoner that was let
      * out: walks to the tile of the cage below the door of the Prison, then
      * onto the door, and is free once it stands on it
+     *
+     * @return true if the prisoner is in a jail break, false if it just stays in the Prison
      */
-    public void escapePrison();
+    public boolean escapePrison();
 
     /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.

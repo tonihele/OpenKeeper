@@ -673,10 +673,11 @@ public enum CreatureState implements State<ICreatureController> {
 
                 // Set free, say when the Prison was lost
                 entity.getStateMachine().changeState(IDLE);
-            } else {
+            } else if (!entity.escapePrison() && entity.isStopped()) {
 
-                // In a jail break the prisoner walks out through the door of the Prison (DK II state 0x79, 0x4739E0)
-                entity.escapePrison();
+                // In a jail break the prisoner walks out through the door of the Prison (DK II state 0x79, 0x4739E0),
+                // otherwise it walks about in the cage
+                entity.idleInPrison();
             }
         }
 
@@ -1133,6 +1134,29 @@ public enum CreatureState implements State<ICreatureController> {
 
             // A hero goes to the door of the Prison and lets its friends out (DK II state 0x7A, 0x473C60)
             entity.freePrisoners();
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, JACK_IN_THE_BOX {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // Jack out of the box does nothing but walk to its keeper's Dungeon Heart to die (DK II state 0x111, 0x46E820)
+            entity.walkToHeartToDie();
         }
 
         @Override

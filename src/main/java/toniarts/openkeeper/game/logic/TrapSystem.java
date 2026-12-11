@@ -286,6 +286,11 @@ public final class TrapSystem implements IGameLogicUpdatable {
                     trapPosition.clone(), target, null);
         }
         notifyShotLaunch(trap, trapPosition);
+
+        // A trap that turns into its shot, like the Boulder Trap, is gone
+        if (entityData.getComponent(trapEntity.getId(), TrapComponent.class) == null) {
+            return true;
+        }
         if (trap.getFlags().contains(Trap.TrapFlag.REVEAL_WHEN_FIRED)) {
             reveal(trapEntity);
         }

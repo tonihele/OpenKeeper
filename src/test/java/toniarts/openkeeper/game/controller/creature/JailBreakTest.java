@@ -311,7 +311,8 @@ class JailBreakTest {
                 stub(INavigationService.class, (name, args) -> "findPath".equals(name) ? new DefaultGraphPath<>() : null),
                 stub(ITaskManager.class, (name, args) -> null), () -> 0, SETTINGS,
                 stub(ICreaturesController.class, (name, args) -> "createController".equals(name) ? controllers.get((EntityId) args[0]) : null),
-                stub(IEntityPositionLookup.class, (name, args) -> "getSensedEntities".equals(name) ? Set.of() : null),
+                stub(IEntityPositionLookup.class, (name, args) -> "getSensedEntities".equals(name) ? Set.of()
+                        : "getEntitiesInLocation".equals(name) ? List.of() : null),
                 stub(IMapController.class, (name, args) -> "getRoomControllerByCoordinates".equals(name)
                         && prison.getRoomInstance().hasCoordinate((Point) args[0]) ? prison : null),
                 levelInfo(), null, null, null);
