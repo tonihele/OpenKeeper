@@ -59,13 +59,16 @@ public enum ChickenState implements State<IChickenController> {
         @Override
         public void update(IChickenController entity) {
             if (entity.isStateTimeExceeded()) {
+
+                // Only an egg that hatches grows into a chicken, not one that is taken away while hatching
+                entity.growIntoChicken();
                 entity.getStateMachine().changeState(WANDERING);
             }
         }
 
         @Override
         public void exit(IChickenController entity) {
-            entity.growIntoChicken();
+
         }
 
         @Override

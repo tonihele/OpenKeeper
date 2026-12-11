@@ -22,6 +22,7 @@ import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -44,6 +45,7 @@ public final class ThingSounds {
     public static final int CREATURE_EAT = 0xCD;
     public static final int CREATURE_SLEEP = 0xCE;
     public static final int CREATURE_TORTURED = 0xCF; // on the Torture Wheel
+    public static final int CREATURE_IMPRISONED = 0xD0;
     public static final int CREATURE_RESEARCH = 0xD1;
     public static final int CREATURE_MANUFACTURE = 0xD2;
     public static final int CREATURE_TRAIN = 0xD3;
@@ -93,6 +95,7 @@ public final class ThingSounds {
     // Rooms
     public static final int ROOM_LAY_TILE = 0x2F8;
     public static final int ROOM_SELL = 0xF5;
+    public static final int ROOM_PORTAL_UNIQUE_ARRIVAL = 0x34B;
     public static final int ROOM_WORKSHOP_AIR = 0x2E8;
     public static final int ROOM_WORKSHOP_STEAM = 0x2E9;
     public static final int ROOM_LIBRARY_PAPER = 0x2FD;
@@ -114,6 +117,7 @@ public final class ThingSounds {
     public static final int TRAP_TRIGGER = 0xEB;
 
     // Shots, spells
+    public static final int SIGHT_OF_EVIL_CLOSE = 0xE8;
     public static final int SHOT_LAUNCH = 0xEF;
     public static final int SHOT_FLIGHT = 0xF2;
 
@@ -187,6 +191,17 @@ public final class ThingSounds {
         for (KeeperSpell keeperSpell : kwdFile.getKeeperSpells()) {
             if (keeperSpell.getFlags().contains(KeeperSpell.KeeperSpellFlag.CREATE_WORKER)) {
                 return keeperSpell.getSoundCategory();
+            }
+        }
+        return null;
+    }
+
+    /** The sound bank authored for the Sight of Evil shot. */
+    @Nullable
+    public static String getSightOfEvilCategory(IKwdFile kwdFile) {
+        for (Shot shot : kwdFile.getShots()) {
+            if (shot.getProcessType() == Shot.ProcessType.SIGHT_OF_EVIL) {
+                return shot.getSoundCategory();
             }
         }
         return null;

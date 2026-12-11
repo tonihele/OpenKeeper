@@ -61,21 +61,33 @@ public class SoundEvent {
     }
 
     public Behaviour getBehaviour() {
+        // Preserve the legacy backend-event override until its native semantics are established.
         if (flags.contains(SoundEventFlag.BACKEND_EVENT)) {
             return Behaviour.BACKEND_EVENT;
         }
-        if (flags.contains(SoundEventFlag.REPEATING)) {
-            if (flags.contains(SoundEventFlag.LOOP_EACH)) {
-                return Behaviour.REPEAT_LOOP_EACH;
-            }
-            if (flags.contains(SoundEventFlag.SEGMENTED)) {
-                return Behaviour.LINEAR_SEQUENCE;
-            }
-            return Behaviour.REPEAT;
+
+        // The native dispatcher only enters linear playback through the repeating branch.
+        if (flags.contains(SoundEventFlag.REPEATING)
+                && flags.contains(SoundEventFlag.LINEAR_SEQUENCE)) {
+            return flags.contains(SoundEventFlag.LOOP_EACH)
+                    ? Behaviour.LINEAR_SEQUENCE_LOOP
+                    : Behaviour.LINEAR_SEQUENCE;
         }
+
+        if (flags.contains(SoundEventFlag.LOOP_EACH)) {
+            return Behaviour.LOOP_EACH;
+        }
+
+        if (flags.contains(SoundEventFlag.REPEATING)) {
+            return flags.contains(SoundEventFlag.SEGMENTED)
+                    ? Behaviour.SEGMENTED_LOOP
+                    : Behaviour.REPEAT;
+        }
+
         if (flags.contains(SoundEventFlag.SEGMENTED)) {
             return Behaviour.PLAY_ONCE_SEGMENTED;
         }
+
         return Behaviour.ONE_SHOT;
     }
 

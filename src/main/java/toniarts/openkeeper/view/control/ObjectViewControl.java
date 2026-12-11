@@ -19,6 +19,7 @@ package toniarts.openkeeper.view.control;
 import com.jme3.asset.AssetManager;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
@@ -166,6 +167,10 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             if (getDataObject().getObjectId() != 109 && getDataObject().getObjectId() != 116) {
                 playAnimation(currentState);
                 showLevel();
+            } else if (currentState.state == GameObject.State.CLOSE_PRISON_DOOR_BAR) {
+
+                // The bar of a closed Prison is down from the start (DKII.EXE 0x4E32C0)
+                AnimationLoader.playAnimation(getSpatial(), getAnimationData(currentState), assetManager, true);
             }
             startSounds();
             initialized = true;
@@ -257,7 +262,13 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
 
         // Play immediately
         if (!Objects.equals(currentState, targetState)) {
-            playAnimation(state);
+            if (state.state == GameObject.State.OPEN_PRISON_DOOR_BAR) {
+
+                // The bar goes up the way it came down
+                AnimationLoader.playAnimationBackwards(getSpatial(), getAnimationData(state), assetManager);
+            } else {
+                playAnimation(state);
+            }
             currentState = targetState;
 
             // Every spin starts over, one way or the other
@@ -301,13 +312,19 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     /**
      * An object without a model of its own, like the Casino's pay out adjuster,
      * shows an indicator that moves once to where it points and stays there.
-     * So does the My Pet Dungeon level indicator after a pull of its lever.
+     * So does the My Pet Dungeon level indicator after a pull of its lever, and
+     * the Prison Door Bar once it is down or up.
      *
      * @return true to hold the last frame
      */
     @Override
     public boolean isHoldLastFrame() {
-        return getDataObject().getMeshResource() == null || isLevelIndicator();
+        return getDataObject().getMeshResource() == null || isLevelIndicator() || isSwitchedDoorBar();
+    }
+
+    private boolean isSwitchedDoorBar() {
+        return currentState.state == GameObject.State.CLOSE_PRISON_DOOR_BAR
+                || currentState.state == GameObject.State.OPEN_PRISON_DOOR_BAR;
     }
 
     private boolean isLevelIndicator() {
@@ -321,6 +338,16 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     @Override
     public void onAnimationCycleDone() {
         showLevel();
+
+        // The hand finds the bar where it is now, not where it was before it moved
+        if (isSwitchedDoorBar()) {
+            getSpatial().depthFirstTraversal(child -> {
+                if (child instanceof Geometry geometry) {
+                    geometry.getMesh().clearCollisionData();
+                    geometry.updateModelBound();
+                }
+            });
+        }
     }
 
     private void showLevel() {
