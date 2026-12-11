@@ -2129,7 +2129,10 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public ICreatureController getFollowTarget() {
         FollowTarget followTarget = entityData.getComponent(entityId, FollowTarget.class);
-        if (followTarget != null && entityData.getComponent(followTarget.entityId, Position.class) != null) {
+        // Only a creature is followed, not a Call to Arms banner. Like DK II's follow states (0x461860, 0x461A10), a
+        // target that is gone is no target
+        if (followTarget != null && entityData.getComponent(followTarget.entityId, Position.class) != null
+                && creaturesController.isValidEntity(followTarget.entityId)) {
             return creaturesController.createController(followTarget.entityId);
         }
         return null;
