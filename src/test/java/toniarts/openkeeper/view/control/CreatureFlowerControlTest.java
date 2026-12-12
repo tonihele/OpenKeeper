@@ -23,7 +23,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * The colour a creature's flower is drawn in
+ * The colour a creature's flower is drawn in, and the complaint it shows
  */
 class CreatureFlowerControlTest {
 

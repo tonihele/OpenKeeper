@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.view.minimap;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -26,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -153,6 +155,109 @@ class MinimapMarkerPainterTest {
     private int paintedBytes(FakeFogOfWarInformation fogOfWar) {
         byte[] raster = new byte[MinimapRasteriser.RASTER_SIZE * MinimapRasteriser.RASTER_SIZE * 3];
         painter.paint(raster, 16, 16, -1, 0, 0, fogOfWar, true, 0, 0, null, 0, null);
+        int painted = 0;
+        for (byte b : raster) {
+            if (b != 0) {
+                painted++;
+            }
+        }
+        return painted;
+    }
+    @Test
+    void theOwnDungeonHeartGetsItsRingAndALineWhenOutOfView() {
+        FakeFogOfWarInformation fogOfWar = new FakeFogOfWarInformation();
+        assertEquals(0, paintedBytes(fogOfWar));
+
+        // The whole map: the ring around the heart, no line
+        int ring = paint(-1, 0, 0, fogOfWar, new Point(8, 8), null);
+        assertTrue(ring > 0);
+
+        // Zoomed in on the heart, the ring is bigger and still no line
+        int zoomedRing = paint(4, 8, 8, fogOfWar, new Point(8, 8), null);
+        assertTrue(zoomedRing > ring);
+
+        // Zoomed in far from the heart, a dotted line points to it
+        assertTrue(paint(4, 60, 60, fogOfWar, new Point(8, 8), null) > 0);
+        assertTrue(paint(4, -60, 8, fogOfWar, new Point(8, 8), null) > 0);
+    }
+
+    @Test
+    void thePossessedCreatureBlinksWhiteWithAPulse() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature,
+                new Position(0, new Vector3f(8, 0, 8)),
+                new Owner(VIEWER_ID, VIEWER_ID),
+                new CreatureComponent());
+        painter.update();
+        FakeFogOfWarInformation fogOfWar = new FakeFogOfWarInformation();
+        int dot = paint(2, 8, 8, fogOfWar, null, null);
+
+        assertTrue(paint(2, 8, 8, fogOfWar, null, creature) > dot, "the pulse circle");
+    }
+
+    @Test
+    void doorsArePaintedAcrossOrAlongTheCorridor() {
+        short enemyId = 4;
+        EntityId own = entityData.createEntity();
+        entityData.setComponents(own,
+                new Position(0, new Vector3f(5, 0, 5)),
+                new Owner(VIEWER_ID, VIEWER_ID),
+                new DoorComponent((short) 1, false, false));
+        EntityId turned = entityData.createEntity();
+        entityData.setComponents(turned,
+                new Position(-FastMath.HALF_PI, new Vector3f(10, 0, 5)),
+                new Owner(VIEWER_ID, VIEWER_ID),
+                new DoorComponent((short) 1, false, false));
+        EntityId enemy = entityData.createEntity();
+        entityData.setComponents(enemy,
+                new Position(0, new Vector3f(12, 0, 12)),
+                new Owner(enemyId, enemyId),
+                new DoorComponent((short) 1, false, false));
+        painter.update();
+        FakeFogOfWarInformation fogOfWar = new FakeFogOfWarInformation();
+        // Doors blink between black and the colour of their keeper
+        assertEquals(0, paintedBytes(fogOfWar));
+        int ownDoors = paint(-1, 0, 0, fogOfWar, null, null, false);
+        assertTrue(ownDoors > 0);
+
+        // The enemy door only once its tile is explored
+        fogOfWar.explored.add(new Point(12, 12));
+        assertTrue(paint(-1, 0, 0, fogOfWar, null, null, false) > ownDoors);
+    }
+
+    @Test
+    void creaturesOfOthersOnlyWhereExploredAndNeutralOnesToo() {
+        EntityId enemy = entityData.createEntity();
+        entityData.setComponents(enemy,
+                new Position(0, new Vector3f(5, 0, 5)),
+                new Owner((short) 4, (short) 4),
+                new CreatureComponent());
+        EntityId neutral = entityData.createEntity();
+        entityData.setComponents(neutral,
+                new Position(0, new Vector3f(10, 0, 10)),
+                new Owner(toniarts.openkeeper.tools.convert.map.Player.NEUTRAL_PLAYER_ID,
+                        toniarts.openkeeper.tools.convert.map.Player.NEUTRAL_PLAYER_ID),
+                new CreatureComponent());
+        painter.update();
+        FakeFogOfWarInformation fogOfWar = new FakeFogOfWarInformation();
+        assertFalse(paintsAnything(fogOfWar));
+
+        fogOfWar.explored.add(new Point(5, 5));
+        int one = paintedBytes(fogOfWar);
+        assertTrue(one > 0);
+        fogOfWar.explored.add(new Point(10, 10));
+        assertTrue(paintedBytes(fogOfWar) > one);
+    }
+
+    private int paint(int zoom, float cameraX, float cameraY, FakeFogOfWarInformation fogOfWar, Point heart,
+            EntityId possessed) {
+        return paint(zoom, cameraX, cameraY, fogOfWar, heart, possessed, true);
+    }
+
+    private int paint(int zoom, float cameraX, float cameraY, FakeFogOfWarInformation fogOfWar, Point heart,
+            EntityId possessed, boolean blinkParity) {
+        byte[] raster = new byte[MinimapRasteriser.RASTER_SIZE * MinimapRasteriser.RASTER_SIZE * 3];
+        painter.paint(raster, 16, 16, zoom, cameraX, cameraY, fogOfWar, blinkParity, 0, 3, heart, 3, possessed);
         int painted = 0;
         for (byte b : raster) {
             if (b != 0) {

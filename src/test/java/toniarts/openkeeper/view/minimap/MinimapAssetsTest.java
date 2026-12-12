@@ -34,6 +34,7 @@ import static org.junit.jupiter.api.Assumptions.assumeTrue;
 class MinimapAssetsTest {
 
     @Test
+    @org.junit.jupiter.api.Tag("assets")
     void loadsTheRealShippedFilesWithoutError() throws IOException {
         assumeShippedAssetsExist();
         MinimapAssets assets = MinimapAssets.load();
@@ -43,6 +44,7 @@ class MinimapAssetsTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Tag("assets")
     void rockTextureBytesAreBgrOrderedMatchingTheSourcePixels() throws IOException {
         assumeShippedAssetsExist();
         MinimapAssets assets = MinimapAssets.load();
@@ -61,6 +63,7 @@ class MinimapAssetsTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Tag("assets")
     void rejectsARockTextureThatIsNotExactly128x128() throws IOException {
         assumeShippedAssetsExist();
         BufferedImage paletteImage = readShippedImage("MapColours.png");
@@ -70,6 +73,7 @@ class MinimapAssetsTest {
     }
 
     @Test
+    @org.junit.jupiter.api.Tag("assets")
     void shippedPaletteMatchesWhatIsActuallyInTheFile() throws IOException {
         assumeShippedAssetsExist();
         MinimapAssets assets = MinimapAssets.load();

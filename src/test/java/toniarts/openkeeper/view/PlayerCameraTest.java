@@ -20,9 +20,14 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import java.lang.reflect.Field;
+import java.lang.reflect.Proxy;
 import java.util.EnumSet;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.control.IContainer;
+import toniarts.openkeeper.game.control.IControl;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.view.camera.PlayerCameraControl;
 import toniarts.openkeeper.view.minimap.MinimapCoordinates;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;

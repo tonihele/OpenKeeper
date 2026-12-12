@@ -113,7 +113,24 @@ dependencies {
 }
 
 test {
-    useJUnitPlatform()
+    useJUnitPlatform {
+        // The tests that need a GPU ('gpu') or the game files ('assets') can be left out,
+        // e.g. on the CI: -PexcludeTags=gpu,assets
+        if (project.hasProperty('excludeTags')) {
+            excludeTags(*project.property('excludeTags').toString().split(','))
+        }
+    }
+
+    // The tests must never read or write the settings, saves and HiScores of the user
+    systemProperty 'user.home', layout.buildDirectory.dir('test-home').get().asFile.absolutePath
+}
+
+tasks.withType(Test).configureEach {
+    // Every test task is headless, whatever display the machine has
+    systemProperty 'java.awt.headless', 'true'
+
+    // Run the test classes in parallel JVMs, half of the cores by default (-PtestForks=1 to run them one by one)
+    maxParallelForks = (findProperty('testForks') ?: Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))) as int
 }
 
 // Test coverage: "gradlew test" also writes build/reports/jacoco/test/jacocoTestReport.xml, which the CI sends to DeepSource
