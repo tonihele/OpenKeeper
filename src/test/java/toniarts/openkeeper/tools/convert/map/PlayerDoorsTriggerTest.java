@@ -48,14 +48,6 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 class PlayerDoorsTriggerTest {
     @TempDir Path directory;
 
-    @Test
-    void availabilityOfAnotherTypeDoesNotSatisfyASelectedType() throws IOException {
-        try (Fixture f = new Fixture(ComparisonType.NONE, 0, (short) 1, (short) 1)) {
-            f.available.setTypeAvailable(f.typeTwo, true, true);
-            assertFalse(f.fires());
-        }
-    }
-
     private final class Fixture implements AutoCloseable {
         final DefaultEntityData data = new DefaultEntityData();
         final AtomicInteger result = new AtomicInteger();

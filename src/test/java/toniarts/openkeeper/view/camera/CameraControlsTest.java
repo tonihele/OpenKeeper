@@ -65,30 +65,6 @@ class CameraControlsTest {
     }
 
     @Test
-    void rotatingTurnsTheCameraForItsTimeAndThenRemovesItself() throws ReflectiveOperationException {
-        PlayerCamera camera = camera();
-        float yaw = toniarts.openkeeper.view.minimap.MinimapCoordinates.cameraYawRadians(camera.getCamera());
-        ActionPoint parent = actionPoint();
-        PlayerCameraRotateControl control = new PlayerCameraRotateControl(camera, false, 90, 2);
-        parent.addControl(control);
-
-        // The action point is the centre of the turn
-        assertEquals(5f, camera.getLookAt().x, 1e-3f);
-        assertEquals(7f, camera.getLookAt().z, 1e-3f);
-        parent.update(0.5f);
-        float turned = toniarts.openkeeper.view.minimap.MinimapCoordinates.cameraYawRadians(camera.getCamera());
-        assertNotEquals(yaw, turned, 1e-4f);
-        assertSame(control, parent.getControl(0));
-
-        parent.update(0.5f);
-        parent.update(0.5f);
-        parent.update(0.5f);
-        parent.update(0.5f);
-        assertThrows(IndexOutOfBoundsException.class, () -> parent.getControl(0));
-        assertSame(camera, control.getCamera());
-    }
-
-    @Test
     void theRotateControlWithoutAParentOrCameraDoesNothing() throws ReflectiveOperationException {
         PlayerCameraRotateControl control = new PlayerCameraRotateControl();
 

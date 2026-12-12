@@ -6,6 +6,7 @@ plugins {
     id 'eclipse'
     id 'maven-publish'
     id 'idea'
+    id 'jacoco'
 }
 
 ext {
@@ -43,14 +44,6 @@ tasks.register("modelViewer", JavaExec) {
     classpath = sourceSets.main.runtimeClasspath
     mainClass = 'toniarts.openkeeper.tools.modelviewer.ModelViewer'
     jvmArgs = application.applicationDefaultJvmArgs
-}
-
-tasks.register("benchmarkCeilingBuild", JavaExec) {
-    group = "verification"
-    description = "Compare cached and uncached ceiling mesh construction on a deterministic synthetic map"
-    dependsOn testClasses
-    classpath = sourceSets.test.runtimeClasspath
-    mainClass = 'toniarts.openkeeper.view.map.CeilingBuildBenchmark'
 }
 
 tasks.register("hdTextures", JavaExec) {
@@ -138,6 +131,18 @@ tasks.withType(Test).configureEach {
 
     // Run the test classes in parallel JVMs, half of the cores by default (-PtestForks=1 to run them one by one)
     maxParallelForks = (findProperty('testForks') ?: Math.max(1, Runtime.runtime.availableProcessors().intdiv(2))) as int
+}
+
+// Test coverage: "gradlew test" also writes build/reports/jacoco/test/jacocoTestReport.xml, which the CI sends to DeepSource
+test {
+    finalizedBy jacocoTestReport
+}
+
+jacocoTestReport {
+    reports {
+        xml.required = true
+        html.required = true
+    }
 }
 
 // Tests read OpenKeeper's System.Logger output through java.util.logging handlers, so keep it on JUL there
