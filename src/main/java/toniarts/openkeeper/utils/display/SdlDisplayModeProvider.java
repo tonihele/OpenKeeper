@@ -16,20 +16,22 @@
  */
 package toniarts.openkeeper.utils.display;
 
+import org.lwjgl.PointerBuffer;
+import org.lwjgl.sdl.SDL_DisplayMode;
+import org.lwjgl.sdl.SDL_free_func;
+
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import org.lwjgl.PointerBuffer;
-import org.lwjgl.sdl.SDL_DisplayMode;
+
 import static org.lwjgl.sdl.SDLInit.SDL_INIT_VIDEO;
 import static org.lwjgl.sdl.SDLInit.SDL_InitSubSystem;
 import static org.lwjgl.sdl.SDLInit.SDL_QuitSubSystem;
 import static org.lwjgl.sdl.SDLInit.SDL_WasInit;
+import static org.lwjgl.sdl.SDLPixels.SDL_BITSPERPIXEL;
 import static org.lwjgl.sdl.SDLVideo.SDL_GetCurrentDisplayMode;
 import static org.lwjgl.sdl.SDLVideo.SDL_GetFullscreenDisplayModes;
 import static org.lwjgl.sdl.SDLVideo.SDL_GetPrimaryDisplay;
-import static org.lwjgl.sdl.SDLPixels.SDL_BITSPERPIXEL;
-import static org.lwjgl.sdl.SDLStdinc.SDL_free;
 
 /**
  * Enumerates the primary display modes through the SDL3 API used by jME 3.10.
@@ -57,7 +59,7 @@ final class SdlDisplayModeProvider extends DefaultDisplayModeProvider {
                         addDisplayMode(displayModes, toDisplayMode(SDL_DisplayMode.create(modes.get())));
                     }
                 } finally {
-                    SDL_free(modes);
+                    SDL_free_func.free(modes.address());
                 }
             }
 
