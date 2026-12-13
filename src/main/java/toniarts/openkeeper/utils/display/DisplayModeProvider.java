@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.utils;
+package toniarts.openkeeper.utils.display;
 
 import java.util.List;
 
@@ -25,7 +25,7 @@ import java.util.List;
 public interface DisplayModeProvider {
 
     /**
-     * Gets the diplay modes supported by the current device. The resolutions
+     * Gets the display modes supported by the current device. The resolutions
      * are sorted by their native order
      *
      * @return sorted list of available display modes
@@ -33,4 +33,6 @@ public interface DisplayModeProvider {
     List<DisplayMode> getDisplayModes();
 
     boolean isFullScreenSupported();
+
+    boolean isBorderlessFullScreenSupported();
 }
