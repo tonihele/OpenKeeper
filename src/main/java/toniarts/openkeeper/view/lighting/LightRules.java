@@ -155,8 +155,8 @@ public final class LightRules {
     /**
      * @see SceneLights#setTileAmbient(int, int, ColorRGBA, boolean)
      */
-    public void setTileAmbient(int x, int y, ColorRGBA ambient, boolean explored) {
-        sceneLights.setTileAmbient(x, y, ambient, explored);
+    public void setTileAmbient(int x, int y, ColorRGBA ambient, boolean lightingRevealed) {
+        sceneLights.setTileAmbient(x, y, ambient, lightingRevealed);
     }
 
     public void setGlobalAmbient(ColorRGBA globalAmbient) {

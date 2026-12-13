@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.Mana;
@@ -51,6 +52,7 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -125,6 +127,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private static final short WOODEN_BRIDGE_ROOM_ID = 8;
     private static final int RECEIVE_IMPS_LEVEL = 5;
+    private static final int ALTER_TERRAIN_EFFECT_ID = 326;
 
     private final IKwdFile kwdFile;
     private final EntityData entityData;
@@ -175,8 +178,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Load the doors
         doorsController = new DoorsController(kwdFile, entityData, gameSettings, mapController, gameController, levelInfo);
 
-        // Load the traps
-        trapsController = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        // Load the traps, they go when their tile changes keeper
+        TrapsController traps = new TrapsController(kwdFile, entityData, gameSettings, gameController, levelInfo);
+        mapController.addListener(traps);
+        trapsController = traps;
 
         // Init handlers
         shotsController = new ShotsController(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController, gameEventService);
@@ -263,19 +268,74 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
         } else {
 
-            // Distribute the gold
-            for (IRoomController roomController : mapController.getRoomControllers()) {
-                if (roomController.getRoomInstance().getOwnerId() == playerId && roomController.canStoreGold()) {
-                    RoomGoldControl control = roomController.getObjectControl(ObjectType.GOLD);
-                    moneyLeft = control.addItem(moneyLeft, p);
-                    if (moneyLeft == 0) {
-                        break;
-                    }
-                }
-            }
+            moneyLeft = addGoldEvenly(playerId, sum);
         }
 
         // Add to the player
+        playerControllers.get(playerId).getGoldControl().addGold(sum - moneyLeft);
+
+        return Math.max(moneyLeft, 0);
+    }
+
+    /**
+     * Spreads the gold evenly over the player's gold stores the way DKII.EXE
+     * does (0x4BA420): in rounds, each store being offered an equal share per
+     * round, until all is stored or a round stores nothing. As in the original,
+     * a share can be larger than what is left, so slightly more than the sum
+     * can get stored.
+     *
+     * @param playerId for the player
+     * @param sum the gold sum
+     * @return the gold that did not fit, can be negative when the last round
+     * stored more than the sum
+     */
+    private int addGoldEvenly(short playerId, int sum) {
+        List<RoomGoldControl> stores = new ArrayList<>();
+        for (IRoomController roomController : mapController.getRoomControllers()) {
+            if (roomController.getRoomInstance().getOwnerId() == playerId && roomController.canStoreGold()) {
+                stores.add(roomController.getObjectControl(ObjectType.GOLD));
+            }
+        }
+
+        int moneyLeft = sum;
+        boolean stored = !stores.isEmpty();
+        while (stored && moneyLeft >= 1) {
+            stored = false;
+            int share = moneyLeft / stores.size();
+            if (share == 0) {
+                share = moneyLeft;
+            }
+            for (RoomGoldControl store : stores) {
+                int taken = share - store.addItem(share, null);
+                moneyLeft -= taken;
+                stored |= taken > 0;
+                if (moneyLeft < 1) {
+                    break;
+                }
+            }
+        }
+        return moneyLeft;
+    }
+
+    /**
+     * Fills the player's gold rooms one after another instead of evenly, the
+     * way the Increase Gold special does (DKII.EXE 0x4A4710)
+     *
+     * @param playerId for the player
+     * @param sum the gold sum
+     * @return the gold that did not fit
+     */
+    private int addGoldRoomByRoom(short playerId, int sum) {
+        int moneyLeft = sum;
+        for (IRoomController roomController : mapController.getRoomControllers()) {
+            if (roomController.getRoomInstance().getOwnerId() == playerId && roomController.canStoreGold()) {
+                RoomGoldControl control = roomController.getObjectControl(ObjectType.GOLD);
+                moneyLeft = control.addItem(moneyLeft, null);
+                if (moneyLeft == 0) {
+                    break;
+                }
+            }
+        }
         playerControllers.get(playerId).getGoldControl().addGold(sum - moneyLeft);
 
         return moneyLeft;
@@ -785,6 +845,25 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     @Override
+    public void alterTerrain(Point p, short terrainId, short playerId) {
+        IMapTileController tile = mapController.getMapData().getTile(p);
+        if (tile == null || tile.getTerrainId() == terrainId) {
+            return;
+        }
+
+        // Take the tile out of its room first, then build or set the new terrain (DKII.EXE 0x518AD0)
+        destroyRoomTiles(List.of(p));
+        Room room = kwdFile.getTerrain(terrainId).getFlags().contains(Terrain.TerrainFlag.ROOM)
+                ? kwdFile.getRoomByTerrain(terrainId) : null;
+        if (room == null) {
+            mapController.alterTerrain(p, terrainId, playerId);
+        } else {
+            buildRoomInstance(List.of(p), room, playerId, new ArrayList<>());
+        }
+        gameEventService.emitEffect(ALTER_TERRAIN_EFFECT_ID, WorldUtils.pointToVector3f(p).setY(WorldUtils.FLOOR_HEIGHT), 0);
+    }
+
+    @Override
     public void destroyRoomTiles(Collection<Point> points) {
         Set<Point> updatableTiles = new HashSet<>();
         Set<EntityId> destroyedInstances = new HashSet<>();
@@ -1104,7 +1183,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             case ObjectsController.OBJECT_SPECIAL_DESTROY_WALLS_ID ->
                 destroyEnemyWalls(playerId);
             case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID ->
-                addGold(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
+                addGoldRoomByRoom(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
             case ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID ->
                 playerControllers.get(playerId).getManaControl().addMana((int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_MANA_AMOUNT).getValue());
             case ObjectsController.OBJECT_SPECIAL_STUN_IMPS_ID ->
@@ -1255,6 +1334,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         entityData.removeComponent(entity, CreatureRecuperating.class);
         entityData.removeComponent(entity, CreatureTortured.class);
         entityData.removeComponent(entity, CreatureImprisoned.class);
+        entityData.removeComponent(entity, PrisonEscape.class);
         entityData.removeComponent(entity, AttackTarget.class);
         entityData.removeComponent(entity, MeleeHit.class);
         entityData.removeComponent(entity, CombatPitFighter.class);
@@ -1364,9 +1444,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
         PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
+        // A queued drop may arrive after the item was already dropped or the hand changed.
+        EntityId heldEntity = playerHandControl.peek();
+        if (heldEntity == null || !heldEntity.equals(entity)) {
+            return;
+        }
         IMapTileInformation mapTile = mapController.getMapData().getTile(tile);
         Terrain terrain = mapTile != null ? mapController.getTerrain(mapTile) : null;
-        if (playerHandControl.peek().equals(entity) && canDropEntity(entity, playerId, entityData, mapTile, terrain)
+        if (canDropEntity(entity, playerId, entityData, mapTile, terrain)
                 && !isDropBlocked(entity, tile)) {
             playerHandControl.pop();
             Vector3f dropPosition = new Vector3f(coordinates.x, 0, coordinates.y);
@@ -1480,6 +1565,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         restoreDroppedCreatureAi(entity, creatureState, targetState);
+
+        // A dropped worker first looks for work right around it. What it was doing before it was picked up doesn't
+        // carry over to where it lands
+        CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
+        if (creatureComponent.worker) {
+            entityData.setComponent(entity, new JobPicked(null, tortureOrImprisonment ? null : tile));
+        }
 
         // Add the dropping component to the creature
         if (!tortureOrImprisonment) {
