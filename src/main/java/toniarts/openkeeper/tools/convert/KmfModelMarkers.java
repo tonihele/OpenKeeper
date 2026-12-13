@@ -8,10 +8,11 @@ import com.jme3.scene.Node;
 import java.util.ArrayList;
 import java.util.Arrays;
 import toniarts.openkeeper.tools.convert.kmf.Anim;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 
 /** Preserves the native gem-emission marker, including its animated position. */
 public final class KmfModelMarkers {
-    public static final int PORTAL_GEM = 10001;
+    public static final int PORTAL_GEM = ControlPointType.PORTAL_GEM.getFirstId();
     public static final String MARKER_ID = "KmfMarkerId";
 
     private KmfModelMarkers() {
@@ -19,7 +20,7 @@ public final class KmfModelMarkers {
 
     public static void addStatic(Node model, toniarts.openkeeper.tools.convert.kmf.Mesh mesh) {
         for (var control : mesh.getControls()) {
-            if (control.getControlPointId() == PORTAL_GEM) {
+            if (control.getControlPointType() == ControlPointType.PORTAL_GEM) {
                 addMarker(model, convert(mesh.getGeometries().get(control.getGeometryIndex())));
             }
         }

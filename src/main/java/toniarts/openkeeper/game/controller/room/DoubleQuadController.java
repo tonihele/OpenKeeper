@@ -64,7 +64,12 @@ public class DoubleQuadController extends NormalRoomController {
         insideCoordinates = getInsideCoordinates();
     }
 
-    private Set<Point> getInsideCoordinates() {
+    /**
+     * Get the room's inside tiles, the ones with the room on all eight sides
+     *
+     * @return the inside tiles in map coordinates
+     */
+    public Set<Point> getInsideCoordinates() {
         Set<Point> coordinates = new HashSet<>();
         for (int x = 1; x < map.length - 1; x++) {
             for (int y = 1; y < map[x].length - 1; y++) {
