@@ -33,18 +33,18 @@ import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
 import static org.junit.jupiter.api.Assertions.*;
 
-class WorkshopCameraCyclerTest {
+class CameraTargetCyclerTest {
     private static final short PLAYER = 3;
     private static final short ENEMY = 4;
     private static final short TYPE = 1;
     private TrackingEntityData data;
-    private WorkshopCameraCycler cycling;
+    private CameraTargetCycler cycling;
 
     @BeforeEach
     void setUp() {
         data = new TrackingEntityData();
         // Rejects direct lookups and all client-side entity mutations.
-        cycling = new WorkshopCameraCycler(new ClientEntityData(data), PLAYER);
+        cycling = new CameraTargetCycler(new ClientEntityData(data), PLAYER);
     }
 
     @AfterEach

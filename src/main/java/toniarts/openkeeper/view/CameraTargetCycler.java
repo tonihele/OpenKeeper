@@ -31,13 +31,13 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapViewState;
 
 /** Camera navigation among owned Workshop instances, including their blueprints. */
-public final class WorkshopCameraCycler implements AutoCloseable {
+public final class CameraTargetCycler implements AutoCloseable {
     private final EntitySet doors;
     private final EntitySet traps;
     private final Map<Short, EntityId> lastDoors = new HashMap<>();
     private final Map<Short, EntityId> lastTraps = new HashMap<>();
 
-    public WorkshopCameraCycler(EntityData entityData, short playerId) {
+    public CameraTargetCycler(EntityData entityData, short playerId) {
         var owner = new FieldFilter(Owner.class, "ownerId", playerId);
         doors = entityData.getEntities(owner, DoorViewState.class, Owner.class, Position.class);
         traps = entityData.getEntities(owner, TrapViewState.class, Owner.class, Position.class);
