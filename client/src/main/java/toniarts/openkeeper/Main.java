@@ -31,15 +31,44 @@ import com.jme3.light.AmbientLight;
 import com.jme3.math.ColorRGBA;
 import com.jme3.niftygui.NiftyJmeDisplay;
 import com.jme3.post.FilterPostProcessor;
-import com.jme3.post.ssao.SSAOFilter;
 import com.jme3.post.filters.TranslucentBucketFilter;
+import com.jme3.post.ssao.SSAOFilter;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
-import com.jme3.system.lwjgl.LwjglWindow;
 import com.jme3.system.JmeSystem;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.render.batch.BatchRenderConfiguration;
+import org.apache.logging.log4j.jul.Log4jBridgeHandler;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL43;
+import org.lwjgl.opengl.GL43C;
+import org.lwjgl.opengl.GLUtil;
+import toniarts.openkeeper.audio.plugins.MP2Loader;
+import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
+import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
+import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.SoundCategory;
+import toniarts.openkeeper.game.sound.SoundManager;
+import toniarts.openkeeper.game.state.MainMenuState;
+import toniarts.openkeeper.game.state.SoundState;
+import toniarts.openkeeper.game.state.loading.TitleScreenState;
+import toniarts.openkeeper.game.state.session.LocalGameSession;
+import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
+import toniarts.openkeeper.setup.DKConverter;
+import toniarts.openkeeper.setup.DKFolderSelector;
+import toniarts.openkeeper.setup.IFrameClosingBehavior;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
+import toniarts.openkeeper.utils.PathUtils;
+import toniarts.openkeeper.utils.SettingUtils;
+import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.video.MovieState;
+import toniarts.openkeeper.view.PlayerCameraState;
+
+import javax.imageio.ImageIO;
+import javax.swing.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -60,35 +89,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Queue;
-import javax.imageio.ImageIO;
-import javax.swing.JFrame;
-import org.apache.logging.log4j.jul.Log4jBridgeHandler;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWVidMode;
-import org.lwjgl.opengl.*;
-import toniarts.openkeeper.audio.plugins.MP2Loader;
-import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
-import toniarts.openkeeper.game.data.Settings;
-import toniarts.openkeeper.game.sound.AudioOutput;
-import toniarts.openkeeper.game.sound.AudioOutputMode;
-import toniarts.openkeeper.game.sound.SoundCategory;
-import toniarts.openkeeper.game.sound.GlobalCategory;
-import toniarts.openkeeper.game.sound.SoundManager;
- import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.PlayerCameraState;
-import toniarts.openkeeper.game.state.MainMenuState;
-import toniarts.openkeeper.game.state.SoundState;
-import toniarts.openkeeper.game.state.loading.TitleScreenState;
-import toniarts.openkeeper.game.state.session.LocalGameSession;
-import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
-import toniarts.openkeeper.setup.DKConverter;
-import toniarts.openkeeper.setup.DKFolderSelector;
-import toniarts.openkeeper.setup.IFrameClosingBehavior;
-import toniarts.openkeeper.tools.convert.AssetsConverter;
-import toniarts.openkeeper.utils.PathUtils;
-import toniarts.openkeeper.utils.SettingUtils;
-import toniarts.openkeeper.utils.Utils;
-import toniarts.openkeeper.video.MovieState;
+import java.util.ResourceBundle;
 
 /**
  * Main entry point of OpenKeeper
@@ -133,8 +134,9 @@ public final class Main extends SimpleApplication {
         // Read settings and convert resources if needed
         app.showSettings = false;
         initSettings(app);
-        if (debug)
-            app.settings.putBoolean("RendererDebug", true); // create a debug GL context
+        if (debug) {
+            app.settings.putBoolean("RendererDebug", true);
+        }
 
         // Finally start it if everything went ok
         if (checkSetup(app)) {
@@ -206,7 +208,7 @@ public final class Main extends SimpleApplication {
         }
 
         // If the folder is ok, check the conversion
-        if (folderOk && (AssetsConverter.isConversionNeeded(Main.getSettings()))) {
+        if (folderOk && (AssetsConverter.isConversionNeeded(Main.getApplicationSettings()))) {
             logger.log(Level.INFO, "Need to convert the assets!");
             saveSetup = true;
 
@@ -282,7 +284,7 @@ public final class Main extends SimpleApplication {
      * @see #getUserSettings()
      * @return application settings
      */
-    public static AppSettings getSettings() {
+    public static AppSettings getApplicationSettings() {
         return SettingUtils.getInstance().getSettings();
     }
 
@@ -395,29 +397,8 @@ public final class Main extends SimpleApplication {
         SoundManager.tick();
     }
 
-    /**
-     * Turns the window into a borderless window that covers the primary
-     * monitor. The monitor's current mode is kept, so there is no video mode
-     * switch and the window is not minimised when it loses the focus.
-     */
-    private void setBorderless() {
-        long window = ((LwjglWindow) context).getWindowHandle();
-        GLFWVidMode mode = GLFW.glfwGetVideoMode(GLFW.glfwGetPrimaryMonitor());
-        if (mode == null) {
-            return;
-        }
-        GLFW.glfwSetWindowAttrib(window, GLFW.GLFW_DECORATED, GLFW.GLFW_FALSE);
-        GLFW.glfwSetWindowPos(window, 0, 0);
-        GLFW.glfwSetWindowSize(window, mode.width(), mode.height());
-    }
-
     @Override
     public void simpleInitApp() {
-
-        // Borderless fullscreen, a monitor sized window without decorations
-        if (Settings.getInstance().getBoolean(Settings.Setting.BORDERLESS)) {
-            setBorderless();
-        }
 
         // Escape opens the game menu (PAUSE_OR_OPTIONS), it must not quit the application
         if (inputManager.hasMapping(INPUT_MAPPING_EXIT)) {
@@ -425,7 +406,7 @@ public final class Main extends SimpleApplication {
         }
 
         if (debug) {
-            ((GLRenderer)renderer).setDebugEnabled(true); // get debug names for GL objects
+            ((GLRenderer)renderer).setDebugEnabled(true);
             if (GL.getCapabilities().OpenGL43) {
                 GLUtil.setupDebugMessageCallback();
                 GL43C.glDebugMessageControl(GL43.GL_DEBUG_SOURCE_APPLICATION, GL43.GL_DONT_CARE, GL43.GL_DONT_CARE, (int[]) null, false);
