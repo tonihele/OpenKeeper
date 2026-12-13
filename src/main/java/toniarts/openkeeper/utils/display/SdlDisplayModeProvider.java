@@ -127,7 +127,7 @@ final class SdlDisplayModeProvider extends DefaultDisplayModeProvider {
 
     private DisplayMode toDisplayMode(Object mode) throws InvocationTargetException, IllegalAccessException {
         DisplayMode displayMode = new DisplayMode((int) w.invoke(mode), (int) h.invoke(mode));
-        displayMode.addBitDepth((int) bitsPerPixel.invoke(null, (int) format.invoke(mode)));
+        displayMode.addBitDepth((Integer) bitsPerPixel.invoke(null, (int) format.invoke(mode)));
         displayMode.addRefreshRate(Math.round((float) refreshRate.invoke(mode)));
         return displayMode;
     }
