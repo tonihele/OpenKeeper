@@ -43,22 +43,21 @@ import de.lessvoid.nifty.screen.Screen;
 import de.lessvoid.nifty.tools.Color;
 import de.lessvoid.nifty.tools.SizeValue;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.game.data.CustomMPDLevel;
-import toniarts.openkeeper.game.data.GameResult;
-import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.CampaignLevel.LevelType;
+import toniarts.openkeeper.game.data.CustomMPDLevel;
+import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.LevelStatus;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
 import toniarts.openkeeper.game.network.chat.ChatSessionListener;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundManager;
-import toniarts.openkeeper.game.sound.AudioOutput;
-import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.lobby.LobbySession;
 import toniarts.openkeeper.game.state.lobby.LobbySessionListener;
@@ -77,14 +76,13 @@ import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.IKwdMap;
 import toniarts.openkeeper.utils.AssetUtils;
-import toniarts.openkeeper.utils.DisplayMode;
-import toniarts.openkeeper.utils.DisplayModeUtils;
-import toniarts.openkeeper.utils.GraphicsBackend;
+import toniarts.openkeeper.utils.display.DisplayMode;
+import toniarts.openkeeper.utils.display.DisplayModeUtils;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
 import toniarts.openkeeper.utils.Utils;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.util.ArrayList;
@@ -325,7 +323,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, unfinishedExtras.isChecked());
 
         // The asset conversion makes or deletes them at the next start
-        Main.getSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
+        Main.getApplicationSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
         SettingUtils.getInstance().saveSettings();
 
         // This fails and crashes on invalid settings
@@ -879,7 +877,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // HD textures
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
-        hdTextures.setChecked(Main.getSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
+        hdTextures.setChecked(Main.getApplicationSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
     }
 
     private void setControlSettingsToGUI() {

@@ -31,14 +31,45 @@ import com.jme3.light.AmbientLight;
 import com.jme3.math.ColorRGBA;
 import com.jme3.niftygui.NiftyJmeDisplay;
 import com.jme3.post.FilterPostProcessor;
-import com.jme3.post.ssao.SSAOFilter;
 import com.jme3.post.filters.TranslucentBucketFilter;
+import com.jme3.post.ssao.SSAOFilter;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeSystem;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.render.batch.BatchRenderConfiguration;
+import org.apache.logging.log4j.jul.Log4jBridgeHandler;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL43;
+import org.lwjgl.opengl.GL43C;
+import org.lwjgl.opengl.GLUtil;
+import toniarts.openkeeper.audio.plugins.MP2Loader;
+import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
+import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
+import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.SoundCategory;
+import toniarts.openkeeper.game.sound.SoundManager;
+import toniarts.openkeeper.game.state.MainMenuState;
+import toniarts.openkeeper.game.state.SoundState;
+import toniarts.openkeeper.game.state.loading.TitleScreenState;
+import toniarts.openkeeper.game.state.session.LocalGameSession;
+import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
+import toniarts.openkeeper.setup.DKConverter;
+import toniarts.openkeeper.setup.DKFolderSelector;
+import toniarts.openkeeper.setup.IFrameClosingBehavior;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
+import toniarts.openkeeper.utils.PathUtils;
+import toniarts.openkeeper.utils.SettingUtils;
+import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.video.MovieState;
+import toniarts.openkeeper.view.PlayerCameraState;
+
+import javax.imageio.ImageIO;
+import javax.swing.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -64,33 +95,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Queue;
 import java.util.ResourceBundle;
-import javax.imageio.ImageIO;
-import javax.swing.JFrame;
-import org.apache.logging.log4j.jul.Log4jBridgeHandler;
-import org.lwjgl.opengl.*;
-import toniarts.openkeeper.audio.plugins.MP2Loader;
-import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
-import toniarts.openkeeper.game.data.Settings;
-import toniarts.openkeeper.game.sound.AudioOutput;
-import toniarts.openkeeper.game.sound.AudioOutputMode;
-import toniarts.openkeeper.game.sound.SoundCategory;
-import toniarts.openkeeper.game.sound.GlobalCategory;
-import toniarts.openkeeper.game.sound.SoundManager;
- import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.PlayerCameraState;
-import toniarts.openkeeper.game.state.MainMenuState;
-import toniarts.openkeeper.game.state.SoundState;
-import toniarts.openkeeper.game.state.loading.TitleScreenState;
-import toniarts.openkeeper.game.state.session.LocalGameSession;
-import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
-import toniarts.openkeeper.setup.DKConverter;
-import toniarts.openkeeper.setup.DKFolderSelector;
-import toniarts.openkeeper.setup.IFrameClosingBehavior;
-import toniarts.openkeeper.tools.convert.AssetsConverter;
-import toniarts.openkeeper.utils.GraphicsBackend;
-import toniarts.openkeeper.utils.PathUtils;
-import toniarts.openkeeper.utils.SettingUtils;
-import toniarts.openkeeper.video.MovieState;
 
 /**
  * Main entry point of OpenKeeper
@@ -135,9 +139,9 @@ public final class Main extends SimpleApplication {
         // Read settings and convert resources if needed
         app.showSettings = false;
         initSettings(app);
-        GraphicsBackend.prepareForStartup(app.settings);
-        if (debug)
+        if (debug) {
             app.settings.putBoolean("RendererDebug", true);
+        }
 
         // Finally start it if everything went ok
         if (checkSetup(app)) {
@@ -662,7 +666,6 @@ public final class Main extends SimpleApplication {
     public void restart() {
         try {
             settings = Settings.getInstance().getAppSettings();
-            GraphicsBackend.prepareForStartup(settings);
             super.restart();
 
             // FIXME: This should go to handle error

@@ -282,7 +282,7 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
                     @Override
                     protected void internalExecuteTask() {
                         updateStatus(0, 1);
-                        AppSettings settings = Main.getSettings();
+                        AppSettings settings = Main.getApplicationSettings();
                         Path converted = Paths.get(destination);
                         boolean on = HdTextures.convert(settings.getBoolean(HD_TEXTURES_SETTING), converted.resolve(TEXTURES_FOLDER),
                                 converted.resolveSibling(TEXTURES_FOLDER), HdTextures.TOOLS_DIR);

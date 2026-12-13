@@ -14,20 +14,20 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.utils;
+package toniarts.openkeeper.utils.display;
 
 import com.jme3.system.AppSettings;
 import com.jme3.system.JmeContext;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL11;
+import org.lwjgl.opengles.GLES20;
+
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 import java.util.logging.Logger;
-import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengles.GLES20;
-import static org.lwjgl.sdl.SDLStdinc.SDL_setenv_unsafe;
 
 /**
  * Maps OpenKeeper's graphics choices onto jMonkeyEngine and configures ANGLE
@@ -116,22 +116,6 @@ public final class GraphicsBackend {
      */
     public static boolean isVulkan(AppSettings settings) {
         return AppSettings.ANGLE_GLES3.equals(settings.getRenderer());
-    }
-
-    /**
-     * Selects ANGLE's Vulkan driver before jME creates its GLES context.
-     *
-     * @param settings the renderer settings that will be passed to jME
-     */
-    public static void prepareForStartup(AppSettings settings) {
-        if (isVulkan(settings)) {
-            if (!isVulkanPlatformSupported()) {
-                throw new IllegalStateException("The bundled ANGLE Vulkan backend is available only on Windows x86_64");
-            }
-            if (SDL_setenv_unsafe(ANGLE_DEFAULT_PLATFORM, ANGLE_VULKAN, 1) != 0) {
-                throw new IllegalStateException("Unable to select ANGLE's Vulkan driver");
-            }
-        }
     }
 
     /**

@@ -31,12 +31,10 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.utils.GraphicsBackend;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
 import static toniarts.openkeeper.Main.TITLE;
 import static toniarts.openkeeper.Main.getApplicationIcons;
-import toniarts.openkeeper.game.data.CampaignLevel;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Level;
-import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.MPD;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Secret;
 
 /**
