@@ -18,6 +18,9 @@ package toniarts.openkeeper.game.data;
 
 import com.jme3.input.KeyInput;
 import com.jme3.system.AppSettings;
+import toniarts.openkeeper.Main;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
@@ -30,8 +33,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import toniarts.openkeeper.Main;
-import toniarts.openkeeper.utils.display.GraphicsBackend;
+
 import static toniarts.openkeeper.Main.TITLE;
 import static toniarts.openkeeper.Main.getApplicationIcons;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Level;
@@ -263,11 +265,6 @@ public final class Settings {
     private static final Path USER_HOME_FOLDER = Paths.get(System.getProperty("user.home"), ".".concat(Main.TITLE));
     private static final Path USER_SETTINGS_FILE = USER_HOME_FOLDER.resolve("openkeeper.properties");
     public static final List<String> RENDERERS = Settings.getRenderers();
-    /** @deprecated Use {@link #RENDERERS}. */
-    @Deprecated
-    public static final List<String> OPENGL = RENDERERS.stream()
-            .filter(renderer -> !GraphicsBackend.VULKAN_OPTION.equals(renderer))
-            .toList();
     public static final List<Integer> SAMPLES = new ArrayList<>(Arrays.asList(new Integer[]{0, 2, 4, 6, 8, 16}));
     public static final List<Integer> ANISOTROPHIES = new ArrayList<>(Arrays.asList(new Integer[]{0, 2, 4, 8, 16}));
     
@@ -291,11 +288,6 @@ public final class Settings {
             } catch (IOException ex) {
                 logger.log(Logger.Level.WARNING, "Settings file failed to load from " + USER_SETTINGS_FILE + "!", ex);
             }
-        }
-        if (GraphicsBackend.isVulkan(this.settings) && !GraphicsBackend.isVulkanPlatformSupported()) {
-            this.settings.setRenderer(AppSettings.LWJGL_OPENGL3);
-            logger.log(Logger.Level.WARNING,
-                    "The saved Vulkan renderer is not available on this platform; using OpenGL");
         }
         this.settings.setFrameRate(Math.max(MAX_FPS, settings.getFrequency()));
 

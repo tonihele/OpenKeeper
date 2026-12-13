@@ -61,7 +61,6 @@ import toniarts.openkeeper.setup.DKConverter;
 import toniarts.openkeeper.setup.DKFolderSelector;
 import toniarts.openkeeper.setup.IFrameClosingBehavior;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
-import toniarts.openkeeper.utils.display.GraphicsBackend;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -410,13 +409,11 @@ public final class Main extends SimpleApplication {
 
         if (debug) {
             ((GLRenderer)renderer).setDebugEnabled(true);
-            if (!GraphicsBackend.isVulkan(getSettings()) && GL.getCapabilities().OpenGL43) {
+            if (GL.getCapabilities().OpenGL43) {
                 GLUtil.setupDebugMessageCallback();
                 GL43C.glDebugMessageControl(GL43.GL_DEBUG_SOURCE_APPLICATION, GL43.GL_DONT_CARE, GL43.GL_DONT_CARE, (int[]) null, false);
             }
         }
-
-        GraphicsBackend.setWindowTitleForActiveRenderer(getContext(), TITLE);
 
         // Distribution locator
         getAssetManager().registerLocator(AssetsConverter.getAssetsFolder(), FileLocator.class);

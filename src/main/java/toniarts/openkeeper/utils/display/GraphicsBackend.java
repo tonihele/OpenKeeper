@@ -17,17 +17,14 @@
 package toniarts.openkeeper.utils.display;
 
 import com.jme3.system.AppSettings;
-import com.jme3.system.JmeContext;
-import org.lwjgl.opengl.GL;
-import org.lwjgl.opengl.GL11;
-import org.lwjgl.opengles.GLES20;
+import toniarts.openkeeper.setup.DKFolderSelector;
 
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.lang.reflect.Field;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-import java.util.Locale;
-import java.util.logging.Logger;
 
 /**
  * Maps OpenKeeper's graphics choices onto jMonkeyEngine and configures ANGLE
@@ -35,14 +32,7 @@ import java.util.logging.Logger;
  */
 public final class GraphicsBackend {
 
-    private static final Logger LOGGER = Logger.getLogger(GraphicsBackend.class.getName());
-    private static final String ANGLE_DEFAULT_PLATFORM = "ANGLE_DEFAULT_PLATFORM";
-    private static final String ANGLE_VULKAN = "vulkan";
-    private static final String OPENGL = "OpenGL";
-    private static final String VULKAN = "Vulkan";
-
-    /** The user-facing graphics option backed by jME's ANGLE GLES3 renderer. */
-    public static final String VULKAN_OPTION = "Vulkan (ANGLE GLES3)";
+    private static final Logger logger = System.getLogger(DKFolderSelector.class.getName());
 
     private GraphicsBackend() {
     }
@@ -58,33 +48,18 @@ public final class GraphicsBackend {
         try {
             for (Field field : AppSettings.class.getFields()) {
                 if (field.getName().startsWith("LWJGL_OPENGL")
-                        && field.getType().equals(String.class)) {
+                        && field.getType().equals(String.class)
+                        && field.getAnnotation(Deprecated.class) == null
+                ) {
                     renderers.add((String) field.get(null));
                 }
             }
         } catch (IllegalAccessException | IllegalArgumentException | SecurityException ex) {
-            LOGGER.warning("Unable to enumerate jMonkeyEngine OpenGL renderers: " + ex.getMessage());
+            logger.log(Level.WARNING, "Unable to enumerate jMonkeyEngine OpenGL renderers: " + ex.getMessage());
         }
-        if (isVulkanPlatformSupported()) {
-            renderers.add(VULKAN_OPTION);
-        }
+        renderers.add(AppSettings.ANGLE_GLES3);
+
         return Collections.unmodifiableList(renderers);
-    }
-
-    /**
-     * Reports whether this platform has the bundled Vulkan compatibility runtime.
-     *
-     * @return {@code true} on Windows x86_64
-     */
-    public static boolean isVulkanPlatformSupported() {
-        return isVulkanPlatformSupported(System.getProperty("os.name"), System.getProperty("os.arch"));
-    }
-
-    static boolean isVulkanPlatformSupported(String operatingSystem, String architecture) {
-        return operatingSystem != null
-                && operatingSystem.toLowerCase(Locale.ROOT).startsWith("windows")
-                && architecture != null
-                && (architecture.equalsIgnoreCase("amd64") || architecture.equalsIgnoreCase("x86_64"));
     }
 
     /**
@@ -94,7 +69,7 @@ public final class GraphicsBackend {
      * @return the user-facing option
      */
     public static String toOption(String renderer) {
-        return AppSettings.ANGLE_GLES3.equals(renderer) ? VULKAN_OPTION : renderer;
+        return renderer;
     }
 
     /**
@@ -105,76 +80,7 @@ public final class GraphicsBackend {
      * @return the jME renderer identifier
      */
     public static String toRenderer(String option) {
-        return VULKAN_OPTION.equals(option) ? AppSettings.ANGLE_GLES3 : option;
+        return option;
     }
 
-    /**
-     * Returns whether the selected jME renderer is OpenKeeper's Vulkan mode.
-     *
-     * @param settings the current application settings
-     * @return {@code true} for ANGLE GLES3 configured to use Vulkan
-     */
-    public static boolean isVulkan(AppSettings settings) {
-        return AppSettings.ANGLE_GLES3.equals(settings.getRenderer());
-    }
-
-    /**
-     * Sets the window title using the graphics API reported by the active
-     * context. This also labels an OpenGL fallback when Vulkan was requested.
-     *
-     * @param context the initialized graphics context
-     * @param baseTitle the game title without a renderer label
-     * @return the active graphics API name
-     */
-    public static String setWindowTitleForActiveRenderer(JmeContext context, String baseTitle) {
-        RendererInfo renderer = queryActiveRenderer();
-        String api = isVulkanRenderer(renderer) ? VULKAN : OPENGL;
-        context.setTitle(baseTitle + " - " + api);
-        logActiveRenderer(api, renderer);
-        return api;
-    }
-
-    private static RendererInfo queryActiveRenderer() {
-        try {
-            GL.getCapabilities();
-            RendererInfo renderer = queryOpenGlRenderer();
-            return renderer != null ? renderer : new RendererInfo(null, null);
-        } catch (IllegalStateException | LinkageError ex) {
-            // Only initialize LWJGL's GLES binding when the active context is not desktop OpenGL.
-            RendererInfo renderer = queryGlesRenderer();
-            return renderer != null ? renderer : new RendererInfo(null, null);
-        }
-    }
-
-    private static RendererInfo queryGlesRenderer() {
-        try {
-            String renderer = GLES20.glGetString(GLES20.GL_RENDERER);
-            return renderer == null ? null : new RendererInfo(renderer, GLES20.glGetString(GLES20.GL_VERSION));
-        } catch (RuntimeException ex) {
-            // This context uses desktop OpenGL, so no GLES capabilities are current.
-            return null;
-        }
-    }
-
-    private static RendererInfo queryOpenGlRenderer() {
-        try {
-            String renderer = GL11.glGetString(GL11.GL_RENDERER);
-            return renderer == null ? null : new RendererInfo(renderer, GL11.glGetString(GL11.GL_VERSION));
-        } catch (RuntimeException ex) {
-            // This context uses GLES (including ANGLE), so no OpenGL capabilities are current.
-            return null;
-        }
-    }
-
-    private static boolean isVulkanRenderer(RendererInfo renderer) {
-        String description = (renderer.name() + " " + renderer.version()).toLowerCase(Locale.ROOT);
-        return description.contains("vulkan");
-    }
-
-    private static void logActiveRenderer(String api, RendererInfo renderer) {
-        LOGGER.info(() -> api + " renderer: " + renderer.name() + " (" + renderer.version() + ")");
-    }
-
-    private record RendererInfo(String name, String version) {
-    }
 }
