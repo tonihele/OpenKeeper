@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.state;
 
+import com.jme3.asset.AssetKey;
 import com.jme3.input.KeyNames;
 import com.jme3.system.AppSettings;
 import de.lessvoid.nifty.Nifty;
@@ -31,6 +32,7 @@ import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.controls.ListBox;
 import de.lessvoid.nifty.controls.ListBoxSelectionChangedEvent;
 import de.lessvoid.nifty.controls.Slider;
+import de.lessvoid.nifty.controls.SliderChangedEvent;
 import de.lessvoid.nifty.controls.TextField;
 import de.lessvoid.nifty.effects.EffectEventId;
 import de.lessvoid.nifty.elements.Element;
@@ -41,22 +43,21 @@ import de.lessvoid.nifty.screen.Screen;
 import de.lessvoid.nifty.tools.Color;
 import de.lessvoid.nifty.tools.SizeValue;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.game.data.CustomMPDLevel;
-import toniarts.openkeeper.game.data.GameResult;
-import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.CampaignLevel.LevelType;
+import toniarts.openkeeper.game.data.CustomMPDLevel;
+import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.LevelStatus;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
 import toniarts.openkeeper.game.network.chat.ChatSessionListener;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundManager;
-import toniarts.openkeeper.game.sound.AudioOutput;
-import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.lobby.LobbySession;
 import toniarts.openkeeper.game.state.lobby.LobbySessionListener;
@@ -75,13 +76,13 @@ import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.IKwdMap;
 import toniarts.openkeeper.utils.AssetUtils;
-import toniarts.openkeeper.utils.DisplayMode;
-import toniarts.openkeeper.utils.DisplayModeUtils;
+import toniarts.openkeeper.utils.display.DisplayMode;
+import toniarts.openkeeper.utils.display.DisplayModeUtils;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
 import toniarts.openkeeper.utils.Utils;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.util.ArrayList;
@@ -298,11 +299,12 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         DropDown refresh = screen.findNiftyControl("refreshRate", DropDown.class);
         CheckBox fullscreen = screen.findNiftyControl("fullscreen", CheckBox.class);
         CheckBox vsync = screen.findNiftyControl("verticalSync", CheckBox.class);
-        DropDown ogl = screen.findNiftyControl("openGl", DropDown.class);
+        DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
         DropDown aa = screen.findNiftyControl("antialiasing", DropDown.class);
         DropDown af = screen.findNiftyControl("anisotropicFiltering", DropDown.class);
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
+        CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
         DisplayMode mdm = (DisplayMode) res.getSelection();
 
@@ -313,14 +315,15 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.getAppSettings().setFrequency((Integer) refresh.getSelection());
         settings.getAppSettings().setFullscreen(fullscreen.isChecked());
         settings.getAppSettings().setVSync(vsync.isChecked());
-        settings.getAppSettings().setRenderer((String) ogl.getSelection());
+        settings.getAppSettings().setRenderer(GraphicsBackend.toRenderer((String) renderer.getSelection()));
         settings.getAppSettings().setSamples((Integer) aa.getSelection());
         settings.setSetting(Settings.Setting.ANISOTROPY, af.getSelection());
         settings.setSetting(Settings.Setting.SSAO, ssao.isChecked());
         settings.getAppSettings().setGammaCorrection(gamma.isChecked());
+        settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, unfinishedExtras.isChecked());
 
         // The asset conversion makes or deletes them at the next start
-        Main.getSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
+        Main.getApplicationSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
         SettingUtils.getInstance().saveSettings();
 
         // This fails and crashes on invalid settings
@@ -575,6 +578,10 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
                 removeLobbyListeners();
 
+                break;
+
+            case "optionsSound":
+                Main.restoreSoundSettings(nifty);
                 break;
         }
     }
@@ -851,14 +858,18 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         }
         af.selectItem(selectedAF);
 
-        // OpenGL
-        DropDown ogl = screen.findNiftyControl("openGl", DropDown.class);
-        ogl.addAllItems(Settings.OPENGL);
-        ogl.selectItem(settings.getRenderer());
+        // Graphics renderer
+        DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
+        renderer.addAllItems(Settings.RENDERERS);
+        renderer.selectItem(GraphicsBackend.toOption(settings.getRenderer()));
 
         // SSAO
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
         ssao.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.SSAO));
+
+        // Unfinished extras
+        CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
+        unfinishedExtras.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
 
         // Gamma correction
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
@@ -866,7 +877,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // HD textures
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
-        hdTextures.setChecked(Main.getSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
+        hdTextures.setChecked(Main.getApplicationSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
     }
 
     private void setControlSettingsToGUI() {
@@ -1183,6 +1194,19 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         }
     }
 
+    @NiftyEventSubscriber(pattern = "^(masterVolume|musicVolume|voiceVolume|sfxVolume)$")
+    public void onSoundVolumeChanged(String id, SliderChangedEvent event) {
+        if (!"optionsSound".equals(screen.getScreenId())) {
+            return;
+        }
+
+        Main.previewSoundSettings(nifty,
+                screen.findNiftyControl("masterVolume", Slider.class).getValue(),
+                screen.findNiftyControl("musicVolume", Slider.class).getValue(),
+                screen.findNiftyControl("voiceVolume", Slider.class).getValue(),
+                screen.findNiftyControl("sfxVolume", Slider.class).getValue());
+    }
+
     private void setSoundSettingsToGUI() {
         Settings settings = Main.getUserSettings();
         DropDown<AudioOutputMode> output = screen.findNiftyControl("audioOutputMode", DropDown.class);
@@ -1243,6 +1267,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             AudioOutput.Result result = AudioOutput.apply(mode);
             screen.findElementById("audioOutputStatus").getRenderer(TextRenderer.class).setText(result.applied() ? "" : result.message());
             Main.setupNiftySound(nifty);
+            Main.applySoundSettings();
             Settings.getInstance().save();
             if (result.applied()) {
                 nifty.gotoScreen(SCREEN_OPTIONS_MAIN_ID);
@@ -1325,7 +1350,6 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         Element mainObjectivePanel = screen.findElementById("mainObjectivePanel");
         Element subObjectivePanel = screen.findElementById("subObjectivePanel");
 
-        NiftyImage img = null;
         GameLevel gameLevel = state.selectedLevel.getKwdMap().getGameLevel();
 
         if (!gameLevel.hasBriefing()) {
@@ -1339,15 +1363,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         levelTitle.setText(gameLevel.getTitle());
         mainObjective.setText(gameLevel.getMainObjective());
 
-        String objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 0));
-        try {
-            img = nifty.createImage(objectiveImage, true);
-            mainObjectiveImage.getRenderer(ImageRenderer.class).setImage(img);
-            mainObjectiveImage.show();
-        } catch (Exception e) {
-            logger.log(Logger.Level.WARNING, "Can''t find image {0}", objectiveImage);
-            mainObjectiveImage.hide();
-        }
+        showObjectiveImage(mainObjectiveImage, gameLevel, 0);
 
         String subText1 = gameLevel.getSubObjective1();
         String subText2 = gameLevel.getSubObjective2();
@@ -1366,20 +1382,32 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             subObjectiveImage.hide();
 
             if (state.selectedLevel instanceof CampaignLevel lvl && lvl.getType().equals(LevelType.Level)) {
-                objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 1));
-                try {
-                    img = nifty.createImage(objectiveImage, true);
-                    subObjectiveImage.getRenderer(ImageRenderer.class).setImage(img);
-                    subObjectiveImage.show();
-                } catch (Exception e) {
-                    logger.log(Logger.Level.WARNING, "Can''t find image {0}", objectiveImage);
-                    subObjectiveImage.hide();
-                }
+                showObjectiveImage(subObjectiveImage, gameLevel, 1);
 
                 // Play some tunes!!
                 state.setLevelBriefing(playLevelSpeech(lvl.getLevel(), 0));
             }
         }
+    }
+
+    /**
+     * Shows an objective image of the level, or hides the image element if the
+     * level has none. Only the campaign levels have them. DK II looks for both
+     * images of every level and shows nothing where there is none (0x53AC60)
+     *
+     * @param image the image element
+     * @param gameLevel the level
+     * @param index 0 for the main objective, 1 for the sub objectives
+     */
+    private void showObjectiveImage(Element image, GameLevel gameLevel, int index) {
+        String objectiveImage = AssetUtils.getCanonicalAssetKey(
+                String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), index), false);
+        if (state.assetManager.locateAsset(new AssetKey<>(objectiveImage)) == null) {
+            image.hide();
+            return;
+        }
+        image.getRenderer(ImageRenderer.class).setImage(nifty.createImage(objectiveImage, true));
+        image.show();
     }
 
     /**
@@ -1408,16 +1436,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         GameLevel gameLevel = level.getGameLevel();
         levelTitle.setText(gameLevel.getTitle());
         CampaignLevel playedLevel = state.getDebriefingCampaignLevel();
-        String objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 0));
-        try {
-            NiftyImage img = nifty.createImage(objectiveImage, true);
-            mainObjectiveImage.show();
-            mainObjectiveImage.getRenderer(ImageRenderer.class).setImage(img);
-
-        } catch (Exception e) {
-            logger.log(Logger.Level.WARNING, "Can''t find image {0}", objectiveImage);
-            mainObjectiveImage.hide();
-        }
+        showObjectiveImage(mainObjectiveImage, gameLevel, 0);
 
         Label totalEvilRating = deScreen.findNiftyControl("totalEvilRating", Label.class);
         Label overallTotalEvilRating = deScreen.findNiftyControl("overallTotalEvilRating", Label.class);
@@ -1425,15 +1444,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         subObjectiveImage.hide();
         if (playedLevel != null && playedLevel.getType().equals(LevelType.Level)) {
-            objectiveImage = AssetUtils.getCanonicalAssetKey(String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), 1));
-            try {
-                NiftyImage img = nifty.createImage(objectiveImage, true);
-                subObjectiveImage.getRenderer(ImageRenderer.class).setImage(img);
-                subObjectiveImage.show();
-            } catch (Exception e) {
-                logger.log(Logger.Level.WARNING, "Can''t find image {0}", objectiveImage);
-                subObjectiveImage.hide();
-            }
+            showObjectiveImage(subObjectiveImage, gameLevel, 1);
         }
 
         // FIXME: GameResult has no other data yet and also get it from the client state directly

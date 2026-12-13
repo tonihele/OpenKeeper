@@ -56,7 +56,9 @@ import java.util.Map.Entry;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public class VisualEffect {
-    
+
+    private static final int CHOSEN_CREATURE_EFFECT_ID = 102;
+
     private static final Logger logger = System.getLogger(VisualEffect.class.getName());
 
     /**
@@ -393,6 +395,14 @@ public class VisualEffect {
     }
 
     private ParticleEmitter createParticleElement(EffectElement element, ArtResource resource) {
+        if (effect.getEffectId() == CHOSEN_CREATURE_EFFECT_ID) {
+            ParticleEmitter emitter = new ChosenCreatureEmitter(effect, element);
+            emitter.setMaterial(AssetUtils.createParticleMaterial(resource, assetManager));
+            emitter.setImagesX(AssetUtils.getAnimationFrameCount(resource, assetManager));
+            emitter.setImagesY(1);
+            emitter.setSelectRandomImage(resource.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_START_FRAME));
+            return emitter;
+        }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
         ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
@@ -462,23 +472,27 @@ public class VisualEffect {
     }
 
     private void applyParticleColor(ParticleEmitter emitter, EffectElement element) {
-        float alpha = 1f;
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
-            alpha -= element.getFadePercentage() / 100;
-        }
-
         ColorRGBA rgb = getElementColor(element);
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA) {
-            // ONE/ONE ignores alpha for RGB blending. DKII fades the colour
-            // channels themselves, once per native update (0x4364dd..0x436566).
-            emitter.setStartColor(rgb);
-            emitter.setEndColor(rgb);
-            ((EffectParticleEmitter) emitter).setAdditiveColor(rgb,
-                    element.getFlags().contains(EffectElement.EffectElementFlag.FADE));
+        emitter.setStartColor(rgb);
+        emitter.setEndColor(rgb);
+        if (!element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
             return;
         }
-        emitter.setStartColor(new ColorRGBA(rgb.r, rgb.g, rgb.b, 1f));
-        emitter.setEndColor(new ColorRGBA(rgb.r, rgb.g, rgb.b, alpha));
+
+        // DK II fades the colour channels to black at the end of the life
+        // (0x4364dd..0x436566), and the alpha only by the fade percentage
+        EffectParticleEmitter effectEmitter = (EffectParticleEmitter) emitter;
+        Color color = element.getColor();
+        int brightest = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
+        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA
+                || element.getArtResource().getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
+            effectEmitter.setColorFade(new ParticleColorFade(rgb, true));
+        } else if (brightest > 0) {
+            // Drawn with the brightest channel at full brightness, see getElementColor()
+            effectEmitter.setColorFade(new ParticleColorFade(color.getRed(), color.getGreen(), color.getBlue(),
+                    brightest, true));
+        }
+        effectEmitter.setAlphaFade(element.getFadePercentage());
     }
 
     /**

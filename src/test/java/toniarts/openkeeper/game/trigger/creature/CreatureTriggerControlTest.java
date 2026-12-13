@@ -20,56 +20,90 @@ import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
-import toniarts.openkeeper.game.trigger.TriggerGenericData;
-import toniarts.openkeeper.game.trigger.TriggerLoader;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PlayerBreachFixtures;
 import toniarts.openkeeper.tools.convert.map.Trigger;
-import toniarts.openkeeper.tools.convert.map.TriggerFixtures;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
+/**
+ * The Converted event of a creature tree. It fires when the creature's owner
+ * changes, and a creature that has died or been removed (no owner left to ask)
+ * must not break the level script
+ */
 class CreatureTriggerControlTest {
 
     private static final short TRIGGER_PLAYER_ID = 5;
     private static final short OTHER_PLAYER_ID = 3;
 
+    private final int[] flags = new int[2];
+    private boolean dead = false;
+    private short ownerId = TRIGGER_PLAYER_ID;
+
     @Test
-    void convertedTriggerIsActiveForCreatureOfAnotherOwner() throws Exception {
-        assertTrue(convertedIsActive(creature(false, OTHER_PLAYER_ID)));
+    void convertedFiresWhenTheCreatureGetsAnotherOwner() throws Exception {
+        CreatureTriggerControl control = convertedTree(creature());
+        control.update(1);
+        ownerId = OTHER_PLAYER_ID;
+        control.update(1);
+        assertEquals(1, flags[1]);
     }
 
     @Test
-    void convertedTriggerIgnoresCreatureThatIsGone() throws Exception {
+    void convertedIgnoresCreatureThatIsGone() throws Exception {
+        CreatureTriggerControl control = convertedTree(creature());
+        control.update(1);
 
         // A dead or removed creature has no Owner component, asking for its owner would throw
-        assertFalse(convertedIsActive(creature(true, (short) -1)));
+        dead = true;
+        ownerId = -1;
+        control.update(1);
+        control.update(1);
+        assertEquals(0, flags[1]);
     }
 
     @Test
-    void convertedTriggerIgnoresMissingCreature() throws Exception {
-        assertFalse(convertedIsActive(null));
+    void convertedIgnoresMissingCreature() throws Exception {
+        CreatureTriggerControl control = convertedTree(null);
+        control.update(1);
+        assertEquals(0, flags[1]);
     }
 
-    private boolean convertedIsActive(ICreatureController creature) throws Exception {
-        Map<Integer, Trigger> triggers = Map.of(1, TriggerFixtures.generic(1, TriggerGeneric.TargetType.CREATURE_CONVERTED));
+    /**
+     * A tree of "when Converted, add 1 to flag 1", bound to the creature
+     */
+    private CreatureTriggerControl convertedTree(ICreatureController creature) throws Exception {
+        Map<Integer, Trigger> triggers = Map.of(
+                1, PlayerBreachFixtures.condition(1, TriggerGeneric.TargetType.CREATURE_CONVERTED, -1, 0, 255),
+                -1, PlayerBreachFixtures.action(-1, 1, 0));
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.getName().equals("getTriggers") ? triggers : fail(method));
-        ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> method.getName().equals("getLevelData") ? kwdFile : fail(method));
-        CreatureTriggerControl control = new CreatureTriggerControl(null, levelInfo, null, null, null, 1, TRIGGER_PLAYER_ID, null);
+        ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method.getName()) {
+            case "getLevelData" ->
+                kwdFile;
+            case "getFlag" ->
+                flags[((Number) args[0]).intValue()];
+            case "setFlag" -> {
+                flags[((Number) args[0]).intValue()] = (int) args[1];
+                yield null;
+            }
+            default ->
+                fail(method);
+        });
+        IGameController game = proxy(IGameController.class, (method, args) -> null); // No player controllers
+        CreatureTriggerControl control = new CreatureTriggerControl(game, levelInfo, null, null, null, 1, TRIGGER_PLAYER_ID, null, false);
 
         Method setThing = AbstractThingTriggerControl.class.getDeclaredMethod("setThing", Object.class);
         setThing.setAccessible(true);
         setThing.invoke(control, creature);
-        Method isActive = CreatureTriggerControl.class.getDeclaredMethod("isActive", TriggerGenericData.class);
-        isActive.setAccessible(true);
-        return (boolean) isActive.invoke(control, new TriggerLoader(kwdFile).load(1).getChild(0));
+        return control;
     }
 
-    private static ICreatureController creature(boolean dead, short ownerId) {
+    private ICreatureController creature() {
         return proxy(ICreatureController.class, (method, args) -> switch (method.getName()) {
             case "isDead" ->
                 dead;
