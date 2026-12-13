@@ -72,7 +72,7 @@ public enum GameEventType {
 
     // Shots and spells
     /**
-     * The subject is a shot type or a keeper spell
+     * The subject is a shot type, keeper spell or creature spell
      */
     SHOT_LAUNCH,
     /**
@@ -178,5 +178,11 @@ public enum GameEventType {
     CHICKEN_KILLED,
 
     /** A trap was destroyed by health depletion; the subject is its trap type. */
-    TRAP_DESTROYED
+    TRAP_DESTROYED,
+
+    /** A possessed worker tried to dig solid rock that cannot be mined. */
+    POSSESSED_DIG_BLOCKED,
+
+    /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
+    PORTAL_UNIQUE_ARRIVED
 }

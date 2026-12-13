@@ -20,14 +20,38 @@ import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.controls.Parameters;
 import de.lessvoid.nifty.controls.slider.SliderControl;
 import de.lessvoid.nifty.elements.Element;
+import de.lessvoid.nifty.elements.events.ElementDisableEvent;
+import de.lessvoid.nifty.elements.events.ElementHideEvent;
 import de.lessvoid.nifty.screen.Screen;
+import org.bushe.swing.event.EventTopicSubscriber;
 import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
 
 /** Settings slider feedback at mouse press/release, independent of value changes. */
 public final class SoundSliderControl extends SliderControl {
 
+    // TODO: Implement DKII's dedicated voice (0x345) and music (0x346)
+    // slider preview sounds, including playback for the duration of a drag.
+    private static final int PARCHMENT_LOOP = 0x31D;
+
+    private final EventTopicSubscriber<ElementDisableEvent> disableSubscriber =
+        (topic, event) -> {
+            if (event.getElement() == getElement()) {
+                cancelDrag();
+            }
+        };
+
+    private final EventTopicSubscriber<ElementHideEvent> hideSubscriber =
+        (topic, event) -> {
+            if (event.getElement() == getElement()) {
+                cancelDrag();
+            }
+        };
+
     private String soundCategory;
+    private boolean parchmentLoop;
+    private int dragSound = SoundEngine.NO_HANDLE;
     private Nifty nifty;
     private Screen screen;
     private boolean dragging;
@@ -38,19 +62,45 @@ public final class SoundSliderControl extends SliderControl {
         super.bind(nifty, screen, element, parameter);
         this.nifty = nifty;
         this.screen = screen;
+        parchmentLoop = Boolean.parseBoolean(parameter.get("parchmentLoop"));
         soundCategory = parameter.get("soundCategory");
         if (soundCategory == null) {
             soundCategory = GlobalCategory.OBJECT_FE_PARCHMENT;
         }
-        dragging = false;
+        cancelDrag();
         arrowHeld = false;
     }
 
     @Override
     public void onStartScreen() {
         super.onStartScreen();
-        dragging = false;
+        cancelDrag();
         arrowHeld = false;
+
+        Element element = getElement();
+        if (parchmentLoop && element != null && element.getId() != null) {
+            nifty.unsubscribe(element.getId(), disableSubscriber);
+            nifty.unsubscribe(element.getId(), hideSubscriber);
+
+            nifty.subscribe(screen, element.getId(),
+                    ElementDisableEvent.class, disableSubscriber);
+            nifty.subscribe(screen, element.getId(),
+                    ElementHideEvent.class, hideSubscriber);
+        }
+    }
+
+    @Override
+    public void onEndScreen() {
+        cancelDrag();
+        arrowHeld = false;
+
+        Element element = getElement();
+        if (parchmentLoop && element != null && element.getId() != null) {
+            nifty.unsubscribe(element.getId(), disableSubscriber);
+            nifty.unsubscribe(element.getId(), hideSubscriber);
+        }
+
+        super.onEndScreen();
     }
 
     public void decrease() {
@@ -74,19 +124,33 @@ public final class SoundSliderControl extends SliderControl {
     }
 
     public void startDrag(int mouseX, int mouseY) {
-        dragging = true;
-        SoundManager.playSound(soundCategory, 0x304);
+        if (!dragging) {
+            dragging = true;
+            SoundManager.playSound(soundCategory, 0x304);
+            if (parchmentLoop) {
+                dragSound = SoundManager.playSound(GlobalCategory.OBJECT_FE_PARCHMENT, PARCHMENT_LOOP);
+            }
+        }
         super.mouseClick(mouseX, mouseY);
     }
 
     public void finishDrag() {
         if (dragging) {
-            dragging = false;
+            cancelDrag();
             Element element = getElement();
             if (nifty.getCurrentScreen() == screen && element != null
-                    && element.isVisible() && element.isEnabled()) {
+                    && element.isVisibleWithParent() && element.isEnabled()) {
                 SoundManager.playSound(soundCategory, 0x305);
             }
+        }
+    }
+
+    /** Ends a drag when its settings page closes. */
+    public void cancelDrag() {
+        dragging = false;
+        if (dragSound != SoundEngine.NO_HANDLE) {
+            SoundManager.stopSound(dragSound);
+            dragSound = SoundEngine.NO_HANDLE;
         }
     }
 }

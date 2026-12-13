@@ -105,7 +105,7 @@ public enum GlobalType implements IIndexable {
     ROOM_DUNGEON_HEART_HEART_3(768),
     ROOM_CASINO_DISCO_INFERNO(790),
     ROOM_CASINO_NEEDLE_ON_RECOR(830),
-    ROOM_DUNGEON_HEART_DAMAGE(809), // when dungeon heart damage?
+    ROOM_DUNGEON_HEART_DAMAGE(809),
     ROOM_PORTAL_UNIQUE(843), // ???
 
     SPELL_LOOP(242),
