@@ -184,5 +184,8 @@ public enum GameEventType {
     POSSESSED_DIG_BLOCKED,
 
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
-    PORTAL_UNIQUE_ARRIVED
+    PORTAL_UNIQUE_ARRIVED,
+
+    /** A worker reacted to gas at its position. */
+    CREATURE_REACTED_TO_GAS
 }

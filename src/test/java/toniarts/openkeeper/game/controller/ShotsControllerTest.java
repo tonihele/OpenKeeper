@@ -49,6 +49,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
@@ -66,6 +67,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Random;
 import java.util.Set;
 import java.util.stream.Stream;
 
@@ -115,11 +117,15 @@ class ShotsControllerTest {
     private final List<Object[]> raised = new ArrayList<>();
     private final List<Object[]> effects = new ArrayList<>();
     private final Set<Point> waterTiles = new HashSet<>();
+    private final Set<Point> solidTiles = new HashSet<>();
+    private final Set<Point> validTiles = new HashSet<>();
+    private final List<EntityId> gasReactions = new ArrayList<>();
     private final List<Object[]> spawnedCreatures = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
     private final List<EntityId> pickedUpThings = new ArrayList<>();
     private final ShotsController shotsController;
     private double gameTime = 0;
+    private boolean gasReactionRoll;
 
     ShotsControllerTest() {
         shotsById.put(ShotFixtures.THUNDERBOLT_ID, ShotFixtures.thunderbolt());
@@ -171,13 +177,29 @@ class ShotsControllerTest {
                     throw new UnsupportedOperationException(method.getName());
                 });
 
-        // A map without tiles, no strike lands on water. To a fire shot only the tiles in waterTiles are water
-        IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(IMapDataInformation.class.getClassLoader(), new Class<?>[]{IMapDataInformation.class},
+        // Only explicitly registered map tiles exist in this fixture.
+        IMapTileInformation mapTile = (IMapTileInformation) Proxy.newProxyInstance(
+                IMapTileInformation.class.getClassLoader(),
+                new Class<?>[]{IMapTileInformation.class},
                 (proxy, method, args) -> null);
+
+        IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(
+                IMapDataInformation.class.getClassLoader(),
+                new Class<?>[]{IMapDataInformation.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("getTile")) {
+                        Point point = args.length == 1
+                                ? (Point) args[0]
+                                : new Point((int) args[0], (int) args[1]);
+                        return validTiles.contains(point) ? mapTile : null;
+                    }
+                    return null;
+                });
         IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(), new Class<?>[]{IMapController.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getMapData" -> mapData;
                     case "isWater" -> waterTiles.contains((Point) args[0]);
+                    case "isSolid" -> solidTiles.contains((Point) args[0]);
                     default -> null;
                 });
         GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
@@ -185,6 +207,8 @@ class ShotsControllerTest {
                 effects.add(args);
             } else if (method.getName().equals("emitToPlayer")) {
                 playerEvents.add(List.of(args));
+            } else if (method.getName().equals("emit") && args[0] == GameEventType.CREATURE_REACTED_TO_GAS) {
+                gasReactions.add((EntityId) args[1]);
             }
             return null;
         });
@@ -212,7 +236,13 @@ class ShotsControllerTest {
                     return null;
                 });
 
-        shotsController = new ShotsController(kwdFile, entityData, null, () -> gameTime, gameController, mapController, null, objectsController, creaturesController, gameEventService);
+        shotsController = new ShotsController(kwdFile, entityData, null, () -> gameTime, gameController, mapController, null,
+                objectsController, creaturesController, gameEventService, new Random() {
+                    @Override
+                    public boolean nextBoolean() {
+                        return gasReactionRoll;
+                    }
+                });
     }
 
     @Test
@@ -551,6 +581,44 @@ class ShotsControllerTest {
     }
 
     @Test
+    void gasCloudChecksLivingWorkersOfEitherSideDuringItsProcess() {
+        for (int y = 9; y <= 11; y++) {
+            for (int x = 9; x <= 11; x++) {
+                validTiles.add(new Point(x, y));
+            }
+        }
+
+        // A worker on a missing tile within the cloud's radius must not react.
+        validTiles.remove(new Point(11, 9));
+        createWorker(ENEMY_ID, 11, 9);
+        EntityId friendlyWorker = createWorker(PLAYER_ID, 9, 10);
+        EntityId enemyWorker = createWorker(ENEMY_ID, 11, 11);
+        createCreature(ENEMY_ID, 10, 10);
+        createWorker(ENEMY_ID, 12, 10);
+        createWorker(ENEMY_ID, 10, 9);
+        solidTiles.add(new Point(10, 9));
+        EntityId deadWorker = createWorker(ENEMY_ID, 9, 9);
+        entityData.removeComponent(deadWorker, Health.class);
+        EntityId pickedUpWorker = createWorker(PLAYER_ID, 10, 10);
+        entityData.removeComponent(pickedUpWorker, Position.class);
+        pickedUpThings.add(pickedUpWorker);
+
+        Vector3f origin = new Vector3f(10, 1, 10);
+        EntityId cloud = entityData.createEntity();
+        entityData.setComponents(cloud, new Position(0, origin), new ShotFlight(ShotFixtures.GAS_MISSILE_CLOUD_ID,
+                PLAYER_ID, null, null, 0, 1, new Vector3f(), origin, 0, 5));
+
+        shotsController.fly(cloud);
+        assertTrue(gasReactions.isEmpty());
+
+        gasReactionRoll = true;
+        shotsController.createShot(FIREBURST_ID, 0, 1, PLAYER_ID, origin, null, null);
+        assertTrue(gasReactions.isEmpty());
+        shotsController.fly(cloud);
+        assertEquals(List.of(friendlyWorker, enemyWorker), gasReactions);
+    }
+
+    @Test
     void damageFromOriginRunsDownFromThingToThingRowByRow() {
         EntityId neutral = createCreature((short) 2, 10, 9);
         EntityId own = createCreature(PLAYER_ID, 9, 10);
@@ -863,6 +931,15 @@ class ShotsControllerTest {
         entityData.setComponents(creature, new Position(0, new Vector3f(x, 1f, y)), new CreatureComponent(),
                 new Owner(ownerId, ownerId), new Health(100, 100));
         return creature;
+    }
+
+    private EntityId createWorker(short ownerId, float x, float y) {
+        EntityId entity = createCreature(ownerId, x, y);
+        CreatureComponent worker = new CreatureComponent();
+        worker.creatureId = IMP_ID;
+        worker.worker = true;
+        entityData.setComponent(entity, worker);
+        return entity;
     }
 
     private EntityId createThing(short ownerId, EntityComponent component) {
