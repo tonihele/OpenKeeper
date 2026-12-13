@@ -279,7 +279,7 @@ public final class Settings {
         // Init the settings
         this.settings = settings;
         // jME 3.10 defaults to ANGLE GLES3; retain OpenKeeper's prior LWJGL OpenGL default.
-        this.settings.setRenderer(AppSettings.LWJGL_OPENGL3);
+        this.settings.setRenderer(AppSettings.LWJGL_OPENGL32);
 
         if (Files.exists(USER_SETTINGS_FILE)) {
             try (InputStream in = Files.newInputStream(USER_SETTINGS_FILE);

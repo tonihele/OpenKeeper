@@ -83,4 +83,9 @@ public final class DisplayModeUtils implements DisplayModeProvider {
         return displayModeProvider.isFullScreenSupported();
     }
 
+    @Override
+    public boolean isBorderlessFullScreenSupported() {
+        return displayModeProvider.isBorderlessFullScreenSupported();
+    }
+
 }

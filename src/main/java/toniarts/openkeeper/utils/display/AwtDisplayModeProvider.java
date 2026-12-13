@@ -72,4 +72,9 @@ final class AwtDisplayModeProvider extends DefaultDisplayModeProvider {
         return device.isFullScreenSupported();
     }
 
+    @Override
+    public boolean isBorderlessFullScreenSupported() {
+        return false;
+    }
+
 }

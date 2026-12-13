@@ -27,8 +27,7 @@ import java.util.Collections;
 import java.util.List;
 
 /**
- * Maps OpenKeeper's graphics choices onto jMonkeyEngine and configures ANGLE
- * to use its Vulkan implementation when the Vulkan option is selected.
+ * Maps OpenKeeper's graphics choices onto jMonkeyEngine
  */
 public final class GraphicsBackend {
 

@@ -111,4 +111,9 @@ final class Lwjgl3DisplayModeProvider extends DefaultDisplayModeProvider {
         return true;
     }
 
+    @Override
+    public boolean isBorderlessFullScreenSupported() {
+        return false;
+    }
+
 }

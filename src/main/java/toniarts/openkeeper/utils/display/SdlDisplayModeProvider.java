@@ -16,55 +16,99 @@
  */
 package toniarts.openkeeper.utils.display;
 
-import org.lwjgl.PointerBuffer;
-import org.lwjgl.sdl.SDL_DisplayMode;
-import org.lwjgl.sdl.SDL_free_func;
-
+import java.lang.reflect.Field;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
-
-import static org.lwjgl.sdl.SDLInit.SDL_INIT_VIDEO;
-import static org.lwjgl.sdl.SDLInit.SDL_InitSubSystem;
-import static org.lwjgl.sdl.SDLInit.SDL_QuitSubSystem;
-import static org.lwjgl.sdl.SDLInit.SDL_WasInit;
-import static org.lwjgl.sdl.SDLPixels.SDL_BITSPERPIXEL;
-import static org.lwjgl.sdl.SDLVideo.SDL_GetCurrentDisplayMode;
-import static org.lwjgl.sdl.SDLVideo.SDL_GetFullscreenDisplayModes;
-import static org.lwjgl.sdl.SDLVideo.SDL_GetPrimaryDisplay;
 
 /**
  * Enumerates the primary display modes through the SDL3 API used by jME 3.10.
  */
 final class SdlDisplayModeProvider extends DefaultDisplayModeProvider {
 
+    private final Method wasInit;
+    private final Method initSubSystem;
+    private final Method quitSubSystem;
+    private final Field initVideoVal;
+    private final Method getPrimaryDisplay;
+    private final Method getFullscreenDisplayModes;
+    private final Method getCurrentDisplayMode;
+    private final Method createDisplayMode;
+    private final Method w;
+    private final Method h;
+    private final Method format;
+    private final Method refreshRate;
+    private final Method bitsPerPixel;
+    private final Method free;
+    private final Method hasRemaining;
+    private final Method get;
+    private final Method address;
+
+    public SdlDisplayModeProvider() {
+        try {
+            Class<?> sdlInitClass = Class.forName("org.lwjgl.sdl.SDLInit");
+            wasInit = sdlInitClass.getDeclaredMethod("SDL_WasInit", int.class);
+            initSubSystem = sdlInitClass.getDeclaredMethod("SDL_InitSubSystem", int.class);
+            quitSubSystem = sdlInitClass.getDeclaredMethod("SDL_QuitSubSystem", int.class);
+            initVideoVal = sdlInitClass.getDeclaredField("SDL_INIT_VIDEO");
+
+            Class<?> vidModeClass = Class.forName("org.lwjgl.sdl.SDLVideo");
+            getPrimaryDisplay = vidModeClass.getDeclaredMethod("SDL_GetPrimaryDisplay");
+            getFullscreenDisplayModes = vidModeClass.getDeclaredMethod("SDL_GetFullscreenDisplayModes", int.class);
+            getCurrentDisplayMode = vidModeClass.getDeclaredMethod("SDL_GetCurrentDisplayMode", int.class);
+
+            Class<?> displayModeClass = Class.forName("org.lwjgl.sdl.SDL_DisplayMode");
+            createDisplayMode = displayModeClass.getDeclaredMethod("create", long.class);
+            w = displayModeClass.getDeclaredMethod("w");
+            h = displayModeClass.getDeclaredMethod("h");
+            format = displayModeClass.getDeclaredMethod("format");
+            refreshRate = displayModeClass.getDeclaredMethod("refresh_rate");
+
+            Class<?> pixelsClass = Class.forName("org.lwjgl.sdl.SDLPixels");
+            bitsPerPixel = pixelsClass.getDeclaredMethod("SDL_BITSPERPIXEL", int.class);
+
+            Class<?> freeFuncClass = Class.forName("org.lwjgl.sdl.SDL_free_func");
+            free = freeFuncClass.getMethod("free", long.class);
+
+            Class<?> pointBufferClass = Class.forName("org.lwjgl.PointerBuffer");
+            hasRemaining = pointBufferClass.getMethod("hasRemaining");
+            get = pointBufferClass.getDeclaredMethod("get");
+            address = pointBufferClass.getMethod("address");
+        } catch (ClassNotFoundException | NoSuchMethodException | SecurityException | NoSuchFieldException ex) {
+            throw new RuntimeException("Failed to instantiate SDL display mode provider. Has API been changed?", ex);
+        }
+    }
+
     @Override
     public List<DisplayMode> getDisplayModes() {
-        boolean initializeVideo = (SDL_WasInit(SDL_INIT_VIDEO) & SDL_INIT_VIDEO) == 0;
-        if (initializeVideo && !SDL_InitSubSystem(SDL_INIT_VIDEO)) {
+        try {
+        boolean initializeVideo = ((int) wasInit.invoke(null, initVideoVal.getInt(null)) & initVideoVal.getInt(null)) == 0;
+        if (initializeVideo && !(boolean) initSubSystem.invoke(null, initVideoVal.getInt(null))) {
             return Collections.emptyList();
         }
 
         try {
-            int displayId = SDL_GetPrimaryDisplay();
+            int displayId = (int) getPrimaryDisplay.invoke(null);
             if (displayId == 0) {
                 return Collections.emptyList();
             }
 
             List<DisplayMode> displayModes = new ArrayList<>();
-            PointerBuffer modes = SDL_GetFullscreenDisplayModes(displayId);
+            Object modes = getFullscreenDisplayModes.invoke(null, displayId);
             if (modes != null) {
                 try {
-                    while (modes.hasRemaining()) {
-                        addDisplayMode(displayModes, toDisplayMode(SDL_DisplayMode.create(modes.get())));
+                    while ((boolean) hasRemaining.invoke(modes)) {
+                        addDisplayMode(displayModes, toDisplayMode(createDisplayMode.invoke(null, (long) get.invoke(modes))));
                     }
                 } finally {
-                    SDL_free_func.free(modes.address());
+                    free.invoke(null, (long) address.invoke(modes));
                 }
             }
 
             if (displayModes.isEmpty()) {
-                SDL_DisplayMode currentMode = SDL_GetCurrentDisplayMode(displayId);
+                Object currentMode = getCurrentDisplayMode.invoke(null, displayId);
                 if (currentMode != null) {
                     addDisplayMode(displayModes, toDisplayMode(currentMode));
                 }
@@ -73,20 +117,28 @@ final class SdlDisplayModeProvider extends DefaultDisplayModeProvider {
             return displayModes;
         } finally {
             if (initializeVideo) {
-                SDL_QuitSubSystem(SDL_INIT_VIDEO);
+                quitSubSystem.invoke(null, initVideoVal.getInt(null));
             }
+        }
+        } catch (IllegalAccessException | InvocationTargetException ex) {
+            throw new RuntimeException("Failed to get display modes from SDL", ex);
         }
     }
 
-    private DisplayMode toDisplayMode(SDL_DisplayMode mode) {
-        DisplayMode displayMode = new DisplayMode(mode.w(), mode.h());
-        displayMode.addBitDepth(SDL_BITSPERPIXEL(mode.format()));
-        displayMode.addRefreshRate(Math.round(mode.refresh_rate()));
+    private DisplayMode toDisplayMode(Object mode) throws InvocationTargetException, IllegalAccessException {
+        DisplayMode displayMode = new DisplayMode((int) w.invoke(mode), (int) h.invoke(mode));
+        displayMode.addBitDepth((int) bitsPerPixel.invoke(null, (int) format.invoke(mode)));
+        displayMode.addRefreshRate(Math.round((float) refreshRate.invoke(mode)));
         return displayMode;
     }
 
     @Override
     public boolean isFullScreenSupported() {
+        return true;
+    }
+
+    @Override
+    public boolean isBorderlessFullScreenSupported() {
         return true;
     }
 }
