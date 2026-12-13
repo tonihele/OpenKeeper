@@ -29,14 +29,19 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
 class CameraTargetCyclerTest {
     private static final short PLAYER = 3;
     private static final short ENEMY = 4;
     private static final short TYPE = 1;
+    private static final short LAIR = 1;
+    private static final short TREASURY = 2;
     private TrackingEntityData data;
     private CameraTargetCycler cycling;
 
@@ -129,43 +134,147 @@ class CameraTargetCyclerTest {
     }
 
     @Test
-    void consumesBothSubscriptionsWithoutClicksAndKeepsCyclePosition() {
+    void consumesAllSubscriptionsWithoutClicksAndKeepsCyclePosition() {
         EntityId firstDoor = door(TYPE, PLAYER, true, 1);
         EntityId secondDoor = door(TYPE, PLAYER, false, 2);
         EntityId firstTrap = trap(TYPE, PLAYER, true, 3);
         EntityId capturedTrap = trap(TYPE, ENEMY, false, 4);
-        assertEquals(2, data.subscriptions.size());
+        EntityId firstRoom = room(LAIR, PLAYER, new Point(5, 5));
+        EntityId capturedRoom = room(LAIR, ENEMY, new Point(6, 6));
 
-        // No camera navigation is needed to consume either subscription.
+        assertEquals(3, data.subscriptions.size());
+
+        // No camera navigation is needed to consume any subscription.
         cycling.update();
         assertSubscriptionsDrained();
+
         assertTrue(data.subscriptions.get(0).containsId(firstDoor));
         assertTrue(data.subscriptions.get(1).containsId(firstTrap));
         assertFalse(data.subscriptions.get(1).containsId(capturedTrap));
+        assertTrue(data.subscriptions.get(2).containsId(firstRoom));
+        assertFalse(data.subscriptions.get(2).containsId(capturedRoom));
 
         assertEquals(position(1), cycling.nextDoor(TYPE));
         assertEquals(position(3), cycling.nextTrap(TYPE));
+        assertEquals(roomPosition(5), cycling.nextRoom(LAIR));
+
         data.removeEntity(firstDoor);
         data.setComponent(secondDoor, new Position(0, position(7)));
         data.setComponent(firstTrap, new Owner(ENEMY, ENEMY));
         data.setComponent(capturedTrap, new Owner(PLAYER, PLAYER));
+        data.removeEntity(firstRoom);
+        data.setComponent(capturedRoom, new Owner(PLAYER, PLAYER));
 
         cycling.update();
         assertSubscriptionsDrained();
+
         assertFalse(data.subscriptions.get(0).containsId(firstDoor));
         assertFalse(data.subscriptions.get(1).containsId(firstTrap));
         assertTrue(data.subscriptions.get(1).containsId(capturedTrap));
+        assertFalse(data.subscriptions.get(2).containsId(firstRoom));
+        assertTrue(data.subscriptions.get(2).containsId(capturedRoom));
+
         assertEquals(position(7), cycling.nextDoor(TYPE));
         assertEquals(position(4), cycling.nextTrap(TYPE));
+        assertEquals(roomPosition(6), cycling.nextRoom(LAIR));
 
         // Background updates must not advance the camera's per-type cursor.
         door(TYPE, PLAYER, false, 8);
         trap(TYPE, PLAYER, false, 9);
+        room(LAIR, PLAYER, new Point(10, 10));
+
         cycling.update();
         cycling.update();
         assertSubscriptionsDrained();
+
         assertEquals(position(8), cycling.nextDoor(TYPE));
         assertEquals(position(9), cycling.nextTrap(TYPE));
+        assertEquals(roomPosition(10), cycling.nextRoom(LAIR));
+    }
+
+    @Test
+    void cyclesOwnedRoomsByTypeAndWraps() {
+        room(LAIR, PLAYER, new Point(1, 1));
+        room(LAIR, ENEMY, new Point(2, 2));
+        room(TREASURY, PLAYER, new Point(3, 3));
+        room(LAIR, PLAYER, new Point(4, 4));
+
+        assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
+        assertEquals(roomPosition(4), cycling.nextRoom(LAIR));
+        assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
+        assertEquals(roomPosition(3), cycling.nextRoom(TREASURY));
+        assertEquals(roomPosition(4), cycling.nextRoom(LAIR));
+    }
+
+    @Test
+    void followsRoomRemovalDestructionAndCaptureBetweenClicks() {
+        EntityId first = room(LAIR, PLAYER, new Point(1, 1));
+        EntityId second = room(LAIR, PLAYER, new Point(2, 2));
+        EntityId enemy = room(LAIR, ENEMY, new Point(3, 3));
+
+        assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
+
+        data.removeEntity(second);
+        assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
+
+        data.setComponent(enemy, new Owner(PLAYER, PLAYER));
+        assertEquals(roomPosition(3), cycling.nextRoom(LAIR));
+
+        data.setComponent(first,
+                new RoomComponent(LAIR, true, new Point(1, 1)));
+        data.setComponent(enemy, new Owner(ENEMY, ENEMY));
+
+        assertNull(cycling.nextRoom(LAIR));
+
+        room(LAIR, PLAYER, new Point(4, 4));
+        assertEquals(roomPosition(4), cycling.nextRoom(LAIR));
+    }
+
+    @Test
+    void keepsRoomCyclePositionWhenOtherRoomsChange() {
+        EntityId first = room(LAIR, PLAYER, new Point(1, 1));
+        room(LAIR, PLAYER, new Point(2, 2));
+        EntityId third = room(LAIR, PLAYER, new Point(3, 3));
+
+        assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
+        assertEquals(roomPosition(2), cycling.nextRoom(LAIR));
+
+        data.removeEntity(first);
+        data.setComponent(third,
+                new RoomComponent(LAIR, false, new Point(7, 7)));
+
+        assertEquals(roomPosition(7), cycling.nextRoom(LAIR));
+    }
+
+    @Test
+    void ignoresMissingRoomLocationsAndDoesNothingAfterCleanup() {
+        room(LAIR, PLAYER, null);
+        assertNull(cycling.nextRoom(LAIR));
+
+        room(LAIR, PLAYER, new Point(1, 1));
+
+        cycling.close();
+        cycling.close();
+
+        assertDoesNotThrow(cycling::update);
+        assertNull(cycling.nextRoom(LAIR));
+        assertNull(cycling.nextDoor(TYPE));
+        assertNull(cycling.nextTrap(TYPE));
+    }
+
+    @Test
+    void continuesCyclingAfterSelectedRoomIsRemoved() {
+        room(LAIR, PLAYER, new Point(1, 1));
+        EntityId second = room(LAIR, PLAYER, new Point(2, 2));
+        room(LAIR, PLAYER, new Point(3, 3));
+
+        assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
+        assertEquals(roomPosition(2), cycling.nextRoom(LAIR));
+
+        data.removeEntity(second);
+
+        assertEquals(roomPosition(3), cycling.nextRoom(LAIR));
+        assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
     }
 
     private void assertSubscriptionsDrained() {
@@ -186,6 +295,18 @@ class CameraTargetCyclerTest {
         data.setComponents(id, new TrapViewState(type, blueprint),
                 new Owner(owner, owner), new Position(0, position(x)));
         return id;
+    }
+
+    private EntityId room(short type, short owner, Point location) {
+        EntityId id = data.createEntity();
+        data.setComponents(id,
+                new RoomComponent(type, false, location),
+                new Owner(owner, owner));
+        return id;
+    }
+
+    private static Vector3f roomPosition(int x) {
+        return WorldUtils.pointToVector3f(new Point(x, x));
     }
 
     private static Vector3f position(int x) {

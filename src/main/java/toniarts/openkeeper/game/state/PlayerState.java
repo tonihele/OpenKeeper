@@ -551,6 +551,15 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
     }
 
+    public void cycleRoom(short roomId) {
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextRoom(roomId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
+    }
+
     public void zoomToDungeon() {
         cameraState.setCameraLookAt(stateManager.getState(GameClientState.class).getPlayer(playerId).getDungeonHeartLocation());
     }

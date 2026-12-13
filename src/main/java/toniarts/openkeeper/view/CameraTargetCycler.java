@@ -24,74 +24,125 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.function.ToIntFunction;
+import java.util.function.Function;
+import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
+import toniarts.openkeeper.utils.WorldUtils;
 
-/** Camera navigation among owned Workshop instances, including their blueprints. */
+/**
+ * Selects camera targets among owned rooms, doors and traps,
+ * including door and trap blueprints.
+ */
 public final class CameraTargetCycler implements AutoCloseable {
     private final EntitySet doors;
     private final EntitySet traps;
+    private final EntitySet rooms;
     private final Map<Short, EntityId> lastDoors = new HashMap<>();
     private final Map<Short, EntityId> lastTraps = new HashMap<>();
+    private final Map<Short, EntityId> lastRooms = new HashMap<>();
+    private boolean closed;
 
     public CameraTargetCycler(EntityData entityData, short playerId) {
         var owner = new FieldFilter(Owner.class, "ownerId", playerId);
         doors = entityData.getEntities(owner, DoorViewState.class, Owner.class, Position.class);
         traps = entityData.getEntities(owner, TrapViewState.class, Owner.class, Position.class);
+        rooms = entityData.getEntities(owner, RoomComponent.class, Owner.class);
     }
 
     /** Consume replicated changes every frame, even when no icon is clicked. */
     public void update() {
+        if (closed) {
+            return;
+        }
         doors.applyChanges();
         traps.applyChanges();
+        rooms.applyChanges();
     }
 
     public Vector3f nextDoor(short doorId) {
-        return next(doors, lastDoors, doorId, entity -> entity.get(DoorViewState.class).doorId);
+        return next(doors, lastDoors, doorId,
+                entity -> entity.get(DoorViewState.class).doorId == doorId,
+                entity -> entity.get(Position.class).position.clone());
     }
 
     public Vector3f nextTrap(short trapId) {
-        return next(traps, lastTraps, trapId, entity -> entity.get(TrapViewState.class).trapId);
+        return next(traps, lastTraps, trapId,
+                entity -> entity.get(TrapViewState.class).trapId == trapId,
+                entity -> entity.get(Position.class).position.clone());
     }
 
-    private static Vector3f next(EntitySet entities, Map<Short, EntityId> previous, short typeId,
-            ToIntFunction<Entity> type) {
+    public Vector3f nextRoom(short roomId) {
+        return next(rooms, lastRooms, roomId,
+                entity -> {
+                    RoomComponent room = entity.get(RoomComponent.class);
+                    return room.roomId == roomId
+                            && !room.destroyed
+                            && room.location != null;
+                },
+                entity -> WorldUtils.pointToVector3f(
+                        entity.get(RoomComponent.class).location));
+    }
+
+    // TODO: Verify cycling order against DKII, including whether the last
+    // selection is remembered per type and how removed entities affect cycling.
+    private Vector3f next(EntitySet entities,
+            Map<Short, EntityId> previous, short typeId,
+            Predicate<Entity> matches,
+            Function<Entity, Vector3f> position) {
+
+        if (closed) {
+            return null;
+        }
+
         // Refresh on every click, including while the game is paused.
         entities.applyChanges();
+
         EntityId last = previous.get(typeId);
         Entity first = null;
         Entity following = null;
+
         for (Entity entity : entities) {
-            if (type.applyAsInt(entity) != typeId) {
+            if (!matches.test(entity)) {
                 continue;
             }
+
             long id = entity.getId().getId();
+
             if (first == null || id < first.getId().getId()) {
                 first = entity;
             }
-            if (last != null && id > last.getId()
-                    && (following == null || id < following.getId().getId())) {
+
+            if (last != null && id > last.getId() && (following == null || id < following.getId().getId())) {
                 following = entity;
             }
         }
+
         Entity selected = following != null ? following : first;
+
         if (selected == null) {
             previous.remove(typeId);
             return null;
         }
+
         previous.put(typeId, selected.getId());
-        // Camera movement must not modify the replicated component's vector.
-        return selected.get(Position.class).position.clone();
+        // The position extractor must not expose mutable replicated component data.
+        return position.apply(selected);
     }
 
     @Override
     public void close() {
-        doors.release();
-        traps.release();
-        lastDoors.clear();
-        lastTraps.clear();
+        if (!closed) {
+            closed = true;
+            doors.release();
+            traps.release();
+            rooms.release();
+            lastDoors.clear();
+            lastTraps.clear();
+            lastRooms.clear();
+        }
     }
 }
