@@ -183,6 +183,9 @@ public enum GameEventType {
     /** A possessed worker tried to dig solid rock that cannot be mined. */
     POSSESSED_DIG_BLOCKED,
 
+    /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
+    PORTAL_UNIQUE_ARRIVED,
+
     /** A simulated shot was destroyed; the subject is its shot definition and the position its terminal tile. */
     SHOT_DESTROYED
 }
