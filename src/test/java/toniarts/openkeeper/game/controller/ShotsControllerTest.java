@@ -258,6 +258,18 @@ class ShotsControllerTest {
     }
 
     @Test
+    void healingDoesNothingToAHornedReaper() {
+        EntityId reaper = createCreature(PLAYER_ID, 10, 10);
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = REAPER_ID;
+        entityData.setComponent(reaper, creatureComponent);
+
+        shotsController.createShot(HEAL_ID, 50, 0, PLAYER_ID, new Vector3f(10, 1, 10), reaper, null);
+
+        assertNull(entityData.getComponent(reaper, Damage.class));
+    }
+
+    @Test
     void armourShotLastsItsFirstValueInTicks() {
         EntityId creature = createCreature();
 

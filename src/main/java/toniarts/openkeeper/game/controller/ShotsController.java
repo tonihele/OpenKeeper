@@ -171,7 +171,13 @@ public final class ShotsController implements IShotsController {
             }
         });
         result.put(POSSESS_CREATURE, request -> creaturesController.createController(request.target()).setPossession(true));
-        result.put(MODIFY_HEALTH, request -> EntityController.setDamage(entityData, request.target(), -request.shotData1()));
+        result.put(MODIFY_HEALTH, request -> {
+
+            // Healing does nothing to a Horned Reaper (0x4ADB30)
+            if (!isHornedReaper(request.target())) {
+                EntityController.setDamage(entityData, request.target(), -request.shotData1());
+            }
+        });
         // Cast Armour: the first value is how long the armour lasts, in game ticks
         result.put(MODIFY_ARMOUR, request -> entityData.setComponent(request.target(),
                 new Armour(gameTimer.getGameTime() + (double) request.shotData1() / kwdFile.getGameLevel().getTicksPerSec())));
@@ -407,6 +413,16 @@ public final class ShotsController implements IShotsController {
     }
 
     /**
+     * Is the thing a creature with the data flag OpenKeeper calls IS_HORNY,
+     * the Horned Reaper
+     */
+    private boolean isHornedReaper(EntityId thing) {
+        CreatureComponent creatureComponent = thing != null ? entityData.getComponent(thing, CreatureComponent.class) : null;
+        Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
+        return creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
+    }
+
+    /**
      * Freezes the target for shot data 1 seconds, unless it already is frozen
      * or is of a creature type that can't be frozen
      *
@@ -419,12 +435,7 @@ public final class ShotsController implements IShotsController {
         }
 
         // Like with setting off traps, the data flag OpenKeeper calls IS_HORNY makes the Horned Reaper immune
-        CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
-        if (creatureComponent == null) {
-            return;
-        }
-        Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
-        if (creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+        if (entityData.getComponent(target, CreatureComponent.class) == null || isHornedReaper(target)) {
             return;
         }
 
