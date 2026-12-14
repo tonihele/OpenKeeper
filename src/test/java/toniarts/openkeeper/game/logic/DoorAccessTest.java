@@ -14,6 +14,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -24,8 +25,11 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,6 +54,9 @@ class DoorAccessTest {
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
                 new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getPlayer" -> keepers.get((Short) args[0]);
+            case "getLevelData" -> Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                    (kwd, kwdMethod, kwdArgs) -> Map.of(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS,
+                            VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS, 5)));
             default -> throw new AssertionError(method.getName());
         });
         Terrain floor = TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
@@ -133,6 +140,24 @@ class DoorAccessTest {
         assertNull(positions.getBlockingDoor(4, 4, ALLY));
         views.processTick(0);
         assertTrue(isOpen());
+    }
+
+    @Test
+    void aPickedDoorStandsOpenForAnyoneUntilItsTimeRunsOut() {
+        data.setComponents(door, new DoorComponent(DOOR_TYPE, true, false),
+                new DoorViewState(DOOR_TYPE, true, false, false), new DoorPicked(DoorPicked.PICKED_NOW));
+        views.processTick(0.25f);
+        assertTrue(isOpen());
+        assertNull(positions.getBlockingDoor(4, 4, ENEMY));
+
+        // DOOR_PICKED_TIME_SECONDS is 5 here, 20 ticks of a quarter of a second
+        for (int tick = 1; tick < 20; tick++) {
+            views.processTick(0.25f);
+        }
+        assertTrue(isOpen());
+        views.processTick(0.25f);
+        assertFalse(isOpen());
+        assertEquals(door, positions.getBlockingDoor(4, 4, ENEMY));
     }
 
     @Test

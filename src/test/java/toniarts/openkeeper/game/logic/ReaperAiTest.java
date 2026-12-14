@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Navigation;
@@ -328,6 +329,11 @@ class ReaperAiTest {
         assertFalse(entityData.getComponent(own, DoorComponent.class).locked);
         assertTrue(entityData.getComponent(enemy, DoorComponent.class).locked);
         assertTrue(entityData.getComponent(blueprint, DoorComponent.class).locked);
+
+        // The other keeper's door has its lock picked, his own and the blueprint don't
+        assertEquals(DoorPicked.PICKED_NOW, entityData.getComponent(enemy, DoorPicked.class).timeLeft);
+        assertNull(entityData.getComponent(own, DoorPicked.class));
+        assertNull(entityData.getComponent(blueprint, DoorPicked.class));
         for (EntityId door : List.of(own, enemy, blueprint)) {
             assertNull(entityData.getComponent(door, Damage.class));
         }
