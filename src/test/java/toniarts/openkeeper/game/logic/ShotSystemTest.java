@@ -35,7 +35,6 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
-import toniarts.openkeeper.game.component.ShotTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -498,9 +497,8 @@ class ShotSystemTest {
         EntityId shot = entityData.createEntity();
         entityData.setComponents(shot,
                 new Position(0, new Vector3f(position)),
-                new ShotFlight(ShotFixtures.GUIDED_BOLT_ID, PLAYER_ID, null, null, 50, 0, velocity, new Vector3f(position), 0,
-                        guidedBolt.getHealth()),
-                new ShotTarget(target));
+                new ShotFlight(ShotFixtures.GUIDED_BOLT_ID, PLAYER_ID, null, target, 50, 0, velocity, new Vector3f(position), 0,
+                        guidedBolt.getHealth()));
         return shot;
     }
 

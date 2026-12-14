@@ -42,7 +42,6 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
-import toniarts.openkeeper.game.component.ShotTarget;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -388,21 +387,6 @@ class ShotsControllerTest {
                 entityData.createEntity(), 4);
 
         assertEquals(0, getShotFlight().velocity.y, DELTA);
-    }
-
-    @Test
-    void guidedBoltRemembersItsTargetAndAFireballDoesNot() {
-        EntityId target = createCreature();
-        shotsController.fireShot(ShotFixtures.GUIDED_BOLT_ID, 50, 0, PLAYER_ID, new Vector3f(1.5f, 1f, 4.5f), target,
-                entityData.createEntity(), 4);
-
-        assertEquals(target, entityData.getComponent(entityData.findEntity(null, ShotFlight.class), ShotTarget.class).target);
-
-        entityData.removeEntity(entityData.findEntity(null, ShotFlight.class));
-        shotsController.fireShot(ShotFixtures.FIREBALL_ID, 50, 0, PLAYER_ID, new Vector3f(1.5f, 1f, 4.5f), target,
-                entityData.createEntity(), 4);
-
-        assertNull(entityData.getComponent(entityData.findEntity(null, ShotFlight.class), ShotTarget.class));
     }
 
     @Test

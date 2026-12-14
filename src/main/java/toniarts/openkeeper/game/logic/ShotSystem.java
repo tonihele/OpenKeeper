@@ -29,7 +29,6 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
-import toniarts.openkeeper.game.component.ShotTarget;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -192,14 +191,13 @@ public final class ShotSystem implements IGameLogicUpdatable {
      * @return the shot's new flight
      */
     private ShotFlight guide(EntityId shotEntity, Shot shot, ShotFlight flight, Vector3f position) {
-        ShotTarget shotTarget = entityData.getComponent(shotEntity, ShotTarget.class);
-        Position targetPosition = shotTarget != null ? entityData.getComponent(shotTarget.target, Position.class) : null;
+        Position targetPosition = flight.target != null ? entityData.getComponent(flight.target, Position.class) : null;
         if (targetPosition == null) {
             return flight;
         }
 
         Vector3f aimPoint = new Vector3f(targetPosition.position);
-        CreatureComponent creatureComponent = entityData.getComponent(shotTarget.target, CreatureComponent.class);
+        CreatureComponent creatureComponent = entityData.getComponent(flight.target, CreatureComponent.class);
         if (creatureComponent != null) {
             aimPoint.y += creatureComponent.height / 2;
         }
