@@ -68,8 +68,10 @@ class SoundRngTest {
     void volumeStaysInTheGroupRange() {
         for (int i = 0; i < 1000; i++) {
             int volume = SoundRng.randomVolume(80, 120);
-            assertTrue(volume >= 80 && volume <= 120, "volume out of range: " + volume);
+            assertTrue(volume >= 80 && volume < 120, "volume out of range: " + volume);
         }
+
+        assertEquals(80, SoundRng.randomVolume(80, 81));
         assertEquals(100, SoundRng.randomVolume(100, 100));
         assertEquals(0, SoundRng.clampVolume(-5));
         assertEquals(127, SoundRng.clampVolume(500));
@@ -81,8 +83,14 @@ class SoundRngTest {
 
         for (int i = 0; i < 1000; i++) {
             float pitch = SoundRng.pitch(group);
-            assertTrue(pitch >= 90.0f && pitch <= 110.0f, "pitch out of range: " + pitch);
+            assertTrue(pitch >= 90.0f && pitch < 110.0f, "pitch out of range: " + pitch);
         }
+
+        assertEquals(90.0f, SoundRng.pitch(group(-10, -9, 0, 0)));
+        assertEquals(90.0f, SoundRng.pitch(group(-10, -10, 0, 0)));
+        assertEquals(100.0f, SoundRng.pitch(group(0, 0, 0, 0)));
+        assertEquals(110.0f, SoundRng.pitch(group(10, 10, 0, 0)));
+        assertEquals(1.0f, SoundRng.pitch(group(-100, -100, 0, 0)));
     }
 
     @Test
@@ -91,10 +99,12 @@ class SoundRngTest {
 
         for (int i = 0; i < 1000; i++) {
             int delay = SoundRng.delay(group);
-            assertTrue(delay >= 100 && delay <= 200, "delay out of range: " + delay);
+            assertTrue(delay >= 100 && delay < 200, "delay out of range: " + delay);
         }
 
         assertEquals(0, SoundRng.delay(group(0, 0, 0, 0)));
+        assertEquals(0, SoundRng.delay(group(0, 0, 0, 1)));
+        assertEquals(100, SoundRng.delay(group(0, 0, 100, 100)));
     }
 
     private static SoundEventGroup group(int pitchMin, int pitchMax, int delayMin, int delayMax) {

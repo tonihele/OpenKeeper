@@ -23,6 +23,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
+import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
@@ -43,6 +44,7 @@ import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.JailBreaker;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Objective;
@@ -104,6 +106,11 @@ import java.util.stream.Collectors;
 public final class CreaturesController implements ICreaturesController {
 
     private static final Logger logger = System.getLogger(CreaturesController.class.getName());
+
+    /**
+     * How many game ticks the anger of the Make Unhappy special lasts
+     */
+    private static final int ANGRY_SPECIAL_TICKS = 100;
 
     private final IKwdFile kwdFile;
     private final EntityData entityData;
@@ -227,6 +234,7 @@ public final class CreaturesController implements ICreaturesController {
         short objectiveTargetPlayerId = 0;
         int objectiveTargetActionPointId = 0;
         boolean diesInstantly = false;
+        boolean jailBreaker = false;
         EnumSet<Thing.Creature.CreatureFlag> flags = null;
         if (creature instanceof Thing.GoodCreature goodCreature) {
             triggerId = goodCreature.getTriggerId();
@@ -239,6 +247,8 @@ public final class CreaturesController implements ICreaturesController {
             objectiveTargetActionPointId = goodCreature.getObjectiveTargetActionPointId();
             diesInstantly = goodCreature.getFlags2() != null
                     && goodCreature.getFlags2().contains(Thing.Creature.CreatureFlag2.DIES_INSTANTLY);
+            jailBreaker = goodCreature.getFlags() != null
+                    && goodCreature.getFlags().contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK);
         } else if (creature instanceof Thing.NeutralCreature neutralCreature) {
             triggerId = neutralCreature.getTriggerId();
             healthPercentage = neutralCreature.getInitialHealth();
@@ -260,6 +270,9 @@ public final class CreaturesController implements ICreaturesController {
         SpawnType spawnType = !startsDying && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED) ? SpawnType.DROP : SpawnType.PLACE;
         EntityId entityId = loadCreature(creature.getCreatureId(), ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, creature.getGoldHeld(),
                 triggerId != null && triggerId != 0 ? triggerId : null, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
+        if (jailBreaker) {
+            entityData.setComponent(entityId, new JailBreaker());
+        }
 
         if (startsDying) {
             startDying(entityId);
@@ -589,6 +602,10 @@ public final class CreaturesController implements ICreaturesController {
             int newLevel = Math.min(entityData.getComponent(entityId, CreatureExperience.class).level + levelIncrease, Utils.MAX_CREATURE_LEVEL);
             levelUpCreature(entityId, newLevel, 0);
         }
+
+        // Like DK II (0x4A42C0), it also heals them all to full health at their new level, the same way as the
+        // Heal All special (0x4A4E50)
+        healCreatures(playerId);
     }
 
     @Override
@@ -934,6 +951,15 @@ public final class CreaturesController implements ICreaturesController {
             if (entityData.getComponent(entityId, Owner.class).ownerId == playerId) {
                 continue;
             }
+
+            // Like DK II, the anger lasts 100 ticks and leaves Skeletons and Jack alone. Their timer is set too
+            // (DKII.EXE 0x4A4C90, 0x48B870)
+            entityData.setComponent(entityId, new AngrySpecialTimer(ANGRY_SPECIAL_TICKS));
+            CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+            Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
+            if (creature != null && creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_ANGER)) {
+                continue;
+            }
             entityData.setComponent(entityId, new CreatureMood(CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER,
                     CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER));
         }
@@ -941,14 +967,18 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public void stunImps(short playerId) {
-        short impId = kwdFile.getImp().getId();
         for (EntityId entityId : getPlayerEntities(playerId, CreatureComponent.class, Health.class)) {
-            if (entityData.getComponent(entityId, CreatureComponent.class).creatureId != impId) {
+
+            // Every worker, not only the Imp (DKII.EXE 0x4A4870). One that is already down, in the hand, in a cell
+            // or on a torture device is left as it is
+            ICreatureController creature = createController(entityId);
+            if (!entityData.getComponent(entityId, CreatureComponent.class).worker || creature.isIncapacitated()
+                    || creature.isImprisoned() || creature.isTortured()) {
                 continue;
             }
-
-            // Stunned creatures are unconscious, same as being knocked out in a fight
-            createController(entityId).getStateMachine().changeState(CreatureState.STUNNED);
+            creature.unassingCurrentTask();
+            creature.stopCreature();
+            creature.getStateMachine().changeState(CreatureState.STUNNED);
         }
     }
 
