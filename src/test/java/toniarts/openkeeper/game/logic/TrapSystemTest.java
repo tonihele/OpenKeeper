@@ -98,6 +98,7 @@ class TrapSystemTest {
     private final List<Object[]> flyingShots = new ArrayList<>();
     private final List<Integer> effects = new ArrayList<>();
     private final List<Launch> launches = new ArrayList<>();
+    private final List<Object> firedSounds = new ArrayList<>();
     private final List<EntityId> entities = new ArrayList<>();
     private boolean shotsFly = false;
     private final Keeper keeper = new Keeper(false, KEEPER);
@@ -138,6 +139,16 @@ class TrapSystemTest {
         tick();
 
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
+    }
+
+    @Test
+    void aTrapMakesItsTriggerSoundWhenItFires() {
+        addTrap(SENTRY, TRAP_TILE);
+        addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+
+        assertEquals(List.of(List.of(GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) SENTRY)), firedSounds);
     }
 
     @Test
@@ -691,6 +702,9 @@ class TrapSystemTest {
         assertEquals(1, flyingShots.size());
         assertEquals(List.of(POWERLESS_EFFECT), effects);
         assertEquals(List.of(new Launch(DOOR_FIREBALL, TRAP_TILE)), launches);
+
+        // With the sound of the door's trap
+        assertEquals(List.of(List.of(GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) MAGIC_DOOR_TRAP)), firedSounds);
     }
 
     @Test
@@ -712,6 +726,8 @@ class TrapSystemTest {
                                 } else if (method.getName().equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
                                     assertEquals(ThingFlag.SHOT, args[1]);
                                     launches.add(new Launch((int) args[2], WorldUtils.vectorToPoint((Vector3f) args[3])));
+                                } else if (method.getName().equals("emit") && args[0] == GameEventType.TRAP_FIRED) {
+                                    firedSounds.add(List.of(args[0], args[1], args[2]));
                                 } else {
                                     throw new UnsupportedOperationException(method.getName());
                                 }

@@ -2081,5 +2081,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
         this.entityPositionLookup = entityPositionLookup;
+        mapController.setEntityPositionLookup(entityPositionLookup);
     }
 }
