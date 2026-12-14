@@ -62,4 +62,16 @@ class SettingsLevelResultTest {
         assertEquals(2, settings.getLevelAttempts(level9));
         assertEquals(60, settings.getOverallEvilRating());
     }
+
+    @Test
+    void secretLevelCountsItsAttemptsApart() {
+        CampaignLevel secret1 = new CampaignLevel(CampaignLevel.LevelType.Secret, 1);
+        CampaignLevel level1 = new CampaignLevel(CampaignLevel.LevelType.Level, 1);
+        settings.recordLevelResult(secret1, false, 10);
+
+        // The secret level adds nothing to the overall Evil Rating either
+        assertEquals(1, settings.getLevelAttempts(secret1));
+        assertEquals(0, settings.getLevelAttempts(level1));
+        assertEquals(0, settings.getOverallEvilRating());
+    }
 }

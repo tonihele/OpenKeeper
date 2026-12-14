@@ -23,6 +23,7 @@ import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.NiftyEventSubscriber;
 import de.lessvoid.nifty.builder.ControlBuilder;
 import de.lessvoid.nifty.builder.ElementBuilder.Align;
+import de.lessvoid.nifty.builder.PanelBuilder;
 import de.lessvoid.nifty.builder.TextBuilder;
 import de.lessvoid.nifty.controls.CheckBox;
 import de.lessvoid.nifty.controls.CheckBoxStateChangedEvent;
@@ -80,6 +81,7 @@ import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.DisplayMode;
 import toniarts.openkeeper.utils.DisplayModeUtils;
 import toniarts.openkeeper.utils.PathUtils;
+import toniarts.openkeeper.utils.PlayerColors;
 import toniarts.openkeeper.utils.SettingUtils;
 import toniarts.openkeeper.utils.Utils;
 
@@ -93,6 +95,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.ResourceBundle;
+import java.util.TreeMap;
 
 /**
  *
@@ -107,6 +110,20 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      * The level ratings where the next rank begins, from Sniveller (text 2895) to Immortal (2900)
      */
     private static final int[] LEVEL_RANK_RATINGS = {18, 34, 51, 68, 83};
+    /**
+     * The debriefing's statistics and their texts in DK II's order (0x53C520). The enemy keepers
+     * vanquished show only in a skirmish or multiplayer game (0x53D270 leaves out the row, 0x53D550
+     * shows it), My Pet Dungeon shows the rows from the enemy creatures killed to the mana stored
+     */
+    private static final GameResult.ResultType[] DEBRIEFING_ROWS = {
+        GameResult.ResultType.LEVEL_WON, GameResult.ResultType.TIME_TAKEN,
+        GameResult.ResultType.ENEMY_KEEPERS_VANQUISHED, GameResult.ResultType.ENEMY_CREATURES_KILLED,
+        GameResult.ResultType.HEROES_DESTROYED, GameResult.ResultType.ROOMS_CAPTURED,
+        GameResult.ResultType.LAND_OWNED, GameResult.ResultType.GOLD_MINED,
+        GameResult.ResultType.MANA_STORED, GameResult.ResultType.ITEMS_MANUFACTURED,
+        GameResult.ResultType.CREATURES_COMMANDED, GameResult.ResultType.CREATURES_CONVERTED,
+        GameResult.ResultType.CREATURE_TRAINING, GameResult.ResultType.ATTEMPTS_AT_LEVEL};
+    private static final int[] DEBRIEFING_ROW_TEXTS = {1516, 1410, 1508, 1413, 1509, 1510, 1511, 1411, 1512, 1513, 1514, 1429, 1515, 1636};
 
     private final MainMenuState state;
     private Nifty nifty;
@@ -1448,17 +1465,21 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             showObjectiveImage(subObjectiveImage, gameLevel, 1);
         }
 
-        // The statistics, "?" for the ones we don't have
+        // DK II's debriefing by the kind of game (0x53CAF0, 0x53D270, 0x53D550): a campaign level
+        // with the overall Evil Rating, a secret level without it, a skirmish or multiplayer game with
+        // a column for each keeper whose game has ended, and My Pet Dungeon with a short list only
+        boolean campaign = playedLevel != null && playedLevel.getType() != LevelType.MPD;
+        boolean myPetDungeon = !campaign && (playedLevel != null || state.selectedLevel instanceof CustomMPDLevel);
+        boolean multiplayer = !campaign && !myPetDungeon;
         GameResult result = state.getDebriefingResult() != null ? state.getDebriefingResult() : new GameResult();
-        Boolean won = result.getData(GameResult.ResultType.LEVEL_WON);
         boolean levelWon = state.isDebriefingLevelWon();
-        setDebriefingValue(deScreen, "levelWon", levelWon ? "${menu.21}" : "${menu.22}");
-        Number timeTaken = result.getData(GameResult.ResultType.TIME_TAKEN);
-        setDebriefingValue(deScreen, "timeTaken", timeTaken == null ? null : Utils.timeToString((int) Math.round(timeTaken.doubleValue())));
-        Number training = result.getData(GameResult.ResultType.CREATURE_TRAINING);
-        int trainingHundredths = training == null ? 0 : Math.round(training.floatValue() * 100);
-        setDebriefingValue(deScreen, "creatureTraining", training == null ? null
-                : String.format("%d.%02d", trainingHundredths / 100, trainingHundredths % 100));
+        Element ratings = deScreen.findElementById("main_objective");
+        if (myPetDungeon) {
+            ratings.hide();
+        } else {
+            ratings.show();
+        }
+
         Number specialsFound = result.getData(GameResult.ResultType.SPECIALS_FOUND);
         Number specialsMax = result.getData(GameResult.ResultType.SPECIALS_MAX);
         setDebriefingValue(deScreen, "specialsFound", specialsFound == null || specialsMax == null ? "?/?" : specialsFound + " / " + specialsMax);
@@ -1475,32 +1496,84 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             rank = "${menu." + textId + "}";
         }
         setDebriefingValue(deScreen, "levelRank", rank);
-        setDebriefingValue(deScreen, "enemyCreaturesKilled", result.getData(GameResult.ResultType.ENEMY_CREATURES_KILLED));
-        setDebriefingValue(deScreen, "heroesDestroyed", result.getData(GameResult.ResultType.HEROES_DESTROYED));
-        setDebriefingValue(deScreen, "roomsCaptured", result.getData(GameResult.ResultType.ROOMS_CAPTURED));
-        setDebriefingValue(deScreen, "landOwned", result.getData(GameResult.ResultType.LAND_OWNED));
-        setDebriefingValue(deScreen, "goldMined", result.getData(GameResult.ResultType.GOLD_MINED));
-        setDebriefingValue(deScreen, "manaStored", result.getData(GameResult.ResultType.MANA_STORED));
-        setDebriefingValue(deScreen, "itemsManufactured", result.getData(GameResult.ResultType.ITEMS_MANUFACTURED));
-        setDebriefingValue(deScreen, "creaturesCommanded", result.getData(GameResult.ResultType.CREATURES_COMMANDED));
-        setDebriefingValue(deScreen, "creaturesConverted", result.getData(GameResult.ResultType.CREATURES_CONVERTED));
 
-        // The overall Evil Rating and the attempts are kept with the campaign progress, a won game is an attempt too
-        Object overallEvilRating = null;
-        Object attempts = null;
-        if (playedLevel != null && won != null) {
-            attempts = Main.getUserSettings().getLevelAttempts(playedLevel) + (levelWon ? 1 : 0);
-            if (playedLevel.getType() == LevelType.Level) {
-                overallEvilRating = Main.getUserSettings().getOverallEvilRating();
+        // The overall Evil Rating is only for the campaign levels, not the secret ones (0x53CAF0)
+        boolean overall = campaign && playedLevel.getType() == LevelType.Level;
+        setDebriefingValue(deScreen, "overallTotalEvilRating", overall ? Main.getUserSettings().getOverallEvilRating() : null);
+        for (String id : new String[]{"overallTotalEvilRating", "label_overallTotalEvilRating"}) {
+            if (overall) {
+                deScreen.findElementById(id).show();
+            } else {
+                deScreen.findElementById(id).hide();
             }
         }
-        setDebriefingValue(deScreen, "overallTotalEvilRating", overallEvilRating);
-        setDebriefingValue(deScreen, "attemptsAtLevel", attempts);
+
+        // The attempts are kept with the campaign progress, a won game is an attempt too, and a
+        // skirmish has none but the game itself (0x53C830)
+        int attempts = campaign ? Main.getUserSettings().getLevelAttempts(playedLevel) : 0;
+
+        // The rows, "?" for the statistics we don't have
+        Map<Short, GameResult> columns = new TreeMap<>(multiplayer && result.getPlayers() != null
+                ? result.getPlayers() : Map.of((short) 0, result));
+        Element statistics = deScreen.findElementById("dStatistics");
+        for (Element row : statistics.getChildren()) {
+            row.markForRemoval();
+        }
+        for (int i = 0; i < DEBRIEFING_ROWS.length; i++) {
+            GameResult.ResultType type = DEBRIEFING_ROWS[i];
+            if (myPetDungeon ? i < 3 || i > 8 : !multiplayer && type == GameResult.ResultType.ENEMY_KEEPERS_VANQUISHED) {
+                continue;
+            }
+            PanelBuilder row = new PanelBuilder();
+            row.childLayoutHorizontal();
+            row.width("100%");
+            TextBuilder label = new TextBuilder();
+            label.text("${menu." + DEBRIEFING_ROW_TEXTS[i] + "}");
+            label.style("menuTextSmall");
+            label.width(multiplayer ? "40%" : "70%");
+            label.textHAlign(Align.Left);
+            row.text(label);
+            for (Map.Entry<Short, GameResult> column : columns.entrySet()) {
+                GameResult columnResult = column.getValue();
+                boolean won = column.getKey() == 0 ? levelWon : columnResult.isLevelWon();
+                TextBuilder value = new TextBuilder();
+                value.text(type == GameResult.ResultType.ATTEMPTS_AT_LEVEL
+                        ? Integer.toString(attempts + (won ? 1 : 0)) : getDebriefingValue(columnResult, type, won));
+                value.style("menuTextSmall");
+                value.width(multiplayer ? "15%" : "*");
+                value.textHAlign(multiplayer ? Align.Left : Align.Right);
+                if (column.getKey() != 0) {
+                    int[] rgb = PlayerColors.getRgb(column.getKey());
+                    value.color(new Color(rgb[0] / 255f, rgb[1] / 255f, rgb[2] / 255f, 1f));
+                }
+                row.text(value);
+            }
+            row.build(nifty, deScreen, statistics);
+        }
+        statistics.getParent().layoutElements();
 
         // Play debriefing narration
         if (playedLevel != null) {
             state.setLevelDebriefing(playLevelSpeech(playedLevel.getLevel(), levelWon ? 1 : 2));
         }
+    }
+
+    private static String getDebriefingValue(GameResult result, GameResult.ResultType type, boolean won) {
+        Object value = result.getData(type);
+        if (type == GameResult.ResultType.LEVEL_WON) {
+            return won ? "${menu.21}" : "${menu.22}";
+        }
+        if (value == null) {
+            return "?";
+        }
+        if (type == GameResult.ResultType.TIME_TAKEN) {
+            return Utils.timeToString((int) Math.round(((Number) value).doubleValue()));
+        }
+        if (type == GameResult.ResultType.CREATURE_TRAINING) {
+            int hundredths = Math.round(((Number) value).floatValue() * 100);
+            return String.format("%d.%02d", hundredths / 100, hundredths % 100);
+        }
+        return value.toString();
     }
 
     private static void setDebriefingValue(Screen screen, String id, Object value) {

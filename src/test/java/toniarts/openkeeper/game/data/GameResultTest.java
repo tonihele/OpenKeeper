@@ -16,11 +16,13 @@
  */
 package toniarts.openkeeper.game.data;
 
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.data.GameResult.ResultType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -43,6 +45,23 @@ class GameResultTest {
         result.setData(GameResult.ResultType.LEVEL_WON, false);
 
         assertFalse(result.isLevelWon());
+    }
+
+    @Test
+    void resultWithTheKeepersKeepsItsOwnStatistics() {
+        GameResult rival = new GameResult();
+        rival.setData(GameResult.ResultType.LEVEL_WON, false);
+        GameResult own = new GameResult();
+        own.setData(GameResult.ResultType.LEVEL_WON, true);
+        own.setData(GameResult.ResultType.GOLD_MINED, 500);
+
+        GameResult sent = own.withPlayers(Map.of((short) 3, own, (short) 4, rival));
+
+        assertTrue(sent.isLevelWon());
+        assertEquals(500, (int) sent.getData(GameResult.ResultType.GOLD_MINED));
+        assertEquals(2, sent.getPlayers().size());
+        assertFalse(sent.getPlayers().get((short) 4).isLevelWon());
+        assertNull(own.getPlayers());
     }
 
     @Test

@@ -92,6 +92,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private GameEventService gameEventService;
 
     private GameResult gameResult = null;
+    private final Map<Short, GameResult> results = new HashMap<>();
     private TaskManager taskManager;
 
     /**
@@ -374,8 +375,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         gameResult.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
         addPlayerStatistics(playerId);
 
-        // Enable the end game state on the player (client)
-        playerService.endGame(gameResult, playerId);
+        // Enable the end game state on the player (client), with every result so far for a skirmish's debriefing
+        results.put(playerId, gameResult);
+        playerService.endGame(gameResult.withPlayers(new HashMap<>(results)), playerId);
     }
 
     /**

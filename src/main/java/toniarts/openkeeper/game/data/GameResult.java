@@ -76,6 +76,7 @@ public final class GameResult {
     private static final int[] ENEMY_KEEPERS_VANQUISHED_LEVEL_RATING = {0, 6, 8, 9, 10};
 
     private Map<ResultType, Object> data = null;
+    private Map<Short, GameResult> players = null;
 
     public GameResult() {
 
@@ -99,6 +100,30 @@ public final class GameResult {
         }
 
         data.put(key, value);
+    }
+
+    /**
+     * Gets the results of the keepers whose game had ended when this one did, this one's own too
+     *
+     * @return the results by player ID, {@code null} if not known
+     */
+    public Map<Short, GameResult> getPlayers() {
+        return players;
+    }
+
+    /**
+     * Gives this result with the results of the keepers whose game has ended. DK II records each
+     * keeper's statistics as its game ends (0x4BE630 copies them with 0x561E00) and the
+     * debriefing of a skirmish or multiplayer game shows those keepers side by side (0x53D550)
+     *
+     * @param players the results by player ID
+     * @return a result with the same statistics and the keepers' results
+     */
+    public GameResult withPlayers(Map<Short, GameResult> players) {
+        GameResult result = new GameResult();
+        result.data = data;
+        result.players = players;
+        return result;
     }
 
     /**

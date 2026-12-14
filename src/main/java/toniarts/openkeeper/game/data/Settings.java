@@ -433,7 +433,15 @@ public final class Settings {
      * @return number of attempts to a level
      */
     public int getLevelAttempts(CampaignLevel level) {
-        return (int) getSetting(Setting.LEVEL_ATTEMPTS.toString() + level.getLevel() + level.getVariation(), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+        return (int) getSetting(getLevelAttemptsKey(level), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+    }
+
+    /**
+     * The secret and My Pet Dungeon levels count their attempts apart from the campaign levels of
+     * the same number, as DK II does (0x53C830 reads them after the 25 campaign levels)
+     */
+    private static String getLevelAttemptsKey(CampaignLevel level) {
+        return Setting.LEVEL_ATTEMPTS.toString() + (level.getType() == Level ? "" : level.getType()) + level.getLevel() + level.getVariation();
     }
 
     /**
@@ -472,7 +480,7 @@ public final class Settings {
      * @param level the level
      */
     public void increaseLevelAttempts(CampaignLevel level) {
-        setSetting(Setting.LEVEL_ATTEMPTS.toString() + level.getLevel() + level.getVariation(), getLevelAttempts(level) + 1);
+        setSetting(getLevelAttemptsKey(level), getLevelAttempts(level) + 1);
     }
 
     /**
