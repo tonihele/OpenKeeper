@@ -32,6 +32,7 @@ import toniarts.openkeeper.view.camera.PlayerCameraControl;
 import toniarts.openkeeper.view.minimap.MinimapCoordinates;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerCameraTest {
@@ -102,13 +103,17 @@ class PlayerCameraTest {
         Camera camera = new Camera(800, 600);
         PlayerCamera playerCamera = new PlayerCamera(camera, standard);
 
+        assertFalse(playerCamera.isBlending());
         playerCamera.switchTo(overhead, 0.5f);
+        assertTrue(playerCamera.isBlending());
         playerCamera.update(0.25f);
 
         assertEquals(FastMath.PI * 220 / 1024 / 2, FastMath.acos(-camera.getDirection().y), 1e-3f);
 
         playerCamera.update(0.25f);
         playerCamera.update(1f);
+
+        assertFalse(playerCamera.isBlending());
 
         assertEquals(-1f, camera.getDirection().y, 1e-3f);
     }
