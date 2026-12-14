@@ -107,6 +107,21 @@ class CreatureSeparationTest {
     }
 
     @Test
+    void aWalkerKeepsItsEdgeOffTheWallItWalksAlong() {
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = KNIGHT;
+        EntityId walker = entityData.createEntity();
+        entityData.setComponents(walker, creatureComponent, new Position(0, new Vector3f(2, 0, 2.4f)),
+                new Mobile(false, false, false, KNIGHT_SPEED),
+                new Navigation(new Point(6, 2), null, List.of(new Vector2(2, 2.4f), new Vector2(6, 2.4f))));
+
+        // The wall starts at 2.5, the line the knight follows takes its edge 0.065 into it
+        run(32, tick -> {});
+
+        assertTrue(position(walker).y + KNIGHT_WIDTH / 2 < 2.52f, "Its edge is in the wall: " + position(walker));
+    }
+
+    @Test
     void aCreatureStandingToFightPushesHarder() {
         EntityId standing = standing(KNIGHT, 5 + KNIGHT_WIDTH / 4, 5, CreatureState.IDLE);
         EntityId walker = creature(KNIGHT, new Point(5, 5), new Point(5, 4));

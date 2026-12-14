@@ -94,6 +94,11 @@ public final class MovementSystem implements IGameLogicUpdatable {
      * How far round a waypoint DK II counts the crowd, 0.95 tiles (0x4D15E0)
      */
     private static final float CROWD_SIZE = 0xF333 / 65536f;
+
+    /**
+     * The weight of DK II's avoid_walls steering (0x4D56E0)
+     */
+    private static final float AVOID_WALLS_WEIGHT = 0x9999 / 65536f;
     
     private final SafeArrayList<EntitySteeringBehavior> steeringBehaviors = new SafeArrayList<>(EntitySteeringBehavior.class);
     private final Map<EntityId, ISteerableEntity> steerableEntitiesByEntityId = new HashMap<>();
@@ -194,6 +199,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
              * accelerate; and it only moves in the direction it is facing (ignoring power slides).
              */
             if (!steeringOutput.linear.isZero()) {
+                steeringOutput.linear.mulAdd(avoidWalls(steerableEntity.getPosition(),
+                        new Vector2(steerableEntity.getLinearVelocity()).scl(tpf), steerableEntity.getBoundingRadius()), 1 / (tpf * tpf));
                 separate(entityId, steerableEntity, pathFollowing, steeringOutput.linear, tpf);
             }
             if (furnitureCollision != null && entityData.getComponent(entityId, CreatureComponent.class) != null
@@ -275,6 +282,10 @@ public final class MovementSystem implements IGameLogicUpdatable {
         if (push != null) {
             force.add(push.push.x, push.push.y);
         }
+        Creature creature = getCreature(entityId);
+        if (creature != null) {
+            force.add(avoidWalls(new Vector2(position.position.x, position.position.z), tickVelocity, CreatureSizing.getBodyRadius(creature)));
+        }
         if (heartNormal != null) {
             FurnitureContactSolver.solve(new Vector2[]{heartNormal}, 1, tickVelocity, force, FollowWaypoints.MAX_FORCE, new Vector2());
         }
@@ -288,6 +299,36 @@ public final class MovementSystem implements IGameLogicUpdatable {
         entityData.setComponent(entityId, new Position(position.rotation, position.position));
         entityData.setComponent(entityId, new StandingVelocity(new Vector2f(velocity.x, velocity.y)));
         return true;
+    }
+
+    /**
+     * DK II's avoid_walls steering (0x4D35C0). Where the creature would be
+     * after a tick at its velocity, its edge has to stay out of a solid tile
+     * next to its own on the side it moves to. Along each such axis it is
+     * pushed back by twice the overlap. When only the tile on the diagonal is
+     * solid, DK II tests the corner as a circle instead, that is not done here.
+     *
+     * @param position where the creature is
+     * @param tickVelocity its velocity of a tick
+     * @param radius its radius
+     * @return the weighted change of the velocity of a tick
+     */
+    private Vector2 avoidWalls(Vector2 position, Vector2 tickVelocity, float radius) {
+        Vector2 force = new Vector2();
+        Point tile = WorldUtils.vectorToPoint(position);
+        int dx = tickVelocity.x < 0 ? -1 : 1;
+        int dy = tickVelocity.y < 0 ? -1 : 1;
+        float limitX = tile.x + dx * (0.5f - radius);
+        float aheadX = position.x + tickVelocity.x;
+        if ((aheadX - limitX) * dx > 0 && mapInformation.isSolid(new Point(tile.x + dx, tile.y))) {
+            force.x = 2 * (limitX - aheadX);
+        }
+        float limitY = tile.y + dy * (0.5f - radius);
+        float aheadY = position.y + tickVelocity.y;
+        if ((aheadY - limitY) * dy > 0 && mapInformation.isSolid(new Point(tile.x, tile.y + dy))) {
+            force.y = 2 * (limitY - aheadY);
+        }
+        return force.scl(AVOID_WALLS_WEIGHT);
     }
 
     /**

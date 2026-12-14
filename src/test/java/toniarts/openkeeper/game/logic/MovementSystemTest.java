@@ -323,6 +323,7 @@ class MovementSystemTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "isWater" -> water;
                     case "isLava" -> lava;
+                    case "isSolid" -> false;
                     default -> throw new AssertionError(method.getName());
                 });
     }
