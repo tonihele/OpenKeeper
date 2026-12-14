@@ -54,6 +54,7 @@ import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -258,6 +259,14 @@ public final class CreatureController extends EntityController implements ICreat
     private static final Set<CreatureState> EAT_INTERRUPTIBLE_STATES = EnumSet.of(CreatureState.IDLE,
             CreatureState.WANDER, CreatureState.WORK, CreatureState.DANCING);
 
+    /**
+     * DK II's fight states (state class 0x16). A creature has a fight target
+     * only in these: changing to any other state clears it (0x476D30 runs the
+     * class's exit 0x47A980, which calls 0x45ADC0)
+     */
+    private static final Set<CreatureState> FIGHT_STATES = EnumSet.of(CreatureState.FIGHT,
+            CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.BACK_OFF);
+
     private final INavigationService navigationService;
     private final ITaskManager taskManager;
     private final IGameTimer gameTimer;
@@ -299,6 +308,9 @@ public final class CreatureController extends EntityController implements ICreat
                     // Consume before enter(): a failed target may immediately fall back to IDLE.
                     entityData.setComponent(entityId, new CreatureAi(ai.stateStartTime,
                             ai.getCreatureState(), ai.creatureId));
+                }
+                if (!FIGHT_STATES.contains(newState)) {
+                    setAttackTarget(null);
                 }
                 super.changeState(newState);
             }
@@ -3391,7 +3403,13 @@ public final class CreatureController extends EntityController implements ICreat
 
         switch (stateMachine.getCurrentState()) {
             case STUNNED -> {
-                // Hmm, this might actually be the level variable, the stun seems to be the time fallen when dropped
+
+                // A frozen creature stands stunned until it thaws. Otherwise the creature lies there for its stun
+                // time, an Imp has none, and then gets up, cutting its stunned animation short (DKII.EXE 0x481020,
+                // 0x4810E0: the stunned instance 0x34 can be interrupted)
+                if (entityData.getComponent(entityId, Frozen.class) != null) {
+                    return false;
+                }
                 stateTargetTime = entityData.getComponent(entityId, CreatureComponent.class).stunDuration;
             }
             case FALLEN -> {
