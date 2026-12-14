@@ -53,6 +53,18 @@ public enum GameEventType {
      */
     CREATURE_SULK,
     /**
+     * A worker armed a trap with the crate it brought
+     */
+    CREATURE_ARM_TRAP,
+    /**
+     * A worker built a door with the crate it brought
+     */
+    CREATURE_BUILD_DOOR,
+    /**
+     * A creature put gold in a Treasury or its Dungeon Heart
+     */
+    CREATURE_STORE_GOLD,
+    /**
      * The subject is the attacker's creature type, the target is the victim
      */
     MELEE_HIT,
@@ -79,6 +91,10 @@ public enum GameEventType {
      * The subject is the shot type, the target is the victim
      */
     SHOT_HIT,
+    /**
+     * A trap or a Magic Door fired its shot, the subject is the trap type
+     */
+    TRAP_FIRED,
     IMPS_CREATED,
     /**
      * A Call to Arms banner calls its creatures, the entity is the banner

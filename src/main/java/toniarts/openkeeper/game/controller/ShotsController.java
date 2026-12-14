@@ -72,6 +72,7 @@ import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CHICKEN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_CREATURE;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_OBJECT;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_SINGLE_CREATURE;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.DECKEM;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.DRAIN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FEAR;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FREEZE;
@@ -250,6 +251,7 @@ public final class ShotsController implements IShotsController {
         result.put(RAISE_DEAD, this::raiseDead);
         result.put(WIND, new WindShotProcessor(entityData, kwdFile, gameController, mapController, creaturesController));
         result.put(FREEZE, this::freeze);
+        result.put(DECKEM, this::knockDown);
         result.put(ALARM, this::raiseAlarm);
         result.put(GAS, this::reactToGas);
         result.put(POISON_SPIT, this::poison);
@@ -503,6 +505,27 @@ public final class ShotsController implements IShotsController {
         }
 
         entityData.setComponent(target, new Poisoned(request.shotData1(), request.shotData2()));
+    }
+
+    /**
+     * The Reaper Fireball knocks the creature it hits off its feet, on top of
+     * its damage. Not a creature that is out cold already, nor a Horned Reaper
+     * (0x4AF610)
+     *
+     * @param request the shot
+     */
+    private void knockDown(ShotRequest request) {
+        EntityId target = request.target();
+        CreatureComponent creatureComponent = target != null ? entityData.getComponent(target, CreatureComponent.class) : null;
+        if (creatureComponent == null) {
+            return;
+        }
+        Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
+        if (creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+            return;
+        }
+
+        creaturesController.createController(target).knockDown();
     }
 
     /**

@@ -582,6 +582,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -1879,6 +1880,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         Creature targetCreature = null;
         Short targetOwner = null;
         boolean targetChicken = false;
+        boolean targetFullHealth = false;
         if (target != null) {
             CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
             if (creatureComponent != null) {
@@ -1890,8 +1892,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
             CreatureAi creatureAi = entityData.getComponent(target, CreatureAi.class);
             targetChicken = creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+            Health health = entityData.getComponent(target, Health.class);
+            targetFullHealth = health != null && health.health == health.maxHealth;
         }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, manaCost)
+        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetFullHealth, manaCost)
                 || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
             return;
         }
@@ -1971,6 +1975,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -2028,6 +2033,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -2080,5 +2086,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
         this.entityPositionLookup = entityPositionLookup;
+        mapController.setEntityPositionLookup(entityPositionLookup);
     }
 }
