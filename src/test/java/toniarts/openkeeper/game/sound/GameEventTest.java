@@ -42,6 +42,21 @@ class GameEventTest {
     private final List<Object[]> sent = new ArrayList<>();
 
     @Test
+    void gasReactionUsesTheWorkersOwnBankAndAnExclusivePositionalVoice() {
+        short workerId = 1;
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
+                        method.getName().equals("getCreature") && (short) args[0] == workerId
+                                ? SoundFixtures.creature("WORKER_BANK") : null);
+        Point tile = new Point(2, 3);
+        GameEventType type = GameEventType.CREATURE_REACTED_TO_GAS;
+        GameEvent event = new GameEvent(type, ThingFlag.CREATURE, workerId, null, 0, new EntityId(1), tile);
+
+        assertEquals(List.of(new GameEventSounds.Sound("WORKER_BANK", 0x336, tile)), GameEventSounds.getSounds(event, level));
+        assertTrue(GameEventSounds.isExclusive(type));
+    }
+
+    @Test
     void creatureReleaseWithMissingDataOrZeroEventStaysSilent() {
         CreatureSpell[] spells = {ShotFixtures.withSoundEvent(ShotFixtures.creatureSpell((short) 1,
                 EnumSet.noneOf(CreatureSpell.CreatureSpellFlag.class), CreatureSpell.AlternativeShot.NONE, (short) 1, 0), 0x115)};
@@ -262,6 +277,17 @@ class GameEventTest {
     }
 
     @Test
+    void storedGoldClinksWithTheGoldsDropSound() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getObject") && (int) args[0] == 1 ? SoundFixtures.object("OBJECT_GOLD") : null);
+        GameEvent event = new GameEvent(GameEventType.CREATURE_STORE_GOLD, ThingFlag.CREATURE, 2, null, 0, null, new Point(4, 5));
+
+        // DK II (0x466AC0) plays the gold object's sound 0xC4 at the creature
+        assertEquals(List.of(new GameEventSounds.Sound("OBJECT_GOLD", 0xC4, new Point(4, 5))),
+                GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
     void slappedObjectSquawksOnItsOwnCategory() {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> method.getName().equals("getObject") ? SoundFixtures.object("OBJECT_CHICKEN") : null);
@@ -297,6 +323,15 @@ class GameEventTest {
 
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null)),
                 GameEventSounds.getSounds(event, null));
+    }
+
+    @Test
+    void mentorSaysThereIsNotEnoughGold() {
+
+        // DK II's message 0x37 variant 6 (0x4C3860, 0x4C33B0) has no speech of its own in the message table and takes
+        // the default one, "You do not have enough gold"
+        assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.GOLD002.getId(), null)),
+                GameEventSounds.getSounds(new GameEvent(GameEventType.NOT_ENOUGH_GOLD, null, 0, null, 0, null, null), null));
     }
 
     @Test
