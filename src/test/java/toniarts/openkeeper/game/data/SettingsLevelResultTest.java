@@ -77,6 +77,15 @@ class SettingsLevelResultTest {
     }
 
     @Test
+    void wonSecretLevelIsCompleted() {
+        CampaignLevel secret1 = new CampaignLevel(CampaignLevel.LevelType.Secret, 1);
+
+        settings.recordLevelResult(secret1, true, 10);
+
+        assertEquals(Settings.SecretLevelStatus.COMPLETED, settings.getSecredLevelStatus(secret1));
+    }
+
+    @Test
     void secretLevelCountsItsAttemptsApart() {
         CampaignLevel secret1 = new CampaignLevel(CampaignLevel.LevelType.Secret, 1);
         CampaignLevel level1 = new CampaignLevel(CampaignLevel.LevelType.Level, 1);

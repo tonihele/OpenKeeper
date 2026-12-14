@@ -58,7 +58,7 @@ public final class Settings {
 
     public enum SecretLevelStatus {
 
-        NOT_DISCOVED, DISCOVERED, IN_PROGRESS
+        NOT_DISCOVED, DISCOVERED, IN_PROGRESS, COMPLETED
     }
 
     /**
@@ -546,6 +546,10 @@ public final class Settings {
                 break;
             case MPD:
                 setSetting(Setting.MPD_LEVEL_STATUS.toString() + level.getLevel(), status);
+                break;
+            case Secret:
+                // DK II: PlayerCfg_setSecretLevelCompleted (0x5615F0)
+                setSetting(Setting.SECRET_LEVEL_STATUS.toString() + level.getLevel(), SecretLevelStatus.COMPLETED);
                 break;
         }
     }
