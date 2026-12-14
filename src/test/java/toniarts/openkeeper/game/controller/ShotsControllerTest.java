@@ -92,6 +92,7 @@ class ShotsControllerTest {
     private static final short GOLD_OBJECT_ID = 1;
     private static final short CHICKEN_OBJECT_ID = 9;
     private static final short TRAINING_DUMMY_OBJECT_ID = 14;
+    private static final short BOULDER_OBJECT_ID = 74;
     private static final short SIGHT_OF_EVIL_ID = 33;
     private static final short SKELETON_ID = 9;
     private static final int RAISE_DEAD_EFFECT_ID = 324;
@@ -169,6 +170,7 @@ class ShotsControllerTest {
                     case "getObject" -> switch ((int) args[0]) {
                         case GOLD_OBJECT_ID -> GameObjectFixtures.gameObject("Gold", GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
                         case CHICKEN_OBJECT_ID -> GameObjectFixtures.gameObject("Chicken", GameObject.ObjectFlag.OBJECT_TYPE_FOOD, GameObject.ObjectFlag.DAMAGEABLE);
+                        case BOULDER_OBJECT_ID -> GameObjectFixtures.gameObject("Boulder");
                         case TRAINING_DUMMY_OBJECT_ID -> GameObjectFixtures.gameObject("Training Dummy");
                         default -> null;
                     };
@@ -529,6 +531,40 @@ class ShotsControllerTest {
 
         assertNull(entityData.getComponent(target, OnFire.class));
         assertEquals(50, entityData.getComponent(target, Damage.class).damage);
+    }
+
+    @Test
+    void shotHurtsEnemyDoorButNotOwnDoorOrOwnObject() {
+        EntityId enemyDoor = createThing(ENEMY_ID, new DoorComponent(DOOR_ID, false, false));
+        EntityId ownDoor = createThing(PLAYER_ID, new DoorComponent(DOOR_ID, false, false));
+        EntityId ownObject = createThing(PLAYER_ID, new ObjectComponent(TRAINING_DUMMY_OBJECT_ID, null));
+        EntityId ownTrap = createThing(PLAYER_ID, new TrapComponent());
+
+        hitWithFireball(enemyDoor);
+        hitWithFireball(ownDoor);
+        hitWithFireball(ownObject);
+        hitWithFireball(ownTrap);
+
+        assertEquals(50, entityData.getComponent(enemyDoor, Damage.class).damage);
+        assertNull(entityData.getComponent(ownDoor, Damage.class));
+        assertNull(entityData.getComponent(ownObject, Damage.class));
+        assertEquals(50, entityData.getComponent(ownTrap, Damage.class).damage);
+    }
+
+    @Test
+    void boulderTakesAQuarterFromFireWhoeverOwnsItAndNothingFromOtherShots() {
+        EntityId ownBoulder = createThing(PLAYER_ID, new ObjectComponent(BOULDER_OBJECT_ID, null));
+        EntityId enemyBoulder = createThing(ENEMY_ID, new ObjectComponent(BOULDER_OBJECT_ID, null));
+
+        hitWithFireball(ownBoulder);
+        hitWithFireball(enemyBoulder);
+        assertEquals(12, entityData.getComponent(ownBoulder, Damage.class).damage);
+        assertEquals(12, entityData.getComponent(enemyBoulder, Damage.class).damage);
+
+        shotsById.put(ShotFixtures.FIREBALL_ID, ShotFixtures.fireball(Shot.AttackCategory.PROJECTILE));
+        EntityId other = createThing(ENEMY_ID, new ObjectComponent(BOULDER_OBJECT_ID, null));
+        hitWithFireball(other);
+        assertNull(entityData.getComponent(other, Damage.class));
     }
 
     @Test
