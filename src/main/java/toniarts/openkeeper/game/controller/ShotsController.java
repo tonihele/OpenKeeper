@@ -581,7 +581,10 @@ public final class ShotsController implements IShotsController {
             if (shot.getAttackCategory() == Shot.AttackCategory.FIRE) {
                 setAlight(thing);
             }
-            EntityController.setDamage(entityData, thing, flight.shotData1);
+            int damage = damageTaken(thing, shot, flight);
+            if (damage > 0) {
+                EntityController.setDamage(entityData, thing, damage);
+            }
         }
 
         // Only a shot made to does its process on a hit. An instant shot's process is its move onto its target, on
@@ -590,6 +593,32 @@ public final class ShotsController implements IShotsController {
             process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
                     EntityController.getPosition(entityData, shotEntity), thing, flight.shooter));
         }
+    }
+
+    /**
+     * What the thing takes of the shot's damage (0x4AC420). The Boulder takes a
+     * quarter of it from fire and lightning, nothing from the rest, whoever
+     * owns it. Other objects and doors of the shooter's own keeper take none.
+     * Traps and creatures take it all.
+     *
+     * @param thing the thing the shot hit
+     * @param shot the shot
+     * @param flight the shot's flight
+     * @return the damage
+     */
+    private int damageTaken(EntityId thing, Shot shot, ShotFlight flight) {
+        Owner owner = entityData.getComponent(thing, Owner.class);
+        boolean own = owner != null && owner.ownerId == flight.ownerId;
+        ObjectComponent object = entityData.getComponent(thing, ObjectComponent.class);
+        if (object != null) {
+            if ("Boulder".equals(kwdFile.getObject(object.objectId).getName())) {
+                Shot.AttackCategory category = shot.getAttackCategory();
+                return category == Shot.AttackCategory.FIRE || category == Shot.AttackCategory.LIGHTNING
+                        ? flight.shotData1 / 4 : 0;
+            }
+            return own ? 0 : flight.shotData1;
+        }
+        return own && entityData.getComponent(thing, DoorComponent.class) != null ? 0 : flight.shotData1;
     }
 
     @Override

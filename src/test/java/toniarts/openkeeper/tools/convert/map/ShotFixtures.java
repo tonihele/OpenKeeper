@@ -107,12 +107,22 @@ public final class ShotFixtures {
      * The fireball, with the values of the original data
      */
     public static Shot fireball() {
+        return fireball(Shot.AttackCategory.FIRE);
+    }
+
+    /**
+     * The fireball with another attack category
+     *
+     * @param attackCategory the attack category
+     * @return the shot
+     */
+    public static Shot fireball(Shot.AttackCategory attackCategory) {
         Shot shot = shot(FIREBALL_ID, Shot.ProcessType.NONE, 60, EnumSet.noneOf(Shot.ShotProcessFlag.class));
         shot.setSpeed(0.9f);
         shot.setRadius(0.2f);
         shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
         shot.setDamageType(Shot.DamageType.HIT_THING);
-        shot.setAttackCategory(Shot.AttackCategory.FIRE);
+        shot.setAttackCategory(attackCategory);
         shot.setHitThingEffectId(FIREBALL_HIT_EFFECT_ID);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.DIE_OVER_TIME,
                 Shot.ShotFlag.MOVE_TOWARDS_TARGET, Shot.ShotFlag.RECOIL));
