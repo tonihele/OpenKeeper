@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.ICreatureEntrance;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
@@ -250,7 +251,11 @@ public class PlayerTriggerControl extends TriggerControl {
         result.put(TriggerGeneric.TargetType.PLAYER_SLAPS, (pid, trigger) -> getSlapCount(pid));
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD, (pid, trigger) -> getPlayerController(pid).getGoldControl().getGold());
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD_MINED, (pid, trigger) -> getPlayer(pid).getGoldMined());
-        result.put(TriggerGeneric.TargetType.PLAYER_MANA, (pid, trigger) -> getPlayerController(pid).getManaControl().getMana());
+        result.put(TriggerGeneric.TargetType.PLAYER_MANA, (pid, trigger) -> {
+            // The good and neutral players have no mana; DK II reads 0 for them
+            PlayerManaControl manaControl = getPlayerController(pid).getManaControl();
+            return manaControl != null ? manaControl.getMana() : 0;
+        });
         return result;
     }
 
