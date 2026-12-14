@@ -920,8 +920,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             case SCREEN_POSSESSION_ID:
                 initPossessionScreen(state.getPossessionCreature());
-                showMana(screen, state.getPlayer().getMana(), state.getPlayer().getManaLoose(),
-                        state.getPlayer().getManaGain());
+                showMana(screen, state.getPlayerMana().mana, state.getPlayerMana().manaLoose,
+                        state.getPlayerMana().manaGain);
                 break;
 
             case SCREEN_CINEMATIC_ID:
@@ -1197,15 +1197,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
         panel.getRenderer(ImageRenderer.class).getImage().setImageMode(
                 new CompoundImageMode(new FullImageAreaProvider(), new FitHeightRepeatStrategy()));
 
-//        PlayerManaControl manaControl = state.getPlayer().getManaControl();
-//        if (manaControl != null) {
-        //manaControl.addListener(hud.findNiftyControl("mana", Label.class), PlayerManaControl.Type.CURRENT);
-        // manaControl.addListener(hud.findNiftyControl("manaGet", Label.class), PlayerManaControl.Type.GAIN);
-        //manaControl.addListener(hud.findNiftyControl("manaLose", Label.class), PlayerManaControl.Type.LOSE);
-//        }
-        hud.findNiftyControl("mana", Label.class).setText(Integer.toString(state.getPlayer().getMana()));
-        hud.findNiftyControl("manaGet", Label.class).setText(Integer.toString(state.getPlayer().getManaGain()));
-        hud.findNiftyControl("manaLose", Label.class).setText(Integer.toString(state.getPlayer().getManaLoose()));
+        hud.findNiftyControl("mana", Label.class).setText(Integer.toString(state.getPlayerMana().mana));
+        hud.findNiftyControl("manaGet", Label.class).setText(Integer.toString(state.getPlayerMana().manaGain));
+        hud.findNiftyControl("manaLose", Label.class).setText(Integer.toString(state.getPlayerMana().manaLoose));
 
         hud.findNiftyControl("gold", Label.class).setText(Integer.toString(state.getGold()));
 
@@ -1605,7 +1599,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }
         unaffordableSpells.clear();
-        updateSpellAffordability(state.getPlayer().getMana() - state.getPlayer().getManaLoose());
+        updateSpellAffordability(state.getPlayerMana().mana - state.getPlayerMana().manaLoose);
     }
 
     /**

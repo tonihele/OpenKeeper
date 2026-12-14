@@ -18,7 +18,9 @@ package toniarts.openkeeper.view.text;
 
 import com.simsilica.es.EntityId;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.function.ToIntFunction;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IRoomInformation;
@@ -52,6 +54,7 @@ public class RoomTextParser {
             Map.entry(TextParameter.CASINO_COUNT, 15));
 
     private ToIntFunction<Short> patrolRouteCounter = owner -> 0;
+    private Function<Short, PlayerMana> manaLookup = owner -> new PlayerMana();
     private final IRoomsInformation roomsInformation;
 
     public RoomTextParser(IRoomsInformation roomsInformation) {
@@ -112,9 +115,9 @@ public class RoomTextParser {
             case PATROL_ROUTE_COUNT:
                 return Integer.toString(patrolRouteCounter.applyAsInt(room.getOwnerId()));
             case DUNGEON_HEART_MANA:
-                return Integer.toString(roomOwner.getMana());
+                return Integer.toString(manaLookup.apply(roomOwner.getId()).mana);
             case DUNGEON_HEART_MAX_MANA:
-                return Integer.toString(roomOwner.getMaxMana());
+                return Integer.toString(manaLookup.apply(roomOwner.getId()).maxMana);
             case ATTRACTED_CREATURE_COUNT:
                 return Integer.toString(roomOwner.getAttractedCreatures());
             case PORTAL_CREATURE_CAPACITY:
@@ -148,6 +151,16 @@ public class RoomTextParser {
      */
     public void setPatrolRouteCounter(ToIntFunction<Short> patrolRouteCounter) {
         this.patrolRouteCounter = patrolRouteCounter;
+    }
+
+    /**
+     * Sets where the mana of a player is read from. Without this, the mana is
+     * always zero.
+     *
+     * @param manaLookup gives the mana of a player, by the player ID
+     */
+    public void setManaLookup(Function<Short, PlayerMana> manaLookup) {
+        this.manaLookup = manaLookup;
     }
 
 }

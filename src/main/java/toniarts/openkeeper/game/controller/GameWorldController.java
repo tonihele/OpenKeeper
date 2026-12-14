@@ -1846,7 +1846,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             CreatureAi creatureAi = entityData.getComponent(target, CreatureAi.class);
             targetChicken = creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
         }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, manaCost)
+        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, manaCost,
+                playerControllers.get(playerId).getManaControl().getAvailableMana())
                 || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
             return;
         }

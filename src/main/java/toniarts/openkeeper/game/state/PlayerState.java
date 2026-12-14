@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
 import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
@@ -120,7 +121,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         this.entityData = entityData;
         this.app = app;
         this.campaignLevel = campaignLevel;
-        keeperEntity = entityData.getEntities(new FieldFilter(KeeperComponent.class, "playerId", this.playerId), KeeperComponent.class, Gold.class);
+        keeperEntity = entityData.getEntities(new FieldFilter(KeeperComponent.class, "playerId", this.playerId), KeeperComponent.class, Gold.class, PlayerMana.class);
 
         screen = new PlayerScreenController(this, app.getNifty());
         app.getNifty().registerScreenController(screen);
@@ -291,6 +292,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     public void update(float tpf) {
         if (keeperEntity.applyChanges()) {
             screen.setGold(getGold());
+            PlayerMana mana = getPlayerMana();
+            screen.setMana(mana.mana, mana.manaLoose, mana.manaGain);
         }
         heartEntities.applyChanges();
         if (workshopCameraCycler != null) {
@@ -399,6 +402,15 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
      */
     public int getGold() {
         return keeperEntity.isEmpty() ? 0 : keeperEntity.iterator().next().get(Gold.class).gold;
+    }
+
+    /**
+     * Get the mana of this player, from the player's entity
+     *
+     * @return the mana of this player, its maximum, gain and loose
+     */
+    public PlayerMana getPlayerMana() {
+        return keeperEntity.isEmpty() ? new PlayerMana() : keeperEntity.iterator().next().get(PlayerMana.class);
     }
 
     public PlayerCreatureControl getCreatureControl() {
@@ -696,10 +708,6 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         return 0;
     }
 
-    @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        screen.setMana(mana, manaLoose, manaGain);
-    }
 
     @Override
     public void onBuild(short keeperId, List<Point> tiles) {

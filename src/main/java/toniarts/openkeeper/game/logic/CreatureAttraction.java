@@ -65,7 +65,7 @@ public final class CreatureAttraction {
                     }
                 }
                 case MANA -> {
-                    if (player.getKeeper().getMana() < attraction.getAmount()) {
+                    if (player.getManaControl().getMana() < attraction.getAmount()) {
                         return false;
                     }
                 }

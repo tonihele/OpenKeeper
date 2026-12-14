@@ -48,9 +48,9 @@ class KeeperSpellCastValidatorTest {
     private final KeeperSpell possession = ShotFixtures.keeperSpell(KeeperSpell.CastRule.OWN_LAND, KeeperSpell.TargetRule.POSESSION, 0);
     private final Keeper player = new Keeper(false, PLAYER_ID);
     private final FakeMapTile ownTile;
+    private int availableMana = 100000;
 
     KeeperSpellCastValidatorTest() {
-        player.setMana(100000);
         ownTile = mapInformation.getMapData().getTile(1, 1);
         ownTile.ownerId = PLAYER_ID;
     }
@@ -72,7 +72,7 @@ class KeeperSpellCastValidatorTest {
 
     @Test
     void notEnoughManaCannotStrike() {
-        player.setMana(5999);
+        availableMana = 5999;
 
         assertFalse(isValidCast(thunderbolt, creature, ENEMY_ID, false));
     }
@@ -113,11 +113,11 @@ class KeeperSpellCastValidatorTest {
 
     @Test
     void spellWithoutTargetCannotBeCastOnCreatures() {
-        assertFalse(KeeperSpellCastValidator.isValidCast(chicken, mapInformation, ownTile, player, null, null, false, 0));
+        assertFalse(KeeperSpellCastValidator.isValidCast(chicken, mapInformation, ownTile, player, null, null, false, 0, availableMana));
     }
 
     private boolean isValidCast(KeeperSpell keeperSpell, Creature target, short owner, boolean isChicken) {
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, mapInformation, ownTile, player, target, owner, isChicken, keeperSpell.getManaCost());
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, mapInformation, ownTile, player, target, owner, isChicken, keeperSpell.getManaCost(), availableMana);
     }
 
 }

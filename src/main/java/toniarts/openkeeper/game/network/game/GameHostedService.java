@@ -373,12 +373,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         return false;
     }
 
-    @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onManaChange(keeperId, mana, manaLoose, manaGain);
-        }
-    }
 
     @Override
     public void onBuild(short keeperId, List<Point> tiles) {
@@ -729,10 +723,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
             return null; // Cached on client...
         }
 
-        @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            getCallback().onManaChange(keeperId, mana, manaLoose, manaGain);
-        }
 
         @Override
         public void onBuild(short keeperId, List<Point> tiles) {

@@ -21,6 +21,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
@@ -28,12 +29,15 @@ import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.ChickenSpawnFixtures;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -63,6 +67,7 @@ class CreatureAttractionTest {
     private final EntityData entityData = new DefaultEntityData();
     private final EntityId keeperEntity = entityData.createEntity();
     private PlayerRoomControl rooms;
+    private PlayerManaControl manaControl;
     private IPlayerController player;
     private IKwdFile level;
 
@@ -71,6 +76,8 @@ class CreatureAttractionTest {
         keeper = new Keeper(false, PLAYER_ID);
         entityData.setComponents(keeperEntity, new KeeperComponent(PLAYER_ID), new Gold(0, Integer.MAX_VALUE));
         PlayerGoldControl gold = new PlayerGoldControl(keeper, entityData);
+        manaControl = new PlayerManaControl(keeper, entityData, Map.of(MiscType.MAXIMUM_MANA_THRESHOLD,
+                ChickenSpawnFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200_000)));
         rooms = new PlayerRoomControl(keeper, List.of(hatchery, lair));
         player = stub(IPlayerController.class, (method, args) -> switch (method) {
             case "getKeeper" ->
@@ -79,6 +86,8 @@ class CreatureAttractionTest {
                 rooms;
             case "getGoldControl" ->
                 gold;
+            case "getManaControl" ->
+                manaControl;
             default ->
                 throw new AssertionError(method);
         });
@@ -130,10 +139,10 @@ class CreatureAttractionTest {
     @Test
     void manaAttraction() {
         Creature creature = creature((short) 5, amountAttraction(MANA, 1000));
-        keeper.setMana(999);
+        manaControl.addMana(999);
         assertFalse(CreatureAttraction.isSatisfied(creature, player, level));
 
-        keeper.setMana(1000);
+        manaControl.addMana(1);
         assertTrue(CreatureAttraction.isSatisfied(creature, player, level));
     }
 

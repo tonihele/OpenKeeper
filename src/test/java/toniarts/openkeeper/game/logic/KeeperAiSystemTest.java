@@ -258,6 +258,7 @@ class KeeperAiSystemTest {
     private final IMapController mapController = createMapController();
     private Keeper keeper;
     private PlayerGoldControl goldControl;
+    private PlayerManaControl manaControl;
     private PlayerRoomControl roomControl;
     private PlayerCreatureControl creatureControl;
     private double gameTime;
@@ -1719,7 +1720,7 @@ class KeeperAiSystemTest {
         spellControl.setTypeAvailable(sightOfEvil, true, true);
         for (int tick = 0; tick < 200; tick++) {
             system.processTick(0.25f);
-            keeper.setMana(1000);
+            manaControl.addMana(1000 - manaControl.getMana());
         }
 
         assertFalse(sightOfEvilCasts.isEmpty());
@@ -1825,7 +1826,7 @@ class KeeperAiSystemTest {
         lobbyType = AI.AIType.PARANOID;
         createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
 
-        assertEquals(1000, keeper.getMana());
+        assertEquals(1000, manaControl.getMana());
     }
 
     @Test
@@ -2817,7 +2818,6 @@ class KeeperAiSystemTest {
                 MiscType.CREATURES_SUPPORTED_BY_FIRST_PORTAL, variable(MiscType.CREATURES_SUPPORTED_BY_FIRST_PORTAL, 2),
                 MiscType.CREATURES_SUPPORTED_PER_ADDITIONAL_PORTAL, variable(MiscType.CREATURES_SUPPORTED_PER_ADDITIONAL_PORTAL, 1),
                 MiscType.MAXIMUM_MANA_THRESHOLD, variable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, variables);
         handControl = new PlayerHandControl(keeper, 8, entityData);
         trapControl = new PlayerTrapControl(keeper, List.of(sentry));
         doorControl = new PlayerDoorControl(keeper, List.of(woodenDoor));
@@ -2848,7 +2848,8 @@ class KeeperAiSystemTest {
         entityData.setComponents(keeperEntity, new KeeperComponent(PLAYER_ID), new Gold(0, Integer.MAX_VALUE));
         goldControl = new PlayerGoldControl(keeper, entityData);
         goldControl.addGold(gold);
-        keeper.setMana(1000);
+        manaControl = new PlayerManaControl(keeper, entityData, variables);
+        manaControl.addMana(1000);
         roomControl = new PlayerRoomControl(keeper, new ArrayList<>(rooms.values()));
         roomControl.onBuild(createRoom(DUNGEON_HEART, HEART));
         creatureControl = new PlayerCreatureControl(keeper, imp, List.of(imp));
@@ -2911,17 +2912,17 @@ class KeeperAiSystemTest {
                         case "castKeeperSpell" -> {
                             if ((short) args[0] == SIGHT_OF_EVIL || (short) args[0] == CREATE_GOLD) {
                                 ((short) args[0] == SIGHT_OF_EVIL ? sightOfEvilCasts : createGoldCasts).add((Point) args[2]);
-                                keeper.setMana(keeper.getMana() - 100);
+                                manaControl.addMana(-100);
                                 return null;
                             }
                             if (List.of(HEAL, THUNDERBOLT, INFERNO, CHICKEN).contains((short) args[0])) {
                                 battleCasts.put((short) args[0], (EntityId) args[1]);
-                                keeper.setMana(keeper.getMana() - 100);
+                                manaControl.addMana(-100);
                                 return null;
                             }
                             boolean imp = (short) args[0] == createImp.getKeeperSpellId();
                             (imp ? impSpells : callToArmsCasts).add((Point) args[2]);
-                            keeper.setMana(keeper.getMana() - (imp ? createImp : callToArms).getManaCost());
+                            manaControl.addMana(-(imp ? createImp : callToArms).getManaCost());
                         }
                         case "pickUp" -> {
                             pickedUp.add((EntityId) args[0]);

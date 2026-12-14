@@ -23,11 +23,15 @@ import com.jme3.cinematic.events.CinematicEvent;
 import com.jme3.cinematic.events.CinematicEventListener;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
+import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
+import com.simsilica.es.filter.FieldFilter;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.PlayerController;
@@ -374,6 +378,19 @@ public final class GameClientState extends AbstractPauseAwareState {
         return players.get(playerId);
     }
 
+    /**
+     * Get the mana of a player, from the player's entity
+     *
+     * @param playerId the player
+     * @return the mana of the player, its maximum, gain and loose
+     */
+    private PlayerMana getPlayerMana(short playerId) {
+        EntityData entityData = gameClientService.getEntityData();
+        EntityId keeperEntity = entityData.findEntity(new FieldFilter(KeeperComponent.class, "playerId", playerId), KeeperComponent.class);
+        PlayerMana mana = keeperEntity != null ? entityData.getComponent(keeperEntity, PlayerMana.class) : null;
+        return mana != null ? mana : new PlayerMana();
+    }
+
     public Collection<Keeper> getPlayers() {
         return players.values();
     }
@@ -470,6 +487,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                 guardPostCounter = new GuardPostCounter(gameClientService.getEntityData(), playerId,
                         trapId -> kwdFile.getTrapById(trapId).getFlags().contains(Trap.TrapFlag.GUARD_POST));
                 textParser.getRoomTextParser().setPatrolRouteCounter(owner -> guardPostCounter.getAsInt());
+                textParser.getRoomTextParser().setManaLookup(GameClientState.this::getPlayerMana);
                 playerMapViewState.addFogOfWarTilesDirtyListener(playerModelViewState::onTilesDirty);
                 minimapPanelState = new MinimapPanelState(app, mapInformation, fogOfWarInformation, playerMapViewState.getRoomsInformation(),
                         gameClientService.getEntityData(), GameClientState.this.players.get(playerId),
@@ -612,20 +630,6 @@ public final class GameClientState extends AbstractPauseAwareState {
             }
         }
 
-        @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            Keeper keeper = getPlayer(keeperId);
-            keeper.setMana(mana);
-            keeper.setManaGain(manaGain);
-            keeper.setManaLoose(manaLoose);
-
-            // FIXME: See in what thread we are
-            if (playerState != null && playerState.getPlayerId() == keeperId) {
-                app.enqueue(() -> {
-                    playerState.onManaChange(keeperId, mana, manaLoose, manaGain);
-                });
-            }
-        }
 
         @Override
         public void onBuild(short keeperId, List<Point> tiles) {

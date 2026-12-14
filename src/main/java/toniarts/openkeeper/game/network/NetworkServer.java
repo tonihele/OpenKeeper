@@ -116,6 +116,7 @@ import toniarts.openkeeper.game.component.PathRetry;
 import toniarts.openkeeper.game.component.PayDayClock;
 import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.Placeable;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.PlayerObjective;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Portal;
@@ -322,6 +323,7 @@ public final class NetworkServer {
             Serializer.registerClass(PayDayClock.class, new FieldSerializer());
             Serializer.registerClass(Peaceful.class, new FieldSerializer());
             Serializer.registerClass(Placeable.class, new FieldSerializer());
+            Serializer.registerClass(PlayerMana.class, new FieldSerializer());
             Serializer.registerClass(PlayerObjective.class, new FieldSerializer());
             Serializer.registerClass(Poisoned.class, new FieldSerializer());
             Serializer.registerClass(PortalAttracted.class, new FieldSerializer());

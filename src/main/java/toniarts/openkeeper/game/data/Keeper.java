@@ -42,10 +42,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
     private AIType aiType = AIType.MASTER_KEEPER;
 
     private int goldMined;
-    private int mana;
-    private int manaGain;
-    private int manaLoose;
-    private int maxMana;
     private int attractedCreatures;
     private int portalCreatureCapacity;
     private Point dungeonHeartLocation;
@@ -97,22 +93,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
 
     public void setGoldMined(int goldMined) {
         this.goldMined = goldMined;
-    }
-
-    public void setManaGain(int manaGain) {
-        this.manaGain = manaGain;
-    }
-
-    public int getManaGain() {
-        return manaGain;
-    }
-
-    public void setManaLoose(int manaLoose) {
-        this.manaLoose = manaLoose;
-    }
-
-    public int getManaLoose() {
-        return manaLoose;
     }
 
     public void setPlayer(Player player) {
@@ -231,22 +211,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         allies.remove(playerId);
     }
 
-    public int getMana() {
-        return mana;
-    }
-
-    public void setMana(int mana) {
-        this.mana = mana;
-    }
-
-    public int getMaxMana() {
-        return maxMana;
-    }
-
-    public void setMaxMana(int maxMana) {
-        this.maxMana = maxMana;
-    }
-
     /**
      * Get the creatures that came in through the portals, the ones that count
      * towards the portal limit
@@ -329,10 +293,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         out.write(ai, "ai", false);
         out.write(aiType, "aiType", null);
         out.write(goldMined, "goldMined", 0);
-        out.write(mana, "mana", 0);
-        out.write(manaGain, "manaGain", 0);
-        out.write(manaLoose, "manaLoose", 0);
-        out.write(maxMana, "maxMana", 0);
         out.write(dungeonHeartLocation != null ? dungeonHeartLocation.x : 0, "dungeonHeartLocationX", 0);
         out.write(dungeonHeartLocation != null ? dungeonHeartLocation.y : 0, "dungeonHeartLocationY", 0);
         out.writeSavableArrayList(new ArrayList(availableRooms), "availableRooms", null);
@@ -352,10 +312,6 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         ai = in.readBoolean("ai", ai);
         aiType = in.readEnum("aiType", AIType.class, aiType);
         goldMined = in.readInt("goldMined", goldMined);
-        mana = in.readInt("mana", mana);
-        manaGain = in.readInt("manaGain", manaGain);
-        manaLoose = in.readInt("manaLoose", manaLoose);
-        maxMana = in.readInt("maxMana", maxMana);
         int x = in.readInt("dungeonHeartLocationX", 0);
         int y = in.readInt("dungeonHeartLocationY", 0);
         dungeonHeartLocation = new Point(x, y);

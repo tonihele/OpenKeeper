@@ -571,11 +571,11 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
         Point tile = new Point(
                 heart.x + (Utils.getRandom().nextBoolean() ? CREATE_IMP_DISTANCE_FROM_HEART : -CREATE_IMP_DISTANCE_FROM_HEART),
                 heart.y + (Utils.getRandom().nextBoolean() ? CREATE_IMP_DISTANCE_FROM_HEART : -CREATE_IMP_DISTANCE_FROM_HEART));
-        int mana = keeper.getMana();
+        int mana = playerController.getManaControl().getMana();
         gameWorldController.castKeeperSpell(createImp.getKeeperSpellId(), null, tile, WorldUtils.pointToVector2f(tile), keeper.getId());
 
         // The cast has its own rules, the mana tells if it went through
-        if (keeper.getMana() < mana) {
+        if (playerController.getManaControl().getMana() < mana) {
             log(keeperAi, "cast Create Imp", tile, imps + " imps, fewer than its land and its limit allow");
             return true;
         }
@@ -610,9 +610,9 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
         }
 
         // The cast has its own rules, the mana tells if it went through
-        int mana = keeper.getMana();
+        int mana = playerController.getManaControl().getMana();
         gameWorldController.castKeeperSpell(SPELL_SIGHT_OF_EVIL, null, tile, WorldUtils.pointToVector2f(tile), keeper.getId());
-        if (keeper.getMana() < mana) {
+        if (playerController.getManaControl().getMana() < mana) {
             log(keeperAi, "cast Sight of Evil", tile, policy == AI.SightOfEvilUsagePolicy.RANDOM ? "a random look" : "enemy land");
             return true;
         }
@@ -702,9 +702,9 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
             ResearchableEntity availability = createGold != null ? playerController.getSpellControl().getTypes().get(createGold) : null;
             if (availability != null && availability.isDiscovered()) {
                 Point tile = new Point(keeper.getDungeonHeartLocation().x + 1, keeper.getDungeonHeartLocation().y + 1);
-                int mana = keeper.getMana();
+                int mana = playerController.getManaControl().getMana();
                 gameWorldController.castKeeperSpell(SPELL_CREATE_GOLD, null, tile, WorldUtils.pointToVector2f(tile), keeper.getId());
-                if (keeper.getMana() < mana) {
+                if (playerController.getManaControl().getMana() < mana) {
                     log(keeperAi, "cast Create Gold", tile, "low on gold with " + playerController.getGoldControl().getGold() + " and no seam to mine");
                 }
             }
