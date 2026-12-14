@@ -1069,6 +1069,13 @@ public final class PlayerScreenController implements IPlayerScreenController {
         hud.layoutLayers();
     }
 
+    /** Right-click camera navigation uses only the replicated client rooms. */
+    public void cycleRoom(String roomId) {
+        if (state != null) {
+            state.cycleRoom(Short.parseShort(roomId));
+        }
+    }
+
     public void setPause(boolean paused) {
         // skipcq: JAVA-W1062
         nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
@@ -1824,8 +1831,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
             String tip = roomIconTextParser.parseText(Utils.getMainTextResourceBundle().getString(Integer.toString(room.getGeneralDescriptionStringId())), room);
             String hint = roomIconTextParser.parseText(Utils.getMainTextResourceBundle().getString("1783"), room);
 
-            return createIcon(room.getRoomId(), "room", room.getGuiIcon(), tip,
+            ControlBuilder icon = createIcon(room.getRoomId(), "room", room.getGuiIcon(), tip,
                     hint, true, false);
+            icon.interactOnSecondaryClick("cycleRoom(" + room.getRoomId() + ")");
+            return icon;
         }
 
         return createIcon(room.getId(),
