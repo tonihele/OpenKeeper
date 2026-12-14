@@ -22,14 +22,18 @@ import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.util.ReportSystem;
 import java.lang.reflect.Proxy;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -42,6 +46,7 @@ class CreaturePlayerLookupTest {
 
     private static final short PLAYER = 3;
     private static final short ENEMY = 4;
+    private static final short SKELETON_ID = 12;
 
     private final EntityData entityData = new DefaultEntityData();
     private final CreaturesController controller = new CreaturesController(kwdFile(), entityData,
@@ -67,6 +72,21 @@ class CreaturePlayerLookupTest {
 
         assertEquals(100, entityData.getComponent(own, CreatureMood.class).general);
         assertEquals(CreatureMood.MAX_ANGER, entityData.getComponent(enemy, CreatureMood.class).general);
+    }
+
+    @Test
+    void makeUnhappyStartsA100TickTimerAndLeavesSkeletonsAlone() {
+        EntityId enemy = creature(ENEMY);
+        EntityId skeleton = creature(ENEMY);
+        CreatureComponent skeletonComponent = new CreatureComponent();
+        skeletonComponent.creatureId = SKELETON_ID;
+        entityData.setComponent(skeleton, skeletonComponent);
+
+        controller.angerEnemyCreatures(PLAYER);
+
+        assertEquals(100, entityData.getComponent(enemy, AngrySpecialTimer.class).ticksLeft);
+        assertEquals(100, entityData.getComponent(skeleton, CreatureMood.class).general);
+        assertEquals(100, entityData.getComponent(skeleton, AngrySpecialTimer.class).ticksLeft);
     }
 
     @Test
@@ -113,6 +133,11 @@ class CreaturePlayerLookupTest {
 
     private IKwdFile kwdFile() {
         return (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (proxy, method, args) -> List.of());
+                (proxy, method, args) -> switch (method.getName()) {
+            case "getCreature" -> (short) args[0] == SKELETON_ID
+                    ? ShotFixtures.creature(SKELETON_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.of(Creature.CreatureFlag3.UNK_4))
+                    : null;
+            default -> List.of();
+        });
     }
 }
