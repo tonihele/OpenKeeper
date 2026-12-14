@@ -92,9 +92,9 @@ public final class LobbyHostedService extends AbstractHostedConnectionService im
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
         boolean playerAdded = false;
-        if (players.size() < maxPlayers && !gameStarted) {
+        if (LobbyUtils.canJoin(players.size(), maxPlayers) && !gameStarted) {
             synchronized (playerLock) {
-                if (players.size() < maxPlayers) {
+                if (LobbyUtils.canJoin(players.size(), maxPlayers)) {
                     Keeper keeper = LobbyUtils.getNextKeeper(false, players.keySet());
                     ClientInfo clientInfo = new ClientInfo(conn.getAttribute(ATTRIBUTE_SYSTEM_MEMORY), conn.getAddress(), conn.getId());
                     clientInfo.setName(playerName);
