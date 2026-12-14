@@ -541,7 +541,9 @@ public final class Settings {
      * @return true if the level can no longer be played in the campaign
      */
     public boolean isLevelClosed(CampaignLevel level) {
-        return CampaignBranches.isClosed(level, l -> LevelStatus.COMPLETED.equals(getLevelStatus(l)));
+        return level.getType() == CampaignLevel.LevelType.Level && !level.getVariation().isEmpty()
+                && isCampaignLevelCompleted(level.getLevel())
+                && !LevelStatus.COMPLETED.equals(getLevelStatus(level));
     }
 
     private boolean isCampaignVariationCompleted(int levelNumber, String variation) {
