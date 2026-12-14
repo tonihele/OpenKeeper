@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureHunger;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.CreatureRising;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureMoodJob;
 import toniarts.openkeeper.game.component.CreaturePay;
@@ -118,6 +119,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
+import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
@@ -281,6 +283,8 @@ public final class CreatureController extends EntityController implements ICreat
     private final Creature creature;
     private final StateMachine<ICreatureController, CreatureState> stateMachine;
     private float motionless = 0;
+    /** Game seconds between the sounds of a rising creature (DKII.EXE 0x45A200). */
+    private static final int RISING_SOUND_INTERVAL = 3;
 
     public CreatureController(EntityId entityId, EntityData entityData, Creature creature, INavigationService navigationService,
             ITaskManager taskManager, IGameTimer gameTimer, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
@@ -330,6 +334,27 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.setComponent(entityId, new Position(position.rotation,
                 new Vector3f(position.position.x + offset.x, WorldUtils.FLOOR_HEIGHT,
                         position.position.z + offset.y)));
+    }
+
+    @Override
+    public void playRisingSound() {
+        CreatureRising rising = entityData.getComponent(entityId, CreatureRising.class);
+        CreatureAi ai = entityData.getComponent(entityId, CreatureAi.class);
+        Position position = entityData.getComponent(entityId, Position.class);
+        if (rising == null || ai == null || position == null) {
+            return;
+        }
+        // The state counts from 1, so the first sound is at 3 seconds, not at 0
+        int due = (int) ((gameTimer.getGameTime() - ai.stateStartTime) / RISING_SOUND_INTERVAL);
+        if (due > rising.soundsPlayed) {
+            ThingSounds.playCreature(creature, Creature.AnimationType.ENTRANCE, position.position);
+            entityData.setComponent(entityId, new CreatureRising(due));
+        }
+    }
+
+    @Override
+    public void endRising() {
+        entityData.removeComponent(entityId, CreatureRising.class);
     }
 
     @Override
@@ -3432,7 +3457,7 @@ public final class CreatureController extends EntityController implements ICreat
             case GETTING_UP -> {
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.GET_UP);
             }
-            case ENTERING_DUNGEON -> {
+            case ENTERING_DUNGEON, RISING -> {
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.ENTRANCE);
             }
             case TELLING_OFF -> {

@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.component.CreatureHunger;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.CreatureRising;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.CreatureSpell;
 import toniarts.openkeeper.game.component.CreatureSpells;
@@ -465,6 +466,10 @@ public final class CreaturesController implements ICreaturesController {
             case PLACE -> {
                 creatureState = CreatureState.IDLE;
             }
+            case RISE -> {
+                creatureState = CreatureState.RISING;
+                entityData.setComponent(entity, new CreatureRising(0));
+            }
             case DROP -> {
                 creatureState = getCreatureStateByMapLocation(WorldUtils.vectorToPoint(x, y), ownerId, entity);
             }
@@ -521,7 +526,7 @@ public final class CreaturesController implements ICreaturesController {
         if (healthComponent == null) {
             return Creature.AnimationType.DEATH_POSE;
         }
-        if (creatureState == CreatureState.ENTERING_DUNGEON) {
+        if (creatureState == CreatureState.ENTERING_DUNGEON || creatureState == CreatureState.RISING) {
             return Creature.AnimationType.ENTRANCE;
         }
         if (creatureState == CreatureState.TORTURED) {

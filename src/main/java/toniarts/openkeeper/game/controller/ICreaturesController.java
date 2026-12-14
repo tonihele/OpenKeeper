@@ -38,6 +38,10 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
          */
         DROP,
         ENTRANCE,
+        /**
+         * Rises from a grave, the rising animation plays first
+         */
+        RISE,
         CONJURE
     }
 

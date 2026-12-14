@@ -274,6 +274,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
             case GETTING_UP:
                 return Creature.AnimationType.GET_UP;
             case ENTERING_DUNGEON:
+            case RISING:
                 return Creature.AnimationType.ENTRANCE;
             case IMPRISONED:
                 return Creature.AnimationType.ANGRY;
