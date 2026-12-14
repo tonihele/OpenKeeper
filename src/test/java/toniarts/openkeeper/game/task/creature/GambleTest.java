@@ -285,19 +285,21 @@ class GambleTest {
 
     @Test
     void fearlessForDelaySecondsAfterLeavingOnlyIfGambledFullDelay() {
-        // The gold is enough for the whole test, and no jackpot
+        // The gold is enough for the whole test, and no jackpot. A gambling second is 5 ticks, at 4 ticks per second
+        // 1.25 s long
+        final float gambleSecond = 1.25f;
         entityData.setComponent(creatureId, new Gold(400, 400));
         Gamble gamble = gamble(PayOut.SMILES, NO_JACKPOT);
 
         // 29 seconds is not enough
-        gamble.executeTask(creature, 29f);
+        gamble.executeTask(creature, 29 * gambleSecond);
         gameTime = 100;
         gamble.leaveCasino(creature);
         assertFalse(fearless().isFearless(101));
 
         // The last second arms it, but it is not fearless while it still gambles
         Gamble second = gamble(PayOut.SMILES, NO_JACKPOT);
-        second.executeTask(creature, 1f);
+        second.executeTask(creature, gambleSecond);
         assertFalse(fearless().isFearless(150));
         assertEquals(30, fearless().secondsLeft);
         gameTime = 200;
@@ -307,12 +309,12 @@ class GambleTest {
 
         // Another full delay arms a new window, the progress of a short visit is kept
         Gamble third = gamble(PayOut.SMILES, NO_JACKPOT);
-        third.executeTask(creature, 10f);
+        third.executeTask(creature, 10 * gambleSecond);
         third.leaveCasino(creature);
         assertEquals(20, fearless().secondsLeft);
         assertFalse(fearless().armed);
         Gamble fourth = gamble(PayOut.SMILES, NO_JACKPOT);
-        fourth.executeTask(creature, 20f);
+        fourth.executeTask(creature, 20 * gambleSecond);
         assertTrue(fearless().armed);
         gameTime = 300;
         fourth.leaveCasino(creature);
