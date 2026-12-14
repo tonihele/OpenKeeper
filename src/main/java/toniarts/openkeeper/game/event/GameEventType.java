@@ -53,6 +53,10 @@ public enum GameEventType {
      */
     CREATURE_SULK,
     /**
+     * A creature put gold in a Treasury or its Dungeon Heart
+     */
+    CREATURE_STORE_GOLD,
+    /**
      * The subject is the attacker's creature type, the target is the victim
      */
     MELEE_HIT,
