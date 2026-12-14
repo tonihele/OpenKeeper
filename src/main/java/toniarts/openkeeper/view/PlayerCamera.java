@@ -33,9 +33,8 @@ import toniarts.openkeeper.view.minimap.MinimapCoordinates;
  */
 public final class PlayerCamera {
 
-    // Allowed range of the camera direction's vertical component (-1 is straight down)
-    private static final float MIN_PITCH_DIRECTION_Y = -0.98f;
-    private static final float MAX_PITCH_DIRECTION_Y = -0.2f;
+    // Tilt away from straight down is limited to 460 of 2048 turn units, about 81 degrees (DKII.EXE 0x449D40)
+    private static final float MAX_TILT = FastMath.PI * 460 / 1024f;
 
     // tan(half the vertical field of view) * lens. A longer lens sees a narrower
     // slice of the world. Equals the old lens * 45 degrees / 4 at lens 2.
@@ -303,8 +302,8 @@ public final class PlayerCamera {
     /**
      * Tilts the camera around the look at point, like {@link #rotateAround(float)}
      * but vertically. Unlike {@link #pitch(float)} this is not blocked by the
-     * level's camera flags, and the view is kept between nearly horizontal and
-     * nearly straight down so it can never flip over.
+     * level's camera flags, and the view is kept between straight down and
+     * about 81 degrees from it so it can never flip over.
      *
      * @param value angle in radians, positive looks further down
      */
@@ -315,13 +314,19 @@ public final class PlayerCamera {
         Matrix3f mat = new Matrix3f();
         mat.fromAngleNormalAxis(value, cam.getLeft());
 
+        // Stop at the limits instead of refusing the move: tilt from straight down to MAX_TILT
+        // The horizontal direction the camera faces, taken from its up vector so it holds when looking straight down
+        Vector3f forward = new Vector3f(cam.getUp().x, 0f, cam.getUp().z).normalizeLocal();
+        float tilt = FastMath.atan2(cam.getDirection().dot(forward), -cam.getDirection().y);
+        float newTilt = tilt - value;
+        if (newTilt < 0f || newTilt > MAX_TILT) {
+            value = tilt - FastMath.clamp(newTilt, 0f, MAX_TILT);
+            mat.fromAngleNormalAxis(value, cam.getLeft());
+        }
+
         Vector3f up = mat.mult(cam.getUp());
         Vector3f left = mat.mult(cam.getLeft());
         Vector3f dir = mat.mult(cam.getDirection());
-
-        if (dir.y > MAX_PITCH_DIRECTION_Y || dir.y < MIN_PITCH_DIRECTION_Y) {
-            return;
-        }
         mat.mult(pos, pos);
 
         Quaternion q = new Quaternion();
