@@ -96,6 +96,7 @@ class ShotsControllerTest {
     private static final int RAISE_DEAD_EFFECT_ID = 324;
     private static final short DRAIN_ID = 42;
     private static final short SPIKE_ID = 27;
+    private static final short TIME_ID = 63;
     private static final short GAS_CLOUD_ID = 58;
     private static final short FIREBURST_ID = 14;
     private static final short DOOR_ID = 2;
@@ -801,6 +802,41 @@ class ShotsControllerTest {
         assertEquals(200, entityData.getComponent(near, Damage.class).damage);
         assertEquals(100, entityData.getComponent(halfway, Damage.class).damage);
         assertNull(entityData.getComponent(own, Damage.class));
+    }
+
+    @Test
+    void timeDamageScalesWithTheLifeLeftInTheSquareAroundTheShot() {
+        shotsById.put(TIME_ID, ShotFixtures.timeShot(TIME_ID, 10, 2));
+        EntityId enemy = createCreature(ENEMY_ID, 10.5f, 10.5f);
+        EntityId own = createCreature(PLAYER_ID, 10.5f, 10.5f);
+        EntityId invulnerable = createCreature(ENEMY_ID, 10.5f, 10.5f);
+        entityData.setComponent(invulnerable, new Invulnerable());
+        EntityId below = createCreature(ENEMY_ID, 8.5f, 8.5f);
+        EntityId above = createCreature(ENEMY_ID, 12.5f, 12.5f);
+        EntityId shot = entityData.createEntity();
+        entityData.setComponents(shot, new Position(0, new Vector3f(10.5f, 1, 10.5f)),
+                new ShotFlight(TIME_ID, PLAYER_ID, null, null, 100, 0, new Vector3f(), new Vector3f(), 0, 5));
+
+        shotsController.damageArea(shot);
+
+        assertEquals(50, entityData.getComponent(enemy, Damage.class).damage);
+        assertEquals(50, entityData.getComponent(below, Damage.class).damage);
+        assertNull(entityData.getComponent(own, Damage.class));
+        assertNull(entityData.getComponent(invulnerable, Damage.class));
+        assertNull(entityData.getComponent(above, Damage.class));
+    }
+
+    @Test
+    void timeDamageIsFullWhileTheShotHasAllItsLife() {
+        shotsById.put(TIME_ID, ShotFixtures.timeShot(TIME_ID, 10, 2));
+        EntityId enemy = createCreature(ENEMY_ID, 10.5f, 10.5f);
+        EntityId shot = entityData.createEntity();
+        entityData.setComponents(shot, new Position(0, new Vector3f(10.5f, 1, 10.5f)),
+                new ShotFlight(TIME_ID, PLAYER_ID, null, null, 100, 0, new Vector3f(), new Vector3f(), 0, 10));
+
+        shotsController.damageArea(shot);
+
+        assertEquals(100, entityData.getComponent(enemy, Damage.class).damage);
     }
 
     @Test
