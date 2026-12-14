@@ -133,7 +133,7 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /**
      * Increases the experience level of all of the player's creatures by the given amount, capped at the
-     * maximum creature level
+     * maximum creature level, and heals them to full health
      *
      * @param playerId whose creatures to level up
      * @param levelIncrease how many levels to add to each creature's current level

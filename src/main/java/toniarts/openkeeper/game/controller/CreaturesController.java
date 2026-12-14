@@ -586,6 +586,10 @@ public final class CreaturesController implements ICreaturesController {
             int newLevel = Math.min(entityData.getComponent(entityId, CreatureExperience.class).level + levelIncrease, Utils.MAX_CREATURE_LEVEL);
             levelUpCreature(entityId, newLevel, 0);
         }
+
+        // Like DK II (0x4A42C0), it also heals them all to full health at their new level, the same way as the
+        // Heal All special (0x4A4E50)
+        healCreatures(playerId);
     }
 
     @Override
