@@ -608,6 +608,14 @@ public final class ShotsController implements IShotsController {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
         Shot shot = kwdFile.getShotById(flight.shotId);
 
+        // DK II requests the corpse impact from the shot's bank at the body it hits (0x4AC002).
+        if (shot.getProcessType() == RAISE_DEAD && entityData.getComponent(thing, Death.class) != null) {
+            Vector3f impactPosition = EntityController.getPosition(entityData, thing);
+            if (impactPosition != null) {
+                gameEventService.emit(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT, shot.getShotId(), impactPosition);
+            }
+        }
+
         // The shot's data 1 is its damage. An invulnerable creature takes none
         // and isn't set alight either (0x4AC420)
         if (shot.getDamageType() == Shot.DamageType.HIT_THING && flight.shotData1 > 0

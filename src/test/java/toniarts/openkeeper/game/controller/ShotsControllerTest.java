@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -125,6 +126,7 @@ class ShotsControllerTest {
     private final Set<Point> solidTiles = new HashSet<>();
     private final Set<Point> validTiles = new HashSet<>();
     private final List<EntityId> gasReactions = new ArrayList<>();
+    private final List<List<Object>> raiseDeadHitEvents = new ArrayList<>();
     private final List<Object[]> spawnedCreatures = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
     private final List<EntityId> pickedUpThings = new ArrayList<>();
@@ -219,6 +221,8 @@ class ShotsControllerTest {
                 playerEvents.add(List.of(args));
             } else if (method.getName().equals("emit") && args[0] == GameEventType.CREATURE_REACTED_TO_GAS) {
                 gasReactions.add((EntityId) args[1]);
+            } else if (method.getName().equals("emit") && args[0] == GameEventType.RAISE_DEAD_HIT) {
+                raiseDeadHitEvents.add(List.of(args));
             }
             return null;
         });
@@ -569,7 +573,8 @@ class ShotsControllerTest {
 
     @Test
     void raiseDeadRaisesTheDeadBodiesOnTheTileForTheCaster() {
-        EntityId hit = createDeadBody(new Vector3f(2.8f, 1f, 4f));
+        Vector3f impactPosition = new Vector3f(2.8f, 1f, 4f);
+        EntityId hit = createDeadBody(impactPosition);
         EntityId onTheTile = createDeadBody(new Vector3f(3.2f, 1f, 3.9f));
         createDeadBody(new Vector3f(4f, 1f, 4f));
         EntityId living = createCreature();
@@ -578,15 +583,18 @@ class ShotsControllerTest {
         shotsController.fireShot(ShotFixtures.RAISE_DEAD_ID, SKELETON_ID, 0, PLAYER_ID, new Vector3f(1f, 1f, 4f), hit,
                 entityData.createEntity(), 3);
         EntityId shot = entityData.findEntity(null, ShotFlight.class);
+        assertTrue(raiseDeadHitEvents.isEmpty());
 
         shotsController.hit(shot, hit);
 
+        assertEquals(List.of(List.of(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT,
+                (int) ShotFixtures.RAISE_DEAD_ID, impactPosition)), raiseDeadHitEvents);
         assertEquals(2, raised.size());
         assertArrayEquals(new Object[]{hit, PLAYER_ID, SKELETON_ID}, raised.get(0));
         assertArrayEquals(new Object[]{onTheTile, PLAYER_ID, SKELETON_ID}, raised.get(1));
         assertEquals(2, effects.size());
         assertEquals(RAISE_DEAD_EFFECT_ID, effects.get(0)[0]);
-        assertEquals(new Vector3f(2.8f, 1f, 4f), effects.get(0)[1]);
+        assertEquals(impactPosition, effects.get(0)[1]);
     }
 
     private EntityId createDeadBody(Vector3f position) {
