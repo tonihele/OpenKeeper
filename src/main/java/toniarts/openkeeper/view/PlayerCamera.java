@@ -225,6 +225,9 @@ public final class PlayerCamera {
     }
 
     protected void move(float dx, float dz) {
+        if (dx == 0 && dz == 0) {
+            return;
+        }
 
         // Moving is strafing over the map plane
         Vector3f vel = cam.getLeft();

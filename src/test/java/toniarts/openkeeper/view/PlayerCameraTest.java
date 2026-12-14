@@ -137,4 +137,17 @@ class PlayerCameraTest {
             assertEquals(1f, FastMath.cos(MinimapCoordinates.cameraYawRadians(camera)), 1e-4f, "after turning by " + angle);
         }
     }
+
+    @Test
+    void movingByNothingKeepsTheView() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLimit(new com.jme3.math.Vector2f(50, 50));
+        playerCamera.setLookAt(20.5f, 30.5f);
+        Vector3f lookAt = playerCamera.getLookAt().clone();
+
+        playerCamera.move(0f, 0f);
+
+        assertEquals(lookAt.x, playerCamera.getLookAt().x, 1e-4f);
+        assertEquals(lookAt.z, playerCamera.getLookAt().z, 1e-4f);
+    }
 }
