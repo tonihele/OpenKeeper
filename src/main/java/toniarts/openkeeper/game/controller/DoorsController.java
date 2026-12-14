@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.HealthGain;
@@ -188,6 +189,14 @@ public final class DoorsController implements IDoorsController {
         DoorViewState viewState = entityData.getComponent(blueprint, DoorViewState.class);
         if (viewState != null) {
             entityData.setComponent(blueprint, new DoorViewState(viewState.doorId, viewState.locked, false, viewState.open));
+        }
+    }
+
+    @Override
+    public void pickDoor(EntityId door) {
+        DoorComponent doorComponent = entityData.getComponent(door, DoorComponent.class);
+        if (doorComponent != null && !doorComponent.blueprint) {
+            entityData.setComponent(door, new DoorPicked(gameSettings.get(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS).getValue()));
         }
     }
 
