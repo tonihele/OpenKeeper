@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014-2024 OpenKeeper
+ * Copyright (C) 2014-2026 OpenKeeper
  *
  * OpenKeeper is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -14,23 +14,29 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.utils;
+package toniarts.openkeeper.game.component;
 
-import java.util.List;
+import com.simsilica.es.EntityComponent;
+import toniarts.openkeeper.utils.Point;
 
 /**
- *
- * @author Toni Helenius <helenius.toni@gmail.com>
+ * A creature that is walking off the random step it took away from a trap or
+ * other non-creature threat outside a fight. It is not scared again until it
+ * has got there (DK II 0x488930)
  */
-public interface DisplayModeProvider {
+public final class Sidestep implements EntityComponent {
 
     /**
-     * Gets the diplay modes supported by the current device. The resolutions
-     * are sorted by their native order
-     *
-     * @return sorted list of available display modes
+     * The tile the creature steps to
      */
-    List<DisplayMode> getDisplayModes();
+    public Point tile;
 
-    boolean isFullScreenSupported();
+    public Sidestep() {
+        // For serialization
+    }
+
+    public Sidestep(Point tile) {
+        this.tile = tile;
+    }
+
 }
