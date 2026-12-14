@@ -126,6 +126,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private Label tooltip;
     private boolean initHud = false;
     private String cinematicText;
+    private float cinematicTextTime;
+    private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
     private int battleIndex = -1;
@@ -162,7 +164,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 tabs.refreshLayout();
             }
         }
-        updateCinematicTextScroll();
+        updateCinematicTextScroll(tpf);
         updateSpellRecharge(tpf);
         lastUpdate += tpf;
 
@@ -195,37 +197,24 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Measures a new speech text once Nifty has laid it out and moves a text
-     * that is too long for its panel up, and drops the scroll when the camera
-     * path screen is left
+     * A speech text taller than its panel waits 8 s, then moves up one pixel
+     * every 200 ms until its end shows (DKII.EXE 0x40A3E0)
      */
-    private void updateCinematicTextScroll() {
-        if (entityData == null) {
+    private void updateCinematicTextScroll(float tpf) {
+        if (screen == null || !SCREEN_CINEMATIC_ID.equals(screen.getScreenId())) {
             return;
         }
-        boolean cinematic = screen != null && SCREEN_CINEMATIC_ID.equals(screen.getScreenId());
-        for (EntityId id : entityData.findEntities(null, CinematicTextScroll.class)) {
-            if (!cinematic) {
-                entityData.removeEntity(id);
-                continue;
-            }
-            Element text = screen.findElementById("speechText");
-            if (text == null || text.getParent() == null) {
-                continue;
-            }
-            long now = System.currentTimeMillis();
-            CinematicTextScroll scroll = entityData.getComponent(id, CinematicTextScroll.class);
-            if (scroll.isPending()) {
-                if (text.getHeight() == 0) {
-                    continue; // Not laid out yet
-                }
-                scroll = scroll.measured(now, text.getHeight(), text.getParent().getHeight());
-                entityData.setComponent(id, scroll);
-            }
-            if (scroll.overflowPx > 0) {
-                text.setConstraintY(SizeValue.px(-scroll.offsetPx(now)));
-                text.getParent().layoutElements();
-            }
+        Element text = screen.findElementById("speechText");
+        if (text == null || text.getParent() == null || text.getHeight() == 0) {
+            return; // Not laid out yet
+        }
+        cinematicTextTime += tpf;
+        int overflow = Math.max(0, text.getHeight() - text.getParent().getHeight());
+        int scroll = (int) Math.min(Math.max(0, cinematicTextTime - 8f) / 0.2f, overflow);
+        if (scroll != cinematicTextScroll) {
+            cinematicTextScroll = scroll;
+            text.setConstraintY(SizeValue.px(-scroll));
+            text.getParent().layoutElements();
         }
     }
 
@@ -1146,7 +1135,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * @param pathId
      */
     public void setCinematicText(int textId, boolean introduction, int pathId) {
-        setCinematicText(textId, String.format("${level.%d}", textId - 1));
+        setCinematicText(String.format("${level.%d}", textId - 1));
     }
 
     /**
@@ -1155,23 +1144,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * @param textId id taken from the main bundle
      */
     public void setCinematicText(int textId) {
-        setCinematicText(-textId, Utils.getMainTextResourceBundle().getString(Integer.toString(textId)));
+        setCinematicText(Utils.getMainTextResourceBundle().getString(Integer.toString(textId)));
     }
 
-    private void setCinematicText(int scrollId, String text) {
-        // Showing the same text again does not restart its scroll (DKII.EXE 0x40A3E0)
-        if (entityData != null) {
-            Set<EntityId> scrolls = entityData.findEntities(null, CinematicTextScroll.class);
-            for (EntityId scroll : scrolls) {
-                if (entityData.getComponent(scroll, CinematicTextScroll.class).textId != scrollId) {
-                    entityData.removeEntity(scroll);
-                }
-            }
-            if (entityData.findEntities(null, CinematicTextScroll.class).isEmpty()) {
-                entityData.setComponent(entityData.createEntity(), new CinematicTextScroll(scrollId));
-            }
-        }
+    private void setCinematicText(String text) {
         Label label = nifty.getScreen(SCREEN_CINEMATIC_ID).findNiftyControl("speechText", Label.class);
+        if (!text.equals(cinematicText)) {
+            cinematicTextTime = 0; // Showing the same text again does not restart the scroll
+        }
         cinematicText = text;
         label.setText(cinematicText);
     }
