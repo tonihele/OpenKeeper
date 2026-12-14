@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
+import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
@@ -51,12 +52,17 @@ class DoorAccessTest {
 
     @BeforeEach
     void setUp() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getDoorById" -> DoorFixtures.door(DOOR_TYPE, 0);
+                    case "getVariables" -> Map.of(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS,
+                            VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS, 5));
+                    default -> null;
+                });
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
                 new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getPlayer" -> keepers.get((Short) args[0]);
-            case "getLevelData" -> Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
-                    (kwd, kwdMethod, kwdArgs) -> Map.of(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS,
-                            VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS, 5)));
+            case "getLevelData" -> kwdFile;
             default -> throw new AssertionError(method.getName());
         });
         Terrain floor = TerrainFixtures.terrain((short) 0, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
