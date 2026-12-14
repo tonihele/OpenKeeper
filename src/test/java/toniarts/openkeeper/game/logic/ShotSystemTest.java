@@ -75,6 +75,7 @@ class ShotSystemTest {
     private final List<Object[]> effects = new ArrayList<>();
     private final List<EntityId> areaDamages = new ArrayList<>();
     private final List<Object[]> childShots = new ArrayList<>();
+    private final List<Object[]> moments = new ArrayList<>();
     private ShotSystem shotSystem;
 
     @BeforeEach
@@ -95,6 +96,10 @@ class ShotSystemTest {
                     }
                     if (method.getName().equals("fly")) {
                         turns.add(positionOf((EntityId) args[0]).clone());
+                        return null;
+                    }
+                    if (method.getName().equals("processAt")) {
+                        moments.add(args);
                         return null;
                     }
                     if (method.getName().equals("damageArea")) {
@@ -273,6 +278,31 @@ class ShotSystemTest {
         shotSystem.processTick(0.25f);
 
         assertNull(positionOf(shot));
+    }
+
+    @Test
+    void shotThatHitsAWallRunsItsHitSolidProcess() {
+        solidTiles.add(new Point(2, 1));
+        EntityId shot = createShot(new Vector3f(1, 1.3f, 1), new Vector3f(0.9f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(1, moments.size());
+        assertEquals(shot, moments.get(0)[0]);
+        assertEquals(Shot.ShotProcessFlag.HIT_SOLID, moments.get(0)[1]);
+        assertTrue(((Vector3f) moments.get(0)[2]).x < 2);
+    }
+
+    @Test
+    void shotThatDiesRunsItsAtEndProcess() {
+        EntityId shot = createShot(new Vector3f(1, 1.3f, 1), new Vector3f(0, 0, 0), 0);
+        entityData.setComponent(shot, new ShotFlight(entityData.getComponent(shot, ShotFlight.class), 0));
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(1, moments.size());
+        assertEquals(shot, moments.get(0)[0]);
+        assertEquals(Shot.ShotProcessFlag.AT_END, moments.get(0)[1]);
     }
 
     @Test

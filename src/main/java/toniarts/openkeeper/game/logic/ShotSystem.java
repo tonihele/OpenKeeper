@@ -131,6 +131,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
         if (move.hitWall()) {
             triggerEffect(shot.getHitSolidEffectId(), move.position());
             createChildShot(entity.getId(), shot.getHitSolidShotId(), move.position());
+            shotsController.processAt(entity.getId(), Shot.ShotProcessFlag.HIT_SOLID, move.position());
             if (shot.getFlags().contains(Shot.ShotFlag.DIE_WHEN_HIT_SOLID)) {
                 entityData.removeEntity(entity.getId());
                 return;
@@ -143,6 +144,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
         if (health < 1) {
             triggerEffect(shot.getDeathEffectId(), move.position());
             createChildShot(entity.getId(), shot.getDeathShotId(), move.position());
+            shotsController.processAt(entity.getId(), Shot.ShotProcessFlag.AT_END, move.position());
             entityData.removeEntity(entity.getId());
             return;
         }
