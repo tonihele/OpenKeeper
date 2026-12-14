@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.controller;
 
 import com.simsilica.es.EntityData;
 import com.simsilica.es.base.DefaultEntityData;
+import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -28,8 +29,11 @@ import toniarts.openkeeper.game.map.FakeMapInformation;
 import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -39,8 +43,13 @@ class KeeperSpellCastValidatorTest {
 
     private static final short PLAYER_ID = 3;
     private static final short ENEMY_ID = 4;
+    private static final short ALLY_ID = 5;
+    private static final short PORTAL_TERRAIN_ID = 20;
 
     private final EntityData entityData = new DefaultEntityData();
+    private final Room portal = RoomFixtures.room((short) 3, 0);
+    private final IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+            (proxy, method, args) -> method.getName().equals("getRoomByTerrain") && (short) args[0] == PORTAL_TERRAIN_ID ? portal : null);
     private final FakeMapInformation mapInformation = new FakeMapInformation(new FakeMapData(4, 4), Map.of());
     private final Creature creature = CreatureFlagFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class));
     private final KeeperSpell thunderbolt = ShotFixtures.keeperSpell(KeeperSpell.CastRule.OWN_LAND, KeeperSpell.TargetRule.ENEMY_CREATURES, 6000);
@@ -113,11 +122,69 @@ class KeeperSpellCastValidatorTest {
 
     @Test
     void spellWithoutTargetCannotBeCastOnCreatures() {
-        assertFalse(KeeperSpellCastValidator.isValidCast(chicken, mapInformation, ownTile, player, null, null, false, 0));
+        assertFalse(KeeperSpellCastValidator.isValidCast(chicken, kwdFile, mapInformation, ownTile, player, null, null, false, 0));
+    }
+
+    @Test
+    void ownLandSpellCanBeCastOnAnAllysLandButNotOnNeutralLand() {
+        KeeperSpell createGold = ShotFixtures.keeperSpell(KeeperSpell.CastRule.OWN_LAND, KeeperSpell.TargetRule.LAND, 0);
+        player.createAlliance(ALLY_ID);
+
+        assertTrue(isValidCastOnGround(createGold, 1, 1));
+        ownTile.ownerId = ALLY_ID;
+        assertTrue(isValidCastOnGround(createGold, 1, 1));
+        ownTile.ownerId = ENEMY_ID;
+        assertFalse(isValidCastOnGround(createGold, 1, 1));
+        ownTile.ownerId = Player.NEUTRAL_PLAYER_ID;
+        assertFalse(isValidCastOnGround(createGold, 1, 1));
+    }
+
+    @Test
+    void ownAndNeutralLandSpellCanBeCastOnOwnAndNeutralLand() {
+        KeeperSpell spell = ShotFixtures.keeperSpell(KeeperSpell.CastRule.OWN_AND_NEUTRAL_LAND, KeeperSpell.TargetRule.LAND, 0);
+
+        assertTrue(isValidCastOnGround(spell, 1, 1));
+        ownTile.ownerId = Player.NEUTRAL_PLAYER_ID;
+        assertTrue(isValidCastOnGround(spell, 1, 1));
+        ownTile.ownerId = ENEMY_ID;
+        assertFalse(isValidCastOnGround(spell, 1, 1));
+    }
+
+    @Test
+    void groundSpellCannotBeCastInsideAPortal() {
+        KeeperSpell createImp = ShotFixtures.keeperSpell(KeeperSpell.CastRule.OWN_LAND, KeeperSpell.TargetRule.LAND, 0);
+        portal(PLAYER_ID);
+
+        assertFalse(isValidCastOnGround(createImp, 1, 1));
+        assertTrue(isValidCastOnGround(createImp, 0, 1));
+    }
+
+    @Test
+    void spellAimedAtTheGroundAnywhereIsKeptOutOfOwnPortalOnly() {
+        KeeperSpell sightOfEvil = ShotFixtures.keeperSpell(KeeperSpell.CastRule.ANYWHERE, KeeperSpell.TargetRule.LAND, 0);
+        portal(PLAYER_ID);
+        assertFalse(isValidCastOnGround(sightOfEvil, 1, 1));
+
+        portal(ENEMY_ID);
+        assertTrue(isValidCastOnGround(sightOfEvil, 1, 1));
+    }
+
+    private void portal(short ownerId) {
+        for (int x = 0; x < 3; x++) {
+            for (int y = 0; y < 3; y++) {
+                FakeMapTile tile = mapInformation.getMapData().getTile(x, y);
+                tile.terrainId = PORTAL_TERRAIN_ID;
+                tile.ownerId = ownerId;
+            }
+        }
+    }
+
+    private boolean isValidCastOnGround(KeeperSpell keeperSpell, int x, int y) {
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(x, y), player, null, null, false, 0);
     }
 
     private boolean isValidCast(KeeperSpell keeperSpell, Creature target, short owner, boolean isChicken) {
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, mapInformation, ownTile, player, target, owner, isChicken, keeperSpell.getManaCost());
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, ownTile, player, target, owner, isChicken, keeperSpell.getManaCost());
     }
 
 }
