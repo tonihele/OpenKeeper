@@ -173,6 +173,24 @@ class PlayerCameraTest {
         assertEquals(List.of(glide), removed);
     }
 
+    @Test
+    void skippingAGlideFinishesItOnTheNextTick() throws ReflectiveOperationException {
+
+        // DK II (0x44A270 with 1): the glide ends 1 ms from now, it is not cut off on the spot
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLookAt(10f, 10f);
+        List<IControl> removed = new ArrayList<>();
+        PlayerCameraControl glide = glide(playerCamera, new Vector3f(10f, 0, 40f), removed);
+        glide.update(0.1f);
+        assertTrue(removed.isEmpty());
+
+        glide.finish();
+        glide.update(0.002f);
+
+        assertEquals(40f, playerCamera.getLookAt().z, 1e-3f);
+        assertEquals(List.of(glide), removed);
+    }
+
     private static PlayerCameraControl glide(PlayerCamera playerCamera, Vector3f to, List<IControl> removed) {
         PlayerCameraControl glide = new PlayerCameraControl(playerCamera, to);
         glide.setParent((IContainer) Proxy.newProxyInstance(PlayerCameraTest.class.getClassLoader(), new Class<?>[]{IContainer.class},
