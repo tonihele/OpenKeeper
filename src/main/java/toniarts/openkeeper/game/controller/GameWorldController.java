@@ -1589,7 +1589,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // Add position
         // Maybe in the future the physics deal with this and we just need to detect that we are airborne
-        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.DROP_HEIGHT), coordinates.y);
+        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.HAND_DROP_HEIGHT), coordinates.y);
         if (devicePosition != null) {
 
             // The victim is on the device and faces the way the device does
