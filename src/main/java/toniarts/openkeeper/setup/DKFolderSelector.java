@@ -16,15 +16,15 @@
  */
 package toniarts.openkeeper.setup;
 
+import toniarts.openkeeper.Main;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
+import toniarts.openkeeper.utils.PathUtils;
+
+import javax.swing.*;
 import java.awt.event.WindowEvent;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.Arrays;
-import javax.swing.ImageIcon;
-import javax.swing.JFileChooser;
-import toniarts.openkeeper.Main;
-import toniarts.openkeeper.tools.convert.AssetsConverter;
-import toniarts.openkeeper.utils.PathUtils;
 
 /**
  *
@@ -162,7 +162,7 @@ public abstract class DKFolderSelector extends javax.swing.JFrame {
     }//GEN-LAST:event_exitButtonActionPerformed
 
     private void continueButtonActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_continueButtonActionPerformed
-        Main.getSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTexturesCheckBox.isSelected());
+        Main.getApplicationSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTexturesCheckBox.isSelected());
         continueOk(fc.getSelectedFile().getPath());
         dispatchEvent(new WindowEvent(this, WindowEvent.WINDOW_CLOSING));
         dispose();

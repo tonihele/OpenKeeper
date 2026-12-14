@@ -648,7 +648,9 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void update(ICreatureController entity) {
-
+            if (entity.isStateTimeExceeded()) {
+                entity.getStateMachine().changeState(GETTING_UP);
+            }
         }
 
         @Override
