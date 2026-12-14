@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.utils;
+package toniarts.openkeeper.utils.display;
 
 import com.jme3.system.AppSettings;
 import java.util.Collection;
