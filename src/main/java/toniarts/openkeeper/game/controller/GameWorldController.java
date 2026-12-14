@@ -1172,8 +1172,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 makeSafe(playerId);
             case ObjectsController.OBJECT_SPECIAL_DESTROY_WALLS_ID ->
                 destroyEnemyWalls(playerId);
-            case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID ->
-                addGoldRoomByRoom(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
+            case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID -> {
+
+                // Like DK II (0x4A4710), what the gold rooms can't hold is left as loose gold where the special was
+                int goldLeft = addGoldRoomByRoom(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
+                if (goldLeft > 0) {
+                    dropLooseGold(WorldUtils.vectorToPoint(position.position), WorldUtils.vector3fToVector2f(position.position), goldLeft);
+                }
+            }
             case ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID ->
                 playerControllers.get(playerId).getManaControl().addMana((int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_MANA_AMOUNT).getValue());
             case ObjectsController.OBJECT_SPECIAL_STUN_IMPS_ID ->
@@ -1188,6 +1194,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 creaturesController.healCreatures(playerId);
             case ObjectsController.OBJECT_SPECIAL_LOCATE_HIDDEN_LAND_ID ->
                 notifyOnSpecialActivated(playerId, objectId);
+            case ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID -> {
+
+                // It is used on a creature, so it goes to the hand and works when dropped on one
+                return false;
+            }
             default -> {
                 logger.log(Level.WARNING, "Unknown special, objectId: {0}", objectId);
                 return false;
@@ -1462,6 +1473,18 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
                     // Like in DK II, a chicken dropped on a creature that eats chickens is eaten by it, whoever owns it
                     creaturesController.createController(dropOnEntity).eat(objectsController.createController(entity));
+                } else if (dropOnCreature != null && objectComponent != null
+                        && objectComponent.objectId == ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID) {
+
+                    // Like in DK II (0x4A4D80), the Kill Creatures special takes all the health of a creature
+                    // that is not the user's. It is used up either way (0x513760)
+                    Owner owner = entityData.getComponent(dropOnEntity, Owner.class);
+                    Health health = entityData.getComponent(dropOnEntity, Health.class);
+                    if (owner != null && owner.ownerId != playerId && health != null) {
+                        gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
+                        creaturesController.createController(dropOnEntity).setDamage(health.health);
+                    }
+                    entityData.removeEntity(entity);
                 } else {
                     Vector3f pos = new Vector3f(coordinates.x, 1, coordinates.y);
                     entityData.setComponent(entity, new Position(0, pos));
@@ -1847,7 +1870,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             CreatureAi creatureAi = entityData.getComponent(target, CreatureAi.class);
             targetChicken = creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
         }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, manaCost)
+        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, manaCost)
                 || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
             return;
         }
@@ -1903,9 +1926,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        // Validate
-        if (DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, door, player.getGold())
-                != DoorPlacementValidator.Failure.NONE) {
+        // Validate. Like DK II (0x4C33B0), a keeper without the gold for it is told so
+        DoorPlacementValidator.Failure failure = DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
+                playerId, door, player.getGold());
+        if (failure == DoorPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
+            gameEventService.emitToPlayer(GameEventType.NOT_ENOUGH_GOLD, playerId);
+        }
+        if (failure != DoorPlacementValidator.Failure.NONE) {
             return;
         }
 
@@ -1955,8 +1982,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Validate
         boolean hasWorkshop = playerControllers.get(playerId).getRoomControl()
                 .getTypeCount(kwdFile.getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0;
-        if (TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, trap, hasWorkshop,
-                player.getGold()) != TrapPlacementValidator.Failure.NONE) {
+        TrapPlacementValidator.Failure failure = TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
+                playerId, trap, hasWorkshop, player.getGold());
+
+        // Like DK II (0x4C3860), a keeper without the gold for it is told so
+        if (failure == TrapPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
+            gameEventService.emitToPlayer(GameEventType.NOT_ENOUGH_GOLD, playerId);
+        }
+        if (failure != TrapPlacementValidator.Failure.NONE) {
             return;
         }
 

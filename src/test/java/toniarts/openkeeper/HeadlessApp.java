@@ -77,8 +77,11 @@ public final class HeadlessApp implements AutoCloseable {
             Constructor<Main> constructor = Main.class.getDeclaredConstructor();
             constructor.setAccessible(true);
             app = constructor.newInstance();
+            // The size is a part of the setup, the defaults of the settings change with jME
+            AppSettings settings = new AppSettings(true);
+            settings.setResolution(WIDTH, HEIGHT);
             JmeContext context = proxy(JmeContext.class, (method, args) -> switch (method.getName()) {
-                case "getSettings" -> new AppSettings(true);
+                case "getSettings" -> settings;
                 case "isCreated", "isRenderable" -> false;
                 default -> defaultValue(method.getReturnType());
             });
@@ -338,6 +341,10 @@ public final class HeadlessApp implements AutoCloseable {
                 if (method.getName().equals("getHeight")) {
                     return type == RenderDevice.class ? HEIGHT : 64;
                 }
+            }
+            if (method.getReturnType() == java.util.EnumMap.class && method.getName().equals("getLimits")) {
+                // jME 3.10: the RenderManager reads the limits of the renderer when it is created
+                return new java.util.EnumMap<>(com.jme3.renderer.Limits.class);
             }
             if (method.getReturnType().isInterface()) {
                 return stub(method.getReturnType());
