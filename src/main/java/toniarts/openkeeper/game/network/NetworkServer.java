@@ -77,6 +77,7 @@ import toniarts.openkeeper.game.component.DungeonHeart;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Food;
+import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.Frozen;
@@ -287,6 +288,7 @@ public final class NetworkServer {
             Serializer.registerClass(Fearless.class, new FieldSerializer());
             Serializer.registerClass(FollowTarget.class, new FieldSerializer());
             Serializer.registerClass(Food.class, new FieldSerializer());
+            Serializer.registerClass(FoodHunt.class, new FieldSerializer());
             Serializer.registerClass(GamblingAfterPay.class, new FieldSerializer());
             Serializer.registerClass(GamblingFearless.class, new FieldSerializer());
             Serializer.registerClass(Frozen.class, new FieldSerializer());

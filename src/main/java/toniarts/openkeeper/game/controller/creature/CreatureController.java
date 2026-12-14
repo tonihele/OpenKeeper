@@ -55,6 +55,8 @@ import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.FollowTarget;
+import toniarts.openkeeper.game.component.Food;
+import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
@@ -693,18 +695,36 @@ public final class CreatureController extends EntityController implements ICreat
      * one, it takes the first of the four tiles next to it that is in the cage
      * with it and walks there. Another one in ten goes to an animation DK II
      * plays two to four times, which is not built: OpenKeeper's prisoners show
-     * that animation all the time they stand
+     * that animation all the time they stand.
+     * <br>
+     * A hungry prisoner goes after food instead of moving on, no more often
+     * than a free creature tries to eat (0x4731F0), and so does every
+     * prisoner when food is dropped into the cage. A prisoner after food
+     * walks to the nearest food in the Prison (0x473550) and eats it when it
+     * stands on its tile: one chicken fills a prisoner, gives it the health a
+     * chicken gives and takes its anger about food away (0x473750). Then it
+     * goes for the next one, and when no food is left it gets its anger for
+     * having no food and is idle again
      */
     @Override
     public void idleInPrison() {
+        Point tile = getCreatureCoordinates();
+        IRoomController prison = mapController.getRoomControllerByCoordinates(tile);
+        if (prison == null) {
+            return;
+        }
+        if (entityData.getComponent(entityId, FoodHunt.class) != null) {
+            huntFoodInPrison(prison, tile);
+            return;
+        }
+
         int roll = Utils.getRandom().nextInt(100);
         if (roll < PRISONER_ANIMATION_ROLL || roll >= PRISONER_MOVE_ROLL) {
             return;
         }
-
-        Point tile = getCreatureCoordinates();
-        IRoomController prison = mapController.getRoomControllerByCoordinates(tile);
-        if (prison == null) {
+        if (isHungry() && startEatAttempt()) {
+            entityData.setComponent(entityId, new FoodHunt());
+            huntFoodInPrison(prison, tile);
             return;
         }
         int first = Utils.getRandom().nextInt(NEIGHBOUR_TILES.length);
@@ -716,6 +736,49 @@ public final class CreatureController extends EntityController implements ICreat
                 return;
             }
         }
+    }
+
+    private void huntFoodInPrison(IRoomController prison, Point tile) {
+        CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+        EntityId food = getFood(tile);
+        if (food != null) {
+            entityPositionLookup.getEntityController(food).remove();
+            entityData.setComponent(entityId, new CreatureHunger(gameTimer.getGameTime(), 0));
+            setDamage(-creature.getAttributes().getHpFromChicken());
+            if (mood != null) {
+                entityData.setComponent(entityId, mood.clear(CreatureMood.REASON_NO_FOOD));
+            }
+            return;
+        }
+
+        Point nearest = null;
+        int nearestDistance = Integer.MAX_VALUE;
+        for (Point p : prison.getRoomInstance().getCoordinates()) {
+            int distance = (p.x - tile.x) * (p.x - tile.x) + (p.y - tile.y) * (p.y - tile.y);
+            if (distance < nearestDistance && getFood(p) != null) {
+                nearest = p;
+                nearestDistance = distance;
+            }
+        }
+        if (nearest != null && !createNavigation(tile, nearest, null)) {
+            return;
+        }
+
+        // No food left, or no way to it
+        entityData.removeComponent(entityId, FoodHunt.class);
+        if (nearest == null && mood != null) {
+            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_NO_FOOD,
+                    CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoFood())));
+        }
+    }
+
+    private EntityId getFood(Point tile) {
+        for (EntityId thing : entityPositionLookup.getEntitiesInLocation(tile)) {
+            if (entityData.getComponent(thing, Food.class) != null) {
+                return thing;
+            }
+        }
+        return null;
     }
 
     @Override
@@ -3591,6 +3654,10 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean goToEat() {
+        return startEatAttempt() && taskManager.assignEatTask(this);
+    }
+
+    private boolean startEatAttempt() {
         double gameTime = gameTimer.getGameTime();
         CreatureHunger hunger = entityData.getComponent(entityId, CreatureHunger.class);
         if (hunger == null || gameTime - hunger.lastEatAttemptTime
@@ -3601,7 +3668,7 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureHunger updated = new CreatureHunger(hunger.lastEatTime, hunger.amountNeeded);
         updated.lastEatAttemptTime = gameTime;
         entityData.setComponent(entityId, updated);
-        return taskManager.assignEatTask(this);
+        return true;
     }
 
     @Override
