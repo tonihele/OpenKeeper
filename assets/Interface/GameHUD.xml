@@ -35,6 +35,7 @@
     </style>
     <!-- custom effects -->
     <registerEffect name="simpleHintEx" class="toniarts.openkeeper.gui.nifty.effect.SimpleHintEx" />
+    <registerEffect name="menuIconHighlight" class="toniarts.openkeeper.gui.nifty.effect.MenuIconHighlightEffect" />
     <registerEffect name="horizontalAutoScroll" class="toniarts.openkeeper.gui.nifty.effect.HorizontalAutoScroll" />
     <registerEffect name="engineSound" class="toniarts.openkeeper.gui.nifty.effect.EngineSoundEffect" />
     <registerEffect name="messageArrival" class="toniarts.openkeeper.gui.nifty.effect.MessageArrivalEffect" />
