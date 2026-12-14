@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.data.ResearchableType;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
@@ -61,6 +62,7 @@ class ArmTrapTaskTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<EntityId> armed = new ArrayList<>();
+    private final List<Object[]> events = new ArrayList<>();
     private final List<EntityId> takenFromStorage = new ArrayList<>();
     private final List<Task> queued = new ArrayList<>();
     private EntityId blueprint;
@@ -112,6 +114,11 @@ class ArmTrapTaskTest {
 
         assertEquals(List.of(blueprint), armed);
         assertNull(entityData.getComponent(crate, Crate.class));
+
+        // Like DK II, the worker makes the sound
+        assertEquals(1, events.size());
+        assertEquals(GameEventType.CREATURE_ARM_TRAP, events.get(0)[0]);
+        assertEquals(BLUEPRINT_TILE, events.get(0)[1]);
         assertTrue(assigned.isRemovable());
         assertTrue(task.isRemovable());
     }
@@ -159,12 +166,18 @@ class ArmTrapTaskTest {
     }
 
     @Test
+    void impInTheKeepersHandKeepsItsJob() {
+        assertFalse(task.makeRoomFor(creature(entityData.createEntity())));
+        assertEquals(1, task.getAssigneeCount());
+    }
+
+    @Test
     void soldBlueprintEndsTheTask() {
         task.executeTask(imp, 0);
 
         entityData.removeEntity(blueprint);
 
-        assertFalse(assigned.isValid(imp));
+        assertTrue(assigned.isValid(imp));
         assertTrue(task.isRemovable());
         assertFalse(task.isValid(imp));
     }
@@ -179,6 +192,7 @@ class ArmTrapTaskTest {
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getEntityId" -> entityId;
+            case "getPosition" -> null; // In the keeper's hand
             case "setAssignedTask" -> {
 
                 // As the creature does, the task it had lets go of it
@@ -188,6 +202,7 @@ class ArmTrapTaskTest {
                 assigned = (Task) args[0];
                 yield null;
             }
+            case "fireEvent" -> events.add(args);
             case "hashCode" -> System.identityHashCode(proxy);
             case "equals" -> proxy == args[0];
             default -> throw new UnsupportedOperationException(method.getName());
