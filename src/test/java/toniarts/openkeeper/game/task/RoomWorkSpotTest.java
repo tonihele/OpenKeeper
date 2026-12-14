@@ -212,6 +212,8 @@ class RoomWorkSpotTest {
                 true;
             case "isFullCapacity" ->
                 false;
+            case "getFloorFurniture", "getWallFurniture" ->
+                java.util.Set.of();
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->

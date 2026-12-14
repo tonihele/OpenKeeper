@@ -78,7 +78,7 @@ class ManufactureTest {
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, null, null, manufactureControl, null);
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, null, null, manufactureControl, null, false);
         task.assign(creature, false);
 
         for (int tick = 1; tick <= ticks; tick++) {
@@ -110,7 +110,7 @@ class ManufactureTest {
         PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
                 trap.getManufCrateObjectId()));
-        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null);
+        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, false);
     }
 
     @Test
@@ -145,7 +145,7 @@ class ManufactureTest {
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController);
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController, false);
 
         // Not removed, the objects controller would be asked for the crate's controller
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
@@ -199,7 +199,7 @@ class ManufactureTest {
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, room[0], null, manufactureControl, objectsController);
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, room[0], null, manufactureControl, objectsController, false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
 

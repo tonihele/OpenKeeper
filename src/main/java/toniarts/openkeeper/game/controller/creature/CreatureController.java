@@ -86,6 +86,7 @@ import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
+import toniarts.openkeeper.game.component.WorkstationUse;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
@@ -649,6 +650,9 @@ public final class CreatureController extends EntityController implements ICreat
 
             // The blow at a Training Dummy belongs to the task, so the next Train task can swing again
             entityData.removeComponent(entityId, TrainingBlow.class);
+
+            // The place at the Workshop furniture is free for the next creature
+            entityData.removeComponent(entityId, WorkstationUse.class);
         }
     }
 
