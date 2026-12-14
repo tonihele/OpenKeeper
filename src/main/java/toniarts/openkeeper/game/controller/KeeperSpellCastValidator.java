@@ -141,7 +141,11 @@ public final class KeeperSpellCastValidator {
                 }
             }
             case OWN_CREATURES -> {
-                if (creature == null || owner == null || owner != playerId) {
+
+                // A prisoner, a torture victim or a pit fighter is in the room owner's control, so this counts
+                // the enemies held in our rooms and not our own held in theirs. Never the Horned Reaper (0x517800)
+                if (creature == null || owner == null || owner != playerId
+                        || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
                     return false;
                 }
             }

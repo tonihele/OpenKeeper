@@ -112,6 +112,15 @@ class KeeperSpellCastValidatorTest {
     }
 
     @Test
+    void ownCreatureSpellCannotBeCastOnTheHornedReaper() {
+        KeeperSpell heal = ShotFixtures.keeperSpell(KeeperSpell.CastRule.ANY_LAND, KeeperSpell.TargetRule.OWN_CREATURES, 0);
+        Creature reaper = CreatureFlagFixtures.creature((short) 2, EnumSet.of(Creature.CreatureFlag.IS_HORNY));
+
+        assertTrue(isValidCast(heal, creature, PLAYER_ID, false));
+        assertFalse(isValidCast(heal, reaper, PLAYER_ID, false));
+    }
+
+    @Test
     void spellWithoutTargetCannotBeCastOnCreatures() {
         assertFalse(KeeperSpellCastValidator.isValidCast(chicken, mapInformation, ownTile, player, null, null, false, 0));
     }
