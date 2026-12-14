@@ -60,6 +60,8 @@ public final class PlayerCamera {
     private float toHeight;
     private float fromFocusHeight;
     private float toFocusHeight;
+    private static final float ZOOM_IN_RATIO = 242f / 256f;
+    private static final float ZOOM_OUT_RATIO = 270f / 256f;
 
     public PlayerCamera(Camera cam, Thing.Camera presets) {
         this.cam = cam;
@@ -109,6 +111,15 @@ public final class PlayerCamera {
         transitionDuration = seconds;
         transitioning = true;
         update(0f);
+    }
+
+    /**
+     * Is a camera mode blend (see {@link #switchTo}) still running
+     *
+     * @return true while blending
+     */
+    public boolean isBlending() {
+        return transitioning;
     }
 
     /**
@@ -215,6 +226,18 @@ public final class PlayerCamera {
         cam.setFrame(location, rotation);
     }
 
+    /**
+     * DK II scales the zoom by a fixed ratio per step, the size of the input does
+     * not matter (DKII.EXE 0x4422B0). Zero takes the shrink branch.
+     *
+     * @param distance current distance to the look at point
+     * @param input negative zooms out, otherwise in
+     * @return how far to move towards the look at point, negative moves away
+     */
+    static float zoomStep(float distance, float input) {
+        return distance - distance * (input >= 0 ? ZOOM_IN_RATIO : ZOOM_OUT_RATIO);
+    }
+
     protected void zoom(float value) {
         if (presets.getFlags().contains(Thing.Camera.CameraFlag.DISABLE_ZOOM)) {
             return;
@@ -230,6 +253,7 @@ public final class PlayerCamera {
         float minDistance = Math.max(0f, (presets.getZoomValueMin() - focusHeight) / cosTilt);
         float maxDistance = Math.max(minDistance, (presets.getZoomValueMax() - focusHeight) / cosTilt);
         float distance = getLookAt().subtract(pos).length();
+        value = zoomStep(distance, value);
         float requested = value;
         if (value > 0) {
             value = Math.min(value, distance - minDistance);

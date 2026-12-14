@@ -192,7 +192,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
         taskManager = new TaskManager(entityData, gameWorldController, gameWorldController.getMapController(),
                 gameWorldController.getObjectsController(), gameWorldController.getCreaturesController(),
-                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings);
+                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings, gameTimer);
 
         // The hero parties of a loaded game, before the party triggers take them
         if (saveGame != null) {
