@@ -135,7 +135,7 @@ class CreaturePlayerLookupTest {
         return (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" -> (short) args[0] == SKELETON_ID
-                    ? ShotFixtures.creature(SKELETON_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.of(Creature.CreatureFlag3.UNK_4))
+                    ? ShotFixtures.creature(SKELETON_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.of(Creature.CreatureFlag3.IS_IMMUNE_TO_ANGER))
                     : null;
             default -> List.of();
         });

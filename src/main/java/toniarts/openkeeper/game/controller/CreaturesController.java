@@ -943,7 +943,7 @@ public final class CreaturesController implements ICreaturesController {
             entityData.setComponent(entityId, new AngrySpecialTimer(ANGRY_SPECIAL_TICKS));
             CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
             Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
-            if (creature != null && creature.getFlags3().contains(Creature.CreatureFlag3.UNK_4)) {
+            if (creature != null && creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_ANGER)) {
                 continue;
             }
             entityData.setComponent(entityId, new CreatureMood(CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER,
