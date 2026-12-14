@@ -1089,6 +1089,13 @@ public final class PlayerScreenController implements IPlayerScreenController {
         hud.layoutLayers();
     }
 
+    /** Right-click camera navigation uses only the replicated client rooms. */
+    public void cycleRoom(String roomId) {
+        if (state != null) {
+            state.cycleRoom(Short.parseShort(roomId));
+        }
+    }
+
     public void setPause(boolean paused) {
         // skipcq: JAVA-W1062
         nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
@@ -1314,6 +1321,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
         hud.findNiftyControl("gold", Label.class).setText(Integer.toString(gold));
         updateRoomAffordability(gold);
+        if (state != null) {
+            updateWorkshopAvailability();
+        }
     }
 
     /**
@@ -1535,26 +1545,30 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Tints the trap and door icons while the player has no Workshop to
-     * manufacture them in, as DKII.EXE does (0x412FC0, colour 0x808080)
+     * Tints the trap and door icons as DKII.EXE does (0x412FC0): 0x808080
+     * while the player has no Workshop to manufacture them in, and 0x646464
+     * while it doesn't have the gold a blueprint takes (door +0x8F, trap
+     * +0x92). The Workshop tint is set last, so it wins when both apply.
      */
     private void updateWorkshopAvailability() {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-        boolean workshopAvailable = state.hasWorkshop();
+        boolean hasWorkshop = state.hasWorkshop();
+        int gold = state.getPlayer().getGold();
         CustomTabGroupControl tabs = hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class);
         CustomTabControl workshop = hud.findNiftyControl("tab-workshop", CustomTabControl.class);
         if (tabs != null && workshop != null) {
-            tabs.setTabDimmed(workshop, !workshopAvailable);
+            tabs.setTabDimmed(workshop, !hasWorkshop);
         }
-        String tint = workshopAvailable ? null : "workshopless";
         for (ResearchableEntity door : state.getAvailableDoors()) {
             if (door.isDiscovered()) {
-                updateWorkshopIcon(hud.findElementById("door_" + state.getKwdFile().getDoorById(door.getId()).getDoorId()), tint);
+                Door data = state.getKwdFile().getDoorById(door.getId());
+                updateWorkshopIcon(hud.findElementById("door_" + data.getDoorId()), getWorkshopTint(hasWorkshop, data.getGoldCost() > gold));
             }
         }
         for (ResearchableEntity trap : state.getAvailableTraps()) {
             if (trap.isDiscovered()) {
-                updateWorkshopIcon(hud.findElementById("trap_" + state.getKwdFile().getTrapById(trap.getId()).getTrapId()), tint);
+                Trap data = state.getKwdFile().getTrapById(trap.getId());
+                updateWorkshopIcon(hud.findElementById("trap_" + data.getTrapId()), getWorkshopTint(hasWorkshop, data.getGoldCost() > gold));
             }
         }
     }
@@ -1648,6 +1662,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private static String formatPlayerStat(int value) {
         return value < 1000 ? Integer.toString(value) : value / 1000 + "K";
+    }
+
+    private static String getWorkshopTint(boolean hasWorkshop, boolean unaffordable) {
+        return !hasWorkshop ? "workshopless" : unaffordable ? "unaffordable" : null;
     }
 
     private void updateWorkshopIcon(Element icon, String tint) {
@@ -1938,8 +1956,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
             String tip = roomIconTextParser.parseText(Utils.getMainTextResourceBundle().getString(Integer.toString(room.getGeneralDescriptionStringId())), room);
             String hint = roomIconTextParser.parseText(Utils.getMainTextResourceBundle().getString("1783"), room);
 
-            return createIcon(room.getRoomId(), "room", room.getGuiIcon(), tip,
+            ControlBuilder icon = createIcon(room.getRoomId(), "room", room.getGuiIcon(), tip,
                     hint, true, false);
+            icon.interactOnSecondaryClick("cycleRoom(" + room.getRoomId() + ")");
+            return icon;
         }
 
         return createIcon(room.getId(),
