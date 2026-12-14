@@ -47,6 +47,7 @@ import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.ObjectViewState;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.ShotViewState;
@@ -1215,6 +1216,11 @@ public class PlayerEntityViewState extends AbstractAppState {
             logger.log(Level.TRACE, "CreatureModelContainer.addObject({0})", e);
             Spatial result = createCreatureModel(e);
             updateObject(result, e);
+            // A creature placed at the start of the level has its state from time 0, which stays silent
+            CreatureViewState view = e.get(CreatureViewState.class);
+            Owner owner = entityData.getComponent(e.getId(), Owner.class);
+            ThingSounds.playArrival(kwdFile.getCreature(view.creatureId), owner != null && owner.ownerId == playerId,
+                    (long) (view.stateStartTime * kwdFile.getGameLevel().getTicksPerSec()), result.getWorldTranslation());
             return result;
         }
 
