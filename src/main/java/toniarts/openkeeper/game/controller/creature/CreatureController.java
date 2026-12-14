@@ -831,6 +831,12 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
+        // Then it gambles in the Casino (job 9)
+        if (taskManager.isTaskAvailable(this, Creature.JobType.DRINK) && taskManager.assignTask(this, Creature.JobType.DRINK)) {
+            workResult.accept(true);
+            return;
+        }
+
         workResult.accept(false);
     }
 
