@@ -306,6 +306,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
         CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
+        CheckBox systemMessages = screen.findNiftyControl("systemMessages", CheckBox.class);
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
         DisplayMode mdm = (DisplayMode) res.getSelection();
 
@@ -322,6 +323,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.setSetting(Settings.Setting.SSAO, ssao.isChecked());
         settings.getAppSettings().setGammaCorrection(gamma.isChecked());
         settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, unfinishedExtras.isChecked());
+        settings.setSetting(Settings.Setting.SYSTEM_MESSAGES, systemMessages.isChecked());
 
         // The asset conversion makes or deletes them at the next start
         Main.getSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
@@ -871,6 +873,10 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         // Unfinished extras
         CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
         unfinishedExtras.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
+
+        // System messages
+        CheckBox systemMessages = screen.findNiftyControl("systemMessages", CheckBox.class);
+        systemMessages.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.SYSTEM_MESSAGES));
 
         // Gamma correction
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);

@@ -25,6 +25,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.gui.nifty.message.SystemMessageControl;
 import toniarts.openkeeper.gui.nifty.message.SystemMessageTarget;
@@ -120,15 +121,11 @@ public final class SystemMessageState extends AbstractPauseAwareState {
      * @param stateManager the state manager to look the message state up from
      * @param type message type
      * @param text message text
-     * @return {@code true} if there was a message state to hand the message to
+     * @return {@code true} if there was a message state that took the message
      */
     public static boolean addMessageIfAttached(AppStateManager stateManager, MessageType type, String text) {
         SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
-        if (systemMessageState == null) {
-            return false;
-        }
-        systemMessageState.addMessage(type, text);
-        return true;
+        return systemMessageState != null && systemMessageState.addMessage(type, text);
     }
 
     /**
@@ -136,9 +133,10 @@ public final class SystemMessageState extends AbstractPauseAwareState {
      *
      * @param type message type
      * @param text message text
+     * @return {@code true} if the message is held
      */
-    public void addMessage(MessageType type, String text) {
-        addMessage(type, text, null);
+    public boolean addMessage(MessageType type, String text) {
+        return addMessage(type, text, null);
     }
 
     /**
@@ -149,9 +147,10 @@ public final class SystemMessageState extends AbstractPauseAwareState {
      * @param text message text
      * @param target what the message is about, or {@code null} if nothing in
      * particular
+     * @return {@code true} if the message is held
      */
-    public void addMessage(MessageType type, String text, SystemMessageTarget target) {
-        addMessage(type, text, target, MESSAGE_LIFETIME, MESSAGE_LIFETIME);
+    public boolean addMessage(MessageType type, String text, SystemMessageTarget target) {
+        return addMessage(type, text, target, MESSAGE_LIFETIME, MESSAGE_LIFETIME);
     }
 
     /**
@@ -165,10 +164,13 @@ public final class SystemMessageState extends AbstractPauseAwareState {
      * particular
      * @param seconds how long the message is held
      * @param tabSeconds how long the message shows its tab at most
+     * @return {@code true} if the message is held, not when the state is
+     * paused or the player has turned the system messages off in the options
      */
-    public void addMessage(MessageType type, String text, SystemMessageTarget target, float seconds, float tabSeconds) {
-        if (!this.isEnabled() || !isInitialized()) {
-            return;
+    public boolean addMessage(MessageType type, String text, SystemMessageTarget target, float seconds, float tabSeconds) {
+        if (!this.isEnabled() || !isInitialized()
+                || !Settings.getInstance().getBoolean(Settings.Setting.SYSTEM_MESSAGES)) {
+            return false;
         }
         HeldMessage message = new HeldMessage(type, text, target, seconds, tabSeconds);
         if (this.app != null) {
@@ -180,6 +182,7 @@ public final class SystemMessageState extends AbstractPauseAwareState {
         } else {
             heldMessages.add(message);
         }
+        return true;
     }
 
     private void showTab(HeldMessage message) {
