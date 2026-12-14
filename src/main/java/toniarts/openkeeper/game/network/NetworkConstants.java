@@ -36,6 +36,13 @@ public final class NetworkConstants {
     public final static byte LOBBY_CHANNEL = 0;
 
     /**
+     * How long the host waits for players that have not finished loading
+     * before it starts the game anyway. DKII.EXE 0x522FA0 keeps waiting while
+     * less than 0x3a99 ms have passed.
+     */
+    public final static long GAME_START_SYNC_TIMEOUT_MS = 15001;
+
+    /**
      * The game session calls go on the main TCP connection. They must arrive,
      * and in order: the default unreliable channel (-1) is UDP, where the
      * game could start before a player's load completed.
