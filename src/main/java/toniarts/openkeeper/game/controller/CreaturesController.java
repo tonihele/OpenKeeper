@@ -23,6 +23,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
+import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
@@ -104,6 +105,11 @@ import java.util.stream.Collectors;
 public final class CreaturesController implements ICreaturesController {
 
     private static final Logger logger = System.getLogger(CreaturesController.class.getName());
+
+    /**
+     * How many game ticks the anger of the Make Unhappy special lasts
+     */
+    private static final int ANGRY_SPECIAL_TICKS = 100;
 
     private final IKwdFile kwdFile;
     private final EntityData entityData;
@@ -933,6 +939,15 @@ public final class CreaturesController implements ICreaturesController {
     public void angerEnemyCreatures(short playerId) {
         for (EntityId entityId : entityData.findEntities(null, CreatureMood.class, Owner.class)) {
             if (entityData.getComponent(entityId, Owner.class).ownerId == playerId) {
+                continue;
+            }
+
+            // Like DK II, the anger lasts 100 ticks and leaves Skeletons and Jack alone. Their timer is set too
+            // (DKII.EXE 0x4A4C90, 0x48B870)
+            entityData.setComponent(entityId, new AngrySpecialTimer(ANGRY_SPECIAL_TICKS));
+            CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+            Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
+            if (creature != null && creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_ANGER)) {
                 continue;
             }
             entityData.setComponent(entityId, new CreatureMood(CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER,

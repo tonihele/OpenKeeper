@@ -200,7 +200,7 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /**
      * Maxes out every anger reason of every creature not owned by the given player, the "Make Unhappy"
-     * special
+     * special. After 100 game ticks all their anger is wiped. Skeletons and Jack are left alone
      *
      * @param playerId the player whose enemies' creatures should be angered
      */
