@@ -27,6 +27,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -111,6 +112,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             CreatureMood mood = entity.get(CreatureMood.class);
             CreatureSleep sleep = entity.get(CreatureSleep.class);
             Owner owner = entity.get(Owner.class);
+            mood = countDownAngrySpecial(entity, mood);
 
             // DKII only runs the anger reasons for keepers (player index above 2),
             // heroes and neutral creatures have no moods
@@ -177,6 +179,27 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
                 }
             }
         }
+    }
+
+    /**
+     * The anger of the Make Unhappy special runs out after its ticks, and DK
+     * II then wipes all six angers of the creature (DKII.EXE 0x488930,
+     * 0x486E20)
+     */
+    private CreatureMood countDownAngrySpecial(Entity entity, CreatureMood mood) {
+        AngrySpecialTimer timer = entityData.getComponent(entity.getId(), AngrySpecialTimer.class);
+        if (timer == null) {
+            return mood;
+        }
+        if (timer.ticksLeft > 1) {
+            entityData.setComponent(entity.getId(), new AngrySpecialTimer(timer.ticksLeft - 1));
+            return mood;
+        }
+
+        entityData.removeComponent(entity.getId(), AngrySpecialTimer.class);
+        CreatureMood calmMood = new CreatureMood();
+        entityData.setComponent(entity.getId(), calmMood);
+        return calmMood;
     }
 
     private void applyLairMoodRecovery(Entity entity, CreatureMood mood) {

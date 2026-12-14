@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -45,6 +46,7 @@ import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -111,6 +113,22 @@ public class CreatureMoodSystemTest {
         tick();
 
         assertEquals(0, entityData.getComponent(creature, CreatureMood.class).noLair);
+    }
+
+    @Test
+    public void makeUnhappyAngerIsWipedAfter100Ticks() {
+        EntityId creature = creature(Player.GOOD_PLAYER_ID);
+        int max = CreatureMood.MAX_ANGER;
+        entityData.setComponents(creature, new CreatureMood(max, max, max, max, max, max), new AngrySpecialTimer(100));
+
+        for (int i = 0; i < 99; i++) {
+            tick();
+        }
+        assertEquals(max, entityData.getComponent(creature, CreatureMood.class).getMaximum());
+
+        tick();
+        assertEquals(0, entityData.getComponent(creature, CreatureMood.class).getMaximum());
+        assertNull(entityData.getComponent(creature, AngrySpecialTimer.class));
     }
 
     private EntityId creature(short ownerId) {

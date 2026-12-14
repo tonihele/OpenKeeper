@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
@@ -423,6 +424,33 @@ class CreatureControllerTest {
     }
 
     @Test
+    void stunnedCreatureGetsUpAfterItsStunTime() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.getComponent(f.entity, CreatureComponent.class).stunDuration = .5f;
+            f.controller.getStateMachine().changeState(CreatureState.STUNNED);
+            f.controller.processTick(0);
+            f.tick();
+            f.tick();
+            assertEquals(CreatureState.STUNNED, f.state());
+            f.tick();
+            assertEquals(CreatureState.GETTING_UP, f.state());
+        }
+    }
+
+    @Test
+    void frozenCreatureStaysStunnedUntilItThaws() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new Frozen(0, 10));
+            f.controller.getStateMachine().changeState(CreatureState.STUNNED);
+            f.controller.processTick(0);
+            for (int i = 0; i < 8; i++) {
+                f.tick();
+            }
+            assertEquals(CreatureState.STUNNED, f.state());
+        }
+    }
+
+    @Test
     void rejectedTargetFallsBackToIdleWithoutRetryingRequest() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.bed, new Stored(f.data.createEntity(), ObjectType.LAIR));
@@ -697,6 +725,21 @@ class CreatureControllerTest {
             f.data.setComponent(f.entity, new CreatureMeleeAttack(0, 30, 1.2f, .3f));
             f.controller.shouldFleeOrAttack();
             assertEquals(CreatureState.FIGHT, f.state());
+        }
+    }
+
+    @Test
+    void dropsAnAttackTargetThatIsNoLongerOnTheMap() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 4, 3);
+            f.data.setComponent(f.entity, new AttackTarget(hero));
+
+            // Its keeper picks the enemy up
+            f.data.removeComponent(hero, Position.class);
+            f.sensed = Set.of();
+
+            assertNull(f.controller.getAttackTarget());
+            assertNull(f.data.getComponent(f.entity, AttackTarget.class));
         }
     }
 

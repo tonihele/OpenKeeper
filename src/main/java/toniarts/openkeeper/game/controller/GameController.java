@@ -143,7 +143,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         positionSystem = new PositionSystem(gameWorldController.getMapController(), entityData,
                 gameWorldController.getCreaturesController(), gameWorldController.getDoorsController(),
-                gameWorldController.getObjectsController());
+                gameWorldController.getObjectsController(), levelInfo);
         gameWorldController.setEntityPositionLookup(positionSystem);
         gameWorldController.setRoomAttackMessages(new RoomAttackMessages(entityData, playerService, gameTimer,
                 levelInfo.kwdFile.getGameLevel().getTicksPerSec()));
@@ -154,7 +154,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // Initialize tasks
         taskManager = new TaskManager(entityData, gameWorldController, gameWorldController.getMapController(),
                 gameWorldController.getObjectsController(), gameWorldController.getCreaturesController(),
-                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings);
+                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings, gameTimer);
 
         // The triggers
         controllers.add(new PartyTriggerLogicController(this, levelInfo, gameTimer,
