@@ -1188,6 +1188,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 creaturesController.healCreatures(playerId);
             case ObjectsController.OBJECT_SPECIAL_LOCATE_HIDDEN_LAND_ID ->
                 notifyOnSpecialActivated(playerId, objectId);
+            case ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID -> {
+
+                // It is used on a creature, so it goes to the hand and works when dropped on one
+                return false;
+            }
             default -> {
                 logger.log(Level.WARNING, "Unknown special, objectId: {0}", objectId);
                 return false;
@@ -1462,6 +1467,18 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
                     // Like in DK II, a chicken dropped on a creature that eats chickens is eaten by it, whoever owns it
                     creaturesController.createController(dropOnEntity).eat(objectsController.createController(entity));
+                } else if (dropOnCreature != null && objectComponent != null
+                        && objectComponent.objectId == ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID) {
+
+                    // Like in DK II (0x4A4D80), the Kill Creatures special takes all the health of a creature
+                    // that is not the user's. It is used up either way (0x513760)
+                    Owner owner = entityData.getComponent(dropOnEntity, Owner.class);
+                    Health health = entityData.getComponent(dropOnEntity, Health.class);
+                    if (owner != null && owner.ownerId != playerId && health != null) {
+                        gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
+                        creaturesController.createController(dropOnEntity).setDamage(health.health);
+                    }
+                    entityData.removeEntity(entity);
                 } else {
                     Vector3f pos = new Vector3f(coordinates.x, 1, coordinates.y);
                     entityData.setComponent(entity, new Position(0, pos));
