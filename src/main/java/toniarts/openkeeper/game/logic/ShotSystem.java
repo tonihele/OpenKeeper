@@ -209,7 +209,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
         }
         Vector3f velocity = ShotFlightRules.aim(position, aimPoint, shot.getSpeed());
         ShotFlight guided = new ShotFlight(flight.shotId, flight.ownerId, flight.shooter, flight.target, flight.shotData1, flight.shotData2,
-                velocity, flight.start, flight.maxRange, flight.health);
+                velocity, flight.start, flight.maxRange, flight.health, flight.parentShotId);
         entityData.setComponents(shotEntity, guided,
                 new ShotViewState(flight.shotId, velocity.mult(kwdFile.getGameLevel().getTicksPerSec())));
 

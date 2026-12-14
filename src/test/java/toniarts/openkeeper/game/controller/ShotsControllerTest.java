@@ -25,6 +25,8 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.filter.FieldFilter;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.component.Alarm;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -46,6 +48,7 @@ import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -95,6 +98,8 @@ class ShotsControllerTest {
     private static final short BOULDER_OBJECT_ID = 74;
     private static final short SIGHT_OF_EVIL_ID = 33;
     private static final short SKELETON_ID = 9;
+    private static final short DARK_ANGEL_ID = 23;
+    private static final short SKELETON_ARMY_SHOT_ID = 54;
     private static final int RAISE_DEAD_EFFECT_ID = 324;
     private static final short DRAIN_ID = 42;
     private static final short SPIKE_ID = 27;
@@ -126,11 +131,13 @@ class ShotsControllerTest {
     private final Set<Point> validTiles = new HashSet<>();
     private final List<EntityId> gasReactions = new ArrayList<>();
     private final List<Object[]> spawnedCreatures = new ArrayList<>();
+    private final List<List<Object>> skeletonArmyEvents = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
     private final List<EntityId> pickedUpThings = new ArrayList<>();
     private final ShotsController shotsController;
     private double gameTime = 0;
     private boolean gasReactionRoll;
+    private boolean creatureSpawnSucceeds = true;
 
     ShotsControllerTest() {
         shotsById.put(ShotFixtures.THUNDERBOLT_ID, ShotFixtures.thunderbolt());
@@ -219,6 +226,8 @@ class ShotsControllerTest {
                 playerEvents.add(List.of(args));
             } else if (method.getName().equals("emit") && args[0] == GameEventType.CREATURE_REACTED_TO_GAS) {
                 gasReactions.add((EntityId) args[1]);
+            } else if (method.getName().equals("emit") && args[0] == GameEventType.SKELETON_ARMY_CREATED) {
+                skeletonArmyEvents.add(List.of(args));
             }
             return null;
         });
@@ -248,8 +257,10 @@ class ShotsControllerTest {
                     switch (method.getName()) {
                         case "turnCreatureIntoAnother" ->
                             raised.add(args);
-                        case "spawnCreature" ->
+                        case "spawnCreature" -> {
                             spawnedCreatures.add(args);
+                            return creatureSpawnSucceeds ? entityData.createEntity() : null;
+                        }
                         default ->
                             throw new UnsupportedOperationException(method.getName());
                     }
@@ -401,6 +412,35 @@ class ShotsControllerTest {
             assertEquals(new Vector2f(4.5f, 7.5f), args[3]);
             assertEquals(ICreaturesController.SpawnType.CONJURE, args[4]);
         }
+        assertTrue(skeletonArmyEvents.isEmpty());
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void skeletonArmyRequestsOneCueOnlyIfSkeletonsSpawn(boolean spawnSucceeds) {
+        creatureSpawnSucceeds = spawnSucceeds;
+        short childShotId = ShotFixtures.CREATE_CREATURE_ID;
+        shotsById.put(childShotId, ShotFixtures.createCreature());
+        shotsById.put(SKELETON_ARMY_SHOT_ID, ShotFixtures.healInstantShot(SKELETON_ARMY_SHOT_ID, childShotId));
+        EntityId caster = createCreature(PLAYER_ID, 2, 4);
+        CreatureComponent darkAngel = new CreatureComponent();
+        darkAngel.creatureId = DARK_ANGEL_ID;
+        entityData.setComponent(caster, darkAngel);
+        Vector3f casterPosition = new Vector3f(2, 1, 4);
+        Vector3f summonPosition = new Vector3f(5, 1, 7);
+        EntityId target = createCreature(PLAYER_ID, summonPosition.x, summonPosition.z);
+
+        assertTrue(shotsController.fireShot(SKELETON_ARMY_SHOT_ID, SKELETON_ID, 3, PLAYER_ID, casterPosition, target, caster, 8));
+        shotsController.createChildShot(entityData.findEntity(null, ShotFlight.class), childShotId, summonPosition);
+        assertTrue(skeletonArmyEvents.isEmpty());
+
+        EntityId child = entityData.findEntity(new FieldFilter<>(ShotFlight.class, "shotId", childShotId), ShotFlight.class);
+        shotsController.fly(child);
+
+        assertEquals(3, spawnedCreatures.size());
+        assertEquals(spawnSucceeds
+                ? List.of(List.of(GameEventType.SKELETON_ARMY_CREATED, ThingFlag.SHOT, (int) SKELETON_ARMY_SHOT_ID, summonPosition))
+                : List.of(), skeletonArmyEvents);
     }
 
     @Test

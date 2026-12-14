@@ -107,6 +107,8 @@ public final class ShotsController implements IShotsController {
      * The effect of a dead body that rises, "Prisoner to Skel Effect"
      */
     private static final int RAISE_DEAD_EFFECT_ID = 324;
+    private static final short SKELETON_CREATURE_ID = 9;
+    private static final short DARK_ANGEL_CREATURE_ID = 23;
 
     /**
      * How long, in seconds, an alarm lasts. No new alarm is raised for the
@@ -167,9 +169,18 @@ public final class ShotsController implements IShotsController {
         result.put(CREATE_CREATURE, request -> {
 
             // The shot's second value is how many creatures to create, each at level 1 (0x4AD7A0)
+            boolean spawned = false;
             for (int i = 0; i < request.shotData2(); i++) {
-                creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), 1,
+                EntityId creature = creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), 1,
                         WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+                spawned |= creature != null;
+            }
+            // The Dark Angel's Skeleton Army cue uses the parent shot's bank (DK II 0x4ADA39).
+            if (spawned && request.shotData1() == SKELETON_CREATURE_ID && request.parentShotId() != 0 && request.shooter() != null) {
+                CreatureComponent caster = entityData.getComponent(request.shooter(), CreatureComponent.class);
+                if (caster != null && caster.creatureId == DARK_ANGEL_CREATURE_ID) {
+                    gameEventService.emit(GameEventType.SKELETON_ARMY_CREATED, ThingFlag.SHOT, request.parentShotId(), request.position());
+                }
             }
         });
 
@@ -625,7 +636,7 @@ public final class ShotsController implements IShotsController {
         // every turn (0x4ABD60)
         if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.HIT_COLLIDE_THING)) {
             process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
-                    EntityController.getPosition(entityData, shotEntity), thing, flight.shooter));
+                    EntityController.getPosition(entityData, shotEntity), thing, flight.shooter, flight.parentShotId));
         }
     }
 
@@ -669,7 +680,7 @@ public final class ShotsController implements IShotsController {
 
         // The new shot keeps the old one's values and target, not its own (0x4AB180)
         addShot(new ShotFlight(shotTypeId, flight.ownerId, flight.shooter, flight.target, flight.shotData1, flight.shotData2,
-                new Vector3f(), new Vector3f(position), 0, kwdFile.getShotById(shotTypeId).getHealth()));
+                new Vector3f(), new Vector3f(position), 0, kwdFile.getShotById(shotTypeId).getHealth(), flight.shotId));
     }
 
     @Override
@@ -684,7 +695,7 @@ public final class ShotsController implements IShotsController {
         }
 
         process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
-                EntityController.getPosition(entityData, shotEntity), null, flight.shooter));
+                EntityController.getPosition(entityData, shotEntity), null, flight.shooter, flight.parentShotId));
     }
 
     /**

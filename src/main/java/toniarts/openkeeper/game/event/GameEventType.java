@@ -220,5 +220,8 @@ public enum GameEventType {
     PORTAL_UNIQUE_ARRIVED,
 
     /** A worker reacted to gas at its position. */
-    CREATURE_REACTED_TO_GAS
+    CREATURE_REACTED_TO_GAS,
+
+    /** A Dark Angel's Skeleton Army produced skeletons, the subject is the parent shot type. */
+    SKELETON_ARMY_CREATED
 }
