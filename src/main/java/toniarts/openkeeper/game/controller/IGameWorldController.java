@@ -51,6 +51,16 @@ public interface IGameWorldController {
      */
     int addGold(short playerId, Point p, int sum);
 
+    /**
+     * A keeper gives mana to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the mana
+     * @param receiverId the keeper receiving the mana
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved
+     */
+    int giveMana(short giverId, short receiverId, int requested);
+
     //    public Collection<IPlayerController> getPlayerControllers() {
     //        return playerControllers.values();
     //    }

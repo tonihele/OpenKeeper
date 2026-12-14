@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.Mana;
+import toniarts.openkeeper.game.component.ManaGifted;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -63,6 +64,7 @@ import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
@@ -243,6 +245,25 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public int addGold(short playerId, int sum) {
         return addGold(playerId, null, sum);
+    }
+
+    /**
+     * A keeper gives mana to another keeper, never more than the giver has
+     * (DKII.EXE 0x5141B0)
+     *
+     * @param giverId the keeper giving the mana
+     * @param receiverId the keeper receiving the mana
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved
+     */
+    @Override
+    public int giveMana(short giverId, short receiverId, int requested) {
+        PlayerManaControl giver = playerControllers.get(giverId).getManaControl();
+        int amount = Math.max(0, Math.min(requested, giver.getMana()));
+        giver.addMana(-amount);
+        playerControllers.get(receiverId).getManaControl().addMana(amount);
+        entityData.setComponent(entityData.createEntity(), new ManaGifted(giverId, receiverId, amount));
+        return amount;
     }
 
     /**
