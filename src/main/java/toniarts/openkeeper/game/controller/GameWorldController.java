@@ -580,7 +580,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
-        players.get(playerId).addGoldSpentOnBuilding(cost);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -1924,7 +1924,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
-        players.get(playerId).addGoldSpentOnBuilding(cost);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -1976,7 +1976,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
-        players.get(playerId).addGoldSpentOnBuilding(cost);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
