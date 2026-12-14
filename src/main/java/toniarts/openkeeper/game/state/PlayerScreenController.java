@@ -1564,9 +1564,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * DK II's 0x423450 does: a row for each keeper with the stats of 0x4C2C30,
      * shown only for the player and its allies (0x4C2BC0) and "-" for the
      * others, and 1000 or more in thousands ("12K"). The kills, the deaths and
-     * the research done aren't counted yet, so their columns stay empty, and
-     * so does the map area, which in DK II shows the kills again (0x423450
-     * asks 0x4C2C30 for stat 1 in that column).
+     * the research done aren't counted yet, so their columns stay empty. The map
+     * area shows the share of the map the keeper owns, where DK II shows the
+     * kills again (0x423450 asks 0x4C2C30 for stat 1 in that column).
      */
     private void updatePlayerInformation() {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
@@ -1625,6 +1625,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             row[7] = formatPlayerStat(traps);
             row[8] = formatPlayerStat(count > 0 ? levels / count : 0);
             row[10] = formatPlayerStat(100 - (count > 0 ? anger / count : 0) * 100 / 0xFFFE);
+            row[11] = formatPlayerStat(gameState.getMapClientService().getMapData().getOwnedPercentage(keeper.getId()));
             rows.add(row);
         }
 
