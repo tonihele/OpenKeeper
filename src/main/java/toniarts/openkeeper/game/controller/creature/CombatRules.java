@@ -92,12 +92,14 @@ public final class CombatRules {
      * (0x45CB00).
      *
      * @param hasUsableAttackSpell is there an attack spell ready and in range
+     * @param spellOnlyOnCreaturesButTargetIsNot the spell only works on creatures and the target is not one (a door
+     * or an object), which also means melee (0x45CB00)
      * @param distanceTiles the distance to the target on the ground plane
      * @param style the creature's fight style
      * @return true if the creature should use its melee attack
      */
-    public static boolean shouldMelee(boolean hasUsableAttackSpell, float distanceTiles, Creature.FightStyle style) {
-        return !hasUsableAttackSpell
+    public static boolean shouldMelee(boolean hasUsableAttackSpell, boolean spellOnlyOnCreaturesButTargetIsNot, float distanceTiles, Creature.FightStyle style) {
+        return !hasUsableAttackSpell || spellOnlyOnCreaturesButTargetIsNot
                 || distanceTiles < MELEE_SWITCH_DISTANCE && style != Creature.FightStyle.SUPPORT;
     }
 

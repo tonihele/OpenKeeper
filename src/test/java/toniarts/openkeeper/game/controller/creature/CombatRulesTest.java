@@ -33,11 +33,13 @@ class CombatRulesTest {
 
     @Test
     void meleesWithinOneTileUnlessSupportStyleOrNoUsableSpell() {
-        assertTrue(CombatRules.shouldMelee(true, 0.9f, Creature.FightStyle.BLITZER));
-        assertFalse(CombatRules.shouldMelee(true, 2f, Creature.FightStyle.BLITZER));
-        assertFalse(CombatRules.shouldMelee(true, 0.9f, Creature.FightStyle.SUPPORT));
-        assertTrue(CombatRules.shouldMelee(false, 2f, Creature.FightStyle.BLITZER));
-        assertTrue(CombatRules.shouldMelee(false, 2f, Creature.FightStyle.SUPPORT));
+        assertTrue(CombatRules.shouldMelee(true, false, 0.9f, Creature.FightStyle.BLITZER));
+        assertFalse(CombatRules.shouldMelee(true, false, 2f, Creature.FightStyle.BLITZER));
+        assertFalse(CombatRules.shouldMelee(true, false, 0.9f, Creature.FightStyle.SUPPORT));
+        assertTrue(CombatRules.shouldMelee(false, false, 2f, Creature.FightStyle.BLITZER));
+        assertTrue(CombatRules.shouldMelee(false, false, 2f, Creature.FightStyle.SUPPORT));
+        // A creatures-only spell is no use on a door or an object, however far or whatever the style
+        assertTrue(CombatRules.shouldMelee(true, true, 2f, Creature.FightStyle.SUPPORT));
     }
 
     @Test
