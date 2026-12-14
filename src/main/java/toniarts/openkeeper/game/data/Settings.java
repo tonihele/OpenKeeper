@@ -496,7 +496,8 @@ public final class Settings {
 
     /**
      * Record the end of a game of a campaign level. A won level is completed
-     * and the campaign moves on to the next one, a lost game is an attempt
+     * and a campaign level moves the campaign on to the next one (0x4BE630 only
+     * advances it for those), a lost game is an attempt
      * (DK II counts the lost games, 0x4BE630 calls 0x561940 on a loss). The
      * Evil Rating of the game replaces the earlier one of the level.
      *
@@ -507,7 +508,9 @@ public final class Settings {
     public void recordLevelResult(CampaignLevel level, boolean won, Integer evilRating) {
         if (won) {
             setLevelStatus(level, LevelStatus.COMPLETED);
-            setSetting(Setting.LEVEL_NUMBER, level.getLevel() + 1);
+            if (level.getType() == CampaignLevel.LevelType.Level) {
+                setSetting(Setting.LEVEL_NUMBER, level.getLevel() + 1);
+            }
         } else {
             increaseLevelAttempts(level);
         }
