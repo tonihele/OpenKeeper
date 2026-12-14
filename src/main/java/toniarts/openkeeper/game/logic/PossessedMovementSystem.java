@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.tools.convert.map.Terrain;
@@ -156,7 +157,8 @@ public final class PossessedMovementSystem implements IGameLogicUpdatable {
 
         IMapTileInformation from = mapController.getMapData().getTile(fromPoint);
         IMapTileInformation ahead = mapController.getMapData().getTile(aheadPoint);
-        boolean blocked = ahead == null || navigable.getCost(from, ahead, mapController, entityPositionLookup) == null;
+        boolean blocked = ahead == null || navigable.getCost(from, ahead, mapController, entityPositionLookup) == null
+                || isHeroGate(aheadPoint);
         if (!blocked) {
             return toValue;
         }
@@ -164,6 +166,23 @@ public final class PossessedMovementSystem implements IGameLogicUpdatable {
         float wallFace = (isX ? fromPoint.x : fromPoint.y) * WorldUtils.TILE_WIDTH + direction * (WorldUtils.TILE_WIDTH / 2f);
         float limit = wallFace - direction * WALL_APPROACH_GAP;
         return direction > 0 ? Math.min(toValue, limit) : Math.max(toValue, limit);
+    }
+
+    /**
+     * A possessed creature may not step onto a Hero Gate, whoever owns it
+     * (DKII.EXE 0x40F6B0). Path finding allows it, heroes walk out of the gates.
+     * The Portal centre and the Temple pool are already refused by their room
+     * controllers.
+     */
+    private boolean isHeroGate(Point tile) {
+        IRoomController room = mapController.getRoomControllerByCoordinates(tile);
+        if (room == null) {
+            return false;
+        }
+        return switch (room.getRoomInstance().getRoom().getTileConstruction()) {
+            case HERO_GATE, HERO_GATE_2_BY_2, HERO_GATE_3_BY_1 -> true;
+            default -> false;
+        };
     }
 
     @Override

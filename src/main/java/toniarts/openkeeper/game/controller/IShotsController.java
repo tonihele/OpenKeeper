@@ -85,8 +85,8 @@ public interface IShotsController {
     public void hit(EntityId shot, EntityId thing);
 
     /**
-     * A flying shot that does what it does on every turn of its flight has
-     * its turn
+     * A flying shot does what it does: on every turn of its flight, or at its
+     * end, whichever its process flags say
      *
      * @param shot the shot entity
      */

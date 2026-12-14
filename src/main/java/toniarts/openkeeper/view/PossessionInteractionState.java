@@ -62,6 +62,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     private InputManager inputManager;
 
     private EntityId target;
+    private Spatial cameraTransitionTarget;
     private RawInputListener inputListener;
     public Vector2f mousePosition = Vector2f.ZERO;
     private Action action;
@@ -93,6 +94,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
             return;
         }
 
+        cancelCameraTransition();
         inputManager.setCursorVisible(!enabled);
 
         if (enabled) {
@@ -105,10 +107,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 stateManager.getState(PossessionCameraState.class).setEnabled(true);
                 onEnter();
             } else {
-                removeCameraControls(spatial);
+                cameraTransitionTarget = spatial;
                 spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
                     @Override
                     public void onExit() {
+                        cameraTransitionTarget = null;
                         if (PossessionInteractionState.this.isEnabled()) {
                             stateManager.getState(PossessionCameraState.class).setEnabled(true);
                             PossessionInteractionState.this.onEnter();
@@ -132,10 +135,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 onExit();
             } else {
                 pc.setLookAt(spatial.getWorldTranslation());
-                removeCameraControls(spatial);
+                cameraTransitionTarget = spatial;
                 spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
                     @Override
                     public void onExit() {
+                        cameraTransitionTarget = null;
                         PossessionInteractionState.this.onExit();
                     }
                 });
@@ -144,10 +148,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
-    private static void removeCameraControls(Spatial spatial) {
-        PossessionCameraControl control;
-        while ((control = spatial.getControl(PossessionCameraControl.class)) != null) {
-            spatial.removeControl(control);
+    private void cancelCameraTransition() {
+        if (cameraTransitionTarget != null) {
+            cameraTransitionTarget.removeControl(PossessionCameraControl.class);
+            cameraTransitionTarget = null;
         }
     }
 
@@ -165,6 +169,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
     @Override
     public void cleanup() {
+        cancelCameraTransition();
         app.getInputManager().removeRawInputListener(inputListener);
 
         super.cleanup();

@@ -22,8 +22,11 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
+import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Health;
@@ -34,12 +37,20 @@ import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.FakeMapInformation;
+import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.map.HeroGateFixtures;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
+import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * How fast a possessed creature moves, and that a frozen one doesn't
@@ -168,4 +179,55 @@ class PossessedMovementSystemTest {
         return entityData.getComponent(creature, Position.class).position.x - 2;
     }
 
+    /**
+     * DKII.EXE 0x40F6B0 refuses a possessed creature the tiles of a Hero Gate
+     */
+    private static final Point ROOM_TILE = new Point(11, 10);
+
+    private static <T> T stub(Class<T> type, BiFunction<String, Object[], Object> answer) {
+        return type.cast(Proxy.newProxyInstance(type.getClassLoader(), List.of(type).toArray(new Class<?>[0]),
+                (proxy, method, args) -> answer.apply(method.getName(), args)));
+    }
+
+    /**
+     * Walks a creature from the middle of tile 10,10 for a second, with the
+     * given room on tile 11,10, and returns where it ends up
+     */
+    private static Vector3f walk(Room room, Vector2f direction) {
+        EntityData entityData = new DefaultEntityData();
+        RoomInstance instance = new RoomInstance(room);
+        IRoomController roomController = stub(IRoomController.class, (name, args) -> "getRoomInstance".equals(name) ? instance : null);
+        IMapTileInformation tile = stub(IMapTileInformation.class, (name, args) -> null);
+        IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> tile);
+        IMapController map = stub(IMapController.class, (name, args) -> "getMapData".equals(name) ? mapData
+                : "getRoomControllerByCoordinates".equals(name) && ROOM_TILE.equals(args[0]) ? roomController : null);
+        ICreatureController navigable = stub(ICreatureController.class, (name, args) -> "getCost".equals(name) ? (Object) 1f : null);
+        ICreaturesController creatures = stub(ICreaturesController.class, (name, args) -> navigable);
+
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureComponent(), new Health(100, 100), new Mobile(false, false, false, SPEED),
+                new Possessed(0, 0, false, 0), new PossessedMovement(direction, 0, 0, SPEED));
+        entityData.setComponent(creature, new Position(0, new Vector3f(10, 0, 10)));
+        PossessedMovementSystem heroGateSystem = new PossessedMovementSystem(entityData, map, null, creatures);
+        for (int i = 0; i < 60; i++) {
+            heroGateSystem.processTick(1 / 60f);
+        }
+        return entityData.getComponent(creature, Position.class).position;
+    }
+
+    /**
+     * Each of the Hero Gate variants stops a possessed creature at the edge,
+     * while a Treasury next to it does not. The slide along the gate is kept.
+     */
+    @Test
+    void heroGateTilesAreRefusedButOtherRoomsAreNot() {
+        for (Room.TileConstruction type : List.of(Room.TileConstruction.HERO_GATE,
+                Room.TileConstruction.HERO_GATE_2_BY_2, Room.TileConstruction.HERO_GATE_3_BY_1)) {
+            Room gate = HeroGateFixtures.heroGateRoom((short) 18, "Hero Gate", type);
+            assertTrue(walk(gate, new Vector2f(1, 0)).x < 10.5f, "walked into " + type);
+            Vector3f slide = walk(gate, new Vector2f(1, 0.4f));
+            assertTrue(slide.x < 10.5f && slide.z > 10.39f, "slide along " + type + " " + slide);
+        }
+        assertEquals(11f, walk(RoomFixtures.room("Treasury", Room.TileConstruction.NORMAL), new Vector2f(1, 0)).x, 0.01f);
+    }
 }
