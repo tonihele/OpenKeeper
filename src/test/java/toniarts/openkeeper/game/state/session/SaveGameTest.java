@@ -126,6 +126,7 @@ class SaveGameTest {
         Keeper keeper = new Keeper(false, (short) 3);
         keeper.setGoldMined(1500);
         keeper.setDungeonHeartLocation(new Point(10, 12));
+        keeper.setPortalsOpen(false);
 
         Path file = folder.resolve("saves").resolve("Level6a.json.gz");
         new SaveGame("Level6a", null, 1234.5, levelInfo(keeper), List.of(), List.of(), List.of(), List.of(), entityData).write(file);
@@ -142,6 +143,7 @@ class SaveGameTest {
         assertEquals(1, saveGame.getPlayers().size());
         assertEquals(1500, saveGame.getPlayers().get(0).getGoldMined());
         assertEquals(new Point(10, 12), saveGame.getPlayers().get(0).getDungeonHeartLocation());
+        assertFalse(saveGame.getPlayers().get(0).isPortalsOpen(), "The level script closed the Portals");
 
         assertEquals(new Vector3f(1.5f, 0.25f, 3f), loaded.getComponent(creature, Position.class).position);
         assertEquals(CreatureState.WANDER, loaded.getComponent(creature, CreatureAi.class).getCreatureState());
