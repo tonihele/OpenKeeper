@@ -68,6 +68,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
 
     private final IContainer container;
     private PlayerCameraRotateControl rotateControl;
+    private PlayerCameraControl glideControl;
     private PlayerCamera camera;
     private Camera storedCamera;
     private final Player player;
@@ -304,7 +305,14 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     }
 
     public void zoomToPoint(Vector3f point) {
-        container.addControl(new PlayerCameraControl(camera, point));
+
+        // Only one glide at a time, the latest one wins. Glides take as long as the distance needs, so an
+        // older long one would otherwise outlast a newer short one and pull the camera back to its target
+        if (glideControl != null) {
+            container.removeControl(glideControl);
+        }
+        glideControl = new PlayerCameraControl(camera, point);
+        container.addControl(glideControl);
     }
 
     public void rotateAroundPoint(Vector3f point, boolean relative, int angle, int time) {
