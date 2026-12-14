@@ -42,6 +42,21 @@ class GameEventTest {
     private final List<Object[]> sent = new ArrayList<>();
 
     @Test
+    void gasReactionUsesTheWorkersOwnBankAndAnExclusivePositionalVoice() {
+        short workerId = 1;
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
+                        method.getName().equals("getCreature") && (short) args[0] == workerId
+                                ? SoundFixtures.creature("WORKER_BANK") : null);
+        Point tile = new Point(2, 3);
+        GameEventType type = GameEventType.CREATURE_REACTED_TO_GAS;
+        GameEvent event = new GameEvent(type, ThingFlag.CREATURE, workerId, null, 0, new EntityId(1), tile);
+
+        assertEquals(List.of(new GameEventSounds.Sound("WORKER_BANK", 0x336, tile)), GameEventSounds.getSounds(event, level));
+        assertTrue(GameEventSounds.isExclusive(type));
+    }
+
+    @Test
     void creatureReleaseWithMissingDataOrZeroEventStaysSilent() {
         CreatureSpell[] spells = {ShotFixtures.withSoundEvent(ShotFixtures.creatureSpell((short) 1,
                 EnumSet.noneOf(CreatureSpell.CreatureSpellFlag.class), CreatureSpell.AlternativeShot.NONE, (short) 1, 0), 0x115)};
