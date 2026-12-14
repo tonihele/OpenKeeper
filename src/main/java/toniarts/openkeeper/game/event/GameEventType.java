@@ -53,6 +53,10 @@ public enum GameEventType {
      */
     CREATURE_SULK,
     /**
+     * A creature put gold in a Treasury or its Dungeon Heart
+     */
+    CREATURE_STORE_GOLD,
+    /**
      * The subject is the attacker's creature type, the target is the victim
      */
     MELEE_HIT,
@@ -94,6 +98,11 @@ public enum GameEventType {
      * keeper gets this
      */
     ALARM_RAISED,
+    /**
+     * The keeper tried to place a trap or a door without the gold for it, only
+     * that keeper gets this
+     */
+    NOT_ENOUGH_GOLD,
 
     // The Torture Chamber
     /**
@@ -184,5 +193,8 @@ public enum GameEventType {
     POSSESSED_DIG_BLOCKED,
 
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
-    PORTAL_UNIQUE_ARRIVED
+    PORTAL_UNIQUE_ARRIVED,
+
+    /** A worker reacted to gas at its position. */
+    CREATURE_REACTED_TO_GAS
 }

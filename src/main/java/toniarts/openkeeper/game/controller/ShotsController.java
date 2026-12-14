@@ -65,14 +65,18 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.random.RandomGenerator;
 
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.ALARM;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CHICKEN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_CREATURE;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_OBJECT;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_SINGLE_CREATURE;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.DECKEM;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.DRAIN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FEAR;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FREEZE;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.GAS;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INFERNO;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INSTANTANEOUS_HIT;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INVISIBLE;
@@ -130,12 +134,20 @@ public final class ShotsController implements IShotsController {
     private final IObjectsController objectsController;
     private final ICreaturesController creaturesController;
     private final GameEventService gameEventService;
+    private final RandomGenerator random;
     private final Map<Shot.ProcessType, IShotProcessor> processors;
     private final Set<Shot.ProcessType> unprocessedTypes = EnumSet.noneOf(Shot.ProcessType.class);
 
     public ShotsController(IKwdFile kwdFile, EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer,
             IGameController gameController, IMapController mapController, ILevelInfo levelInfo, IObjectsController objectsController, ICreaturesController creaturesController,
             GameEventService gameEventService) {
+        this(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController,
+                gameEventService, RandomGenerator.getDefault());
+    }
+
+    ShotsController(IKwdFile kwdFile, EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer,
+            IGameController gameController, IMapController mapController, ILevelInfo levelInfo, IObjectsController objectsController, ICreaturesController creaturesController,
+            GameEventService gameEventService, RandomGenerator random) {
         this.kwdFile = kwdFile;
         this.entityData = entityData;
         this.gameSettings = gameSettings;
@@ -146,6 +158,7 @@ public final class ShotsController implements IShotsController {
         this.objectsController = objectsController;
         this.creaturesController = creaturesController;
         this.gameEventService = gameEventService;
+        this.random = random;
         this.processors = createProcessors();
     }
 
@@ -159,6 +172,10 @@ public final class ShotsController implements IShotsController {
                         WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
             }
         });
+
+        // One creature of type data 1 at level data 2 (0x4AFE50), the upgraded Create Imp's Imp at level 4
+        result.put(CREATE_SINGLE_CREATURE, request -> creaturesController.spawnCreature((short) request.shotData1(), request.playerId(),
+                request.shotData2(), WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE));
         result.put(CREATE_OBJECT, request -> {
             GameObject object = kwdFile.getObject(request.shotData1());
             if (object != null && object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_GOLD)) {
@@ -171,7 +188,13 @@ public final class ShotsController implements IShotsController {
             }
         });
         result.put(POSSESS_CREATURE, request -> creaturesController.createController(request.target()).setPossession(true));
-        result.put(MODIFY_HEALTH, request -> EntityController.setDamage(entityData, request.target(), -request.shotData1()));
+        result.put(MODIFY_HEALTH, request -> {
+
+            // Healing does nothing to a Horned Reaper (0x4ADB30)
+            if (!isHornedReaper(request.target())) {
+                EntityController.setDamage(entityData, request.target(), -request.shotData1());
+            }
+        });
         // Cast Armour: the first value is how long the armour lasts, in game ticks
         result.put(MODIFY_ARMOUR, request -> entityData.setComponent(request.target(),
                 new Armour(gameTimer.getGameTime() + (double) request.shotData1() / kwdFile.getGameLevel().getTicksPerSec())));
@@ -228,7 +251,9 @@ public final class ShotsController implements IShotsController {
         result.put(RAISE_DEAD, this::raiseDead);
         result.put(WIND, new WindShotProcessor(entityData, kwdFile, gameController, mapController, creaturesController));
         result.put(FREEZE, this::freeze);
+        result.put(DECKEM, this::knockDown);
         result.put(ALARM, this::raiseAlarm);
+        result.put(GAS, this::reactToGas);
         result.put(POISON_SPIT, this::poison);
 
         // The Fear Trap's shot does nothing itself: DK II's handler for it is empty (the FEAR entry of the shot table
@@ -237,6 +262,35 @@ public final class ShotsController implements IShotsController {
         });
 
         return result;
+    }
+
+    /** Workers on either side can react to a gas cloud, with a 50% chance per gas update (DK II 0x4AF8E0). */
+    private void reactToGas(ShotRequest request) {
+        Point centre = WorldUtils.vectorToPoint(request.position());
+        int radius = request.shotData2();
+        IEntityPositionLookup lookup = gameController.getEntityLookupService();
+        for (int y = centre.y - radius; y <= centre.y + radius; y++) {
+            for (int x = centre.x - radius; x <= centre.x + radius; x++) {
+                Point tile = new Point(x, y);
+                if (mapController.getMapData().getTile(tile) == null || mapController.isSolid(tile)) {
+                    continue;
+                }
+                for (EntityId entity : lookup.getEntitiesInLocation(x, y)) {
+                    CreatureComponent creature = entityData.getComponent(entity, CreatureComponent.class);
+                    if (creature == null || !creature.worker) {
+                        continue;
+                    }
+                    Health health = entityData.getComponent(entity, Health.class);
+                    if (health == null || health.health <= 0) {
+                        continue;
+                    }
+                    Vector3f position = EntityController.getPosition(entityData, entity);
+                    if (position != null && tile.equals(WorldUtils.vectorToPoint(position)) && random.nextBoolean()) {
+                        gameEventService.emit(GameEventType.CREATURE_REACTED_TO_GAS, entity, position);
+                    }
+                }
+            }
+        }
     }
 
     /**
@@ -407,6 +461,16 @@ public final class ShotsController implements IShotsController {
     }
 
     /**
+     * Is the thing a creature with the data flag OpenKeeper calls IS_HORNY,
+     * the Horned Reaper
+     */
+    private boolean isHornedReaper(EntityId thing) {
+        CreatureComponent creatureComponent = thing != null ? entityData.getComponent(thing, CreatureComponent.class) : null;
+        Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
+        return creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
+    }
+
+    /**
      * Freezes the target for shot data 1 seconds, unless it already is frozen
      * or is of a creature type that can't be frozen
      *
@@ -419,12 +483,7 @@ public final class ShotsController implements IShotsController {
         }
 
         // Like with setting off traps, the data flag OpenKeeper calls IS_HORNY makes the Horned Reaper immune
-        CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
-        if (creatureComponent == null) {
-            return;
-        }
-        Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
-        if (creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+        if (entityData.getComponent(target, CreatureComponent.class) == null || isHornedReaper(target)) {
             return;
         }
 
@@ -446,6 +505,27 @@ public final class ShotsController implements IShotsController {
         }
 
         entityData.setComponent(target, new Poisoned(request.shotData1(), request.shotData2()));
+    }
+
+    /**
+     * The Reaper Fireball knocks the creature it hits off its feet, on top of
+     * its damage. Not a creature that is out cold already, nor a Horned Reaper
+     * (0x4AF610)
+     *
+     * @param request the shot
+     */
+    private void knockDown(ShotRequest request) {
+        EntityId target = request.target();
+        CreatureComponent creatureComponent = target != null ? entityData.getComponent(target, CreatureComponent.class) : null;
+        if (creatureComponent == null) {
+            return;
+        }
+        Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
+        if (creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+            return;
+        }
+
+        creaturesController.createController(target).knockDown();
     }
 
     /**
