@@ -32,7 +32,9 @@ import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.listener.MapListener;
+import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.FakeMapInformation;
@@ -45,6 +47,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -65,11 +68,12 @@ class DoorsControllerTest {
     private static final Point TILE = new Point(2, 2);
 
     private final EntityData entityData = new DefaultEntityData();
-    private final Door woodenDoor = DoorFixtures.door((short) 1, 250, 800);
+    private final Door woodenDoor = DoorFixtures.door((short) 1, 250, 800, 5);
     private final Door barricade = DoorFixtures.door((short) 6, 400, Door.DoorFlag.IS_BARRICADE);
     private FakeMapData mapData;
     private MapListener mapListener;
     private DoorsController doorsController;
+    private double gameTime;
 
     @BeforeEach
     void setUp() {
@@ -163,6 +167,31 @@ class DoorsControllerTest {
         assertFalse(entityData.getComponent(door, DoorComponent.class).blueprint);
         assertFalse(entityData.getComponent(door, DoorViewState.class).blueprint);
         assertEquals(800, entityData.getComponent(door, Health.class).health);
+    }
+
+    @Test
+    void doorBuiltLaterGainsHealthEveryTickUntilItsTimerCatchesUp() {
+        setTile(new Point(1, 2), REINFORCED_WALL, PLAYER);
+        setTile(new Point(3, 2), REINFORCED_WALL, PLAYER);
+        EntityId door = doorsController.addDoorBlueprint(woodenDoor.getDoorId(), TILE, PLAYER);
+        gameTime = 30;
+        doorsController.buildDoor(door);
+        entityData.setComponent(door, new Health(500, 800));
+        HealthSystem healthSystem = new HealthSystem(entityData, null, Map.of(
+                MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, DoorFixtures.miscVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 10),
+                MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, DoorFixtures.miscVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
+                MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, DoorFixtures.miscVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0)),
+                null, null, List.of(), null, () -> gameTime, (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
+                        new Class<?>[]{GameEventService.class}, (proxy, method, args) -> null));
+
+        // The timer started at zero, so for the first ten seconds the door gains its health gain on every tick
+        runTicks(healthSystem, 40);
+        assertEquals(500 + 40 * 5, entityData.getComponent(door, Health.class).health);
+
+        // Caught up, it gains it once a second
+        runTicks(healthSystem, 8);
+        assertEquals(500 + 43 * 5, entityData.getComponent(door, Health.class).health);
+        healthSystem.stop();
     }
 
     @Test
@@ -284,6 +313,13 @@ class DoorsControllerTest {
         changeTile(TILE, CLAIMED_PATH, ENEMY);
 
         assertNull(entityData.getComponent(door, DoorComponent.class));
+    }
+
+    private void runTicks(HealthSystem healthSystem, int ticks) {
+        for (int i = 0; i < ticks; i++) {
+            gameTime += 0.25;
+            healthSystem.processTick(0.25f);
+        }
     }
 
     private void changeTile(Point point, short terrainId, short ownerId) {
