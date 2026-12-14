@@ -165,6 +165,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     private static final int EXPLORE_TRIES = 20;
 
+    /**
+     * A keeper's workers share one list of 500 jobs, and the first is never
+     * used (DKII.EXE 0x507AB0 sets the free count to 499). Tagging a tile is
+     * refused when fewer than 21 places are free (0x512D20).
+     */
+    private static final int JOB_LIST_SIZE = 500;
+    private static final int MIN_FREE_FOR_TAGGING = 21;
+
     private final IMapController mapController;
     private final IGameWorldController gameWorldController;
     private final IObjectsController objectsController;
@@ -794,8 +802,12 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
         // Dig
         if (mapController.isSelected(mapTile, playerId)) {
-            addTask(playerId, new DigTileTask(navigationService, mapController, tile, playerId, entityData, entityPositionLookup,
-                    (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue()));
+            Set<Task> tasks = taskQueues.get(playerId);
+            DigTileTask digTask = new DigTileTask(navigationService, mapController, tile, playerId, entityData, entityPositionLookup,
+                    (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
+            if (tasks.contains(digTask) || JOB_LIST_SIZE - 1 - tasks.size() >= MIN_FREE_FOR_TAGGING) {
+                addTask(playerId, digTask);
+            }
         } // Claim wall
         else if (mapController.isClaimableWall(mapTile, terrain, playerId)) {
 
