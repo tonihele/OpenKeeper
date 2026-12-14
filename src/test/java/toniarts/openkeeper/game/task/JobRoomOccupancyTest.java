@@ -195,11 +195,12 @@ class JobRoomOccupancyTest {
             MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, MiscType.GAMBLING_MODIFY_CREATURE_ANGER_SMILES_PER_SECOND,
             MiscType.GAMBLING_MODIFY_CREATURE_ANGER_MONEY_PER_SECOND, MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_SMILES_PER_SECOND,
             MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_MONEY_PER_SECOND, MiscType.GAMBLING_JACKPOT_BASIC_AMOUNT,
-            MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY}) {
+            MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
+            MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS}) {
             gameSettings.put(type, CasinoVariableFixtures.miscVariable(type, 1));
         }
         return new Gamble(null, null, null, new Point(1, 1), KEEPER, casino, taskManager(), entityData, null, null, gameSettings,
-                () -> Casino.PayOut.SMILES, null, 4);
+                null, () -> Casino.PayOut.SMILES, null, 4);
     }
 
     private TrainingRoomController trainingRoom() {
@@ -246,6 +247,8 @@ class JobRoomOccupancyTest {
                 1;
             case "getGold" ->
                 100;
+            case "hasTrainingBlowLanded" ->
+                false;
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->

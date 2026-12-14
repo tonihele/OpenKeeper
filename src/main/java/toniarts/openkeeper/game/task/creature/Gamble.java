@@ -31,8 +31,10 @@ import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -86,6 +88,8 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
     private final int jackpotPayTimeLimit;
     private final int maxGoldPile;
     private final float gambleInterval;
+    private final int fearlessDelay;
+    private final IGameTimer gameTimer;
     private int secondsGambled = 0;
     private int sharesTaken = 0;
     private Vector2f workPosition;
@@ -107,6 +111,7 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
      * @param objectsController the objects controller, for the casino's
      * takings
      * @param gameSettings the level variables
+     * @param gameTimer the game time, for the end of the fearlessness
      * @param payOut the pay out setting of the casino
      * @param random the random number generator
      * @param ticksPerSecond the level's ticks per second
@@ -114,10 +119,13 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
     public Gamble(final INavigationService navigationService, final IMapController mapController,
             final IEntityPositionLookup entityPositionLookup, Point p, short playerId,
             IRoomController room, TaskManager taskManager, EntityData entityData, IGameWorldController gameWorldController,
-            IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, Supplier<PayOut> payOut,
+            IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer,
+            Supplier<PayOut> payOut,
             RandomGenerator random, int ticksPerSecond) {
         super(navigationService, mapController, p, playerId, room, taskManager);
 
+        this.gameTimer = gameTimer;
+        fearlessDelay = getSetting(gameSettings, MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS);
         this.entityPositionLookup = entityPositionLookup;
         this.entityData = entityData;
         this.gameWorldController = gameWorldController;
@@ -214,12 +222,37 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         return true;
     }
 
+    @Override
+    public void unassign(ICreatureController creature) {
+        super.unassign(creature);
+        leaveCasino(creature);
+    }
+
+    /**
+     * The creature that has gambled for the whole delay is fearless for the
+     * same time after it leaves, the one that has not gets nothing (0x47AF20)
+     */
+    void leaveCasino(ICreatureController creature) {
+        GamblingFearless fearless = entityData.getComponent(creature.getEntityId(), GamblingFearless.class);
+        if (fearless != null && fearless.armed) {
+            entityData.setComponent(creature.getEntityId(),
+                    new GamblingFearless(fearless.secondsLeft, false, gameTimer.getGameTime() + fearlessDelay));
+        }
+    }
+
     private boolean canCoverStake(ICreatureController creature) {
         return creature.getGold() > Math.abs(moneyGoldPerSecond);
     }
 
     private void gamble(ICreatureController creature, PayOut mode) {
         boolean smiles = (mode == PayOut.SMILES);
+
+        // A second closer to being fearless, the count starts again once it is armed (0x47AD70)
+        GamblingFearless fearless = entityData.getComponent(creature.getEntityId(), GamblingFearless.class);
+        float secondsLeft = (fearless != null ? fearless.secondsLeft : fearlessDelay) - 1;
+        boolean armed = (fearless != null && fearless.armed) || secondsLeft <= 0;
+        entityData.setComponent(creature.getEntityId(), new GamblingFearless(secondsLeft <= 0 ? fearlessDelay : secondsLeft,
+                armed, fearless != null ? fearless.fearlessUntil : 0));
 
         // The mood
         CreatureMood mood = entityData.getComponent(creature.getEntityId(), CreatureMood.class);

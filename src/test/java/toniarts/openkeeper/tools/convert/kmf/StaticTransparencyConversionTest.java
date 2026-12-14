@@ -54,6 +54,7 @@ class StaticTransparencyConversionTest {
             sprites.add(sprite);
         }
         source.setSprites(sprites);
+        source.setControls(List.of());
         var assets = new DesktopAssetManager(true);
         var transparent = new com.jme3.material.Material(assets, "Common/MatDefs/Light/Lighting.j3md");
         transparent.setTransparent(true);
