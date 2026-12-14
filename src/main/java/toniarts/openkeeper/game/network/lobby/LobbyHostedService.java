@@ -269,6 +269,9 @@ public final class LobbyHostedService extends AbstractHostedConnectionService im
     public void removePlayer(ClientInfo keeper) {
         AbstractLobbySessionImpl lobbySessionImpl;
         synchronized (playerLock) {
+            if (!players.containsKey(keeper) || !LobbyUtils.canRemovePlayer(keeper, players.keySet())) {
+                return;
+            }
             lobbySessionImpl = players.remove(keeper);
         }
 

@@ -16,15 +16,44 @@
  */
 package toniarts.openkeeper.game.state.lobby;
 
-import org.junit.jupiter.api.Test;
-
+import java.util.ArrayList;
+import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.Player;
 
-class LobbyUtilsTest {
+/**
+ * DK II refuses to remove the only remaining computer player from the lobby
+ * (Button_kickPlayer, DKII.EXE 0x545610).
+ */
+public class LobbyUtilsTest {
+
+    private static ClientInfo client(int id, boolean ai, short keeperId) {
+        ClientInfo info = new ClientInfo(0, null, id);
+        info.setKeeper(new Keeper(ai, keeperId));
+        return info;
+    }
 
     @Test
-    void rejectsFullAndSingleSlotGames() {
+    public void cannotRemoveLastComputerPlayer() {
+        ClientInfo human = client(0, false, Player.KEEPER1_ID);
+        ClientInfo ai = client(1, true, Player.KEEPER2_ID);
+        List<ClientInfo> players = new ArrayList<>(List.of(human, ai));
+
+        assertFalse(LobbyUtils.canRemovePlayer(ai, players));
+        assertFalse(LobbyUtils.canRemovePlayer(null, players));
+
+        ClientInfo ai2 = client(2, true, Player.KEEPER3_ID);
+        players.add(ai2);
+        assertTrue(LobbyUtils.canRemovePlayer(ai, players));
+        assertTrue(LobbyUtils.canRemovePlayer(ai2, players));
+        assertTrue(LobbyUtils.canRemovePlayer(human, players));
+    }
+
+    @Test
+    public void rejectsFullAndSingleSlotGames() {
         assertTrue(LobbyUtils.canJoin(2, 4));
         assertFalse(LobbyUtils.canJoin(4, 4));
         assertFalse(LobbyUtils.canJoin(1, 1));
