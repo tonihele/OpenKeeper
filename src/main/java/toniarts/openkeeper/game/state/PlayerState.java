@@ -50,13 +50,14 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
+import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.view.WorkshopCameraCycler;
+import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerInteractionState;
@@ -95,7 +96,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final CampaignLevel campaignLevel;
 
     private EntitySet heartEntities;
-    private WorkshopCameraCycler workshopCameraCycler;
+    private CameraTargetCycler cameraTargetCycler;
     private boolean paused = false;
     private boolean levelWon = false;
 
@@ -145,7 +146,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     public void cleanup() {
         unregisterPauseKey();
         keeperEntity.release();
-        releaseWorkshopCameraCycler();
+        releaseCameraTargetCycler();
         heartEntities.release();
         heartEntities = null;
 
@@ -189,8 +190,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         if (enabled) {
 
-            if (workshopCameraCycler == null) {
-                workshopCameraCycler = new WorkshopCameraCycler(entityData, playerId);
+            if (cameraTargetCycler == null) {
+                cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
             }
 
             // Get the game state
@@ -274,7 +275,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             registerPauseKey();
         } else {
             unregisterPauseKey();
-            releaseWorkshopCameraCycler();
+            releaseCameraTargetCycler();
 
             // Detach states
             for (AbstractAppState state : appStates) {
@@ -293,16 +294,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             screen.setGold(getGold());
         }
         heartEntities.applyChanges();
-        if (workshopCameraCycler != null) {
-            workshopCameraCycler.update();
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.update();
         }
         screen.update(tpf);
     }
 
-    private void releaseWorkshopCameraCycler() {
-        if (workshopCameraCycler != null) {
-            workshopCameraCycler.close();
-            workshopCameraCycler = null;
+    private void releaseCameraTargetCycler() {
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.close();
+            cameraTargetCycler = null;
         }
     }
 
@@ -512,6 +513,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
                 state.setEnabled(!paused);
             }
         }
+        // Disabling gameplay interaction resets its cursor. The menu owns it after that.
+        if (paused) {
+            app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
+                    ? CursorFactory.getCursor(CursorFactory.CursorType.POINTER, app.getAssetManager()) : null);
+        }
     }
 
     public void quitToMainMenu() {
@@ -536,8 +542,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void cycleDoor(short doorId) {
-        if (workshopCameraCycler != null && cameraState != null) {
-            Vector3f position = workshopCameraCycler.nextDoor(doorId);
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextDoor(doorId);
             if (position != null) {
                 zoomToPosition(position, true);
             }
@@ -545,8 +551,17 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void cycleTrap(short trapId) {
-        if (workshopCameraCycler != null && cameraState != null) {
-            Vector3f position = workshopCameraCycler.nextTrap(trapId);
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextTrap(trapId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
+    }
+
+    public void cycleRoom(short roomId) {
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextRoom(roomId);
             if (position != null) {
                 zoomToPosition(position, true);
             }
