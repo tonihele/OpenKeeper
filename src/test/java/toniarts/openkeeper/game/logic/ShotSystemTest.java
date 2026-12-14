@@ -65,7 +65,8 @@ class ShotSystemTest {
     private final Shot cyclone = ShotFixtures.cyclone();
     private final Map<Short, Shot> shotsById = Map.of(ShotFixtures.FIREBALL_ID, fireball, ShotFixtures.RAISE_DEAD_ID, raiseDead, ShotFixtures.CYCLONE_ID, cyclone,
             ShotFixtures.GAS_MISSILE_ID, ShotFixtures.gasMissile(), ShotFixtures.GRENADE_ID, ShotFixtures.grenade(),
-            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm());
+            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm(), ShotFixtures.CREATE_CREATURE_ID, ShotFixtures.createCreature());
+    private final Shot guidedBolt = ShotFixtures.guidedBolt();
     private final Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.noneOf(Creature.CreatureFlag.class),
             EnumSet.noneOf(Creature.CreatureFlag3.class));
     private final List<EntityId> creatures = new ArrayList<>();
@@ -77,6 +78,7 @@ class ShotSystemTest {
     private final List<Object[]> childShots = new ArrayList<>();
     private final List<Object[]> moments = new ArrayList<>();
     private ShotSystem shotSystem;
+    private double gameTime = 0;
 
     @BeforeEach
     void setUp() {
@@ -84,7 +86,8 @@ class ShotSystemTest {
         ShotFixtures.setSize(imp, 0.14f, 0.5f);
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
-            case "getShotById" -> shotsById.get((Short) args[0]);
+            case "getShotById" -> (Short) args[0] == ShotFixtures.GUIDED_BOLT_ID ? guidedBolt : shotsById.get((Short) args[0]);
+            case "getGameLevel" -> ShotFixtures.gameLevel(4);
             case "getCreature" -> imp;
             default -> throw new UnsupportedOperationException(method.getName());
         });
@@ -136,7 +139,8 @@ class ShotSystemTest {
                     throw new UnsupportedOperationException(method.getName());
                 });
 
-        shotSystem = new ShotSystem(entityData, kwdFile, gameEventService, shotsController, positionLookup, mapInformation, Map.of());
+        shotSystem = new ShotSystem(entityData, kwdFile, gameEventService, shotsController, positionLookup, mapInformation, Map.of(),
+                () -> gameTime);
     }
 
     @AfterEach
@@ -294,15 +298,39 @@ class ShotSystemTest {
     }
 
     @Test
-    void shotThatDiesRunsItsAtEndProcess() {
-        EntityId shot = createShot(new Vector3f(1, 1.3f, 1), new Vector3f(0, 0, 0), 0);
-        entityData.setComponent(shot, new ShotFlight(entityData.getComponent(shot, ShotFlight.class), 0));
+    void guidedShotTurnsTowardsItsTargetOnlyOnEveryEighthTurn() {
+        EntityId target = createCreature(ENEMY_ID, new Vector3f(5, 1, 4));
+        EntityId shot = createGuidedShot(new Vector3f(1, 1.25f, 1), new Vector3f(0.7f, 0, 0), target);
 
+        // Turn 7, the shot flies straight
+        gameTime = 7 / 4.0;
         shotSystem.processTick(0.25f);
 
-        assertEquals(1, moments.size());
-        assertEquals(shot, moments.get(0)[0]);
-        assertEquals(Shot.ShotProcessFlag.AT_END, moments.get(0)[1]);
+        assertEquals(new Vector3f(1.7f, 1.25f, 1), positionOf(shot));
+
+        // Turn 8, the shot turns to the middle of its target: 3.3 tiles east and 3 tiles south of it, at its height
+        gameTime = 8 / 4.0;
+        shotSystem.processTick(0.25f);
+
+        Vector3f velocity = entityData.getComponent(shot, ShotFlight.class).velocity;
+        assertEquals(0.7f, velocity.length(), DELTA);
+        assertEquals(3.3f / 3, velocity.x / velocity.z, DELTA);
+        assertEquals(0, velocity.y, DELTA);
+        assertEquals(1.7f + velocity.x, positionOf(shot).x, DELTA);
+        assertEquals(1 + velocity.z, positionOf(shot).z, DELTA);
+    }
+
+    @Test
+    void guidedShotWhoseTargetIsGoneFliesOnStraight() {
+        EntityId target = createCreature(ENEMY_ID, new Vector3f(5, 1, 4));
+        EntityId shot = createGuidedShot(new Vector3f(1, 1.25f, 1), new Vector3f(0.7f, 0, 0), target);
+        creatures.remove(target);
+        entityData.removeEntity(target);
+
+        gameTime = 8 / 4.0;
+        shotSystem.processTick(0.25f);
+
+        assertEquals(new Vector3f(1.7f, 1.25f, 1), positionOf(shot));
     }
 
     @Test
@@ -436,6 +464,18 @@ class ShotSystemTest {
     }
 
     @Test
+    void shotDoesWhatItDoesAtItsEndWhenItDies() {
+
+        // The Create Creature a Skeleton Army shot left on its target (0x4AB180)
+        EntityId shot = createShot(ShotFixtures.CREATE_CREATURE_ID, new Vector3f(4, 1, 1), new Vector3f(), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(List.of(new Vector3f(4, 1, 1)), turns);
+        assertNull(positionOf(shot));
+    }
+
+    @Test
     void shotCastOnItsShooterHitsOnlyItsShooter() {
         createCreature(ENEMY_ID, new Vector3f(2, 1, 1));
         EntityId shooter = createCreature(ENEMY_ID, new Vector3f(2, 1, 1));
@@ -480,6 +520,15 @@ class ShotSystemTest {
                 new Position(0, new Vector3f(position)),
                 new ShotFlight(shotId, PLAYER_ID, null, null, 50, 0, velocity, new Vector3f(position), maxRange,
                         shotsById.get(shotId).getHealth()));
+        return shot;
+    }
+
+    private EntityId createGuidedShot(Vector3f position, Vector3f velocity, EntityId target) {
+        EntityId shot = entityData.createEntity();
+        entityData.setComponents(shot,
+                new Position(0, new Vector3f(position)),
+                new ShotFlight(ShotFixtures.GUIDED_BOLT_ID, PLAYER_ID, null, target, 50, 0, velocity, new Vector3f(position), 0,
+                        guidedBolt.getHealth()));
         return shot;
     }
 
