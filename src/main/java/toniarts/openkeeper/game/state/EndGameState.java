@@ -65,6 +65,15 @@ public final class EndGameState extends AbstractAppState implements RawInputList
     private final PlayerState playerState;
     private EntitySet reapers;
 
+    /**
+     * The level end goes on: the text is shown and space takes the player to
+     * the debriefing. A Reaper with the Portal Gem holds it back for 13
+     * seconds, as DK II's gem pick-up state does (DKII.EXE 0x4744F0 starts the
+     * end of the level, 0x42BE40, only after that, and space does nothing
+     * before, 0x405010).
+     */
+    private boolean levelEndShown;
+
     public EndGameState(PlayerState playerState) {
         this.playerState = playerState;
     }
@@ -81,7 +90,6 @@ public final class EndGameState extends AbstractAppState implements RawInputList
 
         // Add the texts
         playerState.setWideScreen(true);
-        playerState.setGeneralText(2901);
 
         reapers = playerState.getEntityData().getEntities(SummonedReaper.class, Position.class, CreatureComponent.class);
     }
@@ -95,11 +103,18 @@ public final class EndGameState extends AbstractAppState implements RawInputList
 
         // The camera follows the Horned Reaper who comes for the Portal Gem
         reapers.applyChanges();
+        boolean held = false;
         for (Entity reaper : reapers) {
-            if (reaper.get(SummonedReaper.class).gem != null) {
+            SummonedReaper summonedReaper = reaper.get(SummonedReaper.class);
+            if (summonedReaper.gem != null) {
+                held = !summonedReaper.complete;
                 followReaper(reaper.get(Position.class).position, reaper.get(CreatureComponent.class).height, tpf);
-                return;
+                break;
             }
+        }
+        if (!held && !levelEndShown) {
+            levelEndShown = true;
+            playerState.setGeneralText(2901);
         }
     }
 
@@ -173,6 +188,9 @@ public final class EndGameState extends AbstractAppState implements RawInputList
     public void onKeyEvent(KeyInputEvent evt) {
         if (evt.isPressed()) {
             if (evt.getKeyCode() == KeyInput.KEY_SPACE) {
+                if (!levelEndShown) {
+                    return;
+                }
                 stateManager.detach(this);
                 playerState.quitToDebriefing();
             } else if (evt.getKeyCode() == KeyInput.KEY_ESCAPE || evt.getKeyCode() == KeyInput.KEY_LCONTROL) {

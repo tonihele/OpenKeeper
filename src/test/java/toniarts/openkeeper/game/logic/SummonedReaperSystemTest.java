@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -50,6 +51,7 @@ class SummonedReaperSystemTest {
     private final List<EntityId> removedCreatures = new ArrayList<>();
     private final List<EntityId> thinkingReapers = new ArrayList<>();
     private final List<EntityId> fetchedGems = new ArrayList<>();
+    private boolean gemReached;
     private boolean somethingToDo = true;
     private double now = 0;
 
@@ -225,6 +227,25 @@ class SummonedReaperSystemTest {
         assertEquals(List.of(gem, gem), fetchedGems);
     }
 
+    @Test
+    void reaperHoldsThePortalGemThirteenSecondsBeforeHeIsComplete() {
+        EntityId reaper = addReaper(0, MANA_DRAIN);
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        summonedReaper.gem = entityData.createEntity();
+        entityData.setComponent(reaper, summonedReaper);
+        SummonedReaperSystem system = system();
+        tickAt(system, 10);
+        gemReached = true;
+        tickAt(system, 20);
+        assertEquals(20, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+
+        tickAt(system, 32.75);
+        assertFalse(entityData.getComponent(reaper, SummonedReaper.class).complete);
+        tickAt(system, 33);
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+        assertEquals(20, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+    }
+
     private boolean isLeaving(EntityId reaper) {
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
         assertNotNull(summonedReaper);
@@ -262,6 +283,10 @@ class SummonedReaperSystemTest {
             @Override
             public void fetchPortalGem(EntityId reaper, EntityId gem) {
                 fetchedGems.add(gem);
+                if (gemReached) {
+                    entityData.setComponent(reaper, new PortalGem());
+                    entityData.removeComponent(reaper, CreatureAi.class);
+                }
             }
         });
     }

@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -60,6 +61,12 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     public static final double LEAVE_DURATION_SECONDS = 6;
 
     private static final double MANA_CHECK_INTERVAL_SECONDS = 1;
+
+    /**
+     * How long the Reaper holds the Portal Gem before its beams go up (DKII.EXE
+     * 0x4744F0)
+     */
+    public static final double GEM_PICK_UP_SECONDS = 13;
 
     /**
      * Decides what a Reaper does next
@@ -142,6 +149,12 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
                 // Nothing can stop him now, he does it once he is on his feet
                 if (entityData.getComponent(entityId, CreatureAi.class) != null) {
                     decisions.fetchPortalGem(entityId, summonedReaper.gem);
+                    if (entityData.getComponent(entityId, PortalGem.class) != null) {
+                        setGemTime(entityId, summonedReaper, gameTime, false);
+                    }
+                } else if (!summonedReaper.complete && summonedReaper.gemTime != SummonedReaper.NOT_YET
+                        && gameTime >= summonedReaper.gemTime + GEM_PICK_UP_SECONDS) {
+                    setGemTime(entityId, summonedReaper, summonedReaper.gemTime, true);
                 }
             } else if (summonedReaper.isLeaving()) {
                 if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS) {
@@ -215,6 +228,15 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private void setSummonedReaper(EntityId entityId, SummonedReaper summonedReaper, double manaCheckTime, double leaveTime) {
         entityData.setComponent(entityId, new SummonedReaper(summonedReaper.summonTime, summonedReaper.lifetime,
                 summonedReaper.manaDrain, manaCheckTime, leaveTime));
+    }
+
+    private void setGemTime(EntityId entityId, SummonedReaper old, double gemTime, boolean complete) {
+        SummonedReaper summonedReaper = new SummonedReaper(old.summonTime, old.lifetime, old.manaDrain,
+                old.manaCheckTime, old.leaveTime);
+        summonedReaper.gem = old.gem;
+        summonedReaper.gemTime = gemTime;
+        summonedReaper.complete = complete;
+        entityData.setComponent(entityId, summonedReaper);
     }
 
     private void addManaGeneration(EntityId entityId, int amount) {

@@ -60,6 +60,16 @@ public final class SummonedReaper implements EntityComponent {
      */
     public EntityId gem;
 
+    /**
+     * When the Reaper picked up the Portal Gem, {@link #NOT_YET} if he hasn't
+     */
+    public double gemTime = NOT_YET;
+
+    /**
+     * The Reaper is done with the Portal Gem, the gem's beams have gone up
+     */
+    public boolean complete;
+
     public SummonedReaper() {
         // For serialization
     }
