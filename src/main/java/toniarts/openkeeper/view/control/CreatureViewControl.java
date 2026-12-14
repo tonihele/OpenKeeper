@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -116,6 +117,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(Death.class);
+        components.add(Health.class);
         return components;
     }
 
@@ -446,7 +448,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
                         && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
                         ? Creature.AnimationType.TRAINING : state;
-                int handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+                // Prisoners share the angry animation, but have their own reaction voice.
+                int handle = state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null
+                        ? ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
+                                spatial.getWorldTranslation())
+                        : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
                 digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
                 playResearchSound(state);
@@ -496,6 +502,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public boolean isChicken() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+    }
+
+    /**
+     * Whether the creature is at its full health
+     *
+     * @return true if the creature has all of its health
+     */
+    public boolean isAtFullHealth() {
+        Health health = getEntity().get(Health.class);
+        return health != null && health.health == health.maxHealth;
     }
 
     private boolean isWorkAnimation() {
