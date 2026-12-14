@@ -23,7 +23,6 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.Health;
-import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -38,6 +37,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapData;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
@@ -77,6 +77,7 @@ public final class MapController extends Container implements IMapController {
     private final IObjectsController objectsController;
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private final EntityData entityData;
+    private IEntityPositionLookup entityPositionLookup;
     private final IMapInformation<IMapTileController> mapInformation;
     private final ILevelInfo levelInfo;
     private final GameEventService gameEventService;
@@ -603,11 +604,17 @@ public final class MapController extends Container implements IMapController {
     }
 
     private void destroyTraps(Point point) {
-        for (EntityId trap : entityData.findEntities(null, TrapComponent.class, Position.class, Health.class)) {
-            if (point.equals(WorldUtils.vectorToPoint(entityData.getComponent(trap, Position.class).position))) {
-                EntityController.setDamage(entityData, trap, entityData.getComponent(trap, Health.class).health);
+        for (EntityId trap : entityPositionLookup.getEntitiesInLocation(point)) {
+            Health health = entityData.getComponent(trap, Health.class);
+            if (health != null && entityData.getComponent(trap, TrapComponent.class) != null) {
+                EntityController.setDamage(entityData, trap, health.health);
             }
         }
+    }
+
+    @Override
+    public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
+        this.entityPositionLookup = entityPositionLookup;
     }
 
     @Override
