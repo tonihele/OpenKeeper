@@ -249,7 +249,7 @@ class ManufactureTest {
                 });
         List<List<Object>> emitted = new ArrayList<>();
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController,
-                events(emitted));
+                events(emitted), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
 
