@@ -65,14 +65,17 @@ import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.random.RandomGenerator;
 
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.ALARM;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CHICKEN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_CREATURE;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_OBJECT;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_SINGLE_CREATURE;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.DRAIN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FEAR;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FREEZE;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.GAS;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INFERNO;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INSTANTANEOUS_HIT;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INVISIBLE;
@@ -130,12 +133,20 @@ public final class ShotsController implements IShotsController {
     private final IObjectsController objectsController;
     private final ICreaturesController creaturesController;
     private final GameEventService gameEventService;
+    private final RandomGenerator random;
     private final Map<Shot.ProcessType, IShotProcessor> processors;
     private final Set<Shot.ProcessType> unprocessedTypes = EnumSet.noneOf(Shot.ProcessType.class);
 
     public ShotsController(IKwdFile kwdFile, EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer,
             IGameController gameController, IMapController mapController, ILevelInfo levelInfo, IObjectsController objectsController, ICreaturesController creaturesController,
             GameEventService gameEventService) {
+        this(kwdFile, entityData, gameSettings, gameTimer, gameController, mapController, levelInfo, objectsController, creaturesController,
+                gameEventService, RandomGenerator.getDefault());
+    }
+
+    ShotsController(IKwdFile kwdFile, EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer,
+            IGameController gameController, IMapController mapController, ILevelInfo levelInfo, IObjectsController objectsController, ICreaturesController creaturesController,
+            GameEventService gameEventService, RandomGenerator random) {
         this.kwdFile = kwdFile;
         this.entityData = entityData;
         this.gameSettings = gameSettings;
@@ -146,6 +157,7 @@ public final class ShotsController implements IShotsController {
         this.objectsController = objectsController;
         this.creaturesController = creaturesController;
         this.gameEventService = gameEventService;
+        this.random = random;
         this.processors = createProcessors();
     }
 
@@ -159,6 +171,10 @@ public final class ShotsController implements IShotsController {
                         WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
             }
         });
+
+        // One creature of type data 1 at level data 2 (0x4AFE50), the upgraded Create Imp's Imp at level 4
+        result.put(CREATE_SINGLE_CREATURE, request -> creaturesController.spawnCreature((short) request.shotData1(), request.playerId(),
+                request.shotData2(), WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE));
         result.put(CREATE_OBJECT, request -> {
             GameObject object = kwdFile.getObject(request.shotData1());
             if (object != null && object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_GOLD)) {
@@ -235,6 +251,7 @@ public final class ShotsController implements IShotsController {
         result.put(WIND, new WindShotProcessor(entityData, kwdFile, gameController, mapController, creaturesController));
         result.put(FREEZE, this::freeze);
         result.put(ALARM, this::raiseAlarm);
+        result.put(GAS, this::reactToGas);
         result.put(POISON_SPIT, this::poison);
 
         // The Fear Trap's shot does nothing itself: DK II's handler for it is empty (the FEAR entry of the shot table
@@ -243,6 +260,35 @@ public final class ShotsController implements IShotsController {
         });
 
         return result;
+    }
+
+    /** Workers on either side can react to a gas cloud, with a 50% chance per gas update (DK II 0x4AF8E0). */
+    private void reactToGas(ShotRequest request) {
+        Point centre = WorldUtils.vectorToPoint(request.position());
+        int radius = request.shotData2();
+        IEntityPositionLookup lookup = gameController.getEntityLookupService();
+        for (int y = centre.y - radius; y <= centre.y + radius; y++) {
+            for (int x = centre.x - radius; x <= centre.x + radius; x++) {
+                Point tile = new Point(x, y);
+                if (mapController.getMapData().getTile(tile) == null || mapController.isSolid(tile)) {
+                    continue;
+                }
+                for (EntityId entity : lookup.getEntitiesInLocation(x, y)) {
+                    CreatureComponent creature = entityData.getComponent(entity, CreatureComponent.class);
+                    if (creature == null || !creature.worker) {
+                        continue;
+                    }
+                    Health health = entityData.getComponent(entity, Health.class);
+                    if (health == null || health.health <= 0) {
+                        continue;
+                    }
+                    Vector3f position = EntityController.getPosition(entityData, entity);
+                    if (position != null && tile.equals(WorldUtils.vectorToPoint(position)) && random.nextBoolean()) {
+                        gameEventService.emit(GameEventType.CREATURE_REACTED_TO_GAS, entity, position);
+                    }
+                }
+            }
+        }
     }
 
     /**

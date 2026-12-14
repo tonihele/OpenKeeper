@@ -513,7 +513,7 @@ class CreatureSupportSpellTest {
         FakeMapData mapData = new FakeMapData(10, 10);
         IMapInformation<?> mapInformation = stub(IMapInformation.class, (name, args) -> name.equals("getMapData") ? mapData : null);
         return new ShotSystem(entityData, kwdFile, stub(GameEventService.class, (name, args) -> null), shotsController, positionLookup, mapInformation,
-                Map.of());
+                Map.of(), () -> 0f);
     }
 
     /**
