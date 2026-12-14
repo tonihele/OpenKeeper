@@ -114,6 +114,15 @@ public final class PlayerCamera {
     }
 
     /**
+     * Is a camera mode blend (see {@link #switchTo}) still running
+     *
+     * @return true while blending
+     */
+    public boolean isBlending() {
+        return transitioning;
+    }
+
+    /**
      * Advances a running camera mode blend
      *
      * @param tpf time since the last frame

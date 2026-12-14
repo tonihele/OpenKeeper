@@ -39,7 +39,6 @@ import java.util.Set;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.Cinematic;
 import toniarts.openkeeper.game.control.Container;
-import toniarts.openkeeper.game.control.IContainer;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.Setting;
@@ -66,7 +65,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     private AppStateManager stateManager;
     private InputManager inputManager;
 
-    private final IContainer container;
+    private final Container container;
     private PlayerCameraRotateControl rotateControl;
     private PlayerCameraControl glideControl;
     private PlayerCamera camera;
@@ -363,8 +362,17 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         SoundManager.setListener(WorldUtils.vectorToPoint(listenerLocation));
     }
 
+    /**
+     * DK II refuses camera input during a scripted path, a scripted view and a
+     * change of view (CCamera_isInputAllowed, DKII.EXE 0x44D590).
+     */
+    private boolean isCameraInputAllowed() {
+        return stateManager.getState(Cinematic.class) == null && !camera.isBlending()
+                && container.getNumControls() == 0;
+    }
+
     private void updateEdgeScroll(float tpf) {
-        if (!inputManager.isCursorVisible()) {
+        if (!isCameraInputAllowed() || !inputManager.isCursorVisible()) {
             return;
         }
 
@@ -481,7 +489,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
             return;
         }
 
-        if (isPressed) {
+        if (isPressed && isCameraInputAllowed()) {
             if (name.equals(Setting.ISOMETRIC_CAMERA.name())) {
                 setCameraMode(Thing.Camera.CameraMode.GAME);
                 return;
@@ -537,7 +545,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
 
     @Override
     public void onAnalog(String name, float value, float tpf) {
-        if (!isEnabled()) {
+        if (!isEnabled() || !isCameraInputAllowed()) {
             return;
         }
 
