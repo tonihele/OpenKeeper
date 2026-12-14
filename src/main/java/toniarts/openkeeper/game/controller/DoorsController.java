@@ -172,6 +172,17 @@ public final class DoorsController implements IDoorsController {
     }
 
     @Override
+    public EntityId addDoor(short doorId, Point tile, short ownerId) {
+        EntityId entity = loadDoor(tile.x, tile.y, doorId, ownerId, null, false, false);
+
+        // A door the script puts where it can't stand falls right away
+        if (!isStanding(entity)) {
+            entityData.removeEntity(entity);
+        }
+        return entity;
+    }
+
+    @Override
     public EntityId addDoorBlueprint(short doorId, Point tile, short ownerId) {
         return loadDoor(tile.x, tile.y, doorId, ownerId, null, false, true);
     }
