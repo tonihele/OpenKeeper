@@ -621,7 +621,7 @@ public final class GameClientState extends AbstractPauseAwareState {
         public void onGoldChange(short keeperId, int gold, int goldSpentOnBuilding) {
             Keeper keeper = getPlayer(keeperId);
             keeper.setGold(gold);
-            keeper.setGoldSpentOnBuilding(goldSpentOnBuilding);
+            playerControllers.get(keeperId).getStatsControl().setGoldSpentOnBuilding(goldSpentOnBuilding);
 
             // FIXME: See in what thread we are
             if (playerState != null && playerState.getPlayerId() == keeperId) {

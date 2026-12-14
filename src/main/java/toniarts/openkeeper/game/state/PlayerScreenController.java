@@ -1619,7 +1619,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             int traps = (int) keeperTraps.stream().filter(trap -> trap.get(Owner.class).ownerId == keeper.getId()).count();
             row[1] = formatPlayerStat(keeper.getEnemyCreaturesKilled() + keeper.getHeroesDestroyed());
             row[2] = formatPlayerStat(keeper.getOwnCreaturesKilled());
-            row[3] = formatPlayerStat(keeper.getGold() + keeper.getGoldSpentOnBuilding());
+            row[3] = formatPlayerStat(keeper.getGold() + gameState.getPlayerController(keeper.getId()).getStatsControl().getGoldSpentOnBuilding());
             row[4] = formatPlayerStat(keeper.getMaxMana());
             row[5] = formatPlayerStat(creatures);
             row[6] = formatPlayerStat(imps);
