@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014-2024 OpenKeeper
+ * Copyright (C) 2014-2026 OpenKeeper
  *
  * OpenKeeper is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -16,21 +16,14 @@
  */
 package toniarts.openkeeper.utils;
 
-import java.util.List;
+import org.junit.jupiter.api.Test;
 
-/**
- *
- * @author Toni Helenius <helenius.toni@gmail.com>
- */
-public interface DisplayModeProvider {
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
-    /**
-     * Gets the diplay modes supported by the current device. The resolutions
-     * are sorted by their native order
-     *
-     * @return sorted list of available display modes
-     */
-    List<DisplayMode> getDisplayModes();
+class UtilsTest {
 
-    boolean isFullScreenSupported();
+    @Test
+    void timeToStringSeparatesDaysFromMinutes() {
+        assertEquals("2 10:00", Utils.timeToString(2 * 86400 + 600));
+    }
 }
