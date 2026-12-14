@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapComponent;
@@ -50,6 +51,7 @@ import toniarts.openkeeper.game.controller.shot.ShotFlightRules;
 import toniarts.openkeeper.game.controller.shot.ShotRequest;
 import toniarts.openkeeper.game.controller.shot.WindShotProcessor;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -92,6 +94,7 @@ import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.RAISE_DEAD;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.SIGHT_OF_EVIL;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.SUMMON_REAPER;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.TREMOR;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.TRIGGER;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.TURNCOAT;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.WIND;
 
@@ -125,6 +128,11 @@ public final class ShotsController implements IShotsController {
      * the original doesn't read it
      */
     private static final int ON_FIRE_TICKS = 10;
+
+    /**
+     * How far, in tiles, the gas cloud and the Trigger Trap look for enemies to scare (0x4AF8E0, 0x4AFAD0)
+     */
+    private static final int SCARE_RANGE = 2;
 
     private final IKwdFile kwdFile;
     private final EntityData entityData;
@@ -263,12 +271,14 @@ public final class ShotsController implements IShotsController {
         result.put(FEAR, request -> {
         });
         result.put(BOULDER, this::rollBoulder);
+        result.put(TRIGGER, this::scare);
 
         return result;
     }
 
     /** Workers on either side can react to a gas cloud, with a 50% chance per gas update (DK II 0x4AF8E0). */
     private void reactToGas(ShotRequest request) {
+        scare(request);
         Point centre = WorldUtils.vectorToPoint(request.position());
         int radius = request.shotData2();
         IEntityPositionLookup lookup = gameController.getEntityLookupService();
@@ -577,6 +587,43 @@ public final class ShotsController implements IShotsController {
         EntityId boulder = objectsController.loadObject(ObjectsController.OBJECT_BOULDER_ID, request.playerId(), tile.x, tile.y);
         entityData.setComponents(boulder, new Health(health, health),
                 new Boulder(directionX, directionY, (int) Math.signum(directionX), (int) Math.signum(directionY)));
+    }
+
+    /**
+     * The shot scares its keeper's enemies that see it: its threat is split
+     * between the enemy creatures within 2 tiles and in its line of sight, and
+     * those within a tile get their share for a tick (0x4B32A0). DK II means
+     * this, but compares the distance in 4096ths of a tile with the range in
+     * whole tiles, so there it never finds anyone
+     *
+     * @param request the shot
+     */
+    private void scare(ShotRequest request) {
+        Keeper keeper = levelInfo.getPlayer(request.playerId());
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        Point tile = WorldUtils.vectorToPoint(request.position());
+        int enemies = 0;
+        for (int x = tile.x - SCARE_RANGE; keeper != null && x <= tile.x + SCARE_RANGE; x++) {
+            for (int y = tile.y - SCARE_RANGE; y <= tile.y + SCARE_RANGE; y++) {
+                for (EntityId entity : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    Owner owner = entityData.getComponent(entity, Owner.class);
+                    Position position = entityData.getComponent(entity, Position.class);
+                    if (owner != null && position != null && keeper.isEnemy(owner.ownerId)
+                            && entityData.getComponent(entity, CreatureComponent.class) != null
+                            && FastMath.sqr(position.position.x - request.position().x) + FastMath.sqr(position.position.z - request.position().z) < SCARE_RANGE * SCARE_RANGE
+                            && entityPositionLookup.hasLineOfSight(request.position(), position.position)) {
+                        enemies++;
+                    }
+                }
+            }
+        }
+
+        int threat = enemies > 0 ? request.shot().getThreat() / enemies : 0;
+        if (threat > 0) {
+            entityData.setComponents(entityData.createEntity(), new Owner(request.playerId(), request.playerId()),
+                    new Position(0, new Vector3f(request.position())), new Threat(threat, SCARE_RANGE - 1),
+                    new Decay(gameTimer.getGameTime(), 1.0 / kwdFile.getGameLevel().getTicksPerSec()));
+        }
     }
 
     private void notifyShotHit(Shot shot, EntityId target) {
