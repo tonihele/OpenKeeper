@@ -179,7 +179,7 @@ class FurnitureWorkPositionTest {
     }
 
     private Manufacture manufacture(int x, int y) {
-        return new Manufacture(null, null, new Point(x, y), (short) 3, room(), null, null, objectsController(), false);
+        return new Manufacture(null, null, new Point(x, y), (short) 3, room(), null, null, objectsController(), null, false);
     }
 
     private Gamble gamble(int x, int y, int seed) {
@@ -188,11 +188,12 @@ class FurnitureWorkPositionTest {
             MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, MiscType.GAMBLING_MODIFY_CREATURE_ANGER_SMILES_PER_SECOND,
             MiscType.GAMBLING_MODIFY_CREATURE_ANGER_MONEY_PER_SECOND, MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_SMILES_PER_SECOND,
             MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_MONEY_PER_SECOND, MiscType.GAMBLING_JACKPOT_BASIC_AMOUNT,
-            MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY}) {
+            MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
+            MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS}) {
             gameSettings.put(type, CasinoVariableFixtures.miscVariable(type, 1));
         }
         return new Gamble(null, null, null, new Point(x, y), (short) 3, room(), null, null, null, objectsController(),
-                gameSettings, () -> PayOut.SMILES, new Random(seed));
+                gameSettings, null, () -> PayOut.SMILES, new Random(seed));
     }
 
     private void addFloor(int objectId, float width, int x, int y) {
