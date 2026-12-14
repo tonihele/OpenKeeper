@@ -533,6 +533,17 @@ public final class Settings {
         }
     }
 
+    /**
+     * Checks whether winning the other branch of a forking level (6, 11, 15)
+     * closed this level, like in DKII.EXE (CPlayer_4BE630)
+     *
+     * @param level the level
+     * @return true if the level can no longer be played in the campaign
+     */
+    public boolean isLevelClosed(CampaignLevel level) {
+        return CampaignBranches.isClosed(level, l -> LevelStatus.COMPLETED.equals(getLevelStatus(l)));
+    }
+
     private boolean isCampaignVariationCompleted(int levelNumber, String variation) {
         CampaignLevel level = new CampaignLevel(CampaignLevel.LevelType.Level, levelNumber, variation);
         return LevelStatus.COMPLETED.equals(getLevelStatus(level));
