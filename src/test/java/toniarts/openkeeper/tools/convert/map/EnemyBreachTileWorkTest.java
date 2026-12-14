@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.MapController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
 import toniarts.openkeeper.utils.Point;
@@ -211,6 +212,7 @@ class EnemyBreachTileWorkTest {
             }
             map = new MapController(kwd, null, settings, null, data, level,
                     proxy(GameEventService.class, (method, args) -> null), this::onBreach, this::onDungeonBreach);
+            map.setEntityPositionLookup(proxy(IEntityPositionLookup.class, (method, args) -> List.of()));
         }
 
         private void onBreach(short player) {
