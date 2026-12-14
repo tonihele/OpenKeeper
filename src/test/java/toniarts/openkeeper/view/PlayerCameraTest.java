@@ -24,7 +24,6 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.control.Container;
 import toniarts.openkeeper.game.control.IContainer;
@@ -175,7 +174,6 @@ class PlayerCameraTest {
         assertEquals(List.of(glide), removed);
     }
 
-    @Disabled("bug: a glide started while another one runs does not replace it, the longer one wins and the camera ends at the older target")
     @Test
     void aSecondGlideTakesOverFromTheFirst() throws ReflectiveOperationException {
         PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
