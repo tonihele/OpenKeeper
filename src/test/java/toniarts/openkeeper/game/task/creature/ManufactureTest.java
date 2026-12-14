@@ -265,6 +265,7 @@ class ManufactureTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
+                    case "getEntityId" -> new EntityId(99);
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         List<List<Object>> emitted = new ArrayList<>();
