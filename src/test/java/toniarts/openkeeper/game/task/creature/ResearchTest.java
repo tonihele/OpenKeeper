@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomSpellBookControl;
@@ -75,7 +76,7 @@ class ResearchTest {
         Keeper keeper = new Keeper();
         keeper.setCurrentResearch(new ResearchableEntity((short) 1, ResearchableType.SPELL));
         Research research = new Research(null, null, new Point(1, 1), (short) 1, library, null,
-                new PlayerResearchControl(keeper, null), null);
+                new PlayerResearchControl(keeper, null, null), null);
 
         assertTrue(research.isValid(null));
 
@@ -99,7 +100,7 @@ class ResearchTest {
         PlayerSpell spell = new PlayerSpell(spellId, true);
         keeper.getAvailableSpells().add(spell);
         PlayerResearchControl researchControl = new PlayerResearchControl(keeper, proxy(IKwdFile.class, "getResearchOrder",
-                List.of(ResearchOrderFixtures.researchOrder(ResearchOrderType.SPELL, spellId, 1000))));
+                List.of(ResearchOrderFixtures.researchOrder(ResearchOrderType.SPELL, spellId, 1000))), new PlayerStatsControl(keeper));
         researchControl.initialize();
         IRoomController library = proxy(IRoomController.class, "getObjectControl", proxy(IRoomObjectControl.class, "isFullCapacity", false));
 
