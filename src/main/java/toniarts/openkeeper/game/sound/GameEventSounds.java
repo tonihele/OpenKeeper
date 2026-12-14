@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.sound;
 
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -110,6 +111,12 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_REINFORCE, event.position);
             case CREATURE_SULK ->
                 add(sounds, subject, ThingSounds.CREATURE_SULK, event.position);
+            case CREATURE_ARM_TRAP -> // From the worker's own bank, not the trap's (0x4671B0)
+                add(sounds, subject, ThingSounds.CREATURE_ARM_TRAP, event.position);
+            case CREATURE_BUILD_DOOR -> // From the worker's own bank, not the door's (0x467460)
+                add(sounds, subject, ThingSounds.CREATURE_BUILD_DOOR, event.position);
+            case CREATURE_STORE_GOLD ->
+                add(sounds, getCategory(kwdFile, ThingFlag.OBJECT, ObjectsController.OBJECT_GOLD_ID), ThingSounds.DROP, event.position);
             case MELEE_HIT ->
                 addMeleeHit(sounds, event, kwdFile);
             case SPECIAL_ACTIVATED -> {
@@ -148,6 +155,8 @@ public final class GameEventSounds {
             }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
+            case TRAP_FIRED -> // From the trap's own bank, the Magic Door's trap's too (0x4A80E0, 0x4A55F0)
+                add(sounds, kwdFile.getTrapById(event.subjectId).getSoundCategory(), ThingSounds.TRAP_TRIGGER, event.position);
             case IMPS_CREATED ->
                 add(sounds, ThingSounds.getCreateImpCategory(kwdFile), ThingSounds.SHOT_LAUNCH, event.position);
             case CALL_TO_ARMS_UNREACHABLE ->
