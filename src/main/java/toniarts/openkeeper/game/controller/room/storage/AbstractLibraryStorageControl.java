@@ -107,7 +107,7 @@ public abstract class AbstractLibraryStorageControl extends AbstractRoomObjectCo
             Vector3f target = WorldUtils.pointToVector3f(point);
             target.y = WorldUtils.FLOOR_HEIGHT + STORED_HEIGHT * WorldUtils.TILE_HEIGHT;
             if (items.size() == 2) {
-                float offset = (i == 0 ? PAIR_OFFSET : -PAIR_OFFSET) * WorldUtils.TILE_WIDTH;
+                float offset = (i == items.size() - 1 ? PAIR_OFFSET : -PAIR_OFFSET) * WorldUtils.TILE_WIDTH;
                 target.addLocal(offset, 0, offset);
             }
             entityData.setComponent(item, new Position(old.rotation, target));
