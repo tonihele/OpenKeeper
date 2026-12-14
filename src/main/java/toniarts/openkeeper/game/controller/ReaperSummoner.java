@@ -83,7 +83,9 @@ public final class ReaperSummoner {
         int manaDrain = timed ? 0 : getManaDrain(shotTypeId);
 
         EntityId entityId = creaturesController.spawnCreature(reaper.getId(), playerId, level, position, ICreaturesController.SpawnType.CONJURE);
-        entityData.setComponent(entityId, new SummonedReaper(gameTimer.getGameTime(), timed ? shotData1 : 0, manaDrain));
+        if (entityId != null) {
+            entityData.setComponent(entityId, new SummonedReaper(gameTimer.getGameTime(), timed ? shotData1 : 0, manaDrain));
+        }
 
         return entityId;
     }

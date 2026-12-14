@@ -177,6 +177,9 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
         Vector2f spot = new Vector2f(coordinate.x, coordinate.y);
         EntityId entityId = creaturesController.spawnCreature(kwdFile.getImp().getCreatureId(),
                 player.getKeeper().getId(), 1, spot, ICreaturesController.SpawnType.PLACE);
+        if (entityId == null) {
+            return;
+        }
         gameEventService.emit(GameEventType.IMPS_CREATED, WorldUtils.vector2fToVector3(spot));
         entrance.onSpawn(timeElapsed, entityId);
     }

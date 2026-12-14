@@ -106,6 +106,7 @@ public final class CreaturesController implements ICreaturesController {
     private static final Logger logger = System.getLogger(CreaturesController.class.getName());
 
     private final IKwdFile kwdFile;
+    private static final int MAX_CREATURES = 448;
     private final EntityData entityData;
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private final Map<Short, IPartyController> creaturePartiesByPartyId = new HashMap<>();
@@ -312,7 +313,24 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position, SpawnType spawnType) {
+        if (isCreatureLimitReached()) {
+            return null;
+        }
         return loadCreature(creatureId, playerId, level, position.x, position.y, 0, 100, 0, null, spawnType, null, (short) 0, 0, false);
+    }
+
+    /**
+     * DK II creates no creature once 448 exist on the map (0x4B7900); a dying
+     * creature no longer counts.
+     */
+    private boolean isCreatureLimitReached() {
+        int count = 0;
+        for (EntityId id : entityData.findEntities(null, CreatureComponent.class)) {
+            if (entityData.getComponent(id, Death.class) == null) {
+                count++;
+            }
+        }
+        return count >= MAX_CREATURES;
     }
 
     private EntityId loadCreature(short creatureId, short ownerId, int level, float x, float y, float rotation, Integer healthPercentage, int money,
