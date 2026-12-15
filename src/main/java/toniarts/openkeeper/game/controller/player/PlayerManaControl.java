@@ -45,13 +45,22 @@ public final class PlayerManaControl {
      *
      * @param gain mana gain
      * @param loose mana loose
+     * @param manaRegeneration the mana regeneration option of the game: 0 is
+     * low, 1 normal and 2 high
      */
-    public void updateMana(int gain, int loose) {
+    public void updateMana(int gain, int loose, int manaRegeneration) {
 
         keeper.setManaGain(gain);
         keeper.setManaLoose(loose);
 
-        addMana(keeper.getManaGain() - keeper.getManaLoose());
+        // Like DK II (0x4C10E0), low halves the change of the second, rounding towards zero, and high doubles it. That
+        // goes for a loss too
+        int change = keeper.getManaGain() - keeper.getManaLoose();
+        addMana(switch (manaRegeneration) {
+            case 0 -> change / 2;
+            case 2 -> change * 2;
+            default -> change;
+        });
 
         updateListerners();
     }
