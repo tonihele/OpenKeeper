@@ -43,22 +43,21 @@ import de.lessvoid.nifty.screen.Screen;
 import de.lessvoid.nifty.tools.Color;
 import de.lessvoid.nifty.tools.SizeValue;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.game.data.CustomMPDLevel;
-import toniarts.openkeeper.game.data.GameResult;
-import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.CampaignLevel.LevelType;
+import toniarts.openkeeper.game.data.CustomMPDLevel;
+import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.LevelStatus;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
 import toniarts.openkeeper.game.network.chat.ChatSessionListener;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundManager;
-import toniarts.openkeeper.game.sound.AudioOutput;
-import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.lobby.LobbySession;
 import toniarts.openkeeper.game.state.lobby.LobbySessionListener;
@@ -77,13 +76,13 @@ import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.IKwdMap;
 import toniarts.openkeeper.utils.AssetUtils;
-import toniarts.openkeeper.utils.DisplayMode;
-import toniarts.openkeeper.utils.DisplayModeUtils;
+import toniarts.openkeeper.utils.display.DisplayMode;
+import toniarts.openkeeper.utils.display.DisplayModeUtils;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
 import toniarts.openkeeper.utils.Utils;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.util.ArrayList;
@@ -300,7 +299,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         DropDown refresh = screen.findNiftyControl("refreshRate", DropDown.class);
         CheckBox fullscreen = screen.findNiftyControl("fullscreen", CheckBox.class);
         CheckBox vsync = screen.findNiftyControl("verticalSync", CheckBox.class);
-        DropDown ogl = screen.findNiftyControl("openGl", DropDown.class);
+        DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
         DropDown aa = screen.findNiftyControl("antialiasing", DropDown.class);
         DropDown af = screen.findNiftyControl("anisotropicFiltering", DropDown.class);
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
@@ -316,7 +315,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.getAppSettings().setFrequency((Integer) refresh.getSelection());
         settings.getAppSettings().setFullscreen(fullscreen.isChecked());
         settings.getAppSettings().setVSync(vsync.isChecked());
-        settings.getAppSettings().setRenderer((String) ogl.getSelection());
+        settings.getAppSettings().setRenderer(GraphicsBackend.toRenderer((String) renderer.getSelection()));
         settings.getAppSettings().setSamples((Integer) aa.getSelection());
         settings.setSetting(Settings.Setting.ANISOTROPY, af.getSelection());
         settings.setSetting(Settings.Setting.SSAO, ssao.isChecked());
@@ -324,7 +323,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, unfinishedExtras.isChecked());
 
         // The asset conversion makes or deletes them at the next start
-        Main.getSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
+        Main.getApplicationSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
         SettingUtils.getInstance().saveSettings();
 
         // This fails and crashes on invalid settings
@@ -859,10 +858,10 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         }
         af.selectItem(selectedAF);
 
-        // OpenGL
-        DropDown ogl = screen.findNiftyControl("openGl", DropDown.class);
-        ogl.addAllItems(Settings.OPENGL);
-        ogl.selectItem(settings.getRenderer());
+        // Graphics renderer
+        DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
+        renderer.addAllItems(Settings.RENDERERS);
+        renderer.selectItem(GraphicsBackend.toOption(settings.getRenderer()));
 
         // SSAO
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
@@ -878,7 +877,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // HD textures
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
-        hdTextures.setChecked(Main.getSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
+        hdTextures.setChecked(Main.getApplicationSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
     }
 
     private void setControlSettingsToGUI() {
@@ -1181,16 +1180,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     }
 
     @Override
-    public void changeAI() {
+    public void changeAI(String step) {
         TableControl<PlayerTableRow> playersList = screen.findNiftyControl(PLAYER_LIST_ID, TableControl.class);
         if (playersList != null && !playersList.getSelection().isEmpty()) {
             ClientInfo clientInfo = playersList.getSelection().get(0).getClientInfo();
             if (clientInfo.getKeeper() != null && clientInfo.getKeeper().isAi()) {
 
-                // Get "next"
+                // Like DK II (0x5475A0, 0x547720), a left click picks the next type and a right click the one before
                 List<AI.AIType> types = Arrays.asList(AI.AIType.values());
                 int index = types.indexOf(clientInfo.getKeeper().getAiType());
-                state.getLobbyState().getLobbyService().changeAIType(clientInfo, index + 1 == types.size() ? types.get(0) : types.get(index + 1));
+                state.getLobbyState().getLobbyService().changeAIType(clientInfo,
+                        types.get(Math.floorMod(index + Integer.parseInt(step), types.size())));
             }
         }
     }
@@ -1268,6 +1268,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             AudioOutput.Result result = AudioOutput.apply(mode);
             screen.findElementById("audioOutputStatus").getRenderer(TextRenderer.class).setText(result.applied() ? "" : result.message());
             Main.setupNiftySound(nifty);
+            Main.applySoundSettings();
             Settings.getInstance().save();
             if (result.applied()) {
                 nifty.gotoScreen(SCREEN_OPTIONS_MAIN_ID);
