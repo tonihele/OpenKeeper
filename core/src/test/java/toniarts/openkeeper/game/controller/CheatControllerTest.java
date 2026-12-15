@@ -25,7 +25,7 @@ import toniarts.openkeeper.game.controller.player.PlayerDoorControl;
 import toniarts.openkeeper.game.controller.player.PlayerTrapControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
-import toniarts.openkeeper.game.state.CheatState;
+import toniarts.openkeeper.game.state.CheatType;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -96,7 +96,7 @@ class CheatControllerTest {
         });
 
         new CheatController(kwdFile, gameController, new com.simsilica.es.base.DefaultEntityData(), null)
-                .onCheat(CheatState.CheatType.UNLOCK_DOORS_TRAPS, PLAYER_ID);
+                .onCheat(CheatType.UNLOCK_DOORS_TRAPS, PLAYER_ID);
 
         // The Hero Barricade and the Hero Sentry Trap have no text, their Workshop icons said "Jelly"
         assertEquals(List.of((short) 1), keeper.getAvailableDoors().stream().map(ResearchableEntity::getId).toList());
