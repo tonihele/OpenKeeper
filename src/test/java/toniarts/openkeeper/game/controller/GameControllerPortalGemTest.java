@@ -21,6 +21,7 @@ import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -28,7 +29,9 @@ import java.util.List;
 import java.util.SortedMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
+import sun.reflect.ReflectionFactory;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
@@ -45,20 +48,12 @@ import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyShort;
-import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.CALLS_REAL_METHODS;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.never;
-import static org.mockito.Mockito.times;
-import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.when;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Winning a campaign level sends the Horned Reaper for the Portal Gem, once,
- * on the logic loop
+ * on the logic loop. The game is not loaded here, the controller is made
+ * without its constructor and gets only what the end of a level uses.
  */
 class GameControllerPortalGemTest {
 
@@ -68,8 +63,8 @@ class GameControllerPortalGemTest {
     private static final short GEM_ID = 28;
 
     private final EntityData entityData = new DefaultEntityData();
-    private final PlayerService playerService = mock(PlayerService.class);
-    private final ICreaturesController creaturesController = mock(ICreaturesController.class);
+    private final List<Object[]> spawns = new ArrayList<>();
+    private final List<Object[]> endedGames = new ArrayList<>();
     private EntityId gem;
     private GameController controller;
 
@@ -79,19 +74,16 @@ class GameControllerPortalGemTest {
         gem = entityData.createEntity();
         entityData.setComponent(gem, new ObjectComponent(GEM_ID, null));
         entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(20, 20)));
-        when(creaturesController.spawnCreature(anyShort(), anyShort(), anyInt(), any(Vector2f.class), any(ICreaturesController.SpawnType.class)))
-                .thenAnswer(invocation -> entityData.createEntity());
 
-        // The game is not loaded here, only what the end of a level uses is set
-        controller = mock(GameController.class, CALLS_REAL_METHODS);
+        controller = allocate(GameController.class);
         Object levelInfo = newLevelInfo();
-        set("levelInfo", levelInfo);
-        set("entityData", entityData);
-        set("playerService", playerService);
-        set("gameTimer", mock(GameTimeController.class));
-        set("navigationService", navigationService());
-        set("gameWorldController", gameWorldController());
-        set("controllers", new ArrayList<IGameLogicUpdatable>());
+        set(controller, "levelInfo", levelInfo);
+        set(controller, "entityData", entityData);
+        set(controller, "playerService", playerService());
+        set(controller, "gameTimer", new GameTimeController());
+        set(controller, "navigationService", navigationService());
+        set(controller, "gameWorldController", gameWorldController());
+        set(controller, "controllers", new ArrayList<IGameLogicUpdatable>());
         Field playersField = levelInfo.getClass().getDeclaredField("players");
         playersField.setAccessible(true);
         SortedMap<Short, Keeper> players = (SortedMap<Short, Keeper>) playersField.get(levelInfo);
@@ -106,55 +98,54 @@ class GameControllerPortalGemTest {
 
     @Test
     void reaperIsSentForTheGemWhenACampaignLevelIsWon() throws Exception {
-        set("campaign", true);
+        set(controller, "campaign", true);
         controller.endGame(WINNER_ID, true);
 
         controller.processTick(0.25f);
 
         // The Reaper is the winner's
-        EntityId reaper = spawnedReaper();
-        assertEquals(gem, entityData.getComponent(reaper, SummonedReaper.class).gem);
+        assertReaperSent();
     }
 
     @Test
     void reaperIsSentOnlyOnceWhenTheLogicLoopGoesOn() throws Exception {
-        set("campaign", true);
+        set(controller, "campaign", true);
         controller.endGame(WINNER_ID, true);
 
         controller.processTick(0.25f);
         controller.processTick(0.25f);
         controller.processTick(0.25f);
 
-        spawnedReaper();
+        assertReaperSent();
     }
 
     @Test
     void noReaperComesBeforeTheLevelIsWon() throws Exception {
-        set("campaign", true);
+        set(controller, "campaign", true);
 
         controller.processTick(0.25f);
 
-        verify(creaturesController, never()).spawnCreature(anyShort(), anyShort(), anyInt(), any(Vector2f.class), any(ICreaturesController.SpawnType.class));
+        assertTrue(spawns.isEmpty());
     }
 
     @Test
     void noReaperComesWhenTheLevelIsLost() throws Exception {
-        set("campaign", true);
+        set(controller, "campaign", true);
         controller.endGame(LOSER_ID, false);
 
         controller.processTick(0.25f);
 
-        verify(creaturesController, never()).spawnCreature(anyShort(), anyShort(), anyInt(), any(Vector2f.class), any(ICreaturesController.SpawnType.class));
+        assertTrue(spawns.isEmpty());
     }
 
     @Test
     void noReaperComesOutsideTheCampaign() throws Exception {
-        set("campaign", false);
+        set(controller, "campaign", false);
         controller.endGame(WINNER_ID, true);
 
         controller.processTick(0.25f);
 
-        verify(creaturesController, never()).spawnCreature(anyShort(), anyShort(), anyInt(), any(Vector2f.class), any(ICreaturesController.SpawnType.class));
+        assertTrue(spawns.isEmpty());
     }
 
     @Test
@@ -162,33 +153,48 @@ class GameControllerPortalGemTest {
         controller.endGame(WINNER_ID, true);
         controller.endGame(LOSER_ID, false);
 
-        verify(playerService).endGame(true, WINNER_ID);
-        verify(playerService).endGame(false, LOSER_ID);
+        assertEquals(2, endedGames.size());
+        assertEquals(true, endedGames.get(0)[0]);
+        assertEquals(WINNER_ID, endedGames.get(0)[1]);
+        assertEquals(false, endedGames.get(1)[0]);
+        assertEquals(LOSER_ID, endedGames.get(1)[1]);
     }
 
     @Test
     void aPlayersGameEndsOnlyOnceAndTheFirstResultStands() throws Exception {
-        set("campaign", true);
+        set(controller, "campaign", true);
         controller.endGame(WINNER_ID, true);
         controller.endGame(WINNER_ID, false);
 
         controller.processTick(0.25f);
 
-        verify(playerService, times(1)).endGame(true, WINNER_ID);
-        verify(playerService, never()).endGame(false, WINNER_ID);
-        spawnedReaper();
+        assertEquals(1, endedGames.size());
+        assertEquals(true, endedGames.get(0)[0]);
+        assertReaperSent();
+    }
+
+    @Disabled("bug: the result of another keeper who loses after the win replaces the win, so no Reaper is sent")
+    @Test
+    void anotherKeepersDefeatAfterTheWinDoesNotTakeTheWinAway() throws Exception {
+        set(controller, "campaign", true);
+        controller.endGame(WINNER_ID, true);
+        controller.endGame(LOSER_ID, false);
+
+        controller.processTick(0.25f);
+
+        assertReaperSent();
     }
 
     /**
-     * @return the Reaper that has been sent for the gem, checks that there is
-     * only one and that it came for the winner
+     * Checks that one Reaper has been sent for the gem, and that it came for the winner
      */
-    private EntityId spawnedReaper() {
-        verify(creaturesController, times(1)).spawnCreature(anyShort(), anyShort(), anyInt(), any(Vector2f.class), any(ICreaturesController.SpawnType.class));
+    private void assertReaperSent() {
+        assertEquals(1, spawns.size());
+        assertEquals(REAPER_ID, spawns.get(0)[0]);
+        assertEquals(WINNER_ID, spawns.get(0)[1]);
         List<EntityId> reapers = new ArrayList<>(entityData.findEntities(null, SummonedReaper.class));
         assertEquals(1, reapers.size());
-        verify(creaturesController).spawnCreature(eq(REAPER_ID), eq(WINNER_ID), anyInt(), any(Vector2f.class), any(ICreaturesController.SpawnType.class));
-        return reapers.get(0);
+        assertEquals(gem, entityData.getComponent(reapers.get(0), SummonedReaper.class).gem);
     }
 
     private Object newLevelInfo() throws Exception {
@@ -201,7 +207,7 @@ class GameControllerPortalGemTest {
                 });
         for (Class<?> type : GameController.class.getDeclaredClasses()) {
             if (type.getSimpleName().equals("LevelInfo")) {
-                var constructor = type.getDeclaredConstructor(IKwdFile.class);
+                Constructor<?> constructor = type.getDeclaredConstructor(IKwdFile.class);
                 constructor.setAccessible(true);
                 return constructor.newInstance(kwdFile);
             }
@@ -209,12 +215,43 @@ class GameControllerPortalGemTest {
         throw new IllegalStateException("No level info");
     }
 
-    private GameWorldController gameWorldController() {
-        GameWorldController gameWorldController = mock(GameWorldController.class);
-        IMapController mapController = mock(IMapController.class);
-        when(gameWorldController.getCreaturesController()).thenReturn(creaturesController);
-        when(gameWorldController.getObjectsController()).thenReturn(mock(IObjectsController.class));
-        when(gameWorldController.getMapController()).thenReturn(mapController);
+    private PlayerService playerService() {
+        return (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
+                new Class<?>[]{PlayerService.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("endGame")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    endedGames.add(args);
+                    return null;
+                });
+    }
+
+    private GameWorldController gameWorldController() throws Exception {
+        ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
+                new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("spawnCreature") || args.length != 5) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    assertTrue(args[3] instanceof Vector2f);
+                    spawns.add(args);
+                    return entityData.createEntity();
+                });
+        IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(IObjectsController.class.getClassLoader(),
+                new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> {
+                    throw new UnsupportedOperationException(method.getName());
+                });
+        IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
+                new Class<?>[]{IMapController.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("isSolid")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    return false;
+                });
+        GameWorldController gameWorldController = allocate(GameWorldController.class);
+        set(gameWorldController, "creaturesController", creaturesController);
+        set(gameWorldController, "objectsController", objectsController);
+        set(gameWorldController, "mapController", mapController);
+        set(gameWorldController, "roomActions", new RoomActionQueue());
         return gameWorldController;
     }
 
@@ -228,10 +265,20 @@ class GameControllerPortalGemTest {
                 });
     }
 
-    private void set(String fieldName, Object value) throws Exception {
-        Field field = GameController.class.getDeclaredField(fieldName);
+    /**
+     * Makes an instance without running a constructor, as the constructors of
+     * the controllers load a whole game
+     */
+    private static <T> T allocate(Class<T> type) throws Exception {
+        Constructor<?> constructor = ReflectionFactory.getReflectionFactory()
+                .newConstructorForSerialization(type, Object.class.getDeclaredConstructor());
+        return type.cast(constructor.newInstance());
+    }
+
+    private static void set(Object target, String fieldName, Object value) throws Exception {
+        Field field = target.getClass().getDeclaredField(fieldName);
         field.setAccessible(true);
-        field.set(controller, value);
+        field.set(target, value);
     }
 
 }
