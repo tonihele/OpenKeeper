@@ -164,7 +164,7 @@ class TrapSystemTest {
     void sentryKeepsItsVictimUntilAStrictlyNearerOneComes() {
 
         // No mana for the shot, so the sentry aims every tick without firing
-        keeper.setMana(0);
+        manaControl.addMana(0 - manaControl.getMana());
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
         EntityId first = addCreature(IMP, ENEMY, 14, 10);
         tick();
@@ -202,7 +202,7 @@ class TrapSystemTest {
 
     @Test
     void sentryKeepsItsVictimAtTheEdgeOfItsRange() {
-        keeper.setMana(0);
+        manaControl.addMana(0 - manaControl.getMana());
         EntityId sentry = addTrap(SENTRY, TRAP_TILE);
 
         // A new victim has to be inside the range of 5 tiles
@@ -220,7 +220,7 @@ class TrapSystemTest {
         assertEquals(enemy, entityData.getComponent(sentry, TrapTarget.class).target);
 
         // And fires at it there
-        keeper.setMana(1000);
+        manaControl.addMana(1000 - manaControl.getMana());
         gameTime += 0.25;
         tick();
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
