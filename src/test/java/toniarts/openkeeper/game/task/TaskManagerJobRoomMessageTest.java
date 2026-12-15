@@ -36,9 +36,12 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.task.hero.RoomTileWorld;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -57,13 +60,17 @@ class TaskManagerJobRoomMessageTest {
     private final List<IRoomController> libraries = new ArrayList<>();
     private final Room library = room("Library", (short) 6);
     private final Room temple = room("Temple", (short) 13);
+    private final Room casino = room("Casino", (short) 15);
     private final Keeper keeper = new Keeper(false, Player.KEEPER1_ID);
     private List<Room> buildable = List.of();
+    private Map<MiscType, MiscVariable> settings = Map.of();
     private final ICreatureController creature = RoomTileWorld.stub(ICreatureController.class, (proxy, method, args) -> switch (method.getName()) {
         case "getOwnerId" ->
             Player.KEEPER1_ID;
         case "getCreatureCoordinates" ->
             new Point(1, 1);
+        case "getGold" ->
+            100;
         default ->
             RoomTileWorld.defaultValue(proxy, method);
     });
@@ -115,6 +122,21 @@ class TaskManagerJobRoomMessageTest {
     }
 
     @Test
+    void aCreatureThatWantsToGambleAsksForACasino() {
+
+        // DK II's Casino finder 0x4D75F0: speech 1508 with none, 205 with every Casino full
+        buildable = List.of(casino);
+        settings = Map.of(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
+                CreatureSleepFixtures.variable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, -10));
+        assertFalse(createTaskManager().assignTask(creature, Creature.JobType.DRINK));
+        assertEquals(List.of(1508), speeches);
+
+        libraries.add(jobRoom(casino, true));
+        assertFalse(createTaskManager().assignTask(creature, Creature.JobType.DRINK));
+        assertEquals(List.of(1508, 205), speeches);
+    }
+
+    @Test
     void otherJobsTellNothing() {
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.MANUFACTURE));
         assertEquals(List.of(), speeches);
@@ -127,6 +149,10 @@ class TaskManagerJobRoomMessageTest {
     }
 
     private IRoomController library(boolean full) {
+        return jobRoom(library, full);
+    }
+
+    private IRoomController jobRoom(Room type, boolean full) {
         IRoomObjectControl<?> bookCases = RoomTileWorld.stub(IRoomObjectControl.class, (proxy, method, args) -> switch (method.getName()) {
             case "isFullCapacity" ->
                 full;
@@ -137,7 +163,7 @@ class TaskManagerJobRoomMessageTest {
         });
         return RoomTileWorld.stub(IRoomController.class, (proxy, method, args) -> switch (method.getName()) {
             case "getRoom" ->
-                library;
+                type;
             case "getObjectControl" ->
                 bookCases;
             default ->
@@ -177,7 +203,7 @@ class TaskManagerJobRoomMessageTest {
                 RoomTileWorld.defaultValue(proxy, method);
         });
         return new TaskManager(entityData, gameWorldController, mapController, null, null, null, List.of(player),
-                RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)), null, Map.of());
+                RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)), null, settings);
     }
 
 }
