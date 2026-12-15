@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -36,13 +37,16 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.task.hero.RoomTileWorld;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A creature that finds no free spot in its keeper's Lair tells the keeper
@@ -69,6 +73,7 @@ class TaskManagerLairTooSmallTest {
             RoomTileWorld.defaultValue(proxy, method);
     });
     private double gameTime;
+    private boolean reachable;
 
     @Test
     void theKeeperIsToldWhenEveryLairIsFull() {
@@ -115,19 +120,46 @@ class TaskManagerLairTooSmallTest {
     }
 
     @Test
+    void aLairWhoseLastBedIsTakenByACreatureOnItsWayIsTooSmall() {
+        lairs.add(lair(1, List.of(new Point(2, 2))));
+        reachable = true;
+        TaskManager taskManager = createTaskManager();
+
+        assertTrue(taskManager.assignClosestRoomTask(creature, ObjectType.LAIR, null));
+        assertFalse(taskManager.assignClosestRoomTask(creature, ObjectType.LAIR, null));
+        assertEquals(List.of(199), speeches);
+    }
+
+    @Test
     void aKeeperWithoutALairIsNotTold() {
         assertFalse(createTaskManager().assignClosestRoomTask(creature, ObjectType.LAIR, null));
         assertEquals(List.of(), speeches);
     }
 
     private static IRoomController lair(boolean full) {
+        return lair(full ? 2 : 1, List.of());
+    }
+
+    /**
+     * A Lair of two beds
+     *
+     * @param used the beds in use
+     * @param freeBeds the beds a creature can go to
+     */
+    private static IRoomController lair(int used, List<Point> freeBeds) {
         Room room = DestroyRoomsFixtures.destroyRoomsRoom("Lair", (short) 11);
         DestroyRoomsFixtures.setRoomId(room, (short) 2);
+        RoomInstance roomInstance = new RoomInstance(room);
+        freeBeds.forEach(roomInstance::addCoordinate);
         IRoomObjectControl<?> beds = RoomTileWorld.stub(IRoomObjectControl.class, (proxy, method, args) -> switch (method.getName()) {
             case "isFullCapacity" ->
-                full;
+                used >= 2;
+            case "getCurrentCapacity" ->
+                used;
+            case "getMaxCapacity" ->
+                2;
             case "getAvailableCoordinates" ->
-                List.of();
+                freeBeds;
             default ->
                 RoomTileWorld.defaultValue(proxy, method);
         });
@@ -136,6 +168,10 @@ class TaskManagerLairTooSmallTest {
                 room;
             case "getObjectControl" ->
                 beds;
+            case "getRoomInstance" ->
+                roomInstance;
+            case "isTileAccessible" ->
+                true;
             default ->
                 RoomTileWorld.defaultValue(proxy, method);
         });
@@ -165,9 +201,12 @@ class TaskManagerLairTooSmallTest {
         Keeper keeper = new Keeper(false, Player.KEEPER1_ID);
         IPlayerController player = RoomTileWorld.stub(IPlayerController.class, (proxy, method, args)
                 -> method.getName().equals("getKeeper") ? keeper : RoomTileWorld.defaultValue(proxy, method));
-        INavigationService navigation = RoomTileWorld.stub(INavigationService.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method));
+        INavigationService navigation = RoomTileWorld.stub(INavigationService.class, (proxy, method, args)
+                -> method.getName().equals("isReachable") ? reachable : RoomTileWorld.defaultValue(proxy, method));
         return new TaskManager(entityData, gameWorldController, mapController, null, null, navigation, List.of(player),
-                RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)), null, Map.of());
+                RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)), null,
+                Map.of(MiscType.CREATURE_SLEEPS_WHEN_BELOW_PERCENT_HEALTH,
+                        CreatureSleepFixtures.variable(MiscType.CREATURE_SLEEPS_WHEN_BELOW_PERCENT_HEALTH, 20)));
     }
 
 }
