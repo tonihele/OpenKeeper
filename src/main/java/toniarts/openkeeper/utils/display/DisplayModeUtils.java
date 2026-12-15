@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.utils;
+package toniarts.openkeeper.utils.display;
 
 import java.util.List;
 
@@ -48,6 +48,13 @@ public final class DisplayModeUtils implements DisplayModeProvider {
 
     private DisplayModeProvider getDisplayModeProvider() {
 
+        // jME 3.10's LWJGL backend uses SDL3 instead of GLFW.
+        try {
+            Class.forName("org.lwjgl.sdl.SDL");
+            return new SdlDisplayModeProvider();
+        } catch (ClassNotFoundException exception) {
+        }
+
         // LWJGL 3
         try {
             Class.forName("com.jme3.system.lwjgl.LwjglWindow");
@@ -74,6 +81,11 @@ public final class DisplayModeUtils implements DisplayModeProvider {
     @Override
     public boolean isFullScreenSupported() {
         return displayModeProvider.isFullScreenSupported();
+    }
+
+    @Override
+    public boolean isBorderlessFullScreenSupported() {
+        return displayModeProvider.isBorderlessFullScreenSupported();
     }
 
 }
