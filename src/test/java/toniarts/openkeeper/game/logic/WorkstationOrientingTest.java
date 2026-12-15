@@ -25,7 +25,6 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
@@ -61,7 +60,6 @@ class WorkstationOrientingTest {
      * heading may not swing past the facing and come back
      */
     @Test
-    @Disabled("bug: #1538 creature oscillates while orienting at workstation")
     void creatureTurnsToTheFurnitureInOneMotion() {
         StringBuilder failures = new StringBuilder();
         for (int workAngle = 0; workAngle < 360; workAngle += 45) {
