@@ -22,6 +22,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.HashSet;
 import java.util.Set;
+import java.util.function.Predicate;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -33,10 +34,10 @@ import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.game.trigger.TriggerGenericData;
 import toniarts.openkeeper.tools.convert.map.Terrain;
-import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
 /**
  *
@@ -49,15 +50,12 @@ public final class ActionPointTriggerControl extends TriggerControl {
     private final ActionPoint ap;
     private final IEntityPositionLookup entityPositionLookup;
     private final boolean actionPointWithinMap;
-    private boolean invalidActionPointWarningLogged;
-    private final Set<Integer> warnedCongregateInTriggers = new HashSet<>();
-    private final Set<Integer> warnedPossessedCreatureTriggers = new HashSet<>();
-    private final Set<Integer> warnedTagAllOfTriggers = new HashSet<>();
+    private final Set<Integer> warnedTriggers = new HashSet<>();
 
     public ActionPointTriggerControl(final IGameController gameController, final ILevelInfo levelInfo, final IGameTimer gameTimer,
             final IMapController mapController, final ICreaturesController creaturesController, int triggerId, ActionPoint ap,
-            final IEntityPositionLookup entityPositionLookup) {
-        super(gameController, levelInfo, gameTimer, mapController, creaturesController, triggerId);
+            final PlayerService playerService, final IEntityPositionLookup entityPositionLookup) {
+        super(gameController, levelInfo, gameTimer, mapController, creaturesController, playerService, triggerId);
         this.ap = ap;
         this.entityPositionLookup = entityPositionLookup;
         this.actionPointWithinMap = isActionPointWithinMap(ap, mapController);
@@ -65,131 +63,89 @@ public final class ActionPointTriggerControl extends TriggerControl {
 
     @Override
     protected boolean isActive(TriggerGenericData trigger) {
-        boolean result = false;
-
-        int target = 0;
-        int value = 0;
-        short playerId;
-        short targetId;
-        short type;
-
-        TriggerGeneric.TargetType targetType = trigger.getType();
-        switch (targetType) {
+        switch (trigger.getType()) {
             case AP_CONGREGATE_IN:
-                return isCongregateInActive(trigger);
+                return isCongregateActive(trigger);
 
             case AP_POSESSED_CREATURE_ENTERS:
                 return isPossessedCreatureInActionPointActive(trigger);
 
+            case AP_CLAIM_PART_OF: {
+                short playerId = trigger.getUserData("playerId", short.class);
+                return compare(trigger, countTiles(claimFilter(playerId, (short) 0)),
+                        trigger.getUserData("value", int.class));
+            }
+
+            case AP_CLAIM_ALL_OF: {
+                // DK II ignores the comparison and the value, the count has to equal the area (DKII.EXE 0x4B0D70)
+                short playerId = trigger.getUserData("playerId", short.class);
+                return countTiles(claimFilter(playerId, (short) 0)) == countTiles(claimFilter((short) 0, (short) 0));
+            }
+
+            case AP_SLAB_TYPES: {
+                short playerId = trigger.getUserData("playerId", short.class);
+                short terrainId = trigger.getUserData("terrainId", short.class);
+                return compare(trigger, countTiles(claimFilter(playerId, terrainId)),
+                        trigger.getUserData("value", int.class));
+            }
+
+            case AP_TAG_PART_OF: {
+                short playerId = trigger.getUserData("playerId", short.class);
+                // TODO check who tagged tile
+                return compare(trigger, countTiles(tile -> tile.isSelected(playerId)),
+                        trigger.getUserData("value", int.class));
+            }
+
             case AP_TAG_ALL_OF:
                 return isTagAllOfActive(trigger);
-
-            case AP_CLAIM_PART_OF:
-                playerId = trigger.getUserData("playerId", short.class);
-                value = trigger.getUserData("value", int.class);
-                target = countTiles(playerId, (short) 0);
-                break;
-
-            case AP_CLAIM_ALL_OF:
-                // DK II ignores the comparison and the value, the count has to equal the area (DKII.EXE 0x4B0D70)
-                playerId = trigger.getUserData("playerId", short.class);
-                return countTiles(playerId, (short) 0) == countTiles((short) 0, (short) 0);
-
-            case AP_SLAB_TYPES:
-                playerId = trigger.getUserData("playerId", short.class);
-                targetId = trigger.getUserData("terrainId", short.class);
-                value = trigger.getUserData("value", int.class);
-                target = countTiles(playerId, targetId);
-                break;
-
-            case AP_TAG_PART_OF:
-                playerId = trigger.getUserData("playerId", short.class);
-                value = trigger.getUserData("value", int.class);
-
-                IMapDataInformation map = mapController.getMapData();
-                for (int x = (int) ap.getStart().x; x <= (int) ap.getEnd().x; x++) {
-                    for (int y = (int) ap.getStart().y; y <= (int) ap.getEnd().y; y++) {
-                        // TODO check who tagged tile
-                        if (map.getTile(x, y).isSelected(playerId)) {
-                            target++;
-                        }
-                    }
-                }
-                break;
 
             default:
                 return super.isActive(trigger);
         }
-
-        TriggerGeneric.ComparisonType comparisonType = trigger.getComparison();
-        if (comparisonType != null && comparisonType != TriggerGeneric.ComparisonType.NONE) {
-            result = compare(target, comparisonType, value);
-        }
-
-        return result;
     }
 
-    private boolean isCongregateInActive(TriggerGenericData trigger) {
+    private boolean isCongregateActive(TriggerGenericData trigger) {
         if (!actionPointWithinMap) {
-            if (!invalidActionPointWarningLogged) {
-                logger.log(Level.WARNING, "AP_CONGREGATE_IN trigger {0} has an invalid action point rectangle", trigger.getId());
-                invalidActionPointWarningLogged = true;
-            }
+            warnOnce(trigger, "invalid action point rectangle");
             return false;
         }
 
-        Short playerIdValue = trigger.getUserData("playerId", short.class);
-        Short targetIdValue = trigger.getUserData("targetId", short.class);
-        Short typeValue = trigger.getUserData("targetType", short.class);
-        Integer valueValue = trigger.getUserData("value", int.class);
-        if (playerIdValue == null || targetIdValue == null || typeValue == null || valueValue == null) {
-            warnInvalidCongregateIn(trigger, "missing required parameters");
+        Short playerId = trigger.getUserData("playerId", short.class);
+        Short targetId = trigger.getUserData("targetId", short.class);
+        Short type = trigger.getUserData("targetType", short.class);
+        Integer value = trigger.getUserData("value", int.class);
+        if (playerId == null || targetId == null || type == null || value == null) {
+            warnOnce(trigger, "missing required parameters");
             return false;
         }
-
-        short playerId = playerIdValue;
-        short targetId = targetIdValue;
-        short type = typeValue;
-        int value = valueValue;
 
         // DK II counts objects for target type six and creatures for every other
         // value (DKII.EXE 0x4B0D70). Stock maps use zero and three for creatures.
         // A targetId of zero means any type.
         int target = type == 6 ? countObjects(playerId, targetId) : countCreatures(playerId, targetId);
-
-        TriggerGeneric.ComparisonType comparisonType = trigger.getComparison();
-        if (comparisonType == null || comparisonType == TriggerGeneric.ComparisonType.NONE) {
-            return false;
-        }
-
-        return compare(target, comparisonType, value);
+        return compare(trigger, target, value);
     }
 
     private boolean isTagAllOfActive(TriggerGenericData trigger) {
         if (!actionPointWithinMap) {
-            warnInvalidTagAllOf(trigger, "invalid action point rectangle");
+            warnOnce(trigger, "invalid action point rectangle");
             return false;
         }
 
         Short playerId = trigger.getUserData("playerId", short.class);
         if (playerId == null) {
-            warnInvalidTagAllOf(trigger, "missing player id");
+            warnOnce(trigger, "missing player id");
             return false;
         }
 
         IMapDataInformation map = mapController.getMapData();
-        if (map == null) {
-            warnInvalidTagAllOf(trigger, "map data is unavailable");
-            return false;
-        }
-
         int playerTaskCount = 0;
         int taggableTileCount = 0;
         for (int x = (int) ap.getStart().x; x <= (int) ap.getEnd().x; x++) {
             for (int y = (int) ap.getStart().y; y <= (int) ap.getEnd().y; y++) {
                 IMapTileInformation tile = map.getTile(x, y);
                 if (tile == null) {
-                    warnInvalidTagAllOf(trigger, "missing map tile at " + x + "," + y);
+                    warnOnce(trigger, "missing map tile at " + x + "," + y);
                     return false;
                 }
 
@@ -202,7 +158,7 @@ public final class ActionPointTriggerControl extends TriggerControl {
 
                 Terrain terrain = mapController.getTerrain(tile);
                 if (terrain == null || terrain.getFlags() == null) {
-                    warnInvalidTagAllOf(trigger, "terrain is unavailable for tile " + x + "," + y);
+                    warnOnce(trigger, "terrain is unavailable for tile " + x + "," + y);
                     return false;
                 }
                 if (terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)) {
@@ -216,44 +172,35 @@ public final class ActionPointTriggerControl extends TriggerControl {
         return playerTaskCount >= taggableTileCount;
     }
 
-    private void warnInvalidTagAllOf(TriggerGenericData trigger, String reason) {
-        if (warnedTagAllOfTriggers.add(trigger.getId())) {
-            logger.log(Level.WARNING, "AP_TAG_ALL_OF trigger {0}: {1}", new Object[]{trigger.getId(), reason});
-        }
-    }
-
     private boolean isPossessedCreatureInActionPointActive(TriggerGenericData trigger) {
         if (!actionPointWithinMap) {
-            warnInvalidPossessedCreatureTrigger(trigger, "invalid action point rectangle");
+            warnOnce(trigger, "invalid action point rectangle");
             return false;
         }
 
-        Short playerIdValue = trigger.getUserData("playerId", short.class);
-        Short targetIdValue = trigger.getUserData("targetId", short.class);
-        Short typeValue = trigger.getUserData("targetType", short.class);
-        if (playerIdValue == null || targetIdValue == null || typeValue == null) {
-            warnInvalidPossessedCreatureTrigger(trigger, "missing required parameters");
+        Short playerId = trigger.getUserData("playerId", short.class);
+        Short targetId = trigger.getUserData("targetId", short.class);
+        Short type = trigger.getUserData("targetType", short.class);
+        if (playerId == null || targetId == null || type == null) {
+            warnOnce(trigger, "missing required parameters");
             return false;
         }
 
-        short playerId = playerIdValue;
-        short targetId = targetIdValue;
-        short type = typeValue;
         if (type == 6) {
             // Do not equate OpenKeeper's InHand state with DK2's object Possessed flag without evidence.
-            warnInvalidPossessedCreatureTrigger(trigger, "possessed-object selector is unsupported");
+            logStub(trigger, "possessed-object selector is unsupported");
             return false;
         }
 
         if (creaturesController == null) {
-            warnInvalidPossessedCreatureTrigger(trigger, "creature service is unavailable");
+            warnOnce(trigger, "creature service is unavailable");
             return false;
         }
 
         if (playerId == 0) {
             var players = levelInfo == null ? null : levelInfo.getPlayers();
             if (players == null) {
-                warnInvalidPossessedCreatureTrigger(trigger, "player list is unavailable for an any-player selector");
+                warnOnce(trigger, "player list is unavailable for an any-player selector");
                 return false;
             }
             for (short ownerId : players.keySet()) {
@@ -274,34 +221,21 @@ public final class ActionPointTriggerControl extends TriggerControl {
         }
 
         ICreatureController creature = creaturesController.createController(entityId);
-        if (creature == null) {
-            return false;
-        }
-        var creatureDefinition = creature.getCreature();
-        if (creatureDefinition == null || creature.getPosition() == null
-                || (targetId != 0 && creatureDefinition.getCreatureId() != targetId)) {
+        if (creature == null || creature.getCreature() == null
+                || (targetId != 0 && creature.getCreature().getCreatureId() != targetId)) {
             return false;
         }
 
         // Read the creature's current tile directly. The position-system tile cache is refreshed
         // after action-point triggers in GameController.processTick().
         IMapTileInformation tile = creature.getTile();
-        if (tile == null || tile.getX() < ap.getStart().x || tile.getX() > ap.getEnd().x
-                || tile.getY() < ap.getStart().y || tile.getY() > ap.getEnd().y) {
-            return false;
-        }
-        return true;
+        return tile != null && tile.getX() >= ap.getStart().x && tile.getX() <= ap.getEnd().x
+                && tile.getY() >= ap.getStart().y && tile.getY() <= ap.getEnd().y;
     }
 
-    private void warnInvalidPossessedCreatureTrigger(TriggerGenericData trigger, String reason) {
-        if (warnedPossessedCreatureTriggers.add(trigger.getId())) {
-            logger.log(Level.WARNING, "AP_POSESSED_CREATURE_ENTERS trigger {0}: {1}", new Object[]{trigger.getId(), reason});
-        }
-    }
-
-    private void warnInvalidCongregateIn(TriggerGenericData trigger, String reason) {
-        if (warnedCongregateInTriggers.add(trigger.getId())) {
-            logger.log(Level.WARNING, "AP_CONGREGATE_IN trigger {0}: {1}", new Object[]{trigger.getId(), reason});
+    private void warnOnce(TriggerGenericData trigger, String reason) {
+        if (warnedTriggers.add(trigger.getId())) {
+            logger.log(Level.WARNING, "{0} trigger {1}: {2}", new Object[]{trigger.getType(), trigger.getId(), reason});
         }
     }
 
@@ -336,26 +270,27 @@ public final class ActionPointTriggerControl extends TriggerControl {
     }
 
     /**
-     * Counts the action point's tiles the way DK II does for the claim and
-     * slab type conditions (DKII.EXE 0x4B07E0). With a terrain the tile has
-     * to be of that terrain. Without one, a player's tiles only count on
-     * ownable terrain. With neither, every tile counts.
+     * The tiles that count for the claim and slab type conditions, the way DK
+     * II counts them (DKII.EXE 0x4B07E0). With a terrain the tile has to be of
+     * that terrain. Without one, a player's tiles only count on ownable
+     * terrain. With neither, every tile counts.
      *
      * @param playerId the tile owner, 0 for any
      * @param terrainId the terrain, 0 for none
-     * @return the number of matching tiles
+     * @return the filter for the tiles
      */
-    private int countTiles(short playerId, short terrainId) {
-        int count = 0;
+    private Predicate<IMapTileInformation> claimFilter(short playerId, short terrainId) {
+        return tile -> (playerId == 0 || playerId == tile.getOwnerId())
+                && (terrainId != 0 ? terrainId == tile.getTerrainId()
+                        : playerId == 0 || mapController.getTerrain(tile).getFlags().contains(Terrain.TerrainFlag.OWNABLE));
+    }
+
+    private int countTiles(Predicate<IMapTileInformation> filter) {
         IMapDataInformation map = mapController.getMapData();
+        int count = 0;
         for (int x = (int) ap.getStart().x; x <= (int) ap.getEnd().x; x++) {
             for (int y = (int) ap.getStart().y; y <= (int) ap.getEnd().y; y++) {
-                IMapTileInformation tile = map.getTile(x, y);
-                if (playerId != 0 && playerId != tile.getOwnerId()) {
-                    continue;
-                }
-                if (terrainId != 0 ? terrainId == tile.getTerrainId() : (playerId == 0
-                        || mapController.getTerrain(tile).getFlags().contains(Terrain.TerrainFlag.OWNABLE))) {
+                if (filter.test(map.getTile(x, y))) {
                     count++;
                 }
             }

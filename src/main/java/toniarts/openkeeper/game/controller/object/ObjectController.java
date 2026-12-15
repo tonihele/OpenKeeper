@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.logic.SpinSystem;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 
 /**
@@ -84,7 +85,13 @@ public final class ObjectController extends EntityController implements IObjectC
         }
 
         // In the keeper's hand the object has no position, the creatures can't get to it
-        return getPosition() != null && getTile().getOwnerId() == playerId;
+        if (getPosition() == null) {
+            return false;
+        }
+
+        // The imps also fetch what lies on water, whoever owns it (DKII.EXE 0x46B9C0)
+        IMapTileInformation tile = getTile();
+        return tile.getOwnerId() == playerId || mapController.isWater(tile.getLocation());
     }
 
     @Override

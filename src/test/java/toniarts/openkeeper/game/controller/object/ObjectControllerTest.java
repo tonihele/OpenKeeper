@@ -59,6 +59,7 @@ class ObjectControllerTest {
         IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
                 new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getMapData" -> mapData;
+            case "isWater" -> ((toniarts.openkeeper.utils.Point) args[0]).x == 3;
             default -> throw new UnsupportedOperationException(method.getName());
         });
         object = entityData.createEntity();
@@ -83,6 +84,13 @@ class ObjectControllerTest {
         entityData.setComponent(object, new Position(0, new Vector3f(1, 0, 1)));
 
         assertFalse(controller.isPickableByPlayerCreature(PLAYER_ID));
+    }
+
+    @Test
+    void objectOnWaterIsPickableWhoeverOwnsIt() {
+        entityData.setComponent(object, new Position(0, new Vector3f(3, 0, 1)));
+
+        assertTrue(controller.isPickableByPlayerCreature(PLAYER_ID));
     }
 
     @Test

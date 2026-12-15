@@ -23,6 +23,11 @@ import com.simsilica.es.EntityComponent;
  */
 public final class TrainingBlow implements EntityComponent {
 
+    /**
+     * The blow time once the blow has landed. The trainee swings no more until it has picked a new spot
+     */
+    public static final double LANDED = Double.POSITIVE_INFINITY;
+
     public double nextBlowTime;
 
     public TrainingBlow() {

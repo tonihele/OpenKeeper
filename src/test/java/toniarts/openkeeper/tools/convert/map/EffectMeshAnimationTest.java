@@ -114,6 +114,30 @@ class EffectMeshAnimationTest {
         assertNull(template.getCurrentAction());
     }
 
+    @Test
+    void expandingMeshGrowsToItsStartScaleTimesTheScaleRatio() {
+        // The Portal Gem beams, element 445
+        ArtResource resource = new ArtResource("test-expanding-effect", ArtResourceType.MESH);
+        resource.setData(ArtResource.KEY_SCALE, 1f);
+        Effect effect = effect(null);
+        EffectElement element = generatedElement(effect, resource);
+        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.EXPAND));
+        element.setMinHp(140);
+        element.setMaxHp(140);
+        element.setMinScale(0.8f);
+        element.setMaxScale(0.8f);
+        element.setScaleRatio(6f);
+
+        Node effectNode = load(effect, element, new Node("static-model"));
+        Spatial beams = ((EffectEmitter) effectNode.getChild(0)).getChild(0);
+        assertEquals(0.8f, beams.getLocalScale().x, 1e-4);
+
+        effectNode.getParent().updateLogicalState(3.5f);
+        assertEquals(2.8f, beams.getLocalScale().x, 1e-4);
+        effectNode.getParent().updateLogicalState(3.4f);
+        assertEquals(4.74f, beams.getLocalScale().x, 1e-2);
+    }
+
     private static Node load(Effect effect, EffectElement element, Node model) {
         var data = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {

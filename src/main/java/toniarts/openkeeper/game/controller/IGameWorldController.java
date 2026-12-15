@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
 import toniarts.openkeeper.game.listener.SpecialListener;
 import toniarts.openkeeper.utils.Point;
@@ -133,6 +134,17 @@ public interface IGameWorldController {
     public void sell(Vector2f start, Vector2f end, short playerId);
 
     /**
+     * Level script terrain change. Does nothing when the tile already has the
+     * terrain. Otherwise the tile leaves its room, a room terrain builds a room
+     * tile for the player, and the alter terrain effect plays.
+     *
+     * @param p the tile
+     * @param terrainId the new terrain
+     * @param playerId the player the tile is given to
+     */
+    void alterTerrain(Point p, short terrainId, short playerId);
+
+    /**
      * Removes room tiles without treating the removal as a player sale.
      *
      * @param points room tiles destroyed by game logic
@@ -194,6 +206,13 @@ public interface IGameWorldController {
      * @return doors controller
      */
     public IDoorsController getDoorsController();
+
+    /**
+     * Get the game event service
+     *
+     * @return the game event service
+     */
+    public GameEventService getGameEventService();
 
     /**
      * Get the traps controller

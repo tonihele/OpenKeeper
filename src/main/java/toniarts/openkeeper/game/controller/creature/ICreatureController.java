@@ -107,6 +107,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean dropGoldToTreasury();
 
+    /**
+     * A worker walking to its work claims the floor that digging has left when
+     * it is on such a tile, as in the original (DKII.EXE 0x464170)
+     *
+     * @return true if the worker now claims the tile it is on
+     */
+    public boolean claimDugFloorOnTheWay();
+
     public boolean isStopped();
 
     public void navigateToAssignedTask();
@@ -135,6 +143,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return has a ranged attack ready
      */
     public boolean hasRangedAttackReady();
+
+    /**
+     * Has the creature landed its blow on the Training Dummy, and so should
+     * pick a new spot
+     *
+     * @return true if the blow has landed
+     */
+    public boolean hasTrainingBlowLanded();
 
     /**
      * Casts the first attacking spell that is ready at the target, without
@@ -544,6 +560,29 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if recuperating
      */
     public boolean isRecuperating();
+
+    /**
+     * Asked when the creature picks what to do next: a hero with the party
+     * flag FREE_FRIENDS_ON_JAIL_BREAK that stands in the Prison of an enemy,
+     * with friends held inside, goes for the jail break
+     *
+     * @return {@code true} if the creature started a jail break
+     */
+    public boolean startJailBreak();
+
+    /**
+     * The jail break of a hero: walks to the door of the enemy Prison it
+     * stands in and, once there, sends the imprisoned friends inside on
+     * their way out
+     */
+    public void freePrisoners();
+
+    /**
+     * The way out of a prisoner in a jail break, for a prisoner that was let
+     * out: walks to the tile of the cage below the door of the Prison, then
+     * onto the door, and is free once it stands on it
+     */
+    public void escapePrison();
 
     /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.
