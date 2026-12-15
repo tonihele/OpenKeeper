@@ -88,6 +88,24 @@ class CarryObjectToStorageTaskTest {
         assertEquals(List.of("store", "end haul"), actions);
     }
 
+    @Test
+    void describesItselfAndAimsAtTheStorageSpot() {
+        CarryObjectToStorageTask task = task();
+        assertEquals("Carrying object to storage at " + STORAGE, task.toString());
+        assertEquals(toniarts.openkeeper.game.task.TaskType.CARRY_OBJECT_TO_STORAGE, task.getTaskType());
+        assertEquals(toniarts.openkeeper.utils.WorldUtils.pointToVector2f(STORAGE), task.getTarget(worker()));
+    }
+
+    @Test
+    void tasksForTheSameObjectAreEqual() {
+        CarryObjectToStorageTask a = task();
+        assertEquals(a, a); // skipcq: JAVA-E1012 equals must be reflexive
+        assertFalse(a.equals(null));
+        assertFalse(a.equals("other"));
+        assertFalse(a.equals(task()));
+        assertEquals(a.hashCode(), a.hashCode());
+    }
+
     /**
      * DK II sends an Imp whose spot is gone on arrival to the next Library with room, still carrying the book
      * (0x466CB0)

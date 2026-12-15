@@ -59,6 +59,16 @@ public final class ShotFixtures {
     public static final int FIREBALL_HIT_EFFECT_ID = 234;
 
     /**
+     * The Boulder Trap's shot in the original data
+     */
+    public static final short BOULDER_ID = 26;
+
+    /**
+     * Shot 61 as it ships in the original data, the Maiden's web
+     */
+    public static final short WEB_ID = 61;
+
+    /**
      * Shot 3 as it ships in the original data, the Bile Demon's Gas Cloud
      */
     public static final short GAS_CLOUD_ID = 3;
@@ -132,6 +142,31 @@ public final class ShotFixtures {
         shot.setHitThingEffectId(FIREBALL_HIT_EFFECT_ID);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.DIE_OVER_TIME,
                 Shot.ShotFlag.MOVE_TOWARDS_TARGET, Shot.ShotFlag.RECOIL));
+        return shot;
+    }
+
+    /**
+     * The Boulder Trap's shot, with the values of the original data
+     */
+    public static Shot boulder() {
+        Shot shot = shot(BOULDER_ID, Shot.ProcessType.BOULDER, 1, EnumSet.of(Shot.ShotProcessFlag.AT_START));
+        shot.setSpeed(0.5f);
+        shot.setRadius(0.2f);
+        shot.setCollideType(Shot.CollideType.ALL_CREATURES);
+        shot.setDamageType(Shot.DamageType.NONE);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME, Shot.ShotFlag.MOVE_TOWARDS_TARGET));
+        return shot;
+    }
+
+    /**
+     * The Maiden's web, with the values of the original data
+     */
+    public static Shot web() {
+        Shot shot = shot(WEB_ID, Shot.ProcessType.WEB_AREA_EFFECT, 16, EnumSet.of(Shot.ShotProcessFlag.HIT_COLLIDE_THING));
+        shot.setSpeed(0.5f);
+        shot.setRadius(0.2f);
+        shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.MOVE_TOWARDS_TARGET));
         return shot;
     }
 
@@ -231,6 +266,33 @@ public final class ShotFixtures {
         return creatureSpell;
     }
 
+    /**
+     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
+     * the original data
+     *
+     * @return the shot
+     */
+    public static Shot guidedBolt() {
+        Shot shot = fireball();
+        shot.setShotId(GUIDED_BOLT_ID);
+        shot.setProcessType(Shot.ProcessType.GUIDED);
+        shot.setSpeed(0.7f);
+
+        return shot;
+    }
+
+    public static Shot briefFlyingShot(short shotId, int effectId) {
+        Shot shot = shot(shotId, Shot.ProcessType.NONE, 1, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME, Shot.ShotFlag.MOVE_TOWARDS_TARGET));
+        shot.setSpeed(0.5f);
+        shot.setGeneralEffectId(effectId);
+        return shot;
+    }
+
+    public static void setGeneralEffect(Shot shot, int effectId) {
+        shot.setGeneralEffectId(effectId);
+    }
+
     public static CreatureSpell withSoundEvent(CreatureSpell spell, int event) {
         spell.setSoundEvent(event);
         return spell;
@@ -255,21 +317,6 @@ public final class ShotFixtures {
         shot.setCollideType(Shot.CollideType.NONE);
         shot.setDamageType(Shot.DamageType.NONE);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME));
-        return shot;
-    }
-
-    /**
-     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
-     * the original data
-     *
-     * @return the shot
-     */
-    public static Shot guidedBolt() {
-        Shot shot = fireball();
-        shot.setShotId(GUIDED_BOLT_ID);
-        shot.setProcessType(Shot.ProcessType.GUIDED);
-        shot.setSpeed(0.7f);
-
         return shot;
     }
 
@@ -311,6 +358,17 @@ public final class ShotFixtures {
         shot.setCollideType(Shot.CollideType.OWN_CREATURES);
         shot.setDeathShotId(deathShotId);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_THING));
+        return shot;
+    }
+
+    /**
+     * Shot 54, Skeleton Army Shot, as it ships in the original data: it is cast
+     * on an enemy and dies into the given shot
+     */
+    public static Shot skeletonArmyShot(short shotId, short deathShotId) {
+        Shot shot = healInstantShot(shotId, deathShotId);
+        shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
+        shot.setAttackCategory(Shot.AttackCategory.GENERATION);
         return shot;
     }
 

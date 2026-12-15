@@ -54,6 +54,7 @@ import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
 class RoomWallFurnitureTest {
 
     private static final short KEEPER_ID = 3;
+    private static final short ENEMY_ID = 4;
     private static final short PATH_ID = 0;
     private static final short WALL_ID = 9;
     private static final short TORTURE_CHAMBER_TERRAIN_ID = 20;
@@ -161,10 +162,18 @@ class RoomWallFurnitureTest {
      * walls
      */
     private MapController mapController() {
+        return mapController(KEEPER_ID);
+    }
+
+    /**
+     * The 7x7 map, the tiles from x = 4 on owned by the given keeper
+     */
+    private MapController mapController(short eastOwnerId) {
         GameMap map = new GameMap(7, 7);
         for (int x = 0; x < 7; x++) {
             for (int y = 0; y < 7; y++) {
                 boolean inRoom = x > 0 && x < 6 && y > 0 && y < 6;
+                short ownerId = x < 4 ? KEEPER_ID : eastOwnerId;
                 map.getTiles()[x][y] = new Tile() {
 
                     @Override
@@ -174,7 +183,7 @@ class RoomWallFurnitureTest {
 
                     @Override
                     public short getPlayerId() {
-                        return KEEPER_ID;
+                        return ownerId;
                     }
                 };
             }
@@ -194,7 +203,7 @@ class RoomWallFurnitureTest {
         Keeper keeper = new Keeper(false, KEEPER_ID);
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> switch (name) {
             case "getPlayers" ->
-                Map.of(KEEPER_ID, keeper);
+                Map.of(KEEPER_ID, keeper, ENEMY_ID, new Keeper(false, ENEMY_ID));
             default ->
                 keeper;
         });
