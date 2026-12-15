@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.GoldGifted;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
@@ -397,6 +398,29 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         playerControllers.get(playerId).getGoldControl().subGold(amount - moneyLeft);
 
         return moneyLeft;
+    }
+
+    /**
+     * A keeper gives gold to another keeper, never more than the giver has. It
+     * goes to the receiver's treasuries, and what doesn't fit lands at its
+     * Dungeon Heart (DKII.EXE 0x514100)
+     *
+     * @param giverId the keeper giving the gold
+     * @param receiverId the keeper receiving the gold
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved
+     */
+    @Override
+    public int giveGold(short giverId, short receiverId, int requested) {
+        int amount = Math.max(0, Math.min(requested, players.get(giverId).getGold()));
+        substractGold(amount, giverId);
+        int goldLeft = addGold(receiverId, amount);
+        Point heart = players.get(receiverId).getDungeonHeartLocation();
+        if (goldLeft > 0 && heart != null) {
+            objectsController.addLooseGold(heart.x, heart.y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
+        }
+        entityData.setComponent(entityData.createEntity(), new GoldGifted(giverId, receiverId, amount));
+        return amount;
     }
 
     private void substractGoldCapacityFromPlayer(EntityId instance) {

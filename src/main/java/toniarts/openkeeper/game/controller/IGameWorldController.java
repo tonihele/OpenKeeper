@@ -108,6 +108,16 @@ public interface IGameWorldController {
     int substractGold(int amount, short playerId, Point p);
 
     /**
+     * A keeper gives gold to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the gold
+     * @param receiverId the keeper receiving the gold
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved
+     */
+    int giveGold(short giverId, short receiverId, int requested);
+
+    /**
      * Get a map controller
      *
      * @return map controller
