@@ -1387,8 +1387,8 @@ class CreatureControllerTest {
         }
 
         Fixture(Creature definition) {
-            fall = new CreatureFallSystem(data, null, 4, 0f);
-            landing = new CreatureLandingSystem(data, () -> time, eventService, null);
+            fall = new CreatureFallSystem(data);
+            landing = new CreatureLandingSystem(data, null, 0f, () -> time, eventService, null);
             this.definition = definition;
             CreatureComponent component = new CreatureComponent();
             component.creatureId = 6;

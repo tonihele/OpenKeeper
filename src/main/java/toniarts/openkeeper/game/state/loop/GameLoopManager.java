@@ -179,7 +179,9 @@ public final class GameLoopManager {
                         gameController.getGameTimer(), gameController.getNavigationService()),
                 new CallToArmsSystem(entityData, level, playerControllers.values(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer(), gameEventService),
-                new CreatureLandingSystem(entityData, gameController.getGameTimer(), gameEventService,
+                new CreatureLandingSystem(entityData, gameWorldController.getMapController(),
+                        gameController.getLevelVariable(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT),
+                        gameController.getGameTimer(), gameEventService,
                         gameWorldController.getCreaturesController()),
                 new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
                 new CasinoSystem(entityData, gameWorldController.getCreaturesController(),
@@ -213,9 +215,7 @@ public final class GameLoopManager {
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS),
                         levelInfo.getLevelData().getObject(FiveByFiveRotatedController.OBJECT_PLUG_ID).getMiscEffectId(),
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec(), gameEventService),
-                new CreatureFallSystem(entityData, gameWorldController.getMapController(),
-                        levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
-                        gameController.getLevelVariable(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT)));
+                new CreatureFallSystem(entityData));
         loops.add(new GameLoop(gameAnimationThread, GameLoop.INTERVAL_FPS_60, "Animation"));
 
         // Steering

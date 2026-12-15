@@ -63,9 +63,9 @@ class CreatureFallSystemTest {
     private final List<EntityId> left = new ArrayList<>();
     private final List<GameEventType> events = new ArrayList<>();
     private final List<Integer> effects = new ArrayList<>();
-    private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData, mapInformation(), TICKS_PER_SECOND,
-            GRAVITY_CONSTANT);
-    private final CreatureLandingSystem landingSystem = new CreatureLandingSystem(entityData, () -> 0,
+    private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData);
+    private final CreatureLandingSystem landingSystem = new CreatureLandingSystem(entityData, mapInformation(),
+            GRAVITY_CONSTANT, () -> 0,
             proxy(GameEventService.class, args -> {
                 if (args[0] instanceof Integer effectId) {
                     effects.add(effectId);
