@@ -53,7 +53,9 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.FollowTarget;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -349,7 +351,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
         // its target, wherever it is (0x45EC80)
-        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
+        if (!isFearless() && !isCombatPitFighter()
                 && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
 
             // Fighters no longer flee from DHeart, our own one that still stands
@@ -504,7 +506,7 @@ public final class CreatureController extends EntityController implements ICreat
             }
             entityData.removeComponent(entityId, Sidestep.class);
         }
-        if (entityData.getComponent(entityId, Fearless.class) != null || isCombatPitFighter()
+        if (isFearless() || isCombatPitFighter()
                 || stateMachine.isInState(CreatureState.FIGHT) || getAttackTarget() != null || !isThreatTooHigh()) {
             return false;
         }
@@ -3099,7 +3101,7 @@ public final class CreatureController extends EntityController implements ICreat
         // scared at once when an enemy fighter turns on it (0x45EC10)
         BackOff backOff = entityData.getComponent(entityId, BackOff.class);
         int overThreatChecks = 0;
-        if (entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()) {
+        if (!isFearless() && !isCombatPitFighter()) {
             if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && isTargetedByEnemyFighter()) {
                 overThreatChecks = SCARED_OVER_THREAT_CHECKS;
             } else if (getFightThreat() > entityData.getComponent(entityId, CreatureComponent.class).fear) {
@@ -3265,12 +3267,22 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
+     * Fearless by nature, or by the gambling it has done in the Casino (DK II
+     * 0x45EDA0)
+     */
+    private boolean isFearless() {
+        GamblingFearless gambling = entityData.getComponent(entityId, GamblingFearless.class);
+        return entityData.getComponent(entityId, Fearless.class) != null
+                || gambling != null && gambling.isFearless(gameTimer.getGameTime());
+    }
+
+    /**
      * Below a sixth of its health, unless it is fearless or fighting in the
      * Combat Pit (DK II 0x45EDA0, 0x48F250)
      */
     private boolean isBadlyHurt() {
         Health health = entityData.getComponent(entityId, Health.class);
-        return entityData.getComponent(entityId, Fearless.class) == null && !isCombatPitFighter()
+        return !isFearless() && !isCombatPitFighter()
                 && health != null && health.health < health.maxHealth / 6;
     }
 
@@ -3402,7 +3414,13 @@ public final class CreatureController extends EntityController implements ICreat
 
         switch (stateMachine.getCurrentState()) {
             case STUNNED -> {
-                // Hmm, this might actually be the level variable, the stun seems to be the time fallen when dropped
+
+                // A frozen creature stands stunned until it thaws. Otherwise the creature lies there for its stun
+                // time, an Imp has none, and then gets up, cutting its stunned animation short (DKII.EXE 0x481020,
+                // 0x4810E0: the stunned instance 0x34 can be interrupted)
+                if (entityData.getComponent(entityId, Frozen.class) != null) {
+                    return false;
+                }
                 stateTargetTime = entityData.getComponent(entityId, CreatureComponent.class).stunDuration;
             }
             case FALLEN -> {

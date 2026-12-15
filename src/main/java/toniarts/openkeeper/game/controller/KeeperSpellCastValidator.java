@@ -51,6 +51,12 @@ import toniarts.openkeeper.tools.convert.map.Room;
 public final class KeeperSpellCastValidator {
 
     /**
+     * Heal, the one spell DK II refuses on a creature at full health
+     * (0x4075E0)
+     */
+    private static final short HEAL_ID = 10;
+
+    /**
      * The Portal, the Dungeon Heart, the Prison, the Temple and the Combat Pit,
      * no spell lands on the tiles they have all around them
      */
@@ -105,6 +111,7 @@ public final class KeeperSpellCastValidator {
      * @param owner the keeper in control of the target, {@code null} if
      * there is no target or it has no owner
      * @param chicken whether the targeted creature is a chicken
+     * @param fullHealth whether the targeted creature is at its full health
      * @param manaCost the mana the cast costs, see {@link KeeperSpellCost}
      * @return whether the cast is allowed
      */
@@ -117,17 +124,18 @@ public final class KeeperSpellCastValidator {
             Creature creature,
             Short owner,
             boolean chicken,
+            boolean fullHealth,
             int manaCost) {
         return checkPlayerMana(manaCost, player)
                 && checkCastRule(kwdFile, mapInformation, mapTile, keeperSpell, player)
-                && checkTargetRule(creature, owner, chicken, keeperSpell, player);
+                && checkTargetRule(creature, owner, chicken, fullHealth, keeperSpell, player);
     }
 
     private static boolean checkPlayerMana(int manaCost, Keeper player) {
         return manaCost <= player.getMana() - player.getManaLoose();
     }
 
-    private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, KeeperSpell keeperSpell, Keeper player) {
+    private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {
         short playerId = player.getId();
 
         switch (keeperSpell.getTargetRule()) {
@@ -152,7 +160,16 @@ public final class KeeperSpellCastValidator {
                 }
             }
             case OWN_CREATURES -> {
-                if (creature == null || owner == null || owner != playerId) {
+
+                // A prisoner, a torture victim or a pit fighter is in the room owner's control, so this counts
+                // the enemies held in our rooms and not our own held in theirs. Never the Horned Reaper (0x517800)
+                if (creature == null || owner == null || owner != playerId
+                        || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+                    return false;
+                }
+
+                // Like DK II, Heal can't be cast on a creature that is already at full health (0x4075E0)
+                if (fullHealth && keeperSpell.getKeeperSpellId() == HEAL_ID) {
                     return false;
                 }
             }
