@@ -324,6 +324,32 @@ class SaveGameTest {
     }
 
     @Test
+    void testTreesThatDontMatchTheSavedTriggersStartOverOrAreDropped() throws Exception {
+        double[] time = {0};
+        ILevelInfo levelInfo = levelInfo();
+        TriggerControl triggerControl = new TriggerControl(null, levelInfo, () -> time[0], null, null, null, 1);
+        for (int tick = 0; tick < 4; tick++) {
+            triggerControl.update(0.5f);
+            time[0] += 0.5;
+        }
+        assertEquals(1, levelInfo.getFlag(0));
+
+        // A tree that was saved but isn't in the level any more is dropped
+        Path saved = folder.resolve("saved.json.gz");
+        new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(triggerControl), List.of(), List.of(), new DefaultEntityData()).write(saved);
+        SaveGame.read(saved).restoreTriggers(List.of());
+
+        // A tree that has no saved state starts from the beginning
+        Path empty = folder.resolve("empty.json.gz");
+        new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(empty);
+        ILevelInfo freshLevelInfo = levelInfo();
+        TriggerControl fresh = new TriggerControl(null, freshLevelInfo, () -> 0.0, null, null, null, 1);
+        SaveGame.read(empty).restoreTriggers(List.of(fresh));
+        fresh.update(0.5f);
+        assertEquals(1, freshLevelInfo.getFlag(0), "The once only action runs, the tree started over");
+    }
+
+    @Test
     void testPlayerStatsRoundTrip() throws Exception {
         Creature imp = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         Creature goblin = ShotFixtures.creature((short) 4, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
