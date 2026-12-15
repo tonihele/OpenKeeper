@@ -36,6 +36,7 @@ import com.simsilica.es.WatchedEntity;
 import java.lang.System.Logger;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.data.Settings;
@@ -100,6 +101,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     private PossessionWalkCycle walkCycle;
     private boolean inputRegistered = false;
     private WatchedEntity watchedTarget;
+    private CreatureViewState shownViewState;
     private Spatial swipe;
     private float swipeTimeLeft;
     private boolean secondSwipe;
@@ -116,6 +118,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     private float sentRotation;
     private float sentPitch;
     private byte sentSpeedMode;
+    private boolean sentPraying;
     private float timeSinceSend;
 
     private static final String POSSESSION = "POSSESSION_";
@@ -174,7 +177,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
                 entityViewState.setHiddenEntity(target);
             }
             watchedTarget = stateManager.getState(GameClientState.class).getGameClientService().getEntityData()
-                    .watchEntity(target, CreatureViewState.class);
+                    .watchEntity(target, CreatureViewState.class, Frozen.class, PossessedAbility.class);
 
             resetMovement();
             registerInput();
@@ -279,6 +282,11 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
             return;
         }
 
+        // Like DK II (0x40E910), a frozen possessed creature can't look around either
+        if (watchedTarget != null && watchedTarget.get(Frozen.class) != null) {
+            return;
+        }
+
         switch (name) {
             case CAMERA_VIEW_LEFT -> {
                 camera.rotate(value, true);
@@ -339,7 +347,9 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     private void updateSwipe(float tpf) {
         if (watchedTarget != null && watchedTarget.applyChanges()) {
             CreatureViewState viewState = watchedTarget.get(CreatureViewState.class);
-            if (viewState != null && viewState.state == Creature.AnimationType.MELEE_ATTACK) {
+            boolean newViewState = viewState != shownViewState;
+            shownViewState = viewState;
+            if (newViewState && viewState != null && viewState.state == Creature.AnimationType.MELEE_ATTACK) {
                 boolean second = secondSwipe && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 secondSwipe = !second && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 showSwipe(second ? creature.getMelee2Swipe() : creature.getMelee1Swipe());
@@ -389,8 +399,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      * whether it is
      */
     private void updateZoom() {
-        PossessedAbility possessedAbility = stateManager.getState(GameClientState.class).getGameClientService().getEntityData()
-                .getComponent(target, PossessedAbility.class);
+        PossessedAbility possessedAbility = watchedTarget != null ? watchedTarget.get(PossessedAbility.class) : null;
         float wanted = possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.SNIPER_MODE
                 ? SNIPER_FIELD_OF_VIEW : FIELD_OF_VIEW;
         if (wanted != fieldOfView) {
@@ -400,8 +409,15 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         }
     }
 
+    private boolean isPraying() {
+        PossessedAbility possessedAbility = watchedTarget != null ? watchedTarget.get(PossessedAbility.class) : null;
+        return possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.PRAY;
+    }
+
     /**
-     * Tell the server where we want to go, only when something changes
+     * Tell the server where we want to go, only when something changes. The
+     * server stops a praying creature, so the keys are sent again when the
+     * prayer starts or ends.
      */
     private void sendMovement(float tpf) {
         timeSinceSend += tpf;
@@ -410,8 +426,9 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         float rotation = getFacing();
         float pitch = getPitch();
         byte speedMode = getSpeedMode();
+        boolean praying = isPraying();
 
-        boolean changed = hasMovementChanged(direction, speedMode);
+        boolean changed = hasMovementChanged(direction, speedMode) || praying != sentPraying;
         boolean rotated = Math.abs(rotation - sentRotation) > ROTATION_SEND_THRESHOLD
                 || Math.abs(pitch - sentPitch) > ROTATION_SEND_THRESHOLD;
         if (changed || (rotated && timeSinceSend >= ROTATION_SEND_INTERVAL)) {
@@ -420,6 +437,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
             sentRotation = rotation;
             sentPitch = pitch;
             sentSpeedMode = speedMode;
+            sentPraying = praying;
             timeSinceSend = 0;
         }
     }

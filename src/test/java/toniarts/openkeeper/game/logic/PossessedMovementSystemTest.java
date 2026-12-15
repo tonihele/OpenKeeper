@@ -23,9 +23,14 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.Frozen;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
@@ -33,21 +38,150 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.FakeMapInformation;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.HeroGateFixtures;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
+import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * DKII.EXE 0x40F6B0 refuses a possessed creature the tiles of a Hero Gate
+ * How fast a possessed creature moves, and that a frozen one doesn't
  */
 class PossessedMovementSystemTest {
 
+    private static final short GROUND_ID = 1;
+    private static final short WATER_ID = 2;
+    private static final short LAVA_ID = 3;
+    private static final float SPEED = 1f;
+    private static final float TPF = 0.1f;
+    private static final float DELTA = 0.0001f;
+
+    private final EntityData entityData = new DefaultEntityData();
+    private final FakeMapInformation mapInformation = new FakeMapInformation(new FakeMapData(8, 8), Map.of(
+            GROUND_ID, TerrainFixtures.terrain(GROUND_ID, TerrainFixtures.flags(), 0, 0, 0, (short) 0),
+            WATER_ID, TerrainFixtures.terrain(WATER_ID, TerrainFixtures.flags(Terrain.TerrainFlag.WATER), 0, 0, 0, (short) 0),
+            LAVA_ID, TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA), 0, 0, 0, (short) 0)));
+    private final PossessedMovementSystem system;
+
+    PossessedMovementSystemTest() {
+        for (int x = 0; x < 8; x++) {
+            for (int y = 0; y < 8; y++) {
+                mapInformation.getMapData().getTile(x, y).terrainId = GROUND_ID;
+            }
+        }
+        IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
+                new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getMapData" -> mapInformation.getMapData();
+                    case "getTerrain" -> mapInformation.getTerrain((toniarts.openkeeper.game.map.IMapTileInformation) args[0]);
+                    default -> null;
+                });
+        ICreatureController creatureController = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
+                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> "getCost".equals(method.getName()) ? 1f : null);
+        ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
+                new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> creatureController);
+        system = new PossessedMovementSystem(entityData, mapController, null, creaturesController);
+    }
+
+    @Test
+    void healthyCreatureMovesAtItsSpeed() {
+        EntityId creature = createPossessed(false, 100, false);
+
+        system.processTick(TPF);
+
+        assertEquals(SPEED * TPF, getDistanceMoved(creature), DELTA);
+    }
+
+    @Test
+    void creatureBelowAFifthOfItsHealthMovesAtAFifthOfItsSpeed() {
+        EntityId creature = createPossessed(false, 19, false);
+
+        system.processTick(TPF);
+
+        assertEquals(SPEED * TPF / 5, getDistanceMoved(creature), DELTA);
+    }
+
+    @Test
+    void creatureAtAFifthOfItsHealthIsNotSlowed() {
+        EntityId creature = createPossessed(false, 20, false);
+
+        system.processTick(TPF);
+
+        assertEquals(SPEED * TPF, getDistanceMoved(creature), DELTA);
+    }
+
+    @Test
+    void hurtWorkerIsNotSlowed() {
+        EntityId creature = createPossessed(true, 1, false);
+
+        system.processTick(TPF);
+
+        assertEquals(SPEED * TPF, getDistanceMoved(creature), DELTA);
+    }
+
+    @Test
+    void waterHalvesTheSpeedAndLavaRaisesItByHalf() {
+        mapInformation.getMapData().getTile(2, 2).terrainId = WATER_ID;
+        EntityId wading = createPossessed(false, 100, false);
+
+        system.processTick(TPF);
+
+        assertEquals(SPEED * TPF / 2, getDistanceMoved(wading), DELTA);
+
+        mapInformation.getMapData().getTile(2, 2).terrainId = LAVA_ID;
+        entityData.setComponent(wading, new Position(0, new Vector3f(2, 0, 2)));
+
+        system.processTick(TPF);
+
+        assertEquals(SPEED * TPF * 1.5f, getDistanceMoved(wading), DELTA);
+    }
+
+    @Test
+    void flyingCreatureIsNotSlowedByWater() {
+        mapInformation.getMapData().getTile(2, 2).terrainId = WATER_ID;
+        EntityId creature = createPossessed(false, 100, true);
+
+        system.processTick(TPF);
+
+        assertEquals(SPEED * TPF, getDistanceMoved(creature), DELTA);
+    }
+
+    @Test
+    void frozenCreatureNeitherMovesNorTurns() {
+        EntityId creature = createPossessed(false, 100, false);
+        entityData.setComponent(creature, new Frozen(0, 10));
+
+        system.processTick(TPF);
+
+        Position position = entityData.getComponent(creature, Position.class);
+        assertEquals(0, getDistanceMoved(creature), DELTA);
+        assertEquals(0, position.rotation, DELTA);
+    }
+
+    private EntityId createPossessed(boolean worker, int health, boolean canFly) {
+        EntityId creature = entityData.createEntity();
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.worker = worker;
+        entityData.setComponents(creature, creatureComponent, new Health(health, 100), new Mobile(canFly, false, false, SPEED),
+                new Possessed(0, 0), new Position(0, new Vector3f(2, 0, 2)),
+                new PossessedMovement(new Vector2f(1, 0), 1f, 0, SPEED));
+        return creature;
+    }
+
+    private float getDistanceMoved(EntityId creature) {
+        return entityData.getComponent(creature, Position.class).position.x - 2;
+    }
+
+    /**
+     * DKII.EXE 0x40F6B0 refuses a possessed creature the tiles of a Hero Gate
+     */
     private static final Point ROOM_TILE = new Point(11, 10);
 
     private static <T> T stub(Class<T> type, BiFunction<String, Object[], Object> answer) {
@@ -73,9 +207,9 @@ class PossessedMovementSystemTest {
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, new Possessed(0, 0, false, 0), new PossessedMovement(direction, 0, 0, 1));
         entityData.setComponent(creature, new Position(0, new Vector3f(10, 0, 10)));
-        PossessedMovementSystem system = new PossessedMovementSystem(entityData, map, null, creatures);
+        PossessedMovementSystem heroGateSystem = new PossessedMovementSystem(entityData, map, null, creatures);
         for (int i = 0; i < 60; i++) {
-            system.processTick(1 / 60f);
+            heroGateSystem.processTick(1 / 60f);
         }
         return entityData.getComponent(creature, Position.class).position;
     }
