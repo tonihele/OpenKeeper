@@ -70,9 +70,11 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.PartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -87,6 +89,7 @@ import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -321,6 +324,32 @@ class SaveGameTest {
     }
 
     @Test
+    void testTreesThatDontMatchTheSavedTriggersStartOverOrAreDropped() throws Exception {
+        double[] time = {0};
+        ILevelInfo levelInfo = levelInfo();
+        TriggerControl triggerControl = new TriggerControl(null, levelInfo, () -> time[0], null, null, null, 1);
+        for (int tick = 0; tick < 4; tick++) {
+            triggerControl.update(0.5f);
+            time[0] += 0.5;
+        }
+        assertEquals(1, levelInfo.getFlag(0));
+
+        // A tree that was saved but isn't in the level any more is dropped
+        Path saved = folder.resolve("saved.json.gz");
+        new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(triggerControl), List.of(), List.of(), new DefaultEntityData()).write(saved);
+        SaveGame.read(saved).restoreTriggers(List.of());
+
+        // A tree that has no saved state starts from the beginning
+        Path empty = folder.resolve("empty.json.gz");
+        new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(empty);
+        ILevelInfo freshLevelInfo = levelInfo();
+        TriggerControl fresh = new TriggerControl(null, freshLevelInfo, () -> 0.0, null, null, null, 1);
+        SaveGame.read(empty).restoreTriggers(List.of(fresh));
+        fresh.update(0.5f);
+        assertEquals(1, freshLevelInfo.getFlag(0), "The once only action runs, the tree started over");
+    }
+
+    @Test
     void testPlayerStatsRoundTrip() throws Exception {
         Creature imp = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         Creature goblin = ShotFixtures.creature((short) 4, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
@@ -461,6 +490,91 @@ class SaveGameTest {
 
         EntityData loaded = SaveGame.read(file).createEntityData();
         assertEquals(3, loaded.getComponent(creature, Owner.class).ownerId, "The other components still load");
+    }
+
+    @Test
+    void testUpgradedSpellsAndCurrentResearchRoundTrip() throws Exception {
+        PlayerSpell upgraded = new PlayerSpell((short) 2, true);
+        upgraded.setUpgraded(true);
+        upgraded.setResearch(150);
+        PlayerSpell researched = new PlayerSpell((short) 5);
+        researched.setResearch(40);
+        Keeper keeper = new Keeper(false, (short) 3);
+        keeper.getAvailableSpells().addAll(List.of(upgraded, researched));
+        keeper.setCurrentResearch(researched);
+
+        Path file = folder.resolve("spells.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(keeper), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        Keeper loaded = SaveGame.read(file).getPlayers().get(0);
+
+        PlayerSpell loadedUpgraded = (PlayerSpell) loaded.getAvailableSpells().get(0);
+        assertTrue(loadedUpgraded.isDiscovered());
+        assertTrue(loadedUpgraded.isUpgraded());
+        assertEquals(150, loadedUpgraded.getResearch());
+        PlayerSpell loadedResearched = (PlayerSpell) loaded.getAvailableSpells().get(1);
+        assertFalse(loadedResearched.isDiscovered());
+        assertFalse(loadedResearched.isUpgraded());
+        assertEquals(40, loadedResearched.getResearch());
+
+        // The research goes on in the available spell itself, not in a copy
+        assertSame(loadedResearched, loaded.getCurrentResearch());
+    }
+
+    @Test
+    void testSaveFromNewerVersionIsRefused() throws Exception {
+        Path file = writeEdited("newer.json.gz", json -> json.addProperty("version", SaveGame.VERSION + 1));
+
+        IOException ex = assertThrows(IOException.class, () -> SaveGame.read(file));
+        assertTrue(ex.getMessage().contains("newer"), ex.getMessage());
+    }
+
+    @Test
+    void testSaveWithoutASectionIsRefused() throws Exception {
+        Path file = writeEdited("old.json.gz", json -> json.remove("rooms"));
+
+        IOException ex = assertThrows(IOException.class, () -> SaveGame.read(file));
+        assertTrue(ex.getMessage().contains("rooms"), ex.getMessage());
+    }
+
+    @Test
+    void testLevelOfASaveWithoutOneIsRefused() throws Exception {
+        Path file = writeEdited("noLevel.json.gz", json -> json.remove("level"));
+
+        assertThrows(IOException.class, () -> SaveGame.readLevel(file));
+    }
+
+    @Test
+    void testRoomThatWasNotSavedIsConstructedNew() throws Exception {
+        Path file = folder.resolve("rooms.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        List<String> calls = new ArrayList<>();
+        IRoomController room = (IRoomController) Proxy.newProxyInstance(IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class},
+                (proxy, method, args) -> {
+                    if ("getEntityId".equals(method.getName())) {
+                        return new EntityId(7);
+                    }
+                    calls.add(method.getName() + (args == null ? 0 : args.length));
+                    return null;
+                });
+
+        SaveGame.read(file).restoreRoom(room);
+
+        assertEquals(List.of("construct0"), calls);
+    }
+
+    /**
+     * Writes a save game of an empty game with the JSON edited
+     */
+    private Path writeEdited(String name, Consumer<JsonObject> edit) throws IOException {
+        Path original = folder.resolve("original-" + name);
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(original);
+        JsonObject json = readJson(original);
+        edit.accept(json);
+        Path edited = folder.resolve(name);
+        try (Writer writer = new OutputStreamWriter(new GZIPOutputStream(Files.newOutputStream(edited)), StandardCharsets.UTF_8)) {
+            writer.write(json.toString());
+        }
+        return edited;
     }
 
     private static ICreatureController creature(EntityId entityId) {
