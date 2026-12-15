@@ -22,7 +22,9 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Owner;
@@ -31,7 +33,12 @@ import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -56,6 +63,10 @@ class PossessedSystemTest {
     }
 
     private PossessedSystem system(Runnable onSwing) {
+        return system(onSwing, List.of());
+    }
+
+    private PossessedSystem system(Runnable onSwing, Collection<IPlayerController> players) {
         ICreatureController controller = stub(ICreatureController.class, name -> {
             if ("setPossession".equals(name)) {
                 releases++;
@@ -77,7 +88,7 @@ class PossessedSystemTest {
                     }
                     return null;
                 });
-        return new PossessedSystem(List.of(), entityData, game, creatures);
+        return new PossessedSystem(players, entityData, game, creatures);
     }
 
     private EntityId possessed(boolean attackHeld, double attackPressTime) {
@@ -193,5 +204,35 @@ class PossessedSystemTest {
         system.processTick(0.25f);
 
         assertEquals(1, releases);
+    }
+
+    @Test
+    void possessionGoesOnWhileTheOwnerCanPayTheMana() {
+        Keeper keeper = new Keeper(false, (short) 2);
+        keeper.setMana(1000);
+        PlayerManaControl manaControl = new PlayerManaControl(keeper, Map.of(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
+                TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
+        IPlayerController owner = stub(IPlayerController.class, name -> switch (name) {
+            case "getKeeper" ->
+                keeper;
+            case "getManaControl" ->
+                manaControl;
+            default ->
+                null;
+        });
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new Possessed(10, 0, true, 5), new Owner((short) 2, (short) 2));
+        PossessedSystem system = system(() -> { }, List.of(owner));
+
+        gameTime = 1;
+        system.processTick(0.5f);
+
+        assertEquals(0, releases);
+
+        // The check is made again a second later, the attack that was held stays
+        Possessed possessed = entityData.getComponent(creature, Possessed.class);
+        assertEquals(1, possessed.manaCheckTime);
+        assertTrue(possessed.attackHeld);
+        assertEquals(5, possessed.attackPressTime);
     }
 }

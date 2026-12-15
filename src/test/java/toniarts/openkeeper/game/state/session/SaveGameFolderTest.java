@@ -19,10 +19,13 @@ package toniarts.openkeeper.game.state.session;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.nio.file.attribute.PosixFilePermission;
 import java.util.List;
+import java.util.Set;
 import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -30,6 +33,8 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.junit.jupiter.api.Assumptions.assumeFalse;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 /**
  * Lists the saves and checks the save names
@@ -55,6 +60,21 @@ class SaveGameFolderTest {
         assertEquals(List.of("new", "middle", "old"), list.stream().map(SaveGameFolder.Entry::name).toList(), "Newest first, unreadable left out");
         assertEquals(List.of("Level2", "Level3", "Level1"), list.stream().map(SaveGameFolder.Entry::level).toList());
         assertEquals(3000, list.get(0).time().toEpochMilli());
+    }
+
+    @Test
+    void testListUnreadableFolder() throws IOException {
+        assumeTrue(FileSystems.getDefault().supportedFileAttributeViews().contains("posix"), "No file permissions to take away");
+        Path locked = Files.createDirectory(folder.resolve("locked"));
+        Set<PosixFilePermission> permissions = Files.getPosixFilePermissions(locked);
+        try {
+            Files.setPosixFilePermissions(locked, Set.of());
+            assumeFalse(Files.isReadable(locked), "The folder stays readable, as for root");
+
+            assertEquals(List.of(), new SaveGameFolder(locked).list());
+        } finally {
+            Files.setPosixFilePermissions(locked, permissions);
+        }
     }
 
     @Test
