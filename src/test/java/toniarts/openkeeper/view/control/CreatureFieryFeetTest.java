@@ -104,7 +104,7 @@ class CreatureFieryFeetTest {
         model.detachAllChildren();
         data.setComponent(id, new Owner((short) 1, (short) 1));
         CreatureViewControl control = new CreatureViewControl(id, data,
-                PortalGemEffectFixtures.creature(flags), null, null, null);
+                PortalGemEffectFixtures.creature(flags), null, null, null, null);
         control.setEffectManager(new EffectManagerState(PortalGemEffectFixtures.level(), PortalGemEffectFixtures.assets()));
 
         Node animation = new Node("Animation");
