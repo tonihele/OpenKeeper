@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.GameEnded;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.RoomMessageShown;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
@@ -111,6 +112,15 @@ class RoomAttackMessagesTest {
         gameTime += 2;
         roomAttackMessages.roomTileAttacked(KEEPER, lair, TILE);
         assertEquals(2, messages.size());
+    }
+
+    @Test
+    void theHeroAndNeutralPlayersAreNotTold() {
+        roomAttackMessages.roomTileAttacked(Player.GOOD_PLAYER_ID, lair, TILE);
+        roomAttackMessages.roomTileAttacked(Player.NEUTRAL_PLAYER_ID, lair, TILE);
+
+        assertEquals(List.of(), messages);
+        assertEquals(0, entityData.findEntities(null, RoomMessageShown.class).size());
     }
 
     @Test
