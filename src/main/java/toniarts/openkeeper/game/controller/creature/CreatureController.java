@@ -58,6 +58,7 @@ import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
+import toniarts.openkeeper.game.component.Frightened;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Hypnotised;
@@ -294,6 +295,13 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int THROWN_WORKER_DAMAGE = 50;
 
+    /**
+     * The possessed Maiden's fear attack frightens its target for 20 game
+     * ticks with this severity (0x40FA90, 0x514470)
+     */
+    private static final int FEAR_ATTACK_TICKS = 20;
+    private static final int FEAR_ATTACK_SEVERITY = 2000;
+
     private final INavigationService navigationService;
     private final ITaskManager taskManager;
     private final IGameTimer gameTimer;
@@ -378,7 +386,8 @@ public final class CreatureController extends EntityController implements ICreat
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
         // its target, wherever it is (0x45EC80)
         if (!isFearless() && !isCombatPitFighter()
-                && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
+                && (isFrightened(entityData.getComponent(entityId, CreatureComponent.class).fear)
+                || (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter()))) {
 
             // Fighters no longer flee from DHeart, our own one that still stands
             IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;
@@ -666,6 +675,23 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         return ourThreat;
+    }
+
+    /**
+     * Has a possessed Maiden frightened us more than we can take. DK II adds
+     * the severity to our fear on each tick of the fear (0x488930), the fear
+     * is gone when its time is up.
+     *
+     * @param fear how much fear we can take
+     * @return true if we are frightened and should run away
+     */
+    private boolean isFrightened(int fear) {
+        Frightened frightened = entityData.getComponent(entityId, Frightened.class);
+        if (frightened != null && frightened.endTime <= gameTimer.getGameTime()) {
+            entityData.removeComponent(entityId, Frightened.class);
+            return false;
+        }
+        return frightened != null && frightened.severity > fear;
     }
 
     @Override
@@ -3917,7 +3943,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // Nothing to hit, a worker digs but others don't swing at all
-        EntityId target = getPossessedAttackTarget(position);
+        EntityId target = getPossessedAttackTarget(position, false);
         if (target != null) {
             hitWithMelee(target, meleeAttack, firstPersonAttack.damage);
             revealTo(target);
@@ -3950,6 +3976,21 @@ public final class CreatureController extends EntityController implements ICreat
             hypnotiseOrRelease();
         } else if (specialAbility == Creature.SpecialAbility.DISGUISE_N_STEAL) {
             disguiseOrReveal();
+        } else if (specialAbility == Creature.SpecialAbility.FEAR_ATTACK) {
+            frightenTarget();
+        }
+    }
+
+    /**
+     * Frightens the creature our melee attack would hit for 20 game ticks
+     * (0x40FA90, 0x514470). Using it again starts the time over. Doors and
+     * traps can't be frightened, so they are passed over.
+     */
+    private void frightenTarget() {
+        EntityId target = getPossessedAttackTarget(entityData.getComponent(entityId, Position.class), true);
+        if (target != null) {
+            double duration = FEAR_ATTACK_TICKS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+            entityData.setComponent(target, new Frightened(entityId, FEAR_ATTACK_SEVERITY, gameTimer.getGameTime() + duration));
         }
     }
 
@@ -4395,15 +4436,17 @@ public final class CreatureController extends EntityController implements ICreat
      * creature doesn't matter here.
      *
      * @param position the position of the possessed creature
+     * @param creaturesOnly whether to pass over the doors and the traps
      * @return the target to hit, or {@code null} if there is nothing to hit
      */
-    private EntityId getPossessedAttackTarget(Position position) {
+    private EntityId getPossessedAttackTarget(Position position, boolean creaturesOnly) {
         EntityId nearestTarget = null;
         float nearestDistance = Float.MAX_VALUE;
         for (Point tile : WorldUtils.getSurroundingTiles(mapController.getMapData(), WorldUtils.vectorToPoint(position.position), true)) {
             for (EntityId entity : entityPositionLookup.getEntitiesInLocation(tile)) {
                 float distance = getDistanceToCreature(entity);
-                if (distance < nearestDistance && isPossessedAttackTarget(entity) && isInFront(position, entity)) {
+                if (distance < nearestDistance && isPossessedAttackTarget(entity) && isInFront(position, entity)
+                        && (!creaturesOnly || creaturesController.isValidEntity(entity))) {
                     nearestDistance = distance;
                     nearestTarget = entity;
                 }
