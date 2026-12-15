@@ -29,7 +29,6 @@ import java.util.List;
 import java.util.SortedMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import sun.reflect.ReflectionFactory;
 import toniarts.openkeeper.game.component.LevelWon;
@@ -176,7 +175,6 @@ class GameControllerPortalGemTest {
         assertReaperSent();
     }
 
-    @Disabled("bug: the result of another keeper who loses after the win replaces the win, so no Reaper is sent")
     @Test
     void anotherKeepersDefeatAfterTheWinDoesNotTakeTheWinAway() throws Exception {
         set(controller, "campaign", true);

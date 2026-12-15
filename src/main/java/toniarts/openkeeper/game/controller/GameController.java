@@ -391,7 +391,12 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         if (win) {
             result.setData(GameResult.ResultType.WINNER, playerId);
         }
-        gameResult = result;
+
+        // In DK II each keeper's result is kept apart (DKII.EXE 0x4BE630), so a keeper who loses after the win
+        // doesn't take the win away
+        if (!isWon(gameResult)) {
+            gameResult = result;
+        }
 
         // Enable the end game state on the player (client)
         playerService.endGame(win, playerId);
