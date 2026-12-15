@@ -937,18 +937,34 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     private void showGeneratedEffect(GeneratedEffect effect) {
-        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
-                || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(effect.position()))) {
+        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null) {
+            return;
+        }
+        Vector3f position = getEffectPosition(effect);
+        if (!fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
             return;
         }
         VisualEffect visual = stateManager.getState(EffectManagerState.class)
-                .load(root, effect.position(), effect.effectId(), false);
+                .load(root, position, effect.effectId(), false);
         if (visual != null) {
             if (kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN) {
                 visual.generateThroughoutLifetime();
             }
             visual.getEffectNode().rotate(0, effect.yaw(), 0);
         }
+    }
+
+    /**
+     * Where a generated effect goes: at the control point of the entity's model when the shown animation has the
+     * point, like the strike point of a melee hit (0x498E30), and at the effect's own position otherwise
+     */
+    private Vector3f getEffectPosition(GeneratedEffect effect) {
+        Spatial spatial = effect.entity() != null ? getEntitySpatial(effect.entity()) : null;
+        Vector3f point = new Vector3f();
+        if (spatial instanceof Node model && AnimationLoader.getControlPoint(model, effect.controlPointId(), point) != null) {
+            return root.worldToLocal(model.localToWorld(point, point), point);
+        }
+        return effect.position();
     }
 
     private void showPossessionEffect(GameEvent event) {
