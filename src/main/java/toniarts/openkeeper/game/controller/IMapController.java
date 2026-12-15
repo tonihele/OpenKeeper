@@ -250,6 +250,15 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
     public void resetFogOfWar(short playerId);
 
     /**
+     * Sets the gold density option of a skirmish or multiplayer game: the
+     * gold seams of the map hold half the gold on 0 and twice the gold on 2,
+     * the other values leave them as they are
+     *
+     * @param goldDensity the gold density option
+     */
+    public void setGoldDensity(int goldDensity);
+
+    /**
      * Get the same terrain adjacent (not diagonally) to the stating point(s).
      * Kinda flood fill. The starting points maybe different terrain types.
      *
