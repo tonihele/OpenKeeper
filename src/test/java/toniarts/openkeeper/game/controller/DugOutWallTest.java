@@ -21,6 +21,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -30,6 +31,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameMap;
@@ -99,6 +101,59 @@ class DugOutWallTest {
         IMapTileController tile = mapController.getMapData().getTile(0, 0);
         assertEquals(0, tile.getTerrainId());
         assertEquals(Player.NEUTRAL_PLAYER_ID, tile.getOwnerId());
+    }
+
+    /**
+     * With the fog of war option off, the whole map is revealed to every
+     * keeper when the game starts (DK II 0x50C800)
+     */
+    @Test
+    void fogOfWarOptionOffRevealsTheMapToEveryKeeper() {
+        Terrain wall = TerrainFixtures.terrain(WALL_ID, flags(Terrain.TerrainFlag.SOLID), 0, 10, 10, WALL_ID);
+        GameMap map = new GameMap(1, 1);
+        map.getTiles()[0][0] = new Tile() {
+
+            @Override
+            public short getTerrainId() {
+                return WALL_ID;
+            }
+
+            @Override
+            public short getPlayerId() {
+                return Player.NEUTRAL_PLAYER_ID;
+            }
+        };
+        IKwdFile kwdFile = proxy(IKwdFile.class, (name, args) -> switch (name) {
+            case "getMap" ->
+                map;
+            case "getTerrain" ->
+                wall;
+            case "getThings" ->
+                List.of();
+            default ->
+                throw new UnsupportedOperationException(name);
+        });
+        short otherKeeperId = 4;
+        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> Map.of(KEEPER_ID, new Keeper(false, KEEPER_ID),
+                otherKeeperId, new Keeper(true, otherKeeperId),
+                HERO_ID, new Keeper(false, HERO_ID),
+                Player.NEUTRAL_PLAYER_ID, new Keeper(false, Player.NEUTRAL_PLAYER_ID)));
+        MapController mapController = new MapController(kwdFile, null, Map.of(), null, new DefaultEntityData(), levelInfo,
+                proxy(GameEventService.class, (name, args) -> null));
+        List<Short> revealed = new ArrayList<>();
+        mapController.addListener(proxy(MapListener.class, (name, args) -> {
+            if (name.equals("onFogOfWarDisabled")) {
+                revealed.add((Short) args[0]);
+            }
+            return null;
+        }));
+
+        mapController.setFogOfWar(true);
+        assertEquals(List.of(), revealed);
+
+        mapController.setFogOfWar(false);
+        revealed.sort(null);
+        assertEquals(List.of(KEEPER_ID, otherKeeperId), revealed);
     }
 
     @Test
