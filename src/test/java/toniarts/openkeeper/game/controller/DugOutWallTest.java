@@ -221,7 +221,7 @@ class DugOutWallTest {
         EntityId trapNextToIt = trap(entityData, 1);
         MapController mapController = new MapController(kwdFile, null,
                 Map.of(MiscType.ATTACK_TILE_HEALTH, CreatureSleepFixtures.variable(MiscType.ATTACK_TILE_HEALTH, 100)),
-                null, entityData, levelInfo, proxy(GameEventService.class, (name, args) -> null));
+                null, entityData, levelInfo, proxy(GameEventService.class, (name, args) -> null), null);
         mapController.setEntityPositionLookup(proxy(IEntityPositionLookup.class,
                 (name, args) -> ((Point) args[0]).x == 0 ? List.of(trapOnTheFloor) : List.of()));
 

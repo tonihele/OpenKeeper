@@ -181,7 +181,7 @@ class KillCreaturesSpecialTest {
                         hand;
                     default ->
                         null;
-                })), null, proxy(GameEventService.class, (name, args) -> null));
+                })), null, proxy(GameEventService.class, (name, args) -> null), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }
