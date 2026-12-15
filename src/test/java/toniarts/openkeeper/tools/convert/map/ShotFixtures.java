@@ -320,21 +320,6 @@ public final class ShotFixtures {
         return shot;
     }
 
-    /**
-     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
-     * the original data
-     *
-     * @return the shot
-     */
-    public static Shot guidedBolt() {
-        Shot shot = fireball();
-        shot.setShotId(GUIDED_BOLT_ID);
-        shot.setProcessType(Shot.ProcessType.GUIDED);
-        shot.setSpeed(0.7f);
-
-        return shot;
-    }
-
     public static GameLevel gameLevel(int ticksPerSecond) {
         GameLevel gameLevel = new GameLevel();
         gameLevel.setTicksPerSec(ticksPerSecond);

@@ -63,17 +63,23 @@ class PlayerCameraMovementTest {
         PlayerCamera camera = camera(EnumSet.noneOf(Thing.Camera.CameraFlag.class));
         float start = distance(camera);
 
+        // DK II scales the distance by a fixed ratio per step, whatever the input (#1632)
         camera.zoom(1f);
-        assertEquals(start - 1f, distance(camera), 1e-3f);
+        assertEquals(start * 242f / 256f, distance(camera), 1e-3f);
         camera.zoom(-2f);
-        assertEquals(start + 1f, distance(camera), 1e-3f);
+        assertEquals(start * 242f / 256f * 270f / 256f, distance(camera), 1e-3f);
 
         // Nothing goes beyond the near and far limits
-        camera.zoom(1000f);
+        // (a step is a ratio now, so it takes many of them to get there)
+        for (int i = 0; i < 500; i++) {
+            camera.zoom(1f);
+        }
         float nearest = distance(camera);
         camera.zoom(1f);
         assertEquals(nearest, distance(camera), 1e-3f);
-        camera.zoom(-1000f);
+        for (int i = 0; i < 500; i++) {
+            camera.zoom(-1f);
+        }
         float farthest = distance(camera);
         camera.zoom(-1f);
         assertEquals(farthest, distance(camera), 1e-3f);

@@ -166,8 +166,9 @@ class LobbyTest {
         ClientInfo computer = lobby.getPlayers().get(1);
         lobby.changeAIType(computer, AI.AIType.MASTER_KEEPER);
         assertEquals(AI.AIType.MASTER_KEEPER, computer.getKeeper().getAiType());
+        // DK II keeps the last computer player in the lobby (#1633)
         lobby.removePlayer(computer);
-        assertEquals(1, lobby.getPlayers().size());
+        assertEquals(2, lobby.getPlayers().size());
 
         assertFalse(lobby.isReady());
         lobby.setReady(true);
