@@ -20,6 +20,7 @@ import com.badlogic.gdx.ai.GdxAI;
 import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import toniarts.openkeeper.game.component.LevelWon;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameResult;
@@ -314,13 +315,22 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         controllers.stream().forEach(controller -> controller.processTick(tpf));
 
-        // The Horned Reaper comes for the Portal Gem of a won campaign level, on the logic loop. He is only sent once
+        // A win is dealt with once, on the logic loop: the Horned Reaper comes for the Portal Gem of a campaign level,
+        // and the win is marked in the same step, so the players can tell whether a Reaper is coming
         GameResult result = gameResult;
-        if (campaign && result != null && Boolean.TRUE.equals(result.getData(GameResult.ResultType.LEVEL_WON))) {
-            new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
-                    .sendForPortalGem(result.<Short>getData(GameResult.ResultType.WINNER), gameWorldController.getObjectsController(),
-                            navigationService, gameWorldController.getMapController(), ThreadLocalRandom.current());
+        if (isWon(result) && entityData.findEntity(null, LevelWon.class) == null) {
+            short winner = result.getData(GameResult.ResultType.WINNER);
+            if (campaign) {
+                new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
+                        .sendForPortalGem(winner, gameWorldController.getObjectsController(),
+                                navigationService, gameWorldController.getMapController(), ThreadLocalRandom.current());
+            }
+            entityData.setComponent(entityData.createEntity(), new LevelWon(winner));
         }
+    }
+
+    private static boolean isWon(GameResult result) {
+        return result != null && Boolean.TRUE.equals(result.getData(GameResult.ResultType.LEVEL_WON));
     }
 
     private void updateTimeLimit(float tpf) {

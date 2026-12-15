@@ -32,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import sun.reflect.ReflectionFactory;
+import toniarts.openkeeper.game.component.LevelWon;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
@@ -48,6 +49,8 @@ import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -183,6 +186,55 @@ class GameControllerPortalGemTest {
         controller.processTick(0.25f);
 
         assertReaperSent();
+    }
+
+    @Test
+    void theWinIsMarkedOnTheTickTheReaperIsSent() throws Exception {
+        set(controller, "campaign", true);
+        controller.endGame(WINNER_ID, true);
+
+        // The player is told about the win at once, the Reaper and the mark come on the logic loop
+        assertEquals(1, endedGames.size());
+        assertNull(entityData.findEntity(null, LevelWon.class));
+
+        controller.processTick(0.25f);
+
+        assertReaperSent();
+        EntityId levelWon = entityData.findEntity(null, LevelWon.class);
+        assertNotNull(levelWon);
+        assertEquals(WINNER_ID, entityData.getComponent(levelWon, LevelWon.class).playerId);
+    }
+
+    @Test
+    void theWinIsMarkedOnce() throws Exception {
+        set(controller, "campaign", true);
+        controller.endGame(WINNER_ID, true);
+
+        controller.processTick(0.25f);
+        controller.processTick(0.25f);
+
+        assertEquals(1, entityData.findEntities(null, LevelWon.class).size());
+    }
+
+    @Test
+    void aWinOutsideTheCampaignIsMarkedWithoutAReaper() throws Exception {
+        set(controller, "campaign", false);
+        controller.endGame(WINNER_ID, true);
+
+        controller.processTick(0.25f);
+
+        assertTrue(spawns.isEmpty());
+        assertNotNull(entityData.findEntity(null, LevelWon.class));
+    }
+
+    @Test
+    void aLostLevelIsNotMarkedAsWon() throws Exception {
+        set(controller, "campaign", true);
+        controller.endGame(LOSER_ID, false);
+
+        controller.processTick(0.25f);
+
+        assertNull(entityData.findEntity(null, LevelWon.class));
     }
 
     /**

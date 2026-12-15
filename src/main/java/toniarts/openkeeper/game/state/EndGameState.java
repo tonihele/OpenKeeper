@@ -34,6 +34,7 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntitySet;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.LevelWon;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 
@@ -63,19 +64,30 @@ public final class EndGameState extends AbstractAppState implements RawInputList
     private Main app;
     private AppStateManager stateManager;
     private final PlayerState playerState;
+    private final boolean win;
     private EntitySet reapers;
+    private EntitySet levelWon;
 
     /**
      * The level end goes on: the text is shown and space takes the player to
-     * the debriefing. A Reaper with the Portal Gem holds it back for 13
-     * seconds, as DK II's gem pick-up state does (DKII.EXE 0x4744F0 starts the
-     * end of the level, 0x42BE40, only after that, and space does nothing
-     * before, 0x405010).
+     * the debriefing. A won level waits until the server has marked the win,
+     * which it does in the same step that sends the Reaper for the Portal Gem.
+     * A Reaper with the Portal Gem then holds it back for 13 seconds, as DK
+     * II's gem pick-up state does (DKII.EXE 0x4744F0 starts the end of the
+     * level, 0x42BE40, only after that, and space does nothing before,
+     * 0x405010).
      */
     private boolean levelEndShown;
 
-    public EndGameState(PlayerState playerState) {
+    /**
+     * The end of the level for the player
+     *
+     * @param playerState the player
+     * @param win whether the player won
+     */
+    public EndGameState(PlayerState playerState, boolean win) {
         this.playerState = playerState;
+        this.win = win;
     }
 
     @Override
@@ -92,6 +104,7 @@ public final class EndGameState extends AbstractAppState implements RawInputList
         playerState.setWideScreen(true);
 
         reapers = playerState.getEntityData().getEntities(SummonedReaper.class, Position.class, CreatureComponent.class);
+        levelWon = playerState.getEntityData().getEntities(LevelWon.class);
     }
 
     @Override
@@ -101,9 +114,11 @@ public final class EndGameState extends AbstractAppState implements RawInputList
             return;
         }
 
+        // Until the win is marked it isn't known yet whether a Reaper comes.
         // The camera follows the Horned Reaper who comes for the Portal Gem
         reapers.applyChanges();
-        boolean held = false;
+        levelWon.applyChanges();
+        boolean held = win && levelWon.isEmpty();
         for (Entity reaper : reapers) {
             SummonedReaper summonedReaper = reaper.get(SummonedReaper.class);
             if (summonedReaper.gem != null) {
@@ -146,10 +161,12 @@ public final class EndGameState extends AbstractAppState implements RawInputList
     public void cleanup() {
         app.getInputManager().removeRawInputListener(this);
 
-        // Gives the camera back
+        // Stops watching the Reapers and the win
         if (reapers != null) {
             reapers.release();
             reapers = null;
+            levelWon.release();
+            levelWon = null;
         }
         super.cleanup();
     }
