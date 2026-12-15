@@ -397,6 +397,25 @@ class SaveGameTest {
         assertThrows(IOException.class, () -> SaveGame.read(file), "There is no upgrade from this version");
     }
 
+    @Test
+    void testUnknownComponentIsLeftOut() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new Owner((short) 3, (short) 3));
+        Path file = folder.resolve("unknown.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), entityData).write(file);
+
+        // A component class that has since been removed from the game
+        JsonObject json = readJson(file);
+        JsonObject removed = new JsonObject();
+        removed.add(Long.toString(creature.getId()), new JsonObject());
+        json.getAsJsonObject("components").add("RemovedComponent", removed);
+        writeJson(file, json);
+
+        EntityData loaded = SaveGame.read(file).createEntityData();
+        assertEquals(3, loaded.getComponent(creature, Owner.class).ownerId, "The other components still load");
+    }
+
     private static ICreatureController creature(EntityId entityId) {
         return stub(ICreatureController.class, Map.of("getEntityId", entityId));
     }

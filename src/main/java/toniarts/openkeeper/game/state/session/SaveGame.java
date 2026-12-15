@@ -37,6 +37,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.net.URISyntaxException;
@@ -95,6 +97,7 @@ public final class SaveGame {
      */
     public static final int VERSION = 1;
 
+    private static final Logger logger = System.getLogger(SaveGame.class.getName());
     private static final String COMPONENT_PACKAGE = Position.class.getPackageName();
     private static final Map<String, Class<? extends EntityComponent>> COMPONENT_TYPES = findComponentTypes();
     private static final Type PLAYERS_TYPE = new TypeToken<List<Keeper>>() {
@@ -222,8 +225,7 @@ public final class SaveGame {
      *
      * @param file the save file
      * @return the save game
-     * @throws IOException if the file can't be read, is from a newer version
-     * or has an unknown component
+     * @throws IOException if the file can't be read or is from a newer version
      */
     public static SaveGame read(Path file) throws IOException {
         try (Reader reader = new InputStreamReader(new GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8)) {
@@ -241,9 +243,14 @@ public final class SaveGame {
                     throw new IOException("Save game has no " + section + ", it was saved before games could be loaded!");
                 }
             }
-            for (String type : json.getAsJsonObject("components").keySet()) {
+
+            // A component that is gone from the game is left out, an upgrade
+            // step can rename one instead
+            JsonObject components = json.getAsJsonObject("components");
+            for (String type : List.copyOf(components.keySet())) {
                 if (!COMPONENT_TYPES.containsKey(type)) {
-                    throw new IOException("Unknown component " + type + "!");
+                    logger.log(Level.WARNING, "Save game {0} has an unknown component {1}, it is left out!", file, type);
+                    components.remove(type);
                 }
             }
 
