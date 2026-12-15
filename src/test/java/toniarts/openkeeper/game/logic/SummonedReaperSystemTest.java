@@ -22,7 +22,6 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
@@ -285,7 +284,6 @@ class SummonedReaperSystemTest {
         assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
     }
 
-    @Disabled("bug: a Reaper who never reaches the Portal Gem is never complete, so the end of the level is held back for good")
     @Test
     void reaperWhoNeverReachesTheGemIsGivenUpOnSomeDay() {
         EntityId reaper = addReaperAfterTheGem();
@@ -296,6 +294,48 @@ class SummonedReaperSystemTest {
         }
 
         assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+    }
+
+    @Test
+    void reaperWhoDoesNotGetToTheGemIsGivenUpOnAtTheLimitAfterHeWasSent() {
+        EntityId reaper = addReaperAfterTheGem();
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        summonedReaper.sentTime = 100;
+        entityData.setComponent(reaper, summonedReaper);
+        SummonedReaperSystem system = system();
+
+        tickAt(system, 100 + SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS - 0.25);
+        assertFalse(entityData.getComponent(reaper, SummonedReaper.class).complete);
+
+        tickAt(system, 100 + SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS);
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+        assertEquals(SummonedReaper.NOT_YET, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+    }
+
+    @Test
+    void reaperWithoutAiOnTheWayIsGivenUpOnToo() {
+        EntityId reaper = addReaperAfterTheGem();
+        entityData.removeComponent(reaper, CreatureAi.class);
+        SummonedReaperSystem system = system();
+
+        tickAt(system, SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS);
+
+        assertTrue(fetchedGems.isEmpty());
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+    }
+
+    @Test
+    void gemPickedUpAfterTheReaperWasGivenUpOnDoesNotHoldTheLevelAgain() {
+        EntityId reaper = addReaperAfterTheGem();
+        SummonedReaperSystem system = system();
+        tickAt(system, SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS);
+
+        gemReached = true;
+        tickAt(system, SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS + 1);
+
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        assertEquals(SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS + 1, summonedReaper.gemTime);
+        assertTrue(summonedReaper.complete);
     }
 
     private EntityId addReaperAfterTheGem() {

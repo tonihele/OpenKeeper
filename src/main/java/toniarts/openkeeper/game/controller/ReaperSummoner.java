@@ -160,6 +160,7 @@ public final class ReaperSummoner {
             entityData.removeComponent(reaper, Navigation.class);
         }
         summonedReaper.gem = gem;
+        summonedReaper.sentTime = gameTimer.getGameTime();
         entityData.setComponent(reaper, summonedReaper);
 
         return reaper;
