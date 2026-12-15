@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 import java.util.zip.GZIPOutputStream;
@@ -395,6 +396,54 @@ class SaveGameTest {
         json.addProperty("version", 0);
         writeJson(file, json);
         assertThrows(IOException.class, () -> SaveGame.read(file), "There is no upgrade from this version");
+    }
+
+    @Test
+    void testDamagedFilesAreRejected() throws Exception {
+        Path file = folder.resolve("damaged.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(new Keeper(false, (short) 3)), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        byte[] bytes = Files.readAllBytes(file);
+
+        Files.write(file, Arrays.copyOf(bytes, bytes.length / 2));
+        assertThrows(IOException.class, () -> SaveGame.read(file), "A cut off file");
+
+        Files.writeString(file, "Not a save game");
+        assertThrows(IOException.class, () -> SaveGame.read(file), "Not gzipped");
+
+        try (Writer writer = new OutputStreamWriter(new GZIPOutputStream(Files.newOutputStream(file)), StandardCharsets.UTF_8)) {
+            writer.write("{\"version\": 1, \"level\": ");
+        }
+        assertThrows(IOException.class, () -> SaveGame.read(file), "Cut off JSON");
+    }
+
+    @Test
+    void testBadSectionsAreRejectedOnRead() throws Exception {
+        Path file = folder.resolve("sections.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(new Keeper(false, (short) 3)), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        JsonObject saved = readJson(file);
+        JsonObject party = new JsonObject();
+        party.addProperty("id", 1);
+        party.addProperty("partyId", 2);
+        party.addProperty("type", PartyType.INVASION_PARTY.name());
+
+        // Each of these reads as JSON but can't be loaded, so read refuses it
+        // before the running game is closed
+        Map<String, Consumer<JsonObject>> damages = new TreeMap<>(Map.of(
+                "players not a list", json -> json.addProperty("players", "none"),
+                "player of the wrong type", json -> json.getAsJsonArray("players").get(0).getAsJsonObject().addProperty("goldMined", "lots"),
+                "no flags", json -> json.getAsJsonObject("levelInfo").remove("flags"),
+                "too many flags", json -> json.getAsJsonObject("levelInfo").getAsJsonArray("flags").add(1),
+                "no level score", json -> json.getAsJsonObject("levelInfo").remove("levelScore"),
+                "trigger state of the wrong type", json -> json.getAsJsonObject("triggers").addProperty("1", 5),
+                "room without its furniture", json -> json.getAsJsonObject("rooms").add("7", new JsonObject()),
+                "party without members", json -> json.getAsJsonArray("parties").add(party),
+                "player stats not an object", json -> json.getAsJsonObject("playerStats").addProperty("3", true)));
+        for (Map.Entry<String, Consumer<JsonObject>> damage : damages.entrySet()) {
+            JsonObject json = saved.deepCopy();
+            damage.getValue().accept(json);
+            writeJson(file, json);
+            assertThrows(IOException.class, () -> SaveGame.read(file), damage.getKey());
+        }
     }
 
     @Test

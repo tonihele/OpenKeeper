@@ -54,6 +54,7 @@ import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
@@ -225,7 +226,8 @@ public final class SaveGame {
      *
      * @param file the save file
      * @return the save game
-     * @throws IOException if the file can't be read or is from a newer version
+     * @throws IOException if the file can't be read, is damaged or is from a
+     * newer version
      */
     public static SaveGame read(Path file) throws IOException {
         try (Reader reader = new InputStreamReader(new GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8)) {
@@ -254,7 +256,71 @@ public final class SaveGame {
                 }
             }
 
-            return new SaveGame(json);
+            SaveGame saveGame = new SaveGame(json);
+            saveGame.validate();
+            return saveGame;
+        } catch (RuntimeException ex) {
+            throw new IOException("Save game " + file.getFileName() + " is damaged!", ex);
+        }
+    }
+
+    /**
+     * Reads every section into its types, so that a damaged save is found
+     * here, before the running game is closed, and not while the saved game is
+     * being built. The components are read when the entity data is created,
+     * which is also before the running game is closed.
+     *
+     * @throws RuntimeException if a section can't be read
+     */
+    private void validate() {
+        getLevel();
+        getCampaignLevel();
+        getGameTime();
+        json.get("nextEntityId").getAsLong();
+        for (Keeper player : getPlayers()) {
+            Objects.requireNonNull(player, "player");
+        }
+        for (Map.Entry<String, JsonElement> stats : json.getAsJsonObject("playerStats").entrySet()) {
+            Short.parseShort(stats.getKey());
+            Objects.requireNonNull(GSON.fromJson(stats.getValue(), PlayerStatsControl.class), "playerStats");
+        }
+
+        JsonObject script = json.getAsJsonObject("levelInfo");
+        JsonArray flags = script.getAsJsonArray("flags");
+        if (flags.size() > ILevelInfo.FLAG_COUNT) {
+            throw new IllegalStateException("Too many flags: " + flags.size());
+        }
+        flags.forEach(JsonElement::getAsInt);
+        JsonArray timers = script.getAsJsonArray("timers");
+        if (timers.size() > ILevelInfo.TIMER_COUNT) {
+            throw new IllegalStateException("Too many timers: " + timers.size());
+        }
+        timers.forEach(timer -> Objects.requireNonNull(GSON.fromJson(timer, GameTimer.class), "timer"));
+        if (!script.get("timeLimit").isJsonNull()) {
+            script.get("timeLimit").getAsFloat();
+        }
+        script.get("levelScore").getAsInt();
+
+        for (Map.Entry<String, JsonElement> state : json.getAsJsonObject("triggers").entrySet()) {
+            Integer.parseInt(state.getKey());
+            Objects.requireNonNull(GSON.fromJson(state.getValue(), TriggerControl.State.class), "trigger");
+        }
+
+        for (JsonElement element : json.getAsJsonArray("parties")) {
+            JsonObject savedParty = element.getAsJsonObject();
+            savedParty.get("id").getAsLong();
+            savedParty.get("partyId").getAsShort();
+            Objects.requireNonNull(GSON.fromJson(savedParty.get("type"), PartyType.class), "party type");
+            GSON.fromJson(savedParty.get("leader"), EntityId.class);
+            Objects.requireNonNull(GSON.fromJson(savedParty.getAsJsonArray("members"), ENTITY_IDS_TYPE), "party members");
+        }
+
+        for (Map.Entry<String, JsonElement> room : json.getAsJsonObject("rooms").entrySet()) {
+            Long.parseLong(room.getKey());
+            JsonObject savedRoom = room.getValue().getAsJsonObject();
+            for (String furniture : new String[]{"floorFurniture", "wallFurniture", "pillars"}) {
+                Objects.requireNonNull(GSON.fromJson(savedRoom.get(furniture), ENTITY_IDS_TYPE), furniture);
+            }
         }
     }
 
