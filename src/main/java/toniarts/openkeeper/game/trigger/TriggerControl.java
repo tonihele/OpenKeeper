@@ -424,6 +424,12 @@ public class TriggerControl extends Control {
             case INFORMATION:
                 return true; // No-op in the original game as well
 
+            case CREATE_PORTAL_GEM:
+                gameController.getGameWorldController().getObjectsController().loadObject(
+                        trigger.getUserData("objectId", short.class), trigger.getUserData("playerId", short.class),
+                        trigger.getUserData("posX", int.class), trigger.getUserData("posY", int.class));
+                return true;
+
             case MAKE:
                 makeAvailable(trigger);
                 return true;
@@ -475,9 +481,8 @@ public class TriggerControl extends Control {
     private boolean doPresentationAction(TriggerActionData trigger) {
         switch (trigger.getType()) {
             case DISPLAY_OBJECTIVE:
-                // STUB (partly): the objective text of the local player is not shown, the game has no
-                // service for the objective panel text. Only the "zoom to action point" part works.
-                logStub(trigger, "the objective text is not shown");
+                // DKII keeps the objective text id on the player (DKII.EXE 0x518AD0, case 4); here it goes to the client as a message
+                playerService.showMessage(trigger.getUserData("objectiveId", int.class), getLocalPlayerId());
                 zoomToAP(getLocalPlayerId(), trigger.getUserData("actionPointId", short.class));
                 return true;
 
@@ -524,11 +529,6 @@ public class TriggerControl extends Control {
      */
     private boolean doStubAction(TriggerActionData trigger) {
         String reason = switch (trigger.getType()) {
-            // STUB: needs to create a Portal Gem object (object 28 for player 1 in every shipped
-            // record) on a tile. The trigger controls do not have access to the objects
-            // controller, only the creature and the map controllers
-            case CREATE_PORTAL_GEM ->
-                "the objects controller is not available to the triggers";
             // STUB: collapse the hero gate room on the tile (1-based). Rooms can be captured
             // (IRoomController.captured) and destroyed, but there is no "collapse" that plays
             // the gate's own collapse sequence and removes the gate for good
