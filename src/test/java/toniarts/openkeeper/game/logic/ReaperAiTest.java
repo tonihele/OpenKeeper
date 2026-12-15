@@ -320,6 +320,17 @@ class ReaperAiTest {
     }
 
     @Test
+    void trapThatIsAboutToBeDestroyedIsNotDamagedAgain() {
+        EntityId gem = addGem(new Point(20, 14));
+        EntityId trap = addThing(new TrapComponent((short) 1), ENEMY_ID, REAPER_TILE, 50);
+        entityData.setComponent(trap, new Damage(20));
+
+        ai().fetchPortalGem(reaper, gem);
+
+        assertEquals(20, entityData.getComponent(trap, Damage.class).damage);
+    }
+
+    @Test
     void portalGemKeepsItsOwnerWhenThePortalGemIsPickedUp() {
         EntityId gem = addGem(REAPER_TILE);
         entityData.setComponent(gem, new Owner(ENEMY_ID, ENEMY_ID));

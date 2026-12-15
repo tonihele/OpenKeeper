@@ -156,7 +156,11 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
             for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
                 Health health = entityData.getComponent(entityId, Health.class);
                 if (entityData.getComponent(entityId, TrapComponent.class) != null && health != null) {
-                    entityData.setComponent(entityId, new Damage(health.health));
+
+                    // Once is enough, the trap goes when the damage is dealt
+                    if (entityData.getComponent(entityId, Damage.class) == null) {
+                        entityData.setComponent(entityId, new Damage(health.health));
+                    }
                     continue;
                 }
                 DoorComponent door = entityData.getComponent(entityId, DoorComponent.class);
