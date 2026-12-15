@@ -32,6 +32,9 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -39,9 +42,11 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
@@ -73,8 +78,9 @@ class ReaperSummonerTest {
     private final Set<Point> solidTiles = new HashSet<>();
     private final List<Point> searchedTiles = new ArrayList<>();
     private final Deque<Integer> rolls = new ArrayDeque<>();
-    private final List<GameObject> objects = List.of(GameObjectFixtures.gameObject("Object", (short) 1, 0),
-            GameObjectFixtures.gameObject("Portal Gem", GEM_ID, 0, GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM));
+    private INavigable navigable;
+    private final List<GameObject> objects = new ArrayList<>(List.of(GameObjectFixtures.gameObject("Object", (short) 1, 0),
+            GameObjectFixtures.gameObject("Portal Gem", GEM_ID, 0, GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)));
     private final List<Object[]> spawns = new ArrayList<>();
     private final List<Creature> creatures = new ArrayList<>(List.of(
             SummonReaperFixtures.creature((short) 1, Creature.CreatureFlag.IS_WORKER),
@@ -268,6 +274,97 @@ class ReaperSummonerTest {
         assertTrue(spawns.isEmpty());
     }
 
+    @Test
+    void nothingHappensWhenTheLevelHasNoPortalGemObject() {
+        objects.remove(1);
+
+        assertNull(sendForGem());
+        assertTrue(spawns.isEmpty());
+    }
+
+    @Test
+    void otherObjectsOnTheFloorAreNotTheGem() {
+        EntityId other = entityData.createEntity();
+        entityData.setComponent(other, new ObjectComponent((short) 1, null));
+        entityData.setComponent(other, new Position(0, WorldUtils.pointToVector3f(GEM_TILE)));
+        EntityId gem = addGem(new Point(21, 20));
+
+        roll(5, 0);
+        EntityId reaper = sendForGem();
+
+        assertEquals(gem, entityData.getComponent(reaper, SummonedReaper.class).gem);
+    }
+
+    @Test
+    void ownReaperThatIsNotUpToItIsNotSentForTheGem() {
+        addGem(GEM_TILE);
+        EntityId otherKeepers = addCreature(REAPER_ID, HERO_ID, new Point(3, 3));
+        EntityId dead = addCreature(REAPER_ID, PLAYER_ID, new Point(3, 4));
+        entityData.setComponent(dead, new Death(0));
+        EntityId unconscious = addCreature(REAPER_ID, PLAYER_ID, new Point(3, 5));
+        entityData.setComponent(unconscious, new Unconscious(0));
+        EntityId imprisoned = addCreature(REAPER_ID, PLAYER_ID, new Point(3, 6));
+        entityData.setComponent(imprisoned, new CreatureImprisoned(0, 0));
+        EntityId tortured = addCreature(REAPER_ID, PLAYER_ID, new Point(3, 7));
+        entityData.setComponent(tortured, new CreatureTortured(0, 0, 0));
+        EntityId leaving = addCreature(REAPER_ID, PLAYER_ID, new Point(3, 8));
+        entityData.setComponent(leaving, new SummonedReaper(0, 0, 0, SummonedReaper.NOT_YET, 5));
+
+        roll(5, 0);
+        EntityId reaper = sendForGem();
+
+        assertEquals(1, spawns.size());
+        for (EntityId skipped : List.of(otherKeepers, dead, unconscious, imprisoned, tortured, leaving)) {
+            assertFalse(reaper.equals(skipped));
+            SummonedReaper summonedReaper = entityData.getComponent(skipped, SummonedReaper.class);
+            assertTrue(summonedReaper == null || summonedReaper.gem == null);
+        }
+    }
+
+    @Test
+    void reaperAppearsOnTheGemTileWhenThereIsNoOtherPlaceToBe() {
+        addGem(GEM_TILE);
+
+        // Not a single tile around the gem can be reached
+        for (int x = GEM_TILE.x - 8; x <= GEM_TILE.x + 8; x++) {
+            for (int y = GEM_TILE.y - 8; y <= GEM_TILE.y + 8; y++) {
+                unreachableTiles.add(new Point(x, y));
+            }
+        }
+        sendForGem();
+
+        assertEquals(WorldUtils.pointToVector2f(GEM_TILE.x, GEM_TILE.y), spawns.get(0)[3]);
+    }
+
+    @Test
+    void reaperNavigatesAsTheReaperCreatureDoes() {
+        creatures.set(1, SummonReaperFixtures.creature(REAPER_ID, Creature.CreatureFlag.IS_HORNY, Creature.CreatureFlag.CAN_FLY,
+                Creature.CreatureFlag.CAN_WALK_ON_WATER, Creature.CreatureFlag.CAN_WALK_ON_LAVA));
+        addGem(GEM_TILE);
+
+        roll(5, 0);
+        sendForGem();
+
+        assertEquals(PLAYER_ID, navigable.getOwnerId());
+        assertTrue(navigable.canFly());
+        assertTrue(navigable.canWalkOnWater());
+        assertTrue(navigable.canWalkOnLava());
+        assertTrue(navigable.canMoveDiagonally());
+    }
+
+    @Test
+    void reaperWithoutTheAbilitiesWalksWhereHeCan() {
+        addGem(GEM_TILE);
+
+        roll(5, 0);
+        sendForGem();
+
+        assertFalse(navigable.canFly());
+        assertFalse(navigable.canWalkOnWater());
+        assertFalse(navigable.canWalkOnLava());
+        assertTrue(navigable.canMoveDiagonally());
+    }
+
     private void roll(int dx, int dy) {
         rolls.add(dx + 8);
         rolls.add(dy + 8);
@@ -331,6 +428,7 @@ class ReaperSummonerTest {
                     }
                     Point from = (Point) args[0];
                     Point to = (Point) args[1];
+                    navigable = (INavigable) args[2];
                     searchedTiles.add(to);
                     if (unreachableTiles.contains(to)) {
                         return null;
