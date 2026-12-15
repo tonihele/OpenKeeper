@@ -2967,7 +2967,7 @@ public final class CreatureController extends EntityController implements ICreat
     }
     @Override
     public void attachPortalGem() {
-        entityData.setComponent(entityId, new PortalGem());
+        entityData.setComponent(entityId, new PortalGem(getOwnerId()));
     }
 
     @Override

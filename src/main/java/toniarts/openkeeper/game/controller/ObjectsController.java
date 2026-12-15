@@ -185,16 +185,18 @@ public final class ObjectsController implements IObjectsController {
 
     @Override
     public EntityId dropPortalGem(EntityId carrier) {
-        Owner owner = entityData.getComponent(carrier, Owner.class);
+        PortalGem portalGem = entityData.getComponent(carrier, PortalGem.class);
         Position position = entityData.getComponent(carrier, Position.class);
         if (position == null) {
             return null;
         }
         entityData.removeComponent(carrier, PortalGem.class);
 
+        // On the floor in the middle of the carrier's tile, and still owned by whoever owned it (DKII.EXE 0x48B3A0)
         for (GameObject object : kwdFile.getObjectList()) {
             if (object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)) {
-                return loadObject(object.getObjectId(), owner != null ? owner.ownerId : 0, position.position.clone(), 0);
+                return loadObject(object.getObjectId(), portalGem != null ? portalGem.ownerId : 0,
+                        WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(position.position)), 0);
             }
         }
         return null;

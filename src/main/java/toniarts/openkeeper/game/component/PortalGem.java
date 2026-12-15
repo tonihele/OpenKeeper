@@ -26,8 +26,20 @@ import com.simsilica.es.EntityComponent;
  */
 public final class PortalGem implements EntityComponent {
 
+    /**
+     * Who the gem belongs to. In DK II the gem stays an object of its own
+     * while it is carried, so it keeps the owner it was made with: the owner
+     * of the creature it was attached to (DKII.EXE 0x49AC80). A dropped gem
+     * still has it (0x48B3A0).
+     */
+    public short ownerId;
+
     public PortalGem() {
         // For serialization
+    }
+
+    public PortalGem(short ownerId) {
+        this.ownerId = ownerId;
     }
 
 }

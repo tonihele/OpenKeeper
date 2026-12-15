@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -38,30 +39,40 @@ import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
- * A Portal Gem carried by a creature is dropped on the floor where the carrier stands
+ * A Portal Gem carried by a creature is dropped on the floor in the middle of
+ * the carrier's tile, and keeps its owner
  */
 class ObjectsControllerPortalGemTest {
 
     private static final short GEM_ID = 28;
     private static final short CARRIER_OWNER = 4;
+    private static final short OTHER_OWNER = 1;
 
     private final EntityData entityData = new DefaultEntityData();
     private final GameObject gem = GameObjectFixtures.gameObject("Portal Gem", GEM_ID, 0, GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM);
     private List<GameObject> objects = List.of(GameObjectFixtures.gameObject("Object", (short) 1, 0), gem);
 
     @Test
-    void droppedGemIsOnTheFloorWhereTheCarrierStandsAndOwnedByTheCarrierOwner() {
-        EntityId carrier = addCarrier(new Vector3f(7.5f, 1, 9.5f), CARRIER_OWNER);
+    void droppedGemIsOnTheFloorInTheMiddleOfTheCarriersTileAndOwnedByTheCarrierOwner() {
+        EntityId carrier = addCarrier(new Vector3f(7.3f, 2.5f, 8.8f), CARRIER_OWNER);
 
         EntityId dropped = controller().dropPortalGem(carrier);
 
         assertNotNull(dropped);
         assertEquals(GEM_ID, entityData.getComponent(dropped, ObjectComponent.class).objectId);
         assertEquals(CARRIER_OWNER, entityData.getComponent(dropped, Owner.class).ownerId);
-        Vector3f position = entityData.getComponent(dropped, Position.class).position;
-        assertEquals(7.5f, position.x);
-        assertEquals(9.5f, position.z);
+        assertEquals(new Vector3f(7, WorldUtils.FLOOR_HEIGHT, 9), entityData.getComponent(dropped, Position.class).position);
         assertNull(entityData.getComponent(carrier, PortalGem.class));
+    }
+
+    @Test
+    void droppedGemKeepsTheOwnerItHadWhenTheCarrierHasChangedSides() {
+        EntityId carrier = addCarrier(new Vector3f(7, 1, 9), OTHER_OWNER);
+        entityData.setComponent(carrier, new Owner(CARRIER_OWNER, CARRIER_OWNER));
+
+        EntityId dropped = controller().dropPortalGem(carrier);
+
+        assertEquals(OTHER_OWNER, entityData.getComponent(dropped, Owner.class).ownerId);
     }
 
     @Test
@@ -106,7 +117,7 @@ class ObjectsControllerPortalGemTest {
 
     private EntityId addCarrier(Vector3f position, Short ownerId) {
         EntityId carrier = entityData.createEntity();
-        entityData.setComponent(carrier, new PortalGem());
+        entityData.setComponent(carrier, ownerId != null ? new PortalGem(ownerId) : new PortalGem());
         entityData.setComponent(carrier, new Position(0, position));
         if (ownerId != null) {
             entityData.setComponent(carrier, new Owner(ownerId, ownerId));
