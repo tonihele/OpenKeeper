@@ -306,7 +306,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
      * after a tick at its velocity, its edge has to stay out of a solid tile
      * next to its own on the side it moves to. Along each such axis it is
      * pushed back by twice the overlap. When only the tile on the diagonal is
-     * solid, DK II tests the corner as a circle instead, that is not done here.
+     * solid, DK II tests its corner instead, see {@link #avoidCorner}.
      *
      * @param position where the creature is
      * @param tickVelocity its velocity of a tick
@@ -318,17 +318,60 @@ public final class MovementSystem implements IGameLogicUpdatable {
         Point tile = WorldUtils.vectorToPoint(position);
         int dx = tickVelocity.x < 0 ? -1 : 1;
         int dy = tickVelocity.y < 0 ? -1 : 1;
+        boolean solidX = mapInformation.isSolid(new Point(tile.x + dx, tile.y));
+        boolean solidY = mapInformation.isSolid(new Point(tile.x, tile.y + dy));
+        if (!solidX && !solidY && mapInformation.isSolid(new Point(tile.x + dx, tile.y + dy))) {
+            return avoidCorner(position, tickVelocity, radius, new Vector2(tile.x + dx * 0.5f, tile.y + dy * 0.5f)).scl(AVOID_WALLS_WEIGHT);
+        }
         float limitX = tile.x + dx * (0.5f - radius);
         float aheadX = position.x + tickVelocity.x;
-        if ((aheadX - limitX) * dx > 0 && mapInformation.isSolid(new Point(tile.x + dx, tile.y))) {
+        if (solidX && (aheadX - limitX) * dx > 0) {
             force.x = 2 * (limitX - aheadX);
         }
         float limitY = tile.y + dy * (0.5f - radius);
         float aheadY = position.y + tickVelocity.y;
-        if ((aheadY - limitY) * dy > 0 && mapInformation.isSolid(new Point(tile.x, tile.y + dy))) {
+        if (solidY && (aheadY - limitY) * dy > 0) {
             force.y = 2 * (limitY - aheadY);
         }
         return force.scl(AVOID_WALLS_WEIGHT);
+    }
+
+    /**
+     * The corner case of DK II's avoid_walls steering (0x4D35C0): the tiles
+     * on both sides the creature moves to are free, the tile on the diagonal
+     * is solid. DK II looks for the point on the way of this tick where the
+     * creature comes nearest the corner of that tile (0x4D20F0). It takes the
+     * square root there from the 16.16 value as a whole number, which makes
+     * it 256 times smaller, and it leaves a 4 out of the quadratic, so the
+     * test is wider than the creature's circle. On the tick the creature
+     * gets to that point it is pushed off the corner a little, and its
+     * velocity is taken out of the force, which brakes it.
+     *
+     * @param position where the creature is
+     * @param tickVelocity its velocity of a tick
+     * @param radius its radius
+     * @param corner the corner of the creature's tile at the solid tile
+     * @return the change of the velocity of a tick, before the weight
+     */
+    private static Vector2 avoidCorner(Vector2 position, Vector2 tickVelocity, float radius, Vector2 corner) {
+        Vector2 force = new Vector2();
+        float speed = tickVelocity.len();
+        if (speed == 0) {
+            return force;
+        }
+        Vector2 heading = new Vector2(tickVelocity).scl(1 / speed);
+        Vector2 fromCorner = new Vector2(position).sub(corner);
+        float along = heading.dot(fromCorner);
+        float root = 4 * along * along - fromCorner.len2() + radius * radius;
+        if (root <= 0) {
+            return force;
+        }
+        float reach = -along - (float) Math.sqrt(root) / 256;
+        if (reach <= 0 || reach > speed) {
+            return force;
+        }
+        Vector2 normal = new Vector2(heading).scl(reach).add(fromCorner).scl(1 / radius);
+        return force.set(normal).scl(2 * (reach - speed) * heading.dot(normal)).sub(tickVelocity);
     }
 
     /**

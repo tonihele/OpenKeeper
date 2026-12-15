@@ -122,6 +122,30 @@ class CreatureSeparationTest {
     }
 
     @Test
+    void aWalkerBrakesWhereItsWayTakesItOverACorner() {
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = KNIGHT;
+        EntityId walker = entityData.createEntity();
+        entityData.setComponents(walker, creatureComponent, new Position(0, new Vector3f(0.6f, 0, 1.62f)),
+                new Mobile(false, false, false, KNIGHT_SPEED),
+                new Navigation(new Point(2, 2), null, List.of(new Vector2(0.6f, 1.62f), new Vector2(2.4f, 1.56f))));
+
+        // The wall's corner is at 1.5, 1.5, the knight's way passes it 0.09 away, nearer than its radius
+        Vector2 before = position(walker);
+        float[] steps = new float[2];
+        boolean[] braked = new boolean[1];
+        run(12, tick -> {
+            steps[0] = steps[1];
+            steps[1] = position(walker).dst(before);
+            before.set(position(walker));
+            braked[0] |= steps[1] < steps[0] / 2;
+        });
+
+        assertTrue(braked[0], "Never lost half its speed in a tick");
+        assertTrue(position(walker).x > 1.5f && position(walker).x < 1.9f, "Not past the corner, or at its end: " + position(walker));
+    }
+
+    @Test
     void aCreatureStandingToFightPushesHarder() {
         EntityId standing = standing(KNIGHT, 5 + KNIGHT_WIDTH / 4, 5, CreatureState.IDLE);
         EntityId walker = creature(KNIGHT, new Point(5, 5), new Point(5, 4));
