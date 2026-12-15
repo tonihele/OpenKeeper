@@ -286,7 +286,8 @@ class TaskManagerGuardTest {
                 MiscType.GAMBLING_MODIFY_CREATURE_MONEY_SMILES_PER_SECOND, MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
                 MiscType.GAMBLING_MODIFY_CREATURE_ANGER_SMILES_PER_SECOND, MiscType.GAMBLING_MODIFY_CREATURE_ANGER_MONEY_PER_SECOND,
                 MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_SMILES_PER_SECOND, MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_MONEY_PER_SECOND,
-                MiscType.GAMBLING_JACKPOT_BASIC_AMOUNT, MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY)) {
+                MiscType.GAMBLING_JACKPOT_BASIC_AMOUNT, MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS,
+                MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY)) {
             settings.put(type, CreatureSleepFixtures.variable(type, 5));
         }
         return new TaskManager(entityData, stub(IGameWorldController.class, (proxy, method, args) -> null),
