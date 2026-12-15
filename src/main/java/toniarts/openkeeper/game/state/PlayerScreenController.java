@@ -1352,7 +1352,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 showMana(manaScreen, mana, manaLoose, manaGain);
             }
         }
-        updateSpellAffordability(mana - manaLoose);
+        updateSpellAffordability(mana);
     }
 
     private static void showMana(Screen manaScreen, int mana, int manaLoose, int manaGain) {
@@ -1628,7 +1628,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }
         unaffordableSpells.clear();
-        updateSpellAffordability(state.getPlayer().getMana() - state.getPlayer().getManaLoose());
+        updateSpellAffordability(state.getPlayer().getMana());
     }
 
     /**
