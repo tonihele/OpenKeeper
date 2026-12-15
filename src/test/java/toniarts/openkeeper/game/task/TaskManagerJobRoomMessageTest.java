@@ -98,6 +98,14 @@ class TaskManagerJobRoomMessageTest {
     }
 
     @Test
+    void aCreatureLookingAtTheJobsItLikesAlsoTells() {
+        buildable = List.of(library);
+
+        assertFalse(createTaskManager().isTaskAvailable(creature, Creature.JobType.RESEARCH));
+        assertEquals(List.of(1506), speeches);
+    }
+
+    @Test
     void aKeeperThatCanNotBuildTheRoomIsNotTold() {
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.PRAY));
         assertEquals(List.of(), speeches);

@@ -97,7 +97,8 @@ public interface ITaskManager {
     boolean assignTask(ICreatureController creature, Creature.JobType jobType);
 
     /**
-     * Test if a given task type is available
+     * Test if a given task type is available. Like when the task is assigned,
+     * the keeper is told when the room for the job is missing or full.
      *
      * @param creature the creature asking for the task
      * @param jobType the job type to ask for
