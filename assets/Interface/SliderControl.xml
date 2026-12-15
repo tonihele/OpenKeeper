@@ -3,7 +3,7 @@
     <controlDefinition name="verticalSlider" style="nifty-vertical-slider"
                        controller="toniarts.openkeeper.gui.nifty.SoundSliderControl"
                        inputMapping="de.lessvoid.nifty.controls.scrollbar.ScrollbarInputMapping"
-                       soundCategory="$soundCategory">
+                       soundCategory="$soundCategory" parchmentLoop="$parchmentLoop">
         <panel style="#panel" focusable="true">
             <interact onMouseWheel="mouseWheel()"/>
             <image style="#up">
@@ -24,7 +24,7 @@
     <controlDefinition name="horizontalSlider" style="nifty-horizontal-slider"
                        controller="toniarts.openkeeper.gui.nifty.SoundSliderControl"
                        inputMapping="de.lessvoid.nifty.controls.scrollbar.ScrollbarInputMapping"
-                       soundCategory="$soundCategory">
+                       soundCategory="$soundCategory" parchmentLoop="$parchmentLoop">
         <panel style="#panel">
             <interact onMouseWheel="mouseWheel()"/>
             <image style="#left">

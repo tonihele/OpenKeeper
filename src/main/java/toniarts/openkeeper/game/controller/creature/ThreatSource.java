@@ -30,6 +30,8 @@ import toniarts.openkeeper.game.component.CreatureComponent;
  */
 public final class ThreatSource {
 
+    private static final int SIDESTEP_DISTANCE = 5;
+
     private ThreatSource() {
         // Nope
     }
@@ -50,6 +52,20 @@ public final class ThreatSource {
 
         AttackTarget target = entityData.getComponent(enemy, AttackTarget.class);
         return target != null && us.equals(target.entityId);
+    }
+
+    /**
+     * Does the thing that scares a creature outside a fight make it take a
+     * random step away. DKII.EXE does it for a thing that is not a creature,
+     * like a trap, under 5 tiles away, and has no flee for it (0x488930)
+     *
+     * @param entityData the entity data
+     * @param threat the entity that scares us
+     * @param distance the distance to it in tiles
+     * @return true if we sidestep
+     */
+    public static boolean isSidestepThreat(EntityData entityData, EntityId threat, double distance) {
+        return distance < SIDESTEP_DISTANCE && entityData.getComponent(threat, CreatureComponent.class) == null;
     }
 
 }

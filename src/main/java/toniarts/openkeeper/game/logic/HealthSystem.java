@@ -60,10 +60,13 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -304,6 +307,9 @@ public final class HealthSystem extends GameTimeCounter {
             if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID) {
                 gameEventService.emit(GameEventType.CHICKEN_KILLED, entityId);
             }
+            if (entityData.getComponent(entityId, TrapComponent.class) != null) {
+                gameEventService.emit(GameEventType.TRAP_DESTROYED, entityId);
+            }
             shatter(entityId);
             triggerDestroyedEffect(entityId);
             entityPositionLookup.getEntityController(entityId).remove();
@@ -456,7 +462,10 @@ public final class HealthSystem extends GameTimeCounter {
             if (damage.damage < 0 || !isHorny(entityId)) {
                 delta -= damage.damage;
                 if (damage.damage > 0) {
-                    gameEventService.emit(GameEventType.CREATURE_HURT, entityId);
+                    // DK II suppresses the Heart's damage sound while the game clock is still zero.
+                    if (gameTime != 0 || !DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
+                        gameEventService.emit(GameEventType.CREATURE_HURT, entityId);
+                    }
                     extendStun(entityId, gameTime);
                 }
             }
@@ -620,6 +629,7 @@ public final class HealthSystem extends GameTimeCounter {
             entityPositionLookup.getEntityController(entityId).remove();
             return;
         }
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entityId);
         entityData.removeComponent(entityId, Health.class);
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, ChickenAi.class);

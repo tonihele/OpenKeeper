@@ -39,6 +39,8 @@ public final class WorldUtils {
     public static final float WATER_LEVEL = FLOOR_HEIGHT - 0.07F;
     public static final float TOP_HEIGHT = 2 * TILE_HEIGHT;
     public static final float DROP_HEIGHT = FLOOR_HEIGHT + 0.5f * TILE_HEIGHT;
+    /** Where a creature let go of by the hand starts to fall, two tiles above the floor */
+    public static final float HAND_DROP_HEIGHT = FLOOR_HEIGHT + 2 * TILE_HEIGHT;
 
     private WorldUtils() {
         // Nope

@@ -66,7 +66,7 @@ class ScriptedRevealTest {
         });
         controller = new FogOfWarController(entityData, kwdFile, floorMap(), Player.KEEPER1_ID,
                 points -> dirtyTiles.addAll(Arrays.asList(points)), entity -> {
-                });
+                }, centre -> {});
     }
 
     @AfterEach
