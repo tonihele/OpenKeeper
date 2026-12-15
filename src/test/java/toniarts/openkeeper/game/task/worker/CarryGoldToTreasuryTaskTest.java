@@ -22,6 +22,7 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -36,6 +37,13 @@ class CarryGoldToTreasuryTaskTest {
     private static final Point TILE = new Point(5, 6);
 
     private final List<String> calls = new ArrayList<>();
+
+    @Test
+    void storingGoldClinks() {
+        task(200).executeTask(creature(300), 0);
+
+        assertEquals(List.of("substractGold 100", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
+    }
 
     @Test
     void fullTreasuryStaysQuiet() {

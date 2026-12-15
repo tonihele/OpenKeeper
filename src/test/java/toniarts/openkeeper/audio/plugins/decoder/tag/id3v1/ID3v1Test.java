@@ -146,4 +146,19 @@ class ID3v1Test {
         c.close();
         assertTrue(c.isEmpty());
     }
+
+    @Test
+    void readsVersion11TrackNumberFromAnyByte() throws Exception {
+        byte[] tag = new byte[128];
+        System.arraycopy("TAG".getBytes(StandardCharsets.ISO_8859_1), 0, tag, 0, 3);
+        // The comment field is 30 bytes at offset 97; ID3v1.1 stores a zero
+        // byte and the track number in its last two bytes (offsets 125, 126)
+        tag[125] = 0;
+        tag[126] = 'A';
+
+        ID3v1 id3 = new ID3v1(new ByteArrayInputStream(tag));
+
+        assertEquals("ID3v1.1", id3.get(Tag.S_TAG_FORMAT));
+        assertEquals("A", id3.get(Tag.S_TRACK));
+    }
 }

@@ -16,6 +16,12 @@
  */
 package toniarts.openkeeper.view;
 
+import com.jme3.collision.CollisionResults;
+import com.jme3.math.Ray;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.shape.Box;
+import com.simsilica.es.base.DefaultEntityData;
+import toniarts.openkeeper.view.control.EntityViewControl;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
@@ -458,5 +464,41 @@ class PlayerInteractionStateTest {
         game.headless.app().getGuiViewPort().getCamera().resize(800, 600, true);
         stateManager.update(0.1f);
         hand.setPosition(10, 20);
+    }
+
+    @Test
+    void resolvesGoldPileControlFromNestedMeshCollision() {
+        var entityData = new DefaultEntityData();
+        var control = new EntityViewControl<Void, Void>(entityData.createEntity(), entityData, null, null, null, null) {
+            @Override
+            protected ArtResource getAnimationData(Void state) {
+                return null;
+            }
+        };
+        var modelRoot = new Node("Root");
+        var goldPile = new Node("Gold Pile");
+        var meshGroup = new Node("Gold Pile_0");
+        var mesh = new Geometry("Gold Pile_0:0", new Box(0.5f, 0.1f, 0.5f));
+        modelRoot.addControl(control);
+        modelRoot.attachChild(goldPile);
+        goldPile.attachChild(meshGroup);
+        meshGroup.attachChild(mesh);
+        modelRoot.updateGeometricState();
+
+        var results = new CollisionResults();
+        modelRoot.collideWith(new Ray(new Vector3f(0, 1, 0), new Vector3f(0, -1, 0)), results);
+
+        var collision = results.getClosestCollision();
+        assertNotNull(collision);
+        assertSame(control, PlayerInteractionState.findEntityViewControl(collision.getGeometry()));
+    }
+
+    @Test
+    void ignoresGeometryWithoutAnEntityControl() {
+        var root = new Node("Effects");
+        var mesh = new Geometry("Effect");
+        root.attachChild(mesh);
+
+        assertNull(PlayerInteractionState.findEntityViewControl(mesh));
     }
 }
