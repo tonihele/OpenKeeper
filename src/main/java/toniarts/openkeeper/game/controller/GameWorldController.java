@@ -1939,7 +1939,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         // Deduct the mana
-        playerControllers.get(playerId).getManaControl().addMana(-manaCost);
+        playerControllers.get(playerId).getManaControl().spendMana(manaCost);
 
         // Start the recharge
         EntityId lastCast = KeeperSpellCastValidator.findLastCast(entityData, playerId, keeperSpellId);
