@@ -61,7 +61,7 @@ class CreatureEyeGlowTest {
     }
 
     private void show(Creature creature) {
-        control = new CreatureViewControl(id, data, creature, null, null, null);
+        control = new CreatureViewControl(id, data, creature, null, null, null, null);
         control.setEffectManager(new EffectManagerState(PortalGemEffectFixtures.level(), PortalGemEffectFixtures.assets()));
         control.setUnfinishedExtras(true);
         model.addControl(control);
