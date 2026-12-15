@@ -66,6 +66,16 @@ public final class ChatClientService extends AbstractClientService
     }
 
     @Override
+    public void sendMessageToAllies(String message) {
+        getDelegate().sendMessageToAllies(message);
+    }
+
+    @Override
+    public void sendMessageToPlayer(String message, short keeperId) {
+        getDelegate().sendMessageToPlayer(message, keeperId);
+    }
+
+    @Override
     public List<String> getPlayerNames() {
         return getDelegate().getPlayerNames();
     }
