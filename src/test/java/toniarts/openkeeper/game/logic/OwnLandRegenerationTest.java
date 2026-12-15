@@ -28,9 +28,12 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Regeneration;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
@@ -73,6 +76,34 @@ class OwnLandRegenerationTest {
         assertEquals(300 - 40 * 5 + 9 * 67, healthAfterTenSecondsOfHits(entityData, heart));
     }
 
+    /**
+     * A Dungeon Heart only starts healing once its opening sequence is over,
+     * 9 seconds after the sequence starts (DK II 0x4D9A60)
+     */
+    @Test
+    void dungeonHeartDoesNotHealDuringItsOpeningSequence() {
+        EntityData entityData = new DefaultEntityData();
+        EntityId heart = entityData.createEntity();
+        entityData.setComponents(heart, new Health(100, 1000), new Regeneration(67, null), new Owner(OWNER, OWNER),
+                new ObjectComponent(FiveByFiveRotatedController.OBJECT_HEART_ID, null));
+        double[] gameTime = {0};
+        HealthSystem healthSystem = healthSystem(entityData, () -> gameTime[0]);
+
+        // The sequence starts 2 seconds into the level here, so the heart is left alone for 11 seconds
+        for (int tick = 0; tick <= 44; tick++) {
+            gameTime[0] = tick * 0.25;
+            healthSystem.processTick(0.25f);
+        }
+        assertEquals(100, entityData.getComponent(heart, Health.class).health);
+
+        // Then the first second starts the count, and it heals every second after that
+        for (int tick = 45; tick <= 56; tick++) {
+            gameTime[0] = tick * 0.25;
+            healthSystem.processTick(0.25f);
+        }
+        assertEquals(100 + 2 * 67, entityData.getComponent(heart, Health.class).health);
+    }
+
     private static int healthAfterTenSecondsOfHits(EntityData entityData, EntityId entity) {
         HealthSystem healthSystem = healthSystem(entityData);
 
@@ -85,6 +116,10 @@ class OwnLandRegenerationTest {
     }
 
     private static HealthSystem healthSystem(EntityData entityData) {
+        return healthSystem(entityData, () -> 0.0);
+    }
+
+    private static HealthSystem healthSystem(EntityData entityData, IGameTimer gameTimer) {
         IMapTileInformation ownLand = proxy(IMapTileInformation.class, method -> switch (method) {
             case "getOwnerId" -> OWNER;
             default -> throw new UnsupportedOperationException(method);
@@ -100,6 +135,8 @@ class OwnLandRegenerationTest {
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND)) {
             settings.put(type, CreatureSleepFixtures.variable(type, 0));
         }
+        settings.put(MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS,
+                CreatureSleepFixtures.variable(MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS, 2));
 
         IKwdFile kwd = proxy(IKwdFile.class, method -> switch (method) {
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
@@ -111,7 +148,7 @@ class OwnLandRegenerationTest {
             default -> throw new UnsupportedOperationException(method);
         });
 
-        return new HealthSystem(entityData, lookup, settings, null, levelInfo, List.of(), null, () -> 0.0, events);
+        return new HealthSystem(entityData, lookup, settings, null, levelInfo, List.of(), null, gameTimer, events);
     }
 
     @SuppressWarnings("unchecked")
