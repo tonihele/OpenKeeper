@@ -63,7 +63,9 @@ class CreatureFallSystemTest {
     private final List<EntityId> left = new ArrayList<>();
     private final List<GameEventType> events = new ArrayList<>();
     private final List<Integer> effects = new ArrayList<>();
-    private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData, () -> 0,
+    private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData, mapInformation(), TICKS_PER_SECOND,
+            GRAVITY_CONSTANT);
+    private final CreatureLandingSystem landingSystem = new CreatureLandingSystem(entityData, () -> 0,
             proxy(GameEventService.class, args -> {
                 if (args[0] instanceof Integer effectId) {
                     effects.add(effectId);
@@ -71,8 +73,7 @@ class CreatureFallSystemTest {
                     events.add((GameEventType) args[0]);
                 }
             }),
-            proxy(ICreaturesController.class, args -> left.add((EntityId) args[0])), mapInformation(), TICKS_PER_SECOND,
-            GRAVITY_CONSTANT);
+            proxy(ICreaturesController.class, args -> left.add((EntityId) args[0])));
 
     @Test
     void droppedCreatureLandsStunned() {
@@ -103,10 +104,10 @@ class CreatureFallSystemTest {
         EntityId creature = drop(new CreatureFall(CreatureFall.FallType.PORTAL_DROP), 3f);
 
         // Still falling
-        fallSystem.processTick(0.1f);
+        tick(0.1f);
         assertTrue(left.isEmpty());
 
-        fallSystem.processTick(10f);
+        tick(10f);
         assertEquals(List.of(GameEventType.CREATURE_LAND), events);
         assertEquals(WorldUtils.UNDERFLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y,
                 "it falls through the floor");
@@ -118,13 +119,13 @@ class CreatureFallSystemTest {
     void thrownCreatureLandsWhereItsVelocityTakesIt() {
         EntityId creature = createThrownCreature(new Vector3f(0, 1, 1));
 
-        fallSystem.processTick(TURN);
+        tick(TURN);
 
         assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT + 1, 3), entityData.getComponent(creature, Position.class).position);
         assertEquals(new Vector3f(0, 0, 1), entityData.getComponent(creature, CreatureFall.class).velocity);
         assertNull(entityData.getComponent(creature, Damage.class));
 
-        fallSystem.processTick(TURN);
+        tick(TURN);
 
         assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT, 4), entityData.getComponent(creature, Position.class).position);
         assertNull(entityData.getComponent(creature, CreatureFall.class));
@@ -136,8 +137,8 @@ class CreatureFallSystemTest {
         solidTiles.add(new Point(2, 4));
         EntityId creature = createThrownCreature(new Vector3f(0, 1, 2));
 
-        fallSystem.processTick(TURN);
-        fallSystem.processTick(TURN);
+        tick(TURN);
+        tick(TURN);
 
         assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT, 1), entityData.getComponent(creature, Position.class).position);
     }
@@ -146,7 +147,7 @@ class CreatureFallSystemTest {
     void thrownCreatureTakesTheDamageAndRaisesDustAsItLands() {
         EntityId creature = createThrownCreature(new Vector3f(0, 0, 0));
 
-        fallSystem.processTick(TURN);
+        tick(TURN);
 
         assertEquals(50, entityData.getComponent(creature, Damage.class).damage);
         assertEquals(List.of(117), effects);
@@ -169,9 +170,14 @@ class CreatureFallSystemTest {
         });
     }
 
+    private void tick(float tpf) {
+        fallSystem.processTick(tpf);
+        landingSystem.processTick(tpf);
+    }
+
     private EntityId fall(CreatureFall creatureFall, float stunDuration) {
         EntityId creature = drop(creatureFall, stunDuration);
-        fallSystem.processTick(10f);
+        tick(10f);
 
         return creature;
     }

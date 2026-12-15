@@ -20,16 +20,9 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntitySet;
-import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Position;
-import toniarts.openkeeper.game.controller.ICreaturesController;
-import toniarts.openkeeper.game.controller.IGameTimer;
-import toniarts.openkeeper.game.controller.creature.CreatureState;
-import toniarts.openkeeper.game.controller.entity.EntityController;
-import toniarts.openkeeper.game.event.GameEventService;
-import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -39,6 +32,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * thingie?<br>
  * A thrown creature flies with its velocity and the gravity of the level, and
  * bounces off the walls with half its speed, as in Dungeon Keeper II (0x4B2030).
+ * This only brings the creature down, the {@link CreatureLandingSystem} lands it.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
@@ -51,15 +45,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
      */
     private static final float GRAVITY_CONSTANT_SCALE = 1 / 256f;
 
-    /**
-     * A thrown creature raises dust as it lands (0x4833C0)
-     */
-    private static final int FOOT_DUST_EFFECT_ID = 117;
-
     private final EntityData entityData;
-    private final IGameTimer gameTimer;
-    private final GameEventService gameEventService;
-    private final ICreaturesController creaturesController;
     private final IMapInformation<?> mapInformation;
     private final int ticksPerSecond;
     private final float gravity;
@@ -69,23 +55,17 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
      * Creates the system
      *
      * @param entityData the entity data
-     * @param gameTimer the game timer
-     * @param gameEventService the game events, the landing is emitted
-     * @param creaturesController the creatures, one dropped on the portal leaves
      * @param mapInformation the map, the thrown creatures bounce off its walls
      * @param ticksPerSecond the turns in a second
      * @param gravityConstant the level's gravity constant
      */
-    public CreatureFallSystem(EntityData entityData, IGameTimer gameTimer, GameEventService gameEventService,
-            ICreaturesController creaturesController, IMapInformation<?> mapInformation, int ticksPerSecond,
+    public CreatureFallSystem(EntityData entityData, IMapInformation<?> mapInformation, int ticksPerSecond,
             float gravityConstant) {
-        this.entityData = entityData;
-        this.gameTimer = gameTimer;
-        this.gameEventService = gameEventService;
-        this.creaturesController = creaturesController;
         this.mapInformation = mapInformation;
         this.ticksPerSecond = ticksPerSecond;
         this.gravity = gravityConstant * GRAVITY_CONSTANT_SCALE;
+
+        this.entityData = entityData;
 
         // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
         fallEntities = entityData.getEntities(CreatureFall.class, CreatureComponent.class);
@@ -98,50 +78,26 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
 
         // Process ticks
         for (Entity entity : fallEntities) {
+            CreatureFall creatureFall = entity.get(CreatureFall.class);
 
             // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
-            CreatureFall creatureFall = entity.get(CreatureFall.class);
-            CreatureFall.FallType fallType = creatureFall.fallType;
-            float floorHeight = fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
+            float floorHeight = creatureFall.fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
             Position position = entityData.getComponent(entity.getId(), Position.class);
-            if (position == null) {
+            if (position == null || position.position.y <= floorHeight) {
+
+                // Down already, waiting for the game logic to land it
                 continue;
             }
-            Position newPosition = new Position(position.rotation, position.position);
+
+            // A vector of its own: the game logic lands the creature when it sees it on the floor, and that
+            // must not be before the last velocity is written
+            Position newPosition = new Position(position.rotation, position.position.clone());
             if (creatureFall.velocity != null) {
                 fly(entity, creatureFall, newPosition.position, tpf * ticksPerSecond);
             } else {
                 newPosition.position.y = Math.max(newPosition.position.y - tpf * GRAVITY, floorHeight);
             }
             entityData.setComponent(entity.getId(), newPosition);
-            if (newPosition.position.y == floorHeight) {
-
-                // We'll just remove this and add the AI
-                entityData.removeComponent(entity.getId(), CreatureFall.class);
-                if (creatureFall.damage > 0) {
-                    EntityController.setDamage(entityData, entity.getId(), creatureFall.damage);
-                }
-                if (creatureFall.velocity != null) {
-                    gameEventService.emitEffect(FOOT_DUST_EFFECT_ID, newPosition.position, 0);
-                }
-
-                // The landing, on touchdown (hand drops and conjured creatures alike)
-                gameEventService.emit(GameEventType.CREATURE_LAND, entity.getId(), newPosition.position);
-
-                // A creature dropped on the middle of its keeper's portal doesn't get up, it leaves the dungeon
-                if (fallType == CreatureFall.FallType.PORTAL_DROP) {
-                    creaturesController.leaveDungeon(entity.getId());
-                    continue;
-                }
-
-                // Preserve any requested AI target through landing and get-up.
-                // The state, depending on the landing
-                CreatureComponent creatureComponent = entity.get(CreatureComponent.class);
-                boolean stunned = fallType == CreatureFall.FallType.DROPPED && creatureComponent.stunDuration > 0f;
-                CreatureAi ai = entityData.getComponent(entity.getId(), CreatureAi.class);
-                entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), stunned ? CreatureState.FALLEN : CreatureState.IDLE, creatureComponent.creatureId,
-                        ai == null ? null : ai.getTargetState()));
-            }
         }
     }
 
