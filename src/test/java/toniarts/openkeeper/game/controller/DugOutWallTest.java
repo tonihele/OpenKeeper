@@ -217,7 +217,8 @@ class DugOutWallTest {
             default ->
                 throw new UnsupportedOperationException(name);
         });
-        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> Map.of(KEEPER_ID, new Keeper(false, KEEPER_ID)));
+        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> "getPlayer".equals(name) ? new Keeper(false, KEEPER_ID)
+                : Map.of(KEEPER_ID, new Keeper(false, KEEPER_ID)));
         EntityData entityData = new DefaultEntityData();
         EntityId trapOnTheFloor = trap(entityData, 0);
         EntityId trapNextToIt = trap(entityData, 1);
