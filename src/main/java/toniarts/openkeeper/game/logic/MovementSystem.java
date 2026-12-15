@@ -198,7 +198,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
              * faster it moves, the slower it can turn (without going into a skid); it can brake much more quickly than it can
              * accelerate; and it only moves in the direction it is facing (ignoring power slides).
              */
-            if (!steeringOutput.linear.isZero()) {
+            if (!steeringOutput.linear.isZero() || pathFollowing != null && !pathFollowing.isFinished()) {
                 steeringOutput.linear.mulAdd(avoidWalls(steerableEntity.getPosition(),
                         new Vector2(steerableEntity.getLinearVelocity()).scl(tpf), steerableEntity.getBoundingRadius()), 1 / (tpf * tpf));
                 separate(entityId, steerableEntity, pathFollowing, steeringOutput.linear, tpf);
@@ -569,9 +569,12 @@ public final class MovementSystem implements IGameLogicUpdatable {
         movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
                 candidate -> canMoveTo(entityId, position, candidate));
 
-        // Update orientation and angular velocity
-        if (INDEPENDENT_FACING
-                || steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold())) {
+        // Update orientation and angular velocity. DK II's path following has turned a walker to its waypoint
+        // already (0x4D3C40)
+        FollowWaypoints walk = steeringBehaviorsBySteerableEntity.get(steerableEntity).getPathFollowing();
+        boolean walking = walk != null && !walk.isFinished();
+        if (!walking && (INDEPENDENT_FACING
+                || steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold()))) {
             // trim speed if have no forces
             if (steering.angular == 0 && steerableEntity.getAngularVelocity() != 0) {
                 steerableEntity.setAngularVelocity(steerableEntity.getAngularVelocity()
@@ -585,7 +588,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             if (!isZeroAngular(steerableEntity.getAngularVelocity(), steerableEntity.getZeroLinearSpeedThreshold())) {
                 steerableEntity.setOrientation(steerableEntity.getOrientation() + steerableEntity.getAngularVelocity() * tpf);
             }
-        } else {
+        } else if (!walking) {
             float newOrientation = SteeringUtils.calculateVectorToAngle(steerableEntity.getLinearVelocity());
             // DKII bounds body yaw independently of instantaneous movement
             // direction. Convert the steering convention to body yaw for the

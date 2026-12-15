@@ -129,6 +129,29 @@ class PathFollowingTest {
     }
 
     @Test
+    void turnsToItsWaypointBeforeItHeadsForIt() {
+        // Walking up the map at full speed, its waypoint a quarter turn to the side. A Knight turns a sixth of a
+        // turn a tick
+        SteerableEntity knight = new SteerableEntity(entityData.createEntity(), 0.5f, KNIGHT_RADIUS, 3, 2, 0);
+        knight.setMaxAngularSpeed((float) Math.PI * 4 / 3);
+        knight.getLinearVelocity().set(0, 0.5f);
+        FollowWaypoints followWaypoints = new FollowWaypoints(knight, List.of(new Vector2(3, 2), new Vector2(6, 2)), waypoint -> 0, false, false);
+        followWaypoints.setUpdateInterval(1 / 4f);
+
+        Vector2 steering = followWaypoints.calculateSteering(new SteeringAcceleration<>(new Vector2())).linear;
+
+        // Not facing it yet, it only brakes: the path following's share of its velocity in the tick
+        assertEquals(-(float) Math.PI / 3, knight.getOrientation(), 0.001f);
+        assertEquals(0, steering.x, 0.001f);
+        assertEquals(-FollowWaypoints.WEIGHT * 0.5f * 4, steering.y, 0.001f);
+
+        steering = followWaypoints.calculateSteering(new SteeringAcceleration<>(new Vector2())).linear;
+
+        assertEquals(-(float) Math.PI / 2, knight.getOrientation(), 0.001f);
+        assertTrue(steering.x > 0, "Facing its waypoint it heads for it: " + steering);
+    }
+
+    @Test
     void nearlyStopsForACrowdRoundTheWaypoint() {
         List<Vector2> waypoints = List.of(new Vector2(1, 2), new Vector2(2, 2), new Vector2(2, 6));
 

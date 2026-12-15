@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.navigation.steering;
 
-import com.badlogic.gdx.ai.steer.Steerable;
 import com.badlogic.gdx.ai.steer.SteeringAcceleration;
 import com.badlogic.gdx.ai.steer.SteeringBehavior;
 import com.badlogic.gdx.math.Vector2;
@@ -40,8 +39,11 @@ import java.util.function.ToDoubleFunction;
  * way it wants to cover in a tick drops by the sum of the radii of the
  * creatures there, up to 1 (0x4D15E0). Most creatures nearly stop for a crowd
  * of 1, workers don't. A chase does it at the last waypoint too, where a walk
- * otherwise arrives (DK II's path flag 2, 0x471D10). DK II also turns a
- * creature to face its waypoint before walking, that is not done here.
+ * otherwise arrives (DK II's path flag 2, 0x471D10).
+ * <br>
+ * Each tick the creature first turns to its waypoint, by its turn speed at
+ * most (0x4B2AE0). Until it faces the waypoint it doesn't head for it, it
+ * brakes: the velocity it wants is nothing.
  * <br>
  * Each tick the creature notes whether it got no nearer the end of its walk.
  * Held up in 5 of the last 15 ticks, it walks through the obstacles until that
@@ -83,6 +85,7 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
      */
     private static final float ARRIVAL_TICKS = 2;
 
+    private final ISteerableEntity walker;
     private final List<Vector2> waypoints;
     private final ToDoubleFunction<Vector2> crowd;
     private final boolean worker;
@@ -104,10 +107,11 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
      * @param worker whether the creature is a worker
      * @param chase whether the creature chases an attack target
      */
-    public FollowWaypoints(Steerable<Vector2> owner, List<Vector2> waypoints, ToDoubleFunction<Vector2> crowd, boolean worker,
+    public FollowWaypoints(ISteerableEntity owner, List<Vector2> waypoints, ToDoubleFunction<Vector2> crowd, boolean worker,
             boolean chase) {
         super(owner);
 
+        this.walker = owner;
         this.waypoints = waypoints;
         this.crowd = crowd;
         this.worker = worker;
@@ -154,7 +158,9 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
 
         // The velocity of a tick wanted, less with a crowd round the waypoint (0x4D15E0)
         Vector2 desired = steering.linear.set(target).sub(position);
-        if (worker) {
+        if (!turnTo(desired)) {
+            desired.setZero();
+        } else if (worker) {
             desired.scl(WORKER_SEEK_SHARE - (float) Math.min(crowd.applyAsDouble(target), 1));
         } else if (waypoint < last || chase) {
             desired.scl(SEEK_SHARE - (float) Math.min(crowd.applyAsDouble(target), 1));
@@ -165,6 +171,23 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
         // Its change of the velocity of a tick, as the acceleration that makes it in the tick
         desired.mulAdd(owner.getLinearVelocity(), -tick).limit(MAX_FORCE).scl(WEIGHT / (tick * tick));
         return steering;
+    }
+
+    /**
+     * Turns the creature to its waypoint by what its turn speed allows in a
+     * tick (0x4B2AE0). A creature with no turn speed faces it at once.
+     *
+     * @param toWaypoint the way to the waypoint
+     * @return true if the creature faces its waypoint now
+     */
+    private boolean turnTo(Vector2 toWaypoint) {
+        float left = SteeringUtils.calculateTurnDelta(-walker.getOrientation(), -SteeringUtils.calculateVectorToAngle(toWaypoint),
+                (float) Math.PI);
+        float most = walker.getMaxAngularSpeed() * tick;
+        float turn = most > 0 ? Math.copySign(Math.min(Math.abs(left), most), left) : left;
+        walker.setOrientation((walker.getOrientation() - turn) % (float) (Math.PI * 2));
+        walker.setAngularVelocity(-turn / tick);
+        return turn == left;
     }
 
     /**
