@@ -23,7 +23,6 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -103,7 +102,6 @@ class FreezeSystemTest {
     }
 
     @Test
-    @Disabled("bug: #1463 frozen status never expires while possessed")
     void possessedCreatureThawsAfterTheFreezeDuration() {
         EntityId creature = addPossessedCreature();
         entityData.setComponent(creature, new Frozen(0, 20));
@@ -137,7 +135,6 @@ class FreezeSystemTest {
     }
 
     @Test
-    @Disabled("bug: #1463 frozen status never expires while possessed")
     void possessingAFrozenCreatureDoesNotStopItThawing() {
         EntityId creature = addCreature();
         entityData.setComponent(creature, new Frozen(0, 20));
@@ -181,7 +178,6 @@ class FreezeSystemTest {
     }
 
     @Test
-    @Disabled("bug: #1463 frozen status never expires while possessed")
     void leavingPossessionAfterExpiryDoesNotFreezeAgain() {
         EntityId creature = addCreature();
         entityData.setComponent(creature, new Frozen(0, 20));
@@ -197,7 +193,8 @@ class FreezeSystemTest {
         tick();
 
         assertNull(entityData.getComponent(creature, Frozen.class));
-        assertEquals(List.of(), calls);
+        // The AI never goes through the freeze again, the stun the state machine still holds is just let go
+        assertEquals(List.of("changeState IDLE"), calls);
     }
 
     @Test
