@@ -52,9 +52,11 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
@@ -576,17 +578,26 @@ public final class SaveGame {
 
     /**
      * Sets the trigger trees of a newly loaded level to the saved state. The
-     * trees are matched by their first trigger
+     * trees are matched by their first trigger, a tree that doesn't match
+     * starts from the beginning and is logged
      *
      * @param triggerControls the trigger controls to restore
      */
     public void restoreTriggers(Collection<TriggerControl> triggerControls) {
         JsonObject triggers = json.getAsJsonObject("triggers");
+        Set<String> unmatched = new HashSet<>(triggers.keySet());
         for (TriggerControl triggerControl : triggerControls) {
-            JsonElement state = triggers.get(Integer.toString(triggerControl.getTriggerId()));
+            String triggerId = Integer.toString(triggerControl.getTriggerId());
+            JsonElement state = triggers.get(triggerId);
             if (state != null) {
                 triggerControl.setState(GSON.fromJson(state, TriggerControl.State.class));
+                unmatched.remove(triggerId);
+            } else {
+                logger.log(Level.WARNING, "The trigger tree {0} has no saved state, it starts from the beginning!", triggerId);
             }
+        }
+        for (String triggerId : unmatched) {
+            logger.log(Level.WARNING, "The saved trigger tree {0} matches no trigger tree of the level, its state is dropped!", triggerId);
         }
     }
 
