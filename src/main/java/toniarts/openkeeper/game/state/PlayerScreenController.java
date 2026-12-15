@@ -1532,7 +1532,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void updateWorkshopAvailability() {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
         boolean hasWorkshop = state.hasWorkshop();
-        int gold = state.getPlayer().getGold();
+        int gold = state.getGold();
         CustomTabGroupControl tabs = hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class);
         CustomTabControl workshop = hud.findNiftyControl("tab-workshop", CustomTabControl.class);
         if (tabs != null && workshop != null) {
