@@ -232,6 +232,10 @@ public final class SaveGame {
             if (version > VERSION) {
                 throw new IOException("Save game version " + version + " is newer than " + VERSION + "!");
             }
+            for (; version < VERSION; version++) {
+                upgrade(json, version);
+            }
+            json.addProperty("version", VERSION);
             for (String section : SECTIONS) {
                 if (!json.has(section)) {
                     throw new IOException("Save game has no " + section + ", it was saved before games could be loaded!");
@@ -244,6 +248,22 @@ public final class SaveGame {
             }
 
             return new SaveGame(json);
+        }
+    }
+
+    /**
+     * Upgrades a save game of an older version by one version. When the file
+     * layout changes, {@link #VERSION} goes up and a step from the old version
+     * is added here, such as renaming a field or a component.
+     *
+     * @param json the save game, changed in place
+     * @param from the version of the save game
+     * @throws IOException if the version can't be upgraded
+     */
+    private static void upgrade(JsonObject json, int from) throws IOException {
+        switch (from) {
+            default ->
+                throw new IOException("Save game version " + from + " is too old to load!");
         }
     }
 

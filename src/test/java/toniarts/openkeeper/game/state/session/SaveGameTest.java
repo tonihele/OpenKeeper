@@ -26,7 +26,9 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.io.IOException;
 import java.io.InputStreamReader;
+import java.io.OutputStreamWriter;
 import java.io.Reader;
+import java.io.Writer;
 import java.lang.reflect.Array;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
@@ -52,6 +54,7 @@ import java.util.Set;
 import java.util.TreeMap;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
+import java.util.zip.GZIPOutputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import toniarts.openkeeper.game.component.CreatureAi;
@@ -83,6 +86,7 @@ import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -377,6 +381,22 @@ class SaveGameTest {
         assertTrue(newParty.getId() > loadedParty.getId(), "New parties must not reuse saved ids");
     }
 
+    @Test
+    void testNewerAndOlderVersionsAreRejected() throws Exception {
+        Path file = folder.resolve("version.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        JsonObject json = readJson(file);
+
+        json.addProperty("version", SaveGame.VERSION + 1);
+        writeJson(file, json);
+        assertThrows(IOException.class, () -> SaveGame.read(file), "A newer file can't be understood");
+
+        // No upgrade step goes from before the first version
+        json.addProperty("version", 0);
+        writeJson(file, json);
+        assertThrows(IOException.class, () -> SaveGame.read(file), "There is no upgrade from this version");
+    }
+
     private static ICreatureController creature(EntityId entityId) {
         return stub(ICreatureController.class, Map.of("getEntityId", entityId));
     }
@@ -435,6 +455,12 @@ class SaveGameTest {
     private static JsonObject readJson(Path file) throws IOException {
         try (Reader reader = new InputStreamReader(new GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8)) {
             return JsonParser.parseReader(reader).getAsJsonObject();
+        }
+    }
+
+    private static void writeJson(Path file, JsonObject json) throws IOException {
+        try (Writer writer = new OutputStreamWriter(new GZIPOutputStream(Files.newOutputStream(file)), StandardCharsets.UTF_8)) {
+            writer.write(json.toString());
         }
     }
 
