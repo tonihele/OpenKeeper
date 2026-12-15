@@ -506,11 +506,11 @@ class ActionPointTriggerControlTest {
         TriggerGenericData condition = fixture.condition();
 
         ActionPointTriggerControl missingCreaturesController = new ActionPointTriggerControl(null, fixture.levelInfo,
-                null, fixture.mapController, null, 1, fixture.ap, fixture.spatialLookup.lookup);
+                null, fixture.mapController, null, 1, fixture.ap, null, fixture.spatialLookup.lookup);
         assertFalse(missingCreaturesController.isActive(condition));
 
         ActionPointTriggerControl withoutPositionLookup = new ActionPointTriggerControl(null, fixture.levelInfo,
-                null, fixture.mapController, fixture.creaturesController, 1, fixture.ap, null);
+                null, fixture.mapController, fixture.creaturesController, 1, fixture.ap, null, null);
         assertTrue(withoutPositionLookup.isActive(condition)); // the current creature tile is read directly
     }
 
@@ -527,23 +527,23 @@ class ActionPointTriggerControlTest {
 
         fixture.possess(creature); // possession begins while inside the AP
         control.update(0.25f); // the current-presence predicate becomes true
-        control.update(0.25f); // downstream action runs
-        assertEquals(1, fixture.flags.get((short) 2));
+        control.update(0.25f); // the walk runs the action again, #1029: a repeat other than 1 runs on every walk
+        assertEquals(2, fixture.flags.get((short) 2));
 
         control.update(0.25f);
         control.update(0.25f);
         control.update(0.25f);
-        assertEquals(2, fixture.flags.get((short) 2)); // repeat=255 keeps evaluating while true
+        assertEquals(5, fixture.flags.get((short) 2)); // repeat=255 runs on every walk while true
 
         creature.moveTo(3, 1);
         control.update(0.25f);
         control.update(0.25f);
-        assertEquals(2, fixture.flags.get((short) 2)); // outside the AP: condition is false
+        assertEquals(5, fixture.flags.get((short) 2)); // outside the AP: condition is false
 
         creature.moveTo(1, 1);
         control.update(0.25f);
         control.update(0.25f);
-        assertEquals(3, fixture.flags.get((short) 2));
+        assertEquals(7, fixture.flags.get((short) 2));
     }
 
     @Test
@@ -671,7 +671,7 @@ class ActionPointTriggerControlTest {
 
         try (PositionSystemFixture spatial = new PositionSystemFixture(4, 4)) {
             ActionPointTriggerControl control = new ActionPointTriggerControl(null, triggerFixture.levelInfo,
-                    null, spatial.mapController, null, 1, triggerFixture.ap, spatial.positionSystem);
+                    null, spatial.mapController, null, 1, triggerFixture.ap, null, spatial.positionSystem);
             EntityId object = spatial.addObject((short) 1, (short) 74, 0, 0);
             spatial.tick();
             assertFalse(control.isActive(condition));
@@ -1129,7 +1129,7 @@ class ActionPointTriggerControlTest {
 
         private ActionPointTriggerControl control(int triggerId) {
             return new ActionPointTriggerControl(null, levelInfo, null, mapController,
-                    creaturesController, triggerId, ap, spatialLookup.lookup);
+                    creaturesController, triggerId, ap, null, spatialLookup.lookup);
         }
 
         private TriggerGenericData condition() {
