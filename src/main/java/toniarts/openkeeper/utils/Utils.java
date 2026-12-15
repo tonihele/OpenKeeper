@@ -269,12 +269,12 @@ public final class Utils {
         int days = time / 86400;
         if (days != 0) {
             time -= days * 86400;
-            result += days;
+            result += days + " ";
         }
         int hours = time / 3600;
         if (hours != 0) {
             time -= hours * 3600;
-            result += String.format(" %02d:", hours);
+            result += String.format("%02d:", hours);
         }
         int minutes = time / 60;
         time -= minutes * 60;
