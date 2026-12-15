@@ -47,7 +47,8 @@ public final class DestroyRoomTile extends AbstractTileTask {
 
     /**
      * The heroes hit the room tiles ten times as hard as the keepers'
-     * creatures (DKII.EXE 0x497DF0)
+     * creatures, and only their blows are told to the keeper (DKII.EXE
+     * 0x497DF0)
      */
     private static final int HERO_DAMAGE_MULTIPLIER = 10;
 
@@ -140,14 +141,18 @@ public final class DestroyRoomTile extends AbstractTileTask {
      */
     private int getBlowDamage() {
         int attackRoomHealth = (int) gameSettings.get(Variable.MiscVariable.MiscType.ATTACK_ROOM_HEALTH).getValue();
-        return Math.abs(attackRoomHealth / ticksPerSec) * HERO_DAMAGE_MULTIPLIER;
+        return Math.abs(attackRoomHealth / ticksPerSec) * (isHero() ? HERO_DAMAGE_MULTIPLIER : 1);
+    }
+
+    private boolean isHero() {
+        return playerId == Player.GOOD_PLAYER_ID;
     }
 
     private void strike() {
         IMapTileController tile = mapController.getMapData().getTile(getTaskLocation());
         short ownerId = tile.getOwnerId();
         Room room = mapController.getRoomControllerByCoordinates(getTaskLocation()).getRoom();
-        RoomAttackMessages messages = gameWorldController.getRoomAttackMessages();
+        RoomAttackMessages messages = isHero() ? gameWorldController.getRoomAttackMessages() : null;
         tile.setHealth(Math.max(0, tile.getHealth() - getBlowDamage()));
         if (tile.getHealth() > 0) {
             if (messages != null) {
