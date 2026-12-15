@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorPicked;
+import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Navigation;
@@ -61,6 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SuppressWarnings("unchecked")
@@ -337,6 +339,78 @@ class ReaperAiTest {
         for (EntityId door : List.of(own, enemy, blueprint)) {
             assertNull(entityData.getComponent(door, Damage.class));
         }
+    }
+
+    @Test
+    void doesNothingWhenTheGemIsGone() {
+        EntityId gem = entityData.createEntity();
+
+        ai().fetchPortalGem(reaper, gem);
+
+        assertNull(entityData.getComponent(reaper, Navigation.class));
+        assertEquals(CreatureState.IDLE, state);
+    }
+
+    @Test
+    void doesNothingWhenHeHoldsTheGemAlready() {
+        EntityId gem = addGem(new Point(20, 14));
+        entityData.setComponent(reaper, new PortalGem());
+
+        ai().fetchPortalGem(reaper, gem);
+
+        assertNull(entityData.getComponent(reaper, Navigation.class));
+        assertEquals(CreatureState.IDLE, state);
+    }
+
+    @Test
+    void staysOnHisWayWhileHeIsWalkingToTheGem() {
+        Point gemTile = new Point(20, 14);
+        EntityId gem = addGem(gemTile);
+        Navigation navigation = new Navigation(gemTile, null, null);
+        entityData.setComponent(reaper, navigation);
+
+        ai().fetchPortalGem(reaper, gem);
+
+        // Not set again, his path is left alone
+        assertSame(navigation, entityData.getComponent(reaper, Navigation.class));
+        assertEquals(CreatureState.IDLE, state);
+    }
+
+    @Test
+    void staysWhereHeIsWhenThereIsNoWayToTheGem() {
+        Point gemTile = new Point(20, 14);
+        EntityId gem = addGem(gemTile);
+        unreachableTiles.add(gemTile);
+
+        ai().fetchPortalGem(reaper, gem);
+
+        assertNull(entityData.getComponent(reaper, Navigation.class));
+        assertEquals(CreatureState.IDLE, state);
+    }
+
+    @Test
+    void unlockingAnOwnDoorUnlocksItsViewToo() {
+        EntityId gem = addGem(new Point(20, 14));
+        EntityId own = addThing(new DoorComponent((short) 1, true, false), PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);
+        entityData.setComponent(own, new DoorViewState((short) 1, true, false, true));
+
+        ai().fetchPortalGem(reaper, gem);
+
+        DoorViewState viewState = entityData.getComponent(own, DoorViewState.class);
+        assertFalse(viewState.locked);
+        assertTrue(viewState.open);
+    }
+
+    @Test
+    void leavesAnOwnDoorThatIsNotLockedAlone() {
+        EntityId gem = addGem(new Point(20, 14));
+        DoorComponent door = new DoorComponent((short) 1, false, false);
+        EntityId own = addThing(door, PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);
+
+        ai().fetchPortalGem(reaper, gem);
+
+        assertSame(door, entityData.getComponent(own, DoorComponent.class));
+        assertNull(entityData.getComponent(own, DoorPicked.class));
     }
 
     /**
