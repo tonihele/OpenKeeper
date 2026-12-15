@@ -46,7 +46,7 @@ class CreatureChargeUpEffectTest {
     private final Mesh mesh = new Mesh();
     private final Node animation = new Node("Animation");
     private final CreatureViewControl control = new CreatureViewControl(id, data,
-            PortalGemEffectFixtures.creature(), null, null, null);
+            PortalGemEffectFixtures.creature(), null, null, null, null);
 
     CreatureChargeUpEffectTest() {
         data.setComponent(id, new Owner((short) 1, (short) 1));
