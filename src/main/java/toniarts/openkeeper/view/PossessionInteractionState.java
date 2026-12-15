@@ -211,9 +211,15 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
      * @param pressed whether the key went down or up
      */
     private void useAttack(boolean pressed) {
-        // Only the melee attack for now, but always let go of it
-        if (action == Action.MELEE || !pressed) {
-            stateManager.getState(GameClientState.class).getGameClientService().setPossessedAttack(pressed);
+        // The melee attack and the spells, but always let go of the attack
+        int spell = switch (action) {
+            case SPELL_1 -> 1;
+            case SPELL_2 -> 2;
+            case SPELL_3 -> 3;
+            default -> 0;
+        };
+        if (action == Action.MELEE || spell > 0 || !pressed) {
+            stateManager.getState(GameClientState.class).getGameClientService().setPossessedAttack(pressed, spell);
         }
     }
 
