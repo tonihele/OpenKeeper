@@ -224,11 +224,10 @@ final class KeeperAiCreatures {
             return;
         }
 
-        // The weakest is the one lowest in the creature's first unk3ea byte (Imp 10, Dwarf 15 up to Dark Angel 232),
-        // not its threat: DK II reads that byte (0x4FA8D0), on a tie the last one
+        // The weakest is the one with the lowest power rating, not threat (0x4FA8D0), on a tie the last one
         int researchers = 0;
         Entity weakest = null;
-        int weakestValue = Integer.MAX_VALUE;
+        int weakestRating = Integer.MAX_VALUE;
         for (Entity creature : battles.getCreatures(keeperAi.playerId)) {
             if (creature.get(CreatureComponent.class).worker) {
                 continue;
@@ -236,9 +235,9 @@ final class KeeperAiCreatures {
             Creature type = kwdFile.getCreature(creature.get(CreatureComponent.class).creatureId);
             if (likesJob(type, Creature.JobType.RESEARCH)) {
                 researchers++;
-            } else if (type.getUnk3ea()[0] <= weakestValue) {
+            } else if (type.getPowerRating() <= weakestRating) {
                 weakest = creature;
-                weakestValue = type.getUnk3ea()[0];
+                weakestRating = type.getPowerRating();
             }
         }
         IRoomController portal = getRoom(playerController, ROOM_PORTAL);
