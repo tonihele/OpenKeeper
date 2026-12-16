@@ -61,6 +61,14 @@ public interface IDoorsController extends IEntityWrapper<IDoorController> {
     public void buildDoor(EntityId blueprint);
 
     /**
+     * Holds a door open, even a locked one, for the level's door picked time
+     * (DKII.EXE 0x4A6DF0)
+     *
+     * @param door the door, nothing happens if it is a blueprint
+     */
+    public void pickDoor(EntityId door);
+
+    /**
      * Sells the keeper's door or door blueprint on the tile. The door is gone,
      * the caller returns the gold to the keeper
      *
