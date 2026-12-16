@@ -18,14 +18,18 @@ package toniarts.openkeeper.game.controller;
 
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.component.ManaGifted;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.game.state.session.GameSessionServiceListener;
+import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Terrain;
@@ -47,7 +51,6 @@ class ManaGiftTest {
 
     private final Keeper giverKeeper = new Keeper(false, GIVER_ID);
     private final Keeper receiverKeeper = new Keeper(false, RECEIVER_ID);
-    private final DefaultEntityData entityData = new DefaultEntityData();
     private final GameWorldController world = world();
 
     @Test
@@ -59,12 +62,6 @@ class ManaGiftTest {
 
         assertEquals(0, giverKeeper.getMana());
         assertEquals(1200, receiverKeeper.getMana());
-        List<ManaGifted> gifts = entityData.findEntities(null, ManaGifted.class).stream()
-                .map(id -> entityData.getComponent(id, ManaGifted.class)).toList();
-        assertEquals(1, gifts.size());
-        assertEquals(GIVER_ID, gifts.get(0).giverId);
-        assertEquals(RECEIVER_ID, gifts.get(0).receiverId);
-        assertEquals(1000, gifts.get(0).amount);
     }
 
     @Test
@@ -76,6 +73,43 @@ class ManaGiftTest {
 
         assertEquals(1000, giverKeeper.getMana());
         assertEquals(200, receiverKeeper.getMana());
+    }
+
+    @Test
+    void givingToItselfOrToNoKeeperMovesNothing() {
+        giverKeeper.setMana(1000);
+
+        assertEquals(0, world.giveMana(GIVER_ID, GIVER_ID, 300));
+        assertEquals(0, world.giveMana(GIVER_ID, (short) 5, 300));
+
+        assertEquals(1000, giverKeeper.getMana());
+    }
+
+    @Test
+    void theClientsRequestReachesTheServerAsItsOwnAction() {
+        LocalGameSession session = new LocalGameSession();
+        List<String> requests = new ArrayList<>();
+        session.addGameSessionServiceListener(proxy(GameSessionServiceListener.class, (name, args) -> requests.add(name + Arrays.toString(args))));
+
+        session.giveMana(RECEIVER_ID, 500);
+
+        assertEquals(List.of("onGiveMana[4, 500, 3]"), requests);
+    }
+
+    /**
+     * The local player is keeper 3
+     */
+    @Test
+    void onlyTheGiverAndTheReceiverAreTold() {
+        LocalGameSession session = new LocalGameSession();
+        List<String> callbacks = new ArrayList<>();
+        session.addGameSessionListener(proxy(GameSessionListener.class, (name, args) -> callbacks.add(name + Arrays.toString(args))));
+
+        session.manaGiven(GIVER_ID, RECEIVER_ID, 500);
+        session.manaGiven(RECEIVER_ID, GIVER_ID, 200);
+        session.manaGiven(RECEIVER_ID, (short) 5, 100);
+
+        assertEquals(List.of("onManaGiven[3, 4, 500]", "onManaGiven[4, 3, 200]"), callbacks);
     }
 
     private GameWorldController world() {
@@ -108,7 +142,7 @@ class ManaGiftTest {
         PlayerManaControl receiver = new PlayerManaControl(receiverKeeper, settings);
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
-                levelInfo, entityData, settings,
+                levelInfo, new DefaultEntityData(), settings,
                 Map.of(GIVER_ID, proxy(IPlayerController.class, (name, args) -> giver),
                         RECEIVER_ID, proxy(IPlayerController.class, (name, args) -> receiver)),
                 null, proxy(GameEventService.class, (name, args) -> null));

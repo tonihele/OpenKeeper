@@ -104,7 +104,6 @@ import toniarts.openkeeper.game.component.KeeperInformation;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.Mana;
-import toniarts.openkeeper.game.component.ManaGifted;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Mobile;
@@ -315,7 +314,6 @@ public final class NetworkServer {
             Serializer.registerClass(KeeperSpellCast.class, new FieldSerializer());
             Serializer.registerClass(LevelIndicator.class, new FieldSerializer());
             Serializer.registerClass(Mana.class, new FieldSerializer());
-            Serializer.registerClass(ManaGifted.class, new FieldSerializer());
             Serializer.registerClass(MapTile.class, new FieldSerializer());
             Serializer.registerClass(Mobile.class, new FieldSerializer());
             Serializer.registerClass(Navigation.class, new FieldSerializer());

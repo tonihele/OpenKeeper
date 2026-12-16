@@ -47,7 +47,6 @@ import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.Mana;
-import toniarts.openkeeper.game.component.ManaGifted;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -256,15 +255,18 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
      * @param giverId the keeper giving the mana
      * @param receiverId the keeper receiving the mana
      * @param requested the wanted amount, a negative one moves nothing
-     * @return the amount that was moved
+     * @return the amount that was moved, 0 when there is no such other keeper
      */
     @Override
     public int giveMana(short giverId, short receiverId, int requested) {
+        IPlayerController receiver = playerControllers.get(receiverId);
+        if (receiverId == giverId || receiver == null || receiver.getManaControl() == null) {
+            return 0;
+        }
         PlayerManaControl giver = playerControllers.get(giverId).getManaControl();
         int amount = Math.max(0, Math.min(requested, giver.getMana()));
         giver.addMana(-amount);
-        playerControllers.get(receiverId).getManaControl().addMana(amount);
-        entityData.setComponent(entityData.createEntity(), new ManaGifted(giverId, receiverId, amount));
+        receiver.getManaControl().addMana(amount);
         return amount;
     }
 
