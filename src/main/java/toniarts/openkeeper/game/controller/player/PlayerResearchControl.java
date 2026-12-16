@@ -80,6 +80,15 @@ public final class PlayerResearchControl {
      */
     public ResearchableEntity research(int researchAmount) {
         ResearchableEntity researchableEntity = keeper.getCurrentResearch();
+
+        // Like 0x4C2DC0, if the item became owned some other way (script, book), move on without completing it
+        if (researchableEntity != null && !isCurrentResearchValid(researchableEntity)) {
+            setNextResearchTarget();
+            researchableEntity = keeper.getCurrentResearch();
+            if (researchableEntity == null) {
+                return null;
+            }
+        }
         boolean advanceToNext = research(researchableEntity, getResearchPoints(kwdFile, researchableEntity), researchAmount);
 
         if (!advanceToNext) {
@@ -92,6 +101,15 @@ public final class PlayerResearchControl {
 
         // If research complete, return the entity
         return advanceToNext ? researchableEntity : null;
+    }
+
+    /**
+     * An owned item is only worth researching further if it is a spell with
+     * an upgrade not yet made (0x4C2DC0)
+     */
+    private static boolean isCurrentResearchValid(ResearchableEntity current) {
+        return !current.isDiscovered() || (current.getResearchableType() == ResearchableType.SPELL
+                && current.isUpgradedable() && !current.isUpgraded());
     }
 
     /**
