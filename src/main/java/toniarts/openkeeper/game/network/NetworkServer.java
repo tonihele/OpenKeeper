@@ -73,6 +73,7 @@ import toniarts.openkeeper.game.component.Decay;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.DoorViewState;
+import toniarts.openkeeper.game.component.Drunk;
 import toniarts.openkeeper.game.component.DummyRecoil;
 import toniarts.openkeeper.game.component.DungeonHeart;
 import toniarts.openkeeper.game.component.Fearless;
@@ -285,6 +286,7 @@ public final class NetworkServer {
             Serializer.registerClass(DoorComponent.class, new FieldSerializer());
             Serializer.registerClass(DoorPicked.class, new FieldSerializer());
             Serializer.registerClass(DoorViewState.class, new FieldSerializer());
+            Serializer.registerClass(Drunk.class, new FieldSerializer());
             Serializer.registerClass(DummyRecoil.class, new FieldSerializer());
             Serializer.registerClass(Fearless.class, new FieldSerializer());
             Serializer.registerClass(FollowTarget.class, new FieldSerializer());
