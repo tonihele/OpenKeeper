@@ -282,6 +282,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void manaGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onManaGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToEntity(EntityId entityId, short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
@@ -443,9 +453,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void sendEffect(int effectId, Vector3f position, float yaw) {
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
         for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onEffect(effectId, position, yaw);
+            gameSession.onEffect(effectId, entity, controlPointId, position, yaw);
         }
     }
 
@@ -690,6 +700,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void giveMana(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveMana(receiverId, amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onSetPossessedMovement(direction, rotation, speedMode, clientInfo.getKeeper().getId());
@@ -803,6 +820,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            getCallback().onManaGiven(giverId, receiverId, amount);
+        }
+
+        @Override
         public void onTileFlash(List<Point> points, boolean enabled, short keeperId) {
             getCallback().onTileFlash(points, enabled, keeperId);
         }
@@ -863,8 +885,8 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void onEffect(int effectId, Vector3f position, float yaw) {
-            getCallback().onEffect(effectId, position, yaw);
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+            getCallback().onEffect(effectId, entity, controlPointId, position, yaw);
         }
 
         @Override
