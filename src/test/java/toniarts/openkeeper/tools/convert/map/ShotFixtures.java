@@ -225,6 +225,16 @@ public final class ShotFixtures {
     }
 
     /**
+     * A shot with the damage that runs down with its health, of the given radius in tiles
+     */
+    public static Shot timeShot(short shotId, int health, float radius) {
+        Shot shot = shot(shotId, Shot.ProcessType.NONE, health, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+        shot.setDamageType(Shot.DamageType.TIME);
+        shot.setRadius(radius);
+        return shot;
+    }
+
+    /**
      * Hail Storm, with the values of the original data
      */
     public static Shot hailStorm() {

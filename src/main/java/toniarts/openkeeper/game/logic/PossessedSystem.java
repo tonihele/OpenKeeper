@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -114,6 +115,16 @@ public final class PossessedSystem extends GameTimeCounter {
             if (attack == null || !attack.isAttackPending()) {
                 continue;
             }
+
+            // A frozen creature can't act, and its attack input is dropped rather than kept for the thaw
+            // A new press is needed after thawing, so no delayed swing or burst of repeated ones
+            if (entityData.getComponent(entity.getId(), Frozen.class) != null) {
+                if (entityData.getComponent(entity.getId(), Possessed.class) == attack) {
+                    entityData.setComponent(entity.getId(), new Possessed(attack.manaDrain, attack.manaCheckTime, false, Double.NaN));
+                }
+                continue;
+            }
+
             creaturesController.createController(entity.getId()).executePossessedAttack();
 
             // A released attack only had this one swing

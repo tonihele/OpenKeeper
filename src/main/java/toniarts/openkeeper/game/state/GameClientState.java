@@ -793,6 +793,11 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
+        }
+
+        @Override
         public void onTileFlash(List<Point> points, boolean enabled, short keeperId) {
 
             // The list may be the server's own, it is read later on the render thread

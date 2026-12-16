@@ -240,6 +240,15 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void manaGiven(short giverId, short receiverId, int amount) {
+        if (giverId == PLAYER_ID || receiverId == PLAYER_ID) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onManaGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToEntity(EntityId entityId, short playerId) {
         if (playerId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
@@ -450,6 +459,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     public void triggerAddManaCheat(int amount) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onAddManaCheatTriggered(amount, PLAYER_ID);
+        }
+    }
+
+    @Override
+    public void giveMana(short receiverId, int amount) {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onGiveMana(receiverId, amount, PLAYER_ID);
         }
     }
 

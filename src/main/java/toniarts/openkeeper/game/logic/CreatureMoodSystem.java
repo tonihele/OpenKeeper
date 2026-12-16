@@ -26,6 +26,7 @@ import java.lang.System.Logger.Level;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.component.AngrySpecialTimer;
@@ -45,9 +46,11 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.CreatureUpset;
 import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.task.TaskType;
@@ -70,6 +73,8 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
     private static final short HATCHERY_ROOM_ID = 4;
     private static final int LOG_COUNTER_INTERVAL = 1000;
     private static final int SECONDS_IN_HAND_BEFORE_ANGER = 20;
+    private static final int HATED_COMPANY_INTERVAL_TICKS = 32;
+    private static final Set<TaskType> ROOM_JOBS = EnumSet.of(TaskType.GUARD, TaskType.RESEARCH, TaskType.TRAIN, TaskType.MANUFACTURE);
 
     /**
      * Prison, torture and fight states, DKII adds no anger for the needs in
@@ -86,17 +91,23 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
     private final Room hatchery;
     private final IGameTimer gameTimer;
     private final int angerRecoveryInLairPerSecond;
+    private final int hatedCompanyAnger;
+    private final IMapController mapController;
     private final Map<Short, IPlayerController> playerControllersById;
     private final RoomAttackMessages messages;
     private final EntitySet entities;
 
     public CreatureMoodSystem(EntityData entityData, IKwdFile kwdFile,
             Collection<IPlayerController> playerControllers, IGameTimer gameTimer,
-            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, RoomAttackMessages messages) {
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
+            IMapController mapController, RoomAttackMessages messages) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.gameTimer = gameTimer;
         this.messages = messages;
+        this.mapController = mapController;
+        hatedCompanyAnger = (int) gameSettings.get(
+                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND).getValue() * 8;
         angerRecoveryInLairPerSecond = (int) gameSettings.get(
                 Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND).getValue();
         lair = kwdFile.getRoomById(LAIR_ROOM_ID);
@@ -112,6 +123,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
     @Override
     public void processTick(float tpf) {
         entities.applyChanges();
+        Set<IRoomController> hatedCompanyRooms = isHatedCompanyTick() ? findRoomsWithHatedCompany() : Set.of();
         for (Entity entity : entities.getChangedEntities()) {
             tellMood(entity);
         }
@@ -132,6 +144,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
                 continue;
             }
             mood = applyInHandAnger(entity, mood, creature, tpf);
+            mood = applyHatedCompanyAnger(entity, mood, creature, hatedCompanyRooms);
 
             int unhappyThreshold = CreatureMood.toRuntimeThreshold(
                     creature.getAttributes().getUnhappyThreshold());
@@ -344,6 +357,61 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
         if (updatedMood.other == mood.other) {
             return mood;
         }
+        entityData.setComponent(entity.getId(), updatedMood);
+        return updatedMood;
+    }
+
+    /**
+     * Whether this is one of the game ticks, every 32nd, when DKII checks the
+     * company in its rooms. DKII spreads the rooms over the 32 ticks by their
+     * id, here they are all looked at on the same tick.
+     */
+    private boolean isHatedCompanyTick() {
+        return Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec())
+                % HATED_COMPANY_INTERVAL_TICKS == 0;
+    }
+
+    /**
+     * The Guard Rooms, Libraries, Training Rooms and Workshops that hold, at
+     * work, at least one evil creature and one that is not evil, such as a
+     * converted hero (DKII.EXE 0x4E8C60, called for the rooms from 0x4DDD70,
+     * 0x4E0740, 0x4F2E90 and 0x4F4B20).
+     */
+    private Set<IRoomController> findRoomsWithHatedCompany() {
+        Set<IRoomController> evilRooms = new HashSet<>();
+        Set<IRoomController> otherRooms = new HashSet<>();
+        for (Entity entity : entities) {
+            IRoomController room = getJobRoom(entity.getId());
+            Creature creature = kwdFile.getCreature(entity.get(CreatureComponent.class).creatureId);
+            if (room != null && creature != null) {
+                (creature.getFlags().contains(Creature.CreatureFlag.IS_EVIL) ? evilRooms : otherRooms).add(room);
+            }
+        }
+        evilRooms.retainAll(otherRooms);
+        return evilRooms;
+    }
+
+    private IRoomController getJobRoom(EntityId entityId) {
+        TaskComponent task = entityData.getComponent(entityId, TaskComponent.class);
+        return task != null && ROOM_JOBS.contains(task.taskType) && task.targetLocation != null
+                ? mapController.getRoomControllerByCoordinates(task.targetLocation) : null;
+    }
+
+    /**
+     * A creature with a job in a room with hated company gets eight times the
+     * level's anger for it, 150 a second by default, so 1200, on the shared
+     * "other" anger. Creature kinds that don't get angry with enemies are
+     * spared.
+     */
+    private CreatureMood applyHatedCompanyAnger(Entity entity, CreatureMood mood, Creature creature,
+            Set<IRoomController> hatedCompanyRooms) {
+        if (hatedCompanyRooms.isEmpty()
+                || creature.getFlags().contains(Creature.CreatureFlag.DOESNT_GET_ANGRY_WITH_ENEMIES)
+                || !hatedCompanyRooms.contains(getJobRoom(entity.getId()))) {
+            return mood;
+        }
+
+        CreatureMood updatedMood = mood.add(CreatureMood.REASON_OTHER, hatedCompanyAnger);
         entityData.setComponent(entity.getId(), updatedMood);
         return updatedMood;
     }
