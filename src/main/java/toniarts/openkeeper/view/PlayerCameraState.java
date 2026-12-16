@@ -472,6 +472,30 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         inputManager.removeListener(this);
     }
 
+    /**
+     * Skips a scripted camera move, like Space or Esc do in DK II (0x405010): a running camera path, else a
+     * glide, else an orbit. The speech is cut off too.
+     *
+     * @return {@code true} if there was something to skip and the key is used up
+     */
+    public boolean skipScriptedCamera() {
+        Cinematic transition = stateManager.getState(Cinematic.class);
+        PlayerCameraControl glide = container.getControl(PlayerCameraControl.class);
+        PlayerCameraRotateControl orbit = container.getControl(PlayerCameraRotateControl.class);
+        if (transition == null && glide == null && orbit == null) {
+            return false;
+        }
+        stateManager.getState(SoundState.class).stopSpeech();
+        if (transition != null) {
+            transition.stop();
+        } else if (glide != null) {
+            glide.finish();
+        } else {
+            orbit.finish();
+        }
+        return true;
+    }
+
     @Override
     public void onAction(String name, boolean isPressed, float tpf) {
         if (!isEnabled()) {
@@ -480,11 +504,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
 
         if (name.equals(Setting.USE_ATTACK.name())) {
             if (isPressed) {
-                Cinematic transition = stateManager.getState(Cinematic.class);
-                if (transition != null) {
-                    stateManager.getState(SoundState.class).stopSpeech();
-                    transition.stop();
-                }
+                skipScriptedCamera();
             }
             return;
         }
