@@ -88,6 +88,27 @@ class CreatureAttackTargetTest {
         assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
     }
 
+    /**
+     * DK II clears the fight target when the creature goes from its fight
+     * states to any other state, so it doesn't go back to that enemy after,
+     * say, a sleep (0x476D30, 0x47A980)
+     */
+    @Test
+    void aTargetIsForgottenOnceTheCreatureStopsFighting() {
+        EntityId target = createCreature((short) 3, 14, 23);
+        EntityId attacker = createCreature((short) 1, 13, 22);
+        entityData.setComponent(attacker, new AttackTarget(target));
+        CreatureController controller = createController(attacker, true);
+
+        controller.getStateMachine().changeState(CreatureState.FIGHT);
+        controller.getStateMachine().changeState(CreatureState.MELEE_ATTACK);
+        controller.getStateMachine().changeState(CreatureState.FIGHT);
+        assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+
+        controller.getStateMachine().changeState(CreatureState.SLEEPING);
+        assertNull(entityData.getComponent(attacker, AttackTarget.class));
+    }
+
     private EntityId createCreature(short owner, float x, float y) {
         EntityId entity = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
