@@ -82,7 +82,6 @@ import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
-import toniarts.openkeeper.game.component.GoldGifted;
 import toniarts.openkeeper.game.component.GraveyardDecompose;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
@@ -294,7 +293,6 @@ public final class NetworkServer {
             Serializer.registerClass(GamblingFearless.class, new FieldSerializer());
             Serializer.registerClass(Frozen.class, new FieldSerializer());
             Serializer.registerClass(Gold.class, new FieldSerializer());
-            Serializer.registerClass(GoldGifted.class, new FieldSerializer());
             Serializer.registerClass(GraveyardDecompose.class, new FieldSerializer());
             Serializer.registerClass(HauledBy.class, new FieldSerializer());
             Serializer.registerClass(Health.class, new FieldSerializer());

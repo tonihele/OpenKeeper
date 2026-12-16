@@ -113,7 +113,7 @@ public interface IGameWorldController {
      * @param giverId the keeper giving the gold
      * @param receiverId the keeper receiving the gold
      * @param requested the wanted amount, a negative one moves nothing
-     * @return the amount that was moved
+     * @return the amount that was moved, 0 when there is no such other keeper
      */
     int giveGold(short giverId, short receiverId, int requested);
 

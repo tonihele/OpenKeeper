@@ -19,11 +19,12 @@ package toniarts.openkeeper.game.controller;
 import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.filter.FieldFilter;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Gold;
-import toniarts.openkeeper.game.component.GoldGifted;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
@@ -31,6 +32,9 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.game.state.session.GameSessionServiceListener;
+import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
@@ -83,12 +87,6 @@ class GoldGiftTest {
         assertEquals(0, stored(GIVER_TREASURY));
         assertEquals(1200, keepers.get(RECEIVER_ID).getGold());
         assertEquals(1200, stored(RECEIVER_TREASURY));
-        List<GoldGifted> gifts = entityData.findEntities(null, GoldGifted.class).stream()
-                .map(id -> entityData.getComponent(id, GoldGifted.class)).toList();
-        assertEquals(1, gifts.size());
-        assertEquals(GIVER_ID, gifts.get(0).giverId);
-        assertEquals(RECEIVER_ID, gifts.get(0).receiverId);
-        assertEquals(1000, gifts.get(0).amount);
     }
 
     @Test
@@ -100,6 +98,43 @@ class GoldGiftTest {
 
         assertEquals(1000, keepers.get(GIVER_ID).getGold());
         assertEquals(200, keepers.get(RECEIVER_ID).getGold());
+    }
+
+    @Test
+    void givingToItselfOrToNoKeeperMovesNothing() {
+        world.addGold(GIVER_ID, 1000);
+
+        assertEquals(0, world.giveGold(GIVER_ID, GIVER_ID, 300));
+        assertEquals(0, world.giveGold(GIVER_ID, (short) 5, 300));
+
+        assertEquals(1000, keepers.get(GIVER_ID).getGold());
+    }
+
+    @Test
+    void theClientsRequestReachesTheServerAsItsOwnAction() {
+        LocalGameSession session = new LocalGameSession();
+        List<String> requests = new ArrayList<>();
+        session.addGameSessionServiceListener(proxy(GameSessionServiceListener.class, (name, args) -> requests.add(name + Arrays.toString(args))));
+
+        session.giveGold(RECEIVER_ID, 500);
+
+        assertEquals(List.of("onGiveGold[4, 500, 3]"), requests);
+    }
+
+    /**
+     * The local player is keeper 3
+     */
+    @Test
+    void onlyTheGiverAndTheReceiverAreTold() {
+        LocalGameSession session = new LocalGameSession();
+        List<String> callbacks = new ArrayList<>();
+        session.addGameSessionListener(proxy(GameSessionListener.class, (name, args) -> callbacks.add(name + Arrays.toString(args))));
+
+        session.goldGiven(GIVER_ID, RECEIVER_ID, 500);
+        session.goldGiven(RECEIVER_ID, GIVER_ID, 200);
+        session.goldGiven(RECEIVER_ID, (short) 5, 100);
+
+        assertEquals(List.of("onGoldGiven[3, 4, 500]", "onGoldGiven[4, 3, 200]"), callbacks);
     }
 
     @Test
