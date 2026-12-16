@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.controller.room.TortureChamberController;
 import toniarts.openkeeper.game.controller.room.TrainingRoomController;
 import toniarts.openkeeper.game.controller.room.TreasuryController;
 import toniarts.openkeeper.game.controller.room.WorkshopController;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
@@ -61,7 +62,7 @@ public final class RoomControllerFactory {
         // Nope
     }
 
-    public static IRoomController constructRoom(EntityId entity, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer) {
+    public static IRoomController constructRoom(EntityId entity, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer, IEntityPositionLookup entityPositionLookup) {
         String roomName = roomInstance.getRoom().getName();
 
         switch (roomInstance.getRoom().getTileConstruction()) {
@@ -81,7 +82,7 @@ public final class RoomControllerFactory {
                 return new FiveByFiveRotatedController(entity, entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer);
             }
             case NORMAL -> {
-                return constructNormal(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer, gameSettings);
+                return constructNormal(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer, gameSettings, entityPositionLookup);
             }
             case DOUBLE_QUAD -> {
                 return constructDoubleQuad(entity, entityData, roomName, kwdFile, roomInstance, objectsController, gameTimer);
@@ -111,7 +112,7 @@ public final class RoomControllerFactory {
         return new DoubleQuadController(entity, entityData, kwdFile, roomInstance, objectsController);
     }
 
-    private static IRoomController constructNormal(EntityId entity, EntityData entityData, String roomName, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings) {
+    private static IRoomController constructNormal(EntityId entity, EntityData entityData, String roomName, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IEntityPositionLookup entityPositionLookup) {
         if (roomName.equalsIgnoreCase("Lair")) {
             return new LairController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer);
         } else if (roomName.equalsIgnoreCase("Library")) {
@@ -131,7 +132,7 @@ public final class RoomControllerFactory {
         } else if (roomName.equalsIgnoreCase("Treasury")) {
             return new TreasuryController(entity, entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer);
         } else if (roomName.equalsIgnoreCase("Hatchery")) {
-            return new HatcheryController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer);
+            return new HatcheryController(entity, entityData, kwdFile, roomInstance, objectsController, gameTimer, entityPositionLookup);
         }
 
         return new NormalRoomController(entity, entityData, kwdFile, roomInstance, objectsController);

@@ -59,6 +59,7 @@ import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Invisible;
@@ -132,6 +133,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Material;
+import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.Terrain;
@@ -228,6 +230,14 @@ public final class CreatureController extends EntityController implements ICreat
      * 0x4780E0)
      */
     private static final float JOB_PICK_INTERVAL_SECONDS = 5f;
+
+    /**
+     * Out of 100 each tick an idle prisoner rolls: below the first it plays
+     * an animation, below the second it moves on (DKII.EXE 0x473350)
+     */
+    private static final int PRISONER_ANIMATION_ROLL = 10;
+    private static final int PRISONER_MOVE_ROLL = 20;
+    private static final Point[] NEIGHBOUR_TILES = {new Point(0, -1), new Point(1, 0), new Point(0, 1), new Point(-1, 0)};
     /**
      * How long an idle hero does nothing before it tries its objective again, as in DK II (DKII.EXE 0x477850)
      */
@@ -267,6 +277,12 @@ public final class CreatureController extends EntityController implements ICreat
             CreatureState.WANDER, CreatureState.WORK, CreatureState.FIGHT, CreatureState.FOLLOW, CreatureState.FLEE,
             CreatureState.SLEEPING, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.EATING,
             CreatureState.CHICKEN);
+
+    /**
+     * The steps of a creature under the Chicken spell that has no Hatchery to
+     * go to, in DK II's order (0x463BE0)
+     */
+    private static final int[][] CHICKEN_STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     /**
      * The states a meal interrupts. Like in DK II, a creature busy with
@@ -552,21 +568,30 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public void checkSurroundings() {
 
-        // Scan for neutral creatures to claim
-        short ownerId = getOwnerId();
-        if (ownerId == Player.NEUTRAL_PLAYER_ID || ownerId == Player.GOOD_PLAYER_ID) {
+        // A neutral creature looks for a creature of a keeper, not the heroes, within its sight
+        // range on both axes and with nothing in between: walls and every door but a Barricade
+        // block the sight. It joins the first one's keeper. An imprisoned one joins nobody
+        // (DKII.EXE 0x4790A0, line of sight 0x4512F0 and 0x4511A0)
+        Senses senses = entityData.getComponent(entityId, Senses.class);
+        if (getOwnerId() != Player.NEUTRAL_PLAYER_ID || senses == null || isImprisoned()) {
             return;
         }
 
-        for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
-            Owner owner = entityData.getComponent(entity, Owner.class);
-
-            // We sense through doors, but the creature behind an enemy or a locked door
-            // is not ours before we get there. The neutral creature is the one that changes sides, as in DK II
-            // (DKII.EXE 0x4790A0)
-            if (owner != null && owner.ownerId == Player.NEUTRAL_PLAYER_ID && entityData.getComponent(entity, CreatureComponent.class) != null
-                    && !entityPositionLookup.isBehindBlockingDoor(entityId, entity)) {
-                creaturesController.createController(entity).convertCreature(ownerId);
+        Point tile = getCreatureCoordinates();
+        int range = (int) senses.distanceCanSee;
+        for (int x = tile.x - range + 1; x < tile.x + range; x++) {
+            for (int y = tile.y - range + 1; y < tile.y + range; y++) {
+                for (EntityId entity : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    Owner owner = entityData.getComponent(entity, Owner.class);
+                    Position position = entityData.getComponent(entity, Position.class);
+                    if (owner != null && owner.ownerId != Player.NEUTRAL_PLAYER_ID && owner.ownerId != Player.GOOD_PLAYER_ID
+                            && position != null && entityData.getComponent(entity, CreatureComponent.class) != null
+                            && entityPositionLookup.hasLineOfSight(getPosition(), position.position,
+                                    door -> !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE))) {
+                        convertCreature(owner.ownerId);
+                        return;
+                    }
+                }
             }
         }
     }
@@ -686,6 +711,40 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void navigateAsChicken() {
+        if (entityData.getComponent(entityId, Position.class) == null) {
+            return;
+        }
+        Point start = getCreatureCoordinates();
+
+        // The nearest Hatchery of our keeper that we can get to, measured to its middle as in DK II (0x4C6750)
+        List<IRoomController> hatcheries = new ArrayList<>(mapController.getRoomsByFunction(AbstractRoomController.ObjectType.FOOD, getOwnerId()));
+        hatcheries.sort(Comparator.comparingInt(hatchery -> {
+            Point middle = hatchery.getRoomInstance().getCenter();
+            return (middle.x - start.x) * (middle.x - start.x) + (middle.y - start.y) * (middle.y - start.y);
+        }));
+        for (IRoomController hatchery : hatcheries) {
+            List<Point> coordinates = new ArrayList<>(hatchery.getRoomInstance().getCoordinates());
+            coordinates.removeIf(p -> !hatchery.isTileAccessible(null, p));
+            Point destination = Utils.getRandomItem(coordinates);
+            if (destination != null && !createNavigation(start, destination, null)) {
+                return;
+            }
+        }
+
+        // No Hatchery, a step east, west, south or north, starting from a random one of them
+        int first = Utils.getRandom().nextInt(CHICKEN_STEPS.length);
+        for (int i = 0; i < CHICKEN_STEPS.length; i++) {
+            int[] step = CHICKEN_STEPS[(first + i) % CHICKEN_STEPS.length];
+            Point p = new Point(start.x + step[0], start.y + step[1]);
+            if (mapController.getMapData().getTile(p) != null && !mapController.isSolid(p) && !mapController.isWater(p) && !mapController.isLava(p)) {
+                createNavigation(start, p, null);
+                return;
+            }
+        }
+    }
+
+    @Override
     public void navigateToRandomPointInCombatPit() {
         CombatPitFighter pitFighter = entityData.getComponent(entityId, CombatPitFighter.class);
         if (pitFighter != null && mapController.getRoomController(pitFighter.pit) instanceof CombatPitController pit) {
@@ -693,6 +752,37 @@ public final class CreatureController extends EntityController implements ICreat
             // Waiting in the pit is no work, DK II adds the no work anger each time too (0x478B80)
             addNoWorkAnger();
             createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(), null);
+        }
+    }
+
+    /**
+     * Like in DK II (DKII.EXE 0x473350, 0x4731F0, 0x4E50F0), an idle prisoner
+     * rolls 100 every tick. One in ten it moves on: starting from a random
+     * one, it takes the first of the four tiles next to it that is in the cage
+     * with it and walks there. Another one in ten goes to an animation DK II
+     * plays two to four times, which is not built: OpenKeeper's prisoners show
+     * that animation all the time they stand
+     */
+    @Override
+    public void idleInPrison() {
+        int roll = Utils.getRandom().nextInt(100);
+        if (roll < PRISONER_ANIMATION_ROLL || roll >= PRISONER_MOVE_ROLL) {
+            return;
+        }
+
+        Point tile = getCreatureCoordinates();
+        IRoomController prison = mapController.getRoomControllerByCoordinates(tile);
+        if (prison == null) {
+            return;
+        }
+        int first = Utils.getRandom().nextInt(NEIGHBOUR_TILES.length);
+        for (int i = 0; i < NEIGHBOUR_TILES.length; i++) {
+            Point offset = NEIGHBOUR_TILES[(first + i) % NEIGHBOUR_TILES.length];
+            Point next = new Point(tile.x + offset.x, tile.y + offset.y);
+            if (mapController.getRoomControllerByCoordinates(next) == prison && prison.isTileAccessible(tile, next)) {
+                createNavigation(tile, next, null);
+                return;
+            }
         }
     }
 
@@ -795,6 +885,13 @@ public final class CreatureController extends EntityController implements ICreat
         // See if we have some available work
         if (isWorker()) {
             taskManager.addToUnemployedWorkerQueue(this, workResult);
+            return;
+        }
+
+        // DKII sends a creature that has stood guard back to guard duty before it picks from its jobs. Guard duty is the
+        // only job it returns to like that (0x4778E0 tries the job 0x462850 has set)
+        if (entityData.getComponent(entityId, GuardedRoom.class) != null && taskManager.assignTask(this, Creature.JobType.GUARD)) {
+            workResult.accept(true);
             return;
         }
 
@@ -998,6 +1095,22 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean isStopped() {
         return entityData.getComponent(entityId, Navigation.class) == null;
+    }
+
+    @Override
+    public void walkToHeartToDie() {
+        EntityController.setDamage(entityData, entityId, 1);
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
+        if (keeper == null || keeper.getDungeonHeartLocation() == null) {
+            return;
+        }
+
+        Point deathbed = new Point(keeper.getDungeonHeartLocation().x + 1, keeper.getDungeonHeartLocation().y + 1);
+        if (deathbed.equals(getCreatureCoordinates())) {
+            EntityController.setDamage(entityData, entityId, 50);
+        } else if (isStopped()) {
+            createNavigation(getCreatureCoordinates(), deathbed, null);
+        }
     }
 
     @Override
@@ -3428,15 +3541,15 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public void escapePrison() {
+    public boolean escapePrison() {
         if (entityData.getComponent(entityId, PrisonEscape.class) == null) {
-            return;
+            return false;
         }
 
         // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0)
         Point tile = getCreatureCoordinates();
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
-            return;
+            return false;
         }
         Point door = prison.getDoor();
         if (door == null || tile.equals(door)) {
@@ -3446,6 +3559,7 @@ public final class CreatureController extends EntityController implements ICreat
             Point belowDoor = new Point(door.x, door.y + 1);
             createNavigation(tile, tile.equals(belowDoor) ? door : belowDoor, null);
         }
+        return true;
     }
 
     private boolean isFleeing(EntityId entity) {
@@ -3908,6 +4022,14 @@ public final class CreatureController extends EntityController implements ICreat
         if (possessed == null) {
             return;
         }
+
+        // A frozen creature takes no attack input, what was pending is dropped too
+        if (entityData.getComponent(entityId, Frozen.class) != null) {
+            if (possessed.isAttackPending()) {
+                entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, false, Double.NaN));
+            }
+            return;
+        }
         if (attacking) {
             entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, true, gameTimer.getGameTime()));
         } else if (possessed.isAttackPending()) {
@@ -3928,6 +4050,11 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Position position = entityData.getComponent(entityId, Position.class);
         if (meleeAttack == null || position == null) {
+            return;
+        }
+
+        // A frozen creature can neither hit nor dig, and the recharge timestamp is left as it was
+        if (entityData.getComponent(entityId, Frozen.class) != null) {
             return;
         }
 

@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
@@ -57,6 +58,7 @@ import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.TransferredCreature;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -64,6 +66,7 @@ import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
@@ -267,6 +270,28 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public int addGold(short playerId, int sum) {
         return addGold(playerId, null, sum);
+    }
+
+    /**
+     * A keeper gives mana to another keeper, never more than the giver has
+     * (DKII.EXE 0x5141B0)
+     *
+     * @param giverId the keeper giving the mana
+     * @param receiverId the keeper receiving the mana
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    @Override
+    public int giveMana(short giverId, short receiverId, int requested) {
+        IPlayerController receiver = playerControllers.get(receiverId);
+        if (receiverId == giverId || receiver == null || receiver.getManaControl() == null) {
+            return 0;
+        }
+        PlayerManaControl giver = playerControllers.get(giverId).getManaControl();
+        int amount = Math.max(0, Math.min(requested, giver.getMana()));
+        giver.addMana(-amount);
+        receiver.getManaControl().addMana(amount);
+        return amount;
     }
 
     /**
@@ -1541,6 +1566,22 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                     if (owner != null && owner.ownerId != playerId && health != null) {
                         gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
                         creaturesController.createController(dropOnEntity).setDamage(health.health);
+                    }
+                    entityData.removeEntity(entity);
+                } else if (dropOnCreature != null && objectComponent != null
+                        && objectComponent.objectId == ObjectsController.OBJECT_SPECIAL_TRANSFER_CREATURE_ID) {
+
+                    // Like in DK II (0x4A3FC0), in single player the special takes one of the user's own creatures
+                    // off the map and keeps its kind and level (0x560820, 0x5608B0) for the next level
+                    Owner owner = entityData.getComponent(dropOnEntity, Owner.class);
+                    CreatureExperience experience = entityData.getComponent(dropOnEntity, CreatureExperience.class);
+                    if (owner != null && owner.ownerId == playerId && experience != null
+                            && players.values().stream().filter(keeper -> !keeper.isAi()).count() == 1) {
+                        gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
+                        entityData.setComponent(entityData.createEntity(),
+                                new TransferredCreature(playerId, dropOnCreature.creatureId, experience.level));
+                        creaturesController.createController(dropOnEntity).removePossession();
+                        entityData.removeEntity(dropOnEntity);
                     }
                     entityData.removeEntity(entity);
                 } else {

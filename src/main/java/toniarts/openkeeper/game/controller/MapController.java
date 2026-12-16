@@ -216,7 +216,7 @@ public final class MapController extends Container implements IMapController {
 
         // Create a controller for it, a loaded game has the room already
         EntityId entityId = saveGame != null && mapTile.getRoomId() != null ? mapTile.getRoomId() : entityData.createEntity();
-        IRoomController roomController = RoomControllerFactory.constructRoom(entityId, entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer);
+        IRoomController roomController = RoomControllerFactory.constructRoom(entityId, entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, entityPositionLookup);
         if (saveGame != null) {
             saveGame.restoreRoom(roomController);
         } else {
