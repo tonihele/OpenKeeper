@@ -60,6 +60,10 @@ public final class PlayerCamera {
     private float toHeight;
     private float fromFocusHeight;
     private float toFocusHeight;
+    // The zoom to come back to, set when leaving the normal view
+    private Float savedHeight;
+    private static final float ZOOM_IN_RATIO = 242f / 256f;
+    private static final float ZOOM_OUT_RATIO = 270f / 256f;
 
     public PlayerCamera(Camera cam, Thing.Camera presets) {
         this.cam = cam;
@@ -109,6 +113,15 @@ public final class PlayerCamera {
         transitionDuration = seconds;
         transitioning = true;
         update(0f);
+    }
+
+    /**
+     * Is a camera mode blend (see {@link #switchTo}) still running
+     *
+     * @return true while blending
+     */
+    public boolean isBlending() {
+        return transitioning;
     }
 
     /**
@@ -180,18 +193,45 @@ public final class PlayerCamera {
     }
 
     /**
+     * Remember the current zoom, the next {@link #initialize()} restores it
+     * (clamped to the mode's range). Call when leaving the normal view, e.g.
+     * for possession.
+     */
+    public void saveZoom() {
+        savedHeight = cam.getLocation().y;
+    }
+
+    /**
      * Load the initial camera position and direction
      */
     public final void initialize() {
+        // Coming back to a normal view, DK II (0x44ACE0) restores the zoom saved when leaving it
+        float height = savedHeight != null
+                ? FastMath.clamp(savedHeight, presets.getZoomValueMin(), presets.getZoomValueMax())
+                : presets.getZoomValue();
+        savedHeight = null;
+
         // FIXME maybe another default angles
         Quaternion q = new Quaternion().fromAngles(FastMath.PI * (0.5f - presets.getAnglePitch() / 1024f),
                 FastMath.PI * (0.75f + presets.getAngleYaw() / 1024f),
                 FastMath.PI * (0 + presets.getAngleRoll() / 1024f));
 
         cam.setRotation(q);
-        cam.setLocation(new Vector3f(0, presets.getZoomValue(), 0));
+        cam.setLocation(new Vector3f(0, height, 0));
         focusHeight = focusHeightOf(presets);
         setLens(presets.getLensValue());
+    }
+
+    /**
+     * DK II scales the zoom by a fixed ratio per step, the size of the input does
+     * not matter (DKII.EXE 0x4422B0). Zero takes the shrink branch.
+     *
+     * @param distance current distance to the look at point
+     * @param input negative zooms out, otherwise in
+     * @return how far to move towards the look at point, negative moves away
+     */
+    static float zoomStep(float distance, float input) {
+        return distance - distance * (input >= 0 ? ZOOM_IN_RATIO : ZOOM_OUT_RATIO);
     }
 
     protected void zoom(float value) {
@@ -209,6 +249,7 @@ public final class PlayerCamera {
         float minDistance = Math.max(0f, (presets.getZoomValueMin() - focusHeight) / cosTilt);
         float maxDistance = Math.max(minDistance, (presets.getZoomValueMax() - focusHeight) / cosTilt);
         float distance = getLookAt().subtract(pos).length();
+        value = zoomStep(distance, value);
         float requested = value;
         if (value > 0) {
             value = Math.min(value, distance - minDistance);
@@ -225,6 +266,9 @@ public final class PlayerCamera {
     }
 
     protected void move(float dx, float dz) {
+        if (dx == 0 && dz == 0) {
+            return;
+        }
 
         // Moving is strafing over the map plane
         Vector3f vel = cam.getLeft();

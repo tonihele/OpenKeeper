@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Invulnerable;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
@@ -38,6 +39,7 @@ import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.ShotViewState;
+import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -72,6 +74,7 @@ import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CHICKEN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_CREATURE;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_OBJECT;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.CREATE_SINGLE_CREATURE;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.DECKEM;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.DRAIN;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FEAR;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.FREEZE;
@@ -90,6 +93,7 @@ import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.SIGHT_OF_EV
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.SUMMON_REAPER;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.TREMOR;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.TURNCOAT;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.WEB_AREA_EFFECT;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.WIND;
 
 /**
@@ -187,7 +191,13 @@ public final class ShotsController implements IShotsController {
             }
         });
         result.put(POSSESS_CREATURE, request -> creaturesController.createController(request.target()).setPossession(true));
-        result.put(MODIFY_HEALTH, request -> EntityController.setDamage(entityData, request.target(), -request.shotData1()));
+        result.put(MODIFY_HEALTH, request -> {
+
+            // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
+            if (request.target() != null && !isHornedReaper(request.target())) {
+                EntityController.setDamage(entityData, request.target(), -request.shotData1());
+            }
+        });
         // Cast Armour: the first value is how long the armour lasts, in game ticks
         result.put(MODIFY_ARMOUR, request -> entityData.setComponent(request.target(),
                 new Armour(gameTimer.getGameTime() + (double) request.shotData1() / kwdFile.getGameLevel().getTicksPerSec())));
@@ -226,7 +236,9 @@ public final class ShotsController implements IShotsController {
         // The shot is at its target at once and dies there, its death shot goes on with the same values
         result.put(INSTANTANEOUS_HIT, request -> {
             if (request.shot().getDeathShotId() != 0) {
-                createShot(request.shot().getDeathShotId(), request.shotData1(), request.shotData2(), request.playerId(), request.position(), request.target(), null);
+                Vector3f targetPosition = request.target() != null ? EntityController.getPosition(entityData, request.target()) : null;
+                createShot(request.shot().getDeathShotId(), request.shotData1(), request.shotData2(), request.playerId(),
+                        targetPosition != null ? targetPosition : request.position(), request.target(), null);
             }
         });
         // Drain: the first value is how much of the shooter's full health it takes off the target, as a percentage,
@@ -244,7 +256,9 @@ public final class ShotsController implements IShotsController {
         result.put(RAISE_DEAD, this::raiseDead);
         result.put(WIND, new WindShotProcessor(entityData, kwdFile, gameController, mapController, creaturesController));
         result.put(FREEZE, this::freeze);
+        result.put(DECKEM, this::knockDown);
         result.put(ALARM, this::raiseAlarm);
+        result.put(WEB_AREA_EFFECT, this::web);
         result.put(GAS, this::reactToGas);
         result.put(POISON_SPIT, this::poison);
 
@@ -311,9 +325,10 @@ public final class ShotsController implements IShotsController {
 
         // Creature attacks still apply their damage themselves, see CreatureController#executeAttack. Processing
         // their shots here too would hit twice (Mistress and Fairy lightning share the keeper's process type).
-        // What a creature casts on its own side is no attack and is processed here
+        // What a creature casts on its own side is no attack and is processed here, and so is a shot that only
+        // hands its values on to its death shot
         Shot shot = kwdFile.getShotById(shotTypeId);
-        if (shooter != null && shot.getCollideType() != Shot.CollideType.OWN_CREATURES) {
+        if (shooter != null && shot.getCollideType() != Shot.CollideType.OWN_CREATURES && shot.getProcessType() != INSTANTANEOUS_HIT) {
             return;
         }
 
@@ -453,6 +468,16 @@ public final class ShotsController implements IShotsController {
     }
 
     /**
+     * Is the thing a creature with the data flag OpenKeeper calls IS_HORNY,
+     * the Horned Reaper
+     */
+    private boolean isHornedReaper(EntityId thing) {
+        CreatureComponent creatureComponent = thing != null ? entityData.getComponent(thing, CreatureComponent.class) : null;
+        Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
+        return creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
+    }
+
+    /**
      * Freezes the target for shot data 1 seconds, unless it already is frozen
      * or is of a creature type that can't be frozen
      *
@@ -465,12 +490,7 @@ public final class ShotsController implements IShotsController {
         }
 
         // Like with setting off traps, the data flag OpenKeeper calls IS_HORNY makes the Horned Reaper immune
-        CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
-        if (creatureComponent == null) {
-            return;
-        }
-        Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
-        if (creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+        if (entityData.getComponent(target, CreatureComponent.class) == null || isHornedReaper(target)) {
             return;
         }
 
@@ -495,6 +515,27 @@ public final class ShotsController implements IShotsController {
     }
 
     /**
+     * The Reaper Fireball knocks the creature it hits off its feet, on top of
+     * its damage. Not a creature that is out cold already, nor a Horned Reaper
+     * (0x4AF610)
+     *
+     * @param request the shot
+     */
+    private void knockDown(ShotRequest request) {
+        EntityId target = request.target();
+        CreatureComponent creatureComponent = target != null ? entityData.getComponent(target, CreatureComponent.class) : null;
+        if (creatureComponent == null) {
+            return;
+        }
+        Creature creature = kwdFile.getCreature(creatureComponent.creatureId);
+        if (creature != null && creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
+            return;
+        }
+
+        creaturesController.createController(target).knockDown();
+    }
+
+    /**
      * Raises an alarm for the player where the shot was fired and tells the
      * player of it, unless the player's last alarm still lasts
      *
@@ -509,6 +550,50 @@ public final class ShotsController implements IShotsController {
         entityData.setComponents(alarm, new Alarm(), new Owner(request.playerId(), request.playerId()),
                 new Position(0, new Vector3f(request.position())), new Decay(gameTimer.getGameTime(), ALARM_DURATION));
         gameEventService.emitToPlayer(GameEventType.ALARM_RAISED, request.playerId());
+    }
+
+    /**
+     * The Maiden's web (0x4B0050). Every creature closer than shot data 2
+     * tiles to where the web lands is caught, whoever owns it, only the
+     * shooter is left out. A creature caught walks at a quarter of its own
+     * speed for shot data 1 seconds, unless its speed is already changed
+     * (0x48CAD0).<br>
+     * The web asks 0x48CAD0 for 90 % less speed, which is below the quarter
+     * that 0x48CAD0 keeps at least. DK II 1.7 does that sum unsigned and ends
+     * up at the speed cap instead, we follow the intent.
+     *
+     * @param request the shot
+     */
+    private void web(ShotRequest request) {
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        Vector3f origin = request.position();
+        Point tile = WorldUtils.vectorToPoint(origin);
+        int radius = request.shotData2();
+        for (int x = Math.max(0, tile.x - radius); x <= Math.min(mapController.getMapData().getWidth() - 1, tile.x + radius); x++) {
+            for (int y = Math.max(0, tile.y - radius); y <= Math.min(mapController.getMapData().getHeight() - 1, tile.y + radius); y++) {
+                for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+                    CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+                    if (entityId.equals(request.shooter()) || mobile == null || creatureComponent == null
+                            || entityData.getComponent(entityId, SpeedChange.class) != null) {
+                        continue;
+                    }
+
+                    // One picked up this tick is still in the lookup, but not on the map
+                    Vector3f position = EntityController.getPosition(entityData, entityId);
+                    if (position == null) {
+                        continue;
+                    }
+                    float dx = position.x - origin.x;
+                    float dz = position.z - origin.z;
+                    if (dx * dx + dz * dz < radius * radius) {
+                        entityData.setComponents(entityId,
+                                new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, creatureComponent.speed / 4),
+                                new SpeedChange(gameTimer.getGameTime() + request.shotData1()));
+                    }
+                }
+            }
+        }
     }
 
     private void notifyShotHit(Shot shot, EntityId target) {
@@ -574,6 +659,14 @@ public final class ShotsController implements IShotsController {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
         Shot shot = kwdFile.getShotById(flight.shotId);
 
+        // DK II requests the corpse impact from the shot's bank at the body it hits (0x4AC002).
+        if (shot.getProcessType() == RAISE_DEAD && entityData.getComponent(thing, Death.class) != null) {
+            Vector3f impactPosition = EntityController.getPosition(entityData, thing);
+            if (impactPosition != null) {
+                gameEventService.emit(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT, shot.getShotId(), impactPosition);
+            }
+        }
+
         // The shot's data 1 is its damage. An invulnerable creature takes none
         // and isn't set alight either (0x4AC420)
         if (shot.getDamageType() == Shot.DamageType.HIT_THING && flight.shotData1 > 0
@@ -581,7 +674,10 @@ public final class ShotsController implements IShotsController {
             if (shot.getAttackCategory() == Shot.AttackCategory.FIRE) {
                 setAlight(thing);
             }
-            EntityController.setDamage(entityData, thing, flight.shotData1);
+            int damage = damageTaken(thing, shot, flight);
+            if (damage > 0) {
+                EntityController.setDamage(entityData, thing, damage);
+            }
         }
 
         // Only a shot made to does its process on a hit. An instant shot's process is its move onto its target, on
@@ -590,6 +686,32 @@ public final class ShotsController implements IShotsController {
             process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
                     EntityController.getPosition(entityData, shotEntity), thing, flight.shooter));
         }
+    }
+
+    /**
+     * What the thing takes of the shot's damage (0x4AC420). The Boulder takes a
+     * quarter of it from fire and lightning, nothing from the rest, whoever
+     * owns it. Other objects and doors of the shooter's own keeper take none.
+     * Traps and creatures take it all.
+     *
+     * @param thing the thing the shot hit
+     * @param shot the shot
+     * @param flight the shot's flight
+     * @return the damage
+     */
+    private int damageTaken(EntityId thing, Shot shot, ShotFlight flight) {
+        Owner owner = entityData.getComponent(thing, Owner.class);
+        boolean own = owner != null && owner.ownerId == flight.ownerId;
+        ObjectComponent object = entityData.getComponent(thing, ObjectComponent.class);
+        if (object != null) {
+            if ("Boulder".equals(kwdFile.getObject(object.objectId).getName())) {
+                Shot.AttackCategory category = shot.getAttackCategory();
+                return category == Shot.AttackCategory.FIRE || category == Shot.AttackCategory.LIGHTNING
+                        ? flight.shotData1 / 4 : 0;
+            }
+            return own ? 0 : flight.shotData1;
+        }
+        return own && entityData.getComponent(thing, DoorComponent.class) != null ? 0 : flight.shotData1;
     }
 
     @Override
@@ -603,18 +725,43 @@ public final class ShotsController implements IShotsController {
     @Override
     public void createChildShot(EntityId shotEntity, short shotTypeId, Vector3f position) {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot childShot = kwdFile.getShotById(shotTypeId);
+
+        // A shot that only does its process at its end, like the Create Creature the Skeleton Army leaves, has it
+        // where it is left. Nothing processes a flying shot's end yet
+        if (childShot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_END)) {
+            process(new ShotRequest(childShot, flight.shotData1, flight.shotData2, flight.ownerId, new Vector3f(position),
+                    flight.target));
+            return;
+        }
 
         // The new shot keeps the old one's values and target, not its own (0x4AB180)
         addShot(new ShotFlight(shotTypeId, flight.ownerId, flight.shooter, flight.target, flight.shotData1, flight.shotData2,
-                new Vector3f(), new Vector3f(position), 0, kwdFile.getShotById(shotTypeId).getHealth()));
+                new Vector3f(), new Vector3f(position), 0, childShot.getHealth()));
     }
 
     @Override
     public void fly(EntityId shotEntity) {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot shot = kwdFile.getShotById(flight.shotId);
 
-        process(new ShotRequest(kwdFile.getShotById(flight.shotId), flight.shotData1, flight.shotData2, flight.ownerId,
+        // An instant shot's turn is its move onto its target, the shot system makes it. Its death shot is left once,
+        // where the shot dies, not here by its shooter with no target (0x4AFCB0, 0x4AB180)
+        if (shot.getProcessType() == INSTANTANEOUS_HIT) {
+            return;
+        }
+
+        process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId,
                 EntityController.getPosition(entityData, shotEntity), null, flight.shooter));
+    }
+
+    @Override
+    public void processAt(EntityId shotEntity, Shot.ShotProcessFlag moment, Vector3f position) {
+        ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot shot = kwdFile.getShotById(flight.shotId);
+        if (shot.getShotProcessFlags().contains(moment)) {
+            process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null, flight.shooter));
+        }
     }
 
     /**
