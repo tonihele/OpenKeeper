@@ -51,6 +51,9 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.TimeUnit;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -173,7 +176,8 @@ public class HdTextures {
             switch (options.getOrDefault("command", "")) {
                 case "setup" -> System.out.println("Real-ESRGAN: " + setup(toolsDir)
                         + "\nNext: ./gradlew hdTextures --args=\"upscale --test-batch\"");
-                case "upscale" -> upscale(options, toolsDir, dest);
+                case "upscale" -> upscale(options, toolsDir, dest, (done, total) -> {
+                });
                 case "clean" -> System.out.println("Removed " + clean(dest) + " HD textures from " + dest);
                 default -> throw new IllegalArgumentException("Usage: hdTextures setup|upscale|clean [options], see "
                         + HdTextures.class.getName());
@@ -195,13 +199,15 @@ public class HdTextures {
      * @param source the converted textures
      * @param dest where the HD textures go
      * @param toolsDir where Real-ESRGAN is downloaded to
+     * @param progress told how many steps are done out of the total, as the
+     * textures are upscaled and then written
      * @return whether the HD textures are there now
      */
-    public static boolean convert(boolean on, Path source, Path dest, Path toolsDir) {
+    public static boolean convert(boolean on, Path source, Path dest, Path toolsDir, BiConsumer<Integer, Integer> progress) {
         try {
             if (on) {
                 setup(toolsDir);
-                upscale(Map.of("--source", source.toString(), "--3d", ""), toolsDir, dest);
+                upscale(Map.of("--source", source.toString(), "--3d", ""), toolsDir, dest, progress);
                 return true;
             }
         } catch (IOException | RuntimeException e) {
@@ -296,7 +302,7 @@ public class HdTextures {
     }
 
     // --- Upscaling ------------------------------------------------------------------------------
-    private static void upscale(Map<String, String> options, Path toolsDir, Path dest) throws IOException, InterruptedException {
+    static void upscale(Map<String, String> options, Path toolsDir, Path dest, BiConsumer<Integer, Integer> progress) throws IOException, InterruptedException {
         Path executable = findExecutable(toolsDir);
         if (executable == null) {
             throw new IllegalStateException("Real-ESRGAN is not installed. Run: ./gradlew hdTextures --args=\"setup\"");
@@ -331,6 +337,11 @@ public class HdTextures {
             return;
         }
         excludeFromGit(dest);
+
+        // A texture is a step when Real-ESRGAN has upscaled it, if it needs that, and another when it is written
+        int upscaled = (int) todo.stream().filter(rel -> weights.get(rel) > 0).count();
+        int total = upscaled + todo.size();
+        progress.accept(0, total);
         Thread saveOnExit = new Thread(() -> saveManifest(dest, manifest));
         Runtime.getRuntime().addShutdownHook(saveOnExit);
 
@@ -355,12 +366,13 @@ public class HdTextures {
             try (Stream<Path> inputs = Files.list(workIn)) {
                 if (inputs.findAny().isPresent()) {
                     System.out.println("Upscaling with " + model);
-                    runRealEsrgan(executable, workIn, workOut, model, options);
+                    runRealEsrgan(executable, workIn, workOut, model, options, done -> progress.accept(done, total));
                 }
             }
 
             System.out.println("Writing");
             for (int i = 0; i < todo.size(); i++) {
+                progress.accept(upscaled + i, total);
                 String rel = todo.get(i);
                 double weight = weights.get(rel);
                 try {
@@ -386,6 +398,7 @@ public class HdTextures {
                 }
                 manifest.setProperty(rel, record(source.resolve(rel), weight, settings));
             }
+            progress.accept(total, total);
         } finally {
 
             // Saved now too, for when the game cleans up after a failure before it exits
@@ -404,17 +417,26 @@ public class HdTextures {
         }
     }
 
-    private static void runRealEsrgan(Path executable, Path in, Path out, String model, Map<String, String> options)
-            throws IOException, InterruptedException {
+    private static void runRealEsrgan(Path executable, Path in, Path out, String model, Map<String, String> options,
+            IntConsumer upscaled) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(executable.toString(), "-i", in.toString(), "-o", out.toString(),
                 "-n", model, "-s", String.valueOf(SCALE), "-f", "png", "-m", executable.resolveSibling("models").toString(),
                 "-t", options.getOrDefault("--tile", "0")));
         if (options.containsKey("--gpu")) {
             command.addAll(List.of("-g", options.get("--gpu")));
         }
-        Process process = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-        String errors = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
-        int exitCode = process.waitFor();
+        Path errorLog = out.resolveSibling("errors.txt");
+        Process process = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(errorLog.toFile()).start();
+
+        // It writes one colour file per texture, so those are the textures done
+        while (!process.waitFor(1, TimeUnit.SECONDS)) {
+            try (Stream<Path> files = Files.list(out)) {
+                upscaled.accept((int) files.filter(file -> file.getFileName().toString().endsWith("_c.png")).count());
+            }
+        }
+        String errors = Files.readString(errorLog, StandardCharsets.UTF_8);
+        int exitCode = process.exitValue();
         if (exitCode != 0) {
             throw new IllegalStateException("Real-ESRGAN failed (" + exitCode + "):\n"
                     + errors.substring(Math.max(0, errors.length() - 2000)));
