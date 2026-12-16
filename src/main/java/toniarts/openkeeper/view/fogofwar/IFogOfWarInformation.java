@@ -70,6 +70,15 @@ public interface IFogOfWarInformation {
     boolean isExplored(Point p);
 
     /**
+     * Should this tile receive normal lighting? Includes temporary Sight of
+     * Evil coverage without granting permanent exploration or interaction.
+     * Perception alone still uses the claim-scan lighting rules.
+     */
+    default boolean isLightingRevealed(Point p) {
+        return isExplored(p);
+    }
+
+    /**
      * Has a creature of the viewer been within perception range of this
      * tile at some point? Sticky, never cleared during play.
      */

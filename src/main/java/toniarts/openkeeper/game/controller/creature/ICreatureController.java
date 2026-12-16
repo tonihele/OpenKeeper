@@ -107,6 +107,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean dropGoldToTreasury();
 
+    /**
+     * A worker walking to its work claims the floor that digging has left when
+     * it is on such a tile, as in the original (DKII.EXE 0x464170)
+     *
+     * @return true if the worker now claims the tile it is on
+     */
+    public boolean claimDugFloorOnTheWay();
+
     public boolean isStopped();
 
     public void navigateToAssignedTask();
@@ -114,6 +122,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isAtAssignedTaskTarget();
 
     public void dropGold();
+
+    /**
+     * Takes the creature off the map for good, as the level script action
+     * Remove From Map does (DKII.EXE 0x49AC80, type 0x23). The creature is
+     * neither killed nor does it drop its gold, it just ceases to exist.
+     */
+    public void removeFromMap();
 
     public boolean isWorkNavigationRequired();
 
@@ -135,6 +150,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return has a ranged attack ready
      */
     public boolean hasRangedAttackReady();
+
+    /**
+     * Has the creature landed its blow on the Training Dummy, and so should
+     * pick a new spot
+     *
+     * @return true if the blow has landed
+     */
+    public boolean hasTrainingBlowLanded();
 
     /**
      * Casts the first attacking spell that is ready at the target, without
@@ -546,6 +569,29 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isRecuperating();
 
     /**
+     * Asked when the creature picks what to do next: a hero with the party
+     * flag FREE_FRIENDS_ON_JAIL_BREAK that stands in the Prison of an enemy,
+     * with friends held inside, goes for the jail break
+     *
+     * @return {@code true} if the creature started a jail break
+     */
+    public boolean startJailBreak();
+
+    /**
+     * The jail break of a hero: walks to the door of the enemy Prison it
+     * stands in and, once there, sends the imprisoned friends inside on
+     * their way out
+     */
+    public void freePrisoners();
+
+    /**
+     * The way out of a prisoner in a jail break, for a prisoner that was let
+     * out: walks to the tile of the cage below the door of the Prison, then
+     * onto the door, and is free once it stands on it
+     */
+    public void escapePrison();
+
+    /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.
      * Creatures immune to the spell stay as they are
      *
@@ -566,6 +612,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @param possessed should the creature be posessed or AI driven
      */
     public void setPossession(boolean possessed);
+
+    /**
+     * Selects the current AI movement speed from the creature runtime attributes.
+     * The current path and traversal capabilities are preserved. This is not a
+     * permanent override of subsequent movement commands or possessed input.
+     *
+     * @param running true for running, false for walking
+     */
+    void setMovementSpeed(boolean running);
 
     /**
      * Sets the movement intent for a possessed creature, as steered by its keeper
