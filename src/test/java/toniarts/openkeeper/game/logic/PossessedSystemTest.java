@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
@@ -115,6 +116,61 @@ class PossessedSystemTest {
 
         assertEquals(1, swings);
         assertTrue(entityData.getComponent(creature, Possessed.class).attackHeld);
+    }
+
+    @Test
+    void frozenCreatureDoesNotSwingAndItsHeldInputIsDropped() {
+        EntityId creature = possessed(true, 1);
+        entityData.setComponent(creature, new Frozen(0, 5));
+
+        system(() -> { }).processTick(0.1f);
+
+        assertEquals(0, swings);
+        assertFalse(entityData.getComponent(creature, Possessed.class).isAttackPending());
+    }
+
+    @Test
+    void frozenCreatureQuickClickDoesNotSwingAfterThaw() {
+        EntityId creature = possessed(false, 1);
+        entityData.setComponent(creature, new Frozen(0, 5));
+        PossessedSystem system = system(() -> { });
+
+        system.processTick(0.1f);
+        entityData.removeComponent(creature, Frozen.class);
+        system.processTick(0.1f);
+        system.processTick(0.1f);
+
+        assertEquals(0, swings);
+    }
+
+    @Test
+    void heldButtonDuringFreezeNeedsANewPressAfterThaw() {
+        EntityId creature = possessed(true, 1);
+        entityData.setComponent(creature, new Frozen(0, 5));
+        PossessedSystem system = system(() -> { });
+        system.processTick(0.1f);
+        entityData.removeComponent(creature, Frozen.class);
+
+        system.processTick(0.1f);
+        assertEquals(0, swings);
+
+        entityData.setComponent(creature, new Possessed(0, 0, true, 2));
+        system.processTick(0.1f);
+        assertEquals(1, swings);
+    }
+
+    @Test
+    void attackPressedBeforeFreezingDoesNotSwingFrozenButNormalAfterThawWithNewPress() {
+        EntityId creature = possessed(false, 1);
+        PossessedSystem system = system(() -> { });
+        entityData.setComponent(creature, new Frozen(0, 5));
+        system.processTick(0.1f);
+        entityData.removeComponent(creature, Frozen.class);
+        entityData.setComponent(creature, new Possessed(0, 0, false, 3));
+
+        system.processTick(0.1f);
+
+        assertEquals(1, swings);
     }
 
     @Test

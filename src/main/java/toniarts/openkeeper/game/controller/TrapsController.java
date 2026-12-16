@@ -159,6 +159,11 @@ public final class TrapsController implements ITrapsController, MapListener {
     }
 
     @Override
+    public EntityId addTrap(short trapId, Point tile, short ownerId) {
+        return loadTrap(tile.x, tile.y, trapId, ownerId, false);
+    }
+
+    @Override
     public EntityId addTrapBlueprint(short trapId, Point tile, short ownerId) {
         return loadTrap(tile.x, tile.y, trapId, ownerId, true);
     }
