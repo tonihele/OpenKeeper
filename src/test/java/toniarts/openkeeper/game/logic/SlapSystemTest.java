@@ -99,6 +99,19 @@ class SlapSystemTest {
     }
 
     @Test
+    void theBigWinnerLosesNoGoldWhenItsDropDoesNotSplitEvenly() {
+        EntityId bigWinner = creature(KEEPER, 2000);
+        entityData.setComponent(bigWinner, new CasinoBigWinner(200, 4004, 0));
+
+        slap(bigWinner);
+
+        // A quarter of 4004 is 1001, in two piles
+        assertEquals(999, entityData.getComponent(bigWinner, Gold.class).gold);
+        assertEquals(2, goldPiles.size());
+        assertEquals(1001, goldPiles.get(0)[2] + goldPiles.get(1)[2]);
+    }
+
+    @Test
     void slappingTheBigWinnerAgainAngersAllOfTheKeepersCreatures() {
         EntityId bigWinner = creature(KEEPER, 100);
         entityData.setComponent(bigWinner, new CasinoBigWinner(200, 1000, 1));
