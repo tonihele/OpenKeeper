@@ -76,10 +76,10 @@ import javax.imageio.ImageIO;
  * ./gradlew hdTextures --args="clean"
  * </pre>
  * {@code setup} downloads Real-ESRGAN to {@code ~/.OpenKeeper/hd-textures}.
- * {@code upscale} does every texture, {@code --test-batch} only the terrain,
- * walls and floors and {@code --gui-test-batch} the HUD's windows, tabs and room
- * icons, {@code --3d} all but the interface (what the asset conversion's
- * optional step does, see {@link #convert}); up to date ones are skipped
+ * {@code upscale} does every texture (what the asset conversion's optional step
+ * does, see {@link #convert}), {@code --test-batch} only the terrain, walls and
+ * floors, {@code --gui-test-batch} the HUD's windows, tabs and room icons and
+ * {@code --3d} all but the interface; up to date ones are skipped
  * ({@code --force} redoes them).
  * {@code --small} writes smaller PNGs (about 40% less disk, about 4 times
  * longer to write). Other options: {@code --model}, {@code --tile}, {@code --gpu} ({@code -1} for the
@@ -190,7 +190,7 @@ public class HdTextures {
 
     /**
      * The optional HD textures step of the asset conversion. Switched on, it
-     * downloads Real-ESRGAN if needed and upscales the 3D textures; switched
+     * downloads Real-ESRGAN if needed and upscales every texture; switched
      * off, it deletes the HD textures it made. It never fails the conversion:
      * without a Vulkan GPU or the network it logs why, deletes what it made and
      * the game uses the converted textures.
@@ -207,7 +207,7 @@ public class HdTextures {
         try {
             if (on) {
                 setup(toolsDir);
-                upscale(Map.of("--source", source.toString(), "--3d", ""), toolsDir, dest, progress);
+                upscale(Map.of("--source", source.toString()), toolsDir, dest, progress);
                 return true;
             }
         } catch (IOException | RuntimeException e) {
