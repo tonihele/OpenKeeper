@@ -26,6 +26,10 @@ public enum GameEventType {
     CREATURE_LEVEL_UP,
     CREATURE_LAND,
     /**
+     * A new creature appeared, only its keeper gets this. The Horned Reaper's goes to everyone.
+     */
+    CREATURE_ARRIVED,
+    /**
      * A creature turned on its keeper, only that keeper gets this
      */
     CREATURE_REBELLED,
@@ -53,6 +57,18 @@ public enum GameEventType {
      */
     CREATURE_SULK,
     /**
+     * A worker armed a trap with the crate it brought
+     */
+    CREATURE_ARM_TRAP,
+    /**
+     * A worker built a door with the crate it brought
+     */
+    CREATURE_BUILD_DOOR,
+    /**
+     * A creature put gold in a Treasury or its Dungeon Heart
+     */
+    CREATURE_STORE_GOLD,
+    /**
      * The subject is the attacker's creature type, the target is the victim
      */
     MELEE_HIT,
@@ -72,13 +88,17 @@ public enum GameEventType {
 
     // Shots and spells
     /**
-     * The subject is a shot type or a keeper spell
+     * The subject is a shot type, keeper spell or creature spell
      */
     SHOT_LAUNCH,
     /**
      * The subject is the shot type, the target is the victim
      */
     SHOT_HIT,
+    /**
+     * A trap or a Magic Door fired its shot, the subject is the trap type
+     */
+    TRAP_FIRED,
     IMPS_CREATED,
     /**
      * A Call to Arms banner calls its creatures, the entity is the banner
@@ -94,6 +114,23 @@ public enum GameEventType {
      * keeper gets this
      */
     ALARM_RAISED,
+    /**
+     * The keeper tried to place a trap or a door without the gold for it, only
+     * that keeper gets this
+     */
+    NOT_ENOUGH_GOLD,
+
+    // The Workshop
+    /**
+     * A trap or a door was made, the subject is the trap or door type, at its
+     * crate
+     */
+    WORKSHOP_ITEM_MADE,
+    /**
+     * A trap or a door was made, only the Workshop's keeper gets this. The
+     * subject is the object type of its crate
+     */
+    WORKSHOP_ITEM_MADE_MESSAGE,
 
     // The Torture Chamber
     /**
@@ -175,5 +212,20 @@ public enum GameEventType {
     DUNGEON_HEART_OPENING,
     
     /** A chicken was killed by health depletion; the subject is its object type. */
-    CHICKEN_KILLED
+    CHICKEN_KILLED,
+
+    /** A trap was destroyed by health depletion; the subject is its trap type. */
+    TRAP_DESTROYED,
+
+    /** A possessed worker tried to dig solid rock that cannot be mined. */
+    POSSESSED_DIG_BLOCKED,
+
+    /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
+    PORTAL_UNIQUE_ARRIVED,
+
+    /** A worker reacted to gas at its position. */
+    CREATURE_REACTED_TO_GAS,
+
+    /** A Raise Dead shot hit a corpse, the subject is the shot type. */
+    RAISE_DEAD_HIT
 }

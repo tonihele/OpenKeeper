@@ -64,7 +64,7 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
     public enum ConvertProcess {
 
         TEXTURES(7, new ConvertProcess[]{}),
-        MODELS(15, new ConvertProcess[]{TEXTURES}),
+        MODELS(20, new ConvertProcess[]{TEXTURES}),
         MOUSE_CURSORS(4, new ConvertProcess[]{}),
         MUSIC_AND_SOUNDS(4, new ConvertProcess[]{}),
         INTERFACE_TEXTS(3, new ConvertProcess[]{}),
@@ -72,7 +72,7 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
         HI_SCORES(2, new ConvertProcess[]{}),
         FONTS(5, new ConvertProcess[]{}),
         MAP_THUMBNAILS(3, new ConvertProcess[]{TEXTURES}),
-        HD_TEXTURES(1, new ConvertProcess[]{TEXTURES});
+        HD_TEXTURES(2, new ConvertProcess[]{TEXTURES});
 
         private ConvertProcess(int version, ConvertProcess[] dependencies) {
             this.version = version;
@@ -211,7 +211,7 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
 
         // Create task manager for taking care of the conversion workflow
         ConversionTaskManager conversionTaskManager = new ConversionTaskManager();
-        AppSettings settings = Main.getSettings();
+        AppSettings settings = Main.getApplicationSettings();
         for (ConvertProcess conversion : ConvertProcess.values()) {
             conversionTaskManager.addTask(conversion,
                     () -> {
@@ -282,10 +282,11 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
                     @Override
                     protected void internalExecuteTask() {
                         updateStatus(0, 1);
-                        AppSettings settings = Main.getSettings();
+                        AppSettings settings = Main.getApplicationSettings();
                         Path converted = Paths.get(destination);
                         boolean on = HdTextures.convert(settings.getBoolean(HD_TEXTURES_SETTING), converted.resolve(TEXTURES_FOLDER),
-                                converted.resolveSibling(TEXTURES_FOLDER), HdTextures.TOOLS_DIR);
+                                converted.resolveSibling(TEXTURES_FOLDER), HdTextures.TOOLS_DIR,
+                                this::updateStatus);
                         synchronized (AssetsConverter.class) {
 
                             // Switched off if they couldn't be made, so the menu shows it

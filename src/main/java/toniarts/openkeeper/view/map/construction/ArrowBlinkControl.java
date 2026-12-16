@@ -25,8 +25,8 @@ import com.jme3.scene.Geometry;
 import com.jme3.scene.SceneGraphVisitor;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
-import java.util.logging.Level;
-import java.util.logging.Logger;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 
 /**
  * Makes an arrow model blink red. Oscillates the material Ambient color
@@ -37,7 +37,7 @@ import java.util.logging.Logger;
  */
 public class ArrowBlinkControl extends AbstractControl {
 
-    private static final Logger logger = Logger.getLogger(ArrowBlinkControl.class.getName());
+    private static final Logger logger = System.getLogger(ArrowBlinkControl.class.getName());
     private static final ColorRGBA RED = new ColorRGBA(1f, 0f, 0f, 1f);
     private static final float BLINK_SPEED = 1.5f;
 
