@@ -238,6 +238,11 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void giveMana(short receiverId, int amount) {
+        getDelegate().giveMana(receiverId, amount);
+    }
+
+    @Override
     public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
         getDelegate().setPossessedMovement(direction, rotation, speedMode);
     }
@@ -380,9 +385,9 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
-        public void onEffect(int effectId, Vector3f position, float yaw) {
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
             for (GameSessionListener listener : listeners.getArray()) {
-                listener.onEffect(effectId, position, yaw);
+                listener.onEffect(effectId, entity, controlPointId, position, yaw);
             }
         }
 
@@ -439,6 +444,13 @@ public final class GameClientService extends AbstractClientService
         public void onZoomViewToPoint(Vector3f point) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onZoomViewToPoint(point);
+            }
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onManaGiven(giverId, receiverId, amount);
             }
         }
 
