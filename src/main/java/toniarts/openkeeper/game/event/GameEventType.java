@@ -26,6 +26,10 @@ public enum GameEventType {
     CREATURE_LEVEL_UP,
     CREATURE_LAND,
     /**
+     * A new creature appeared, only its keeper gets this. The Horned Reaper's goes to everyone.
+     */
+    CREATURE_ARRIVED,
+    /**
      * A creature turned on its keeper, only that keeper gets this
      */
     CREATURE_REBELLED,
@@ -224,5 +228,8 @@ public enum GameEventType {
     PORTAL_UNIQUE_ARRIVED,
 
     /** A worker reacted to gas at its position. */
-    CREATURE_REACTED_TO_GAS
+    CREATURE_REACTED_TO_GAS,
+
+    /** A Raise Dead shot hit a corpse, the subject is the shot type. */
+    RAISE_DEAD_HIT
 }
