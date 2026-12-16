@@ -99,6 +99,9 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
             changeAction(Action.MELEE);
             app.getInputManager().addRawInputListener(inputListener);
 
+            // Remember the zoom to come back to when leaving the possession
+            stateManager.getState(PlayerCameraState.class).getCamera().saveZoom();
+
             // Fly into the creature, then hand over to the first person camera
             Spatial spatial = getTargetSpatial();
             if (spatial == null) {
