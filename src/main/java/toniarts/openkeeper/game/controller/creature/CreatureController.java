@@ -3948,6 +3948,14 @@ public final class CreatureController extends EntityController implements ICreat
         if (possessed == null) {
             return;
         }
+
+        // A frozen creature takes no attack input, what was pending is dropped too
+        if (entityData.getComponent(entityId, Frozen.class) != null) {
+            if (possessed.isAttackPending()) {
+                entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, false, Double.NaN));
+            }
+            return;
+        }
         if (attacking) {
             entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, true, gameTimer.getGameTime()));
         } else if (possessed.isAttackPending()) {
@@ -3968,6 +3976,11 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Position position = entityData.getComponent(entityId, Position.class);
         if (meleeAttack == null || position == null) {
+            return;
+        }
+
+        // A frozen creature can neither hit nor dig, and the recharge timestamp is left as it was
+        if (entityData.getComponent(entityId, Frozen.class) != null) {
             return;
         }
 
