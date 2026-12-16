@@ -157,6 +157,19 @@ class DoorsControllerTest {
     }
 
     @Test
+    void scriptDoorIsBuiltForPlayerOnTile() {
+        Point tile = new Point(3, 4);
+
+        EntityId door = doorsController.addDoor(barricade.getDoorId(), tile, PLAYER);
+
+        assertFalse(entityData.getComponent(door, DoorComponent.class).blueprint);
+        assertFalse(entityData.getComponent(door, DoorComponent.class).locked);
+        assertEquals(PLAYER, entityData.getComponent(door, Owner.class).ownerId);
+        assertEquals(tile, WorldUtils.vectorToPoint(entityData.getComponent(door, Position.class).position));
+        assertEquals(barricade.getHealth(), entityData.getComponent(door, Health.class).health);
+    }
+
+    @Test
     void deliveredDoorIsBuilt() {
         setTile(new Point(1, 2), REINFORCED_WALL, PLAYER);
         setTile(new Point(3, 2), REINFORCED_WALL, PLAYER);
