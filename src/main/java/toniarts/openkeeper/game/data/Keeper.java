@@ -51,6 +51,7 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
     private int portalCreatureCapacity;
     private Point dungeonHeartLocation;
     private boolean possession;
+    private boolean portalsOpen = true;
     private List<ResearchableEntity> availableRooms = new ArrayList<>();
     private List<ResearchableEntity> availableSpells = new ArrayList<>();
     private List<Short> availableCreatures = new ArrayList<>();
@@ -301,6 +302,14 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
 
     public void setPossession(boolean possession) {
         this.possession = possession;
+    }
+
+    public boolean isPortalsOpen() {
+        return portalsOpen;
+    }
+
+    public void setPortalsOpen(boolean portalsOpen) {
+        this.portalsOpen = portalsOpen;
     }
 
     public List<ResearchableEntity> getAvailableRooms() {

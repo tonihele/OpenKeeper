@@ -66,6 +66,7 @@ public final class GameServerState extends AbstractAppState {
 
     private final Object loadingObject = new Object();
     private volatile boolean gameLoaded = false;
+    private volatile RuntimeException loadError;
 
     private final IKwdFile kwdFile;
     private final CampaignLevel levelObject;
@@ -211,6 +212,21 @@ public final class GameServerState extends AbstractAppState {
     }
 
     @Override
+    public void update(float tpf) {
+        RuntimeException error = loadError;
+        if (error != null) {
+
+            // Like quitting to the main menu, the old game is already gone
+            GameClientState gameClientState = stateManager.getState(GameClientState.class);
+            if (gameClientState != null) {
+                gameClientState.detach();
+            }
+            detach();
+            stateManager.getState(MainMenuState.class).showLoadError(error.getMessage() != null ? error.getMessage() : error.toString());
+        }
+    }
+
+    @Override
     public void cleanup() {
 
         // Detach
@@ -234,6 +250,21 @@ public final class GameServerState extends AbstractAppState {
 
         @Override
         public void run() {
+            try {
+                load();
+            } catch (RuntimeException ex) {
+
+                // The client is waiting on the loading screen, the render
+                // thread takes the player back to the main menu
+                logger.log(Level.ERROR, "Failed to load the game!", ex);
+                synchronized (loadingObject) {
+                    loadError = ex;
+                    loadingObject.notifyAll();
+                }
+            }
+        }
+
+        private void load() {
             // Create the central game controller
             game = saveGame != null ? new GameLoopManager(kwdFile, gameService, saveGame) : new GameLoopManager(kwdFile, gameService, players);
 
@@ -287,7 +318,7 @@ public final class GameServerState extends AbstractAppState {
             // Just make sure that the server has fully set up itself before we start the game
             if (!gameLoaded) {
                 synchronized (loadingObject) {
-                    if (!gameLoaded) {
+                    if (!gameLoaded && loadError == null) {
                         try {
                             loadingObject.wait();
                         } catch (InterruptedException ex) {
@@ -295,6 +326,9 @@ public final class GameServerState extends AbstractAppState {
                         }
                     }
                 }
+            }
+            if (!gameLoaded) {
+                return;
             }
 
             // Start the actual game

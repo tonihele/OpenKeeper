@@ -37,6 +37,8 @@ import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.OutputStreamWriter;
 import java.io.Reader;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Type;
 import java.net.URISyntaxException;
@@ -50,8 +52,11 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.BiFunction;
 import java.util.stream.Stream;
@@ -95,6 +100,7 @@ public final class SaveGame {
      */
     public static final int VERSION = 1;
 
+    private static final Logger logger = System.getLogger(SaveGame.class.getName());
     private static final String COMPONENT_PACKAGE = Position.class.getPackageName();
     private static final Map<String, Class<? extends EntityComponent>> COMPONENT_TYPES = findComponentTypes();
     private static final Type PLAYERS_TYPE = new TypeToken<List<Keeper>>() {
@@ -222,8 +228,8 @@ public final class SaveGame {
      *
      * @param file the save file
      * @return the save game
-     * @throws IOException if the file can't be read, is from a newer version
-     * or has an unknown component
+     * @throws IOException if the file can't be read, is damaged or is from a
+     * newer version
      */
     public static SaveGame read(Path file) throws IOException {
         try (Reader reader = new InputStreamReader(new GZIPInputStream(Files.newInputStream(file)), StandardCharsets.UTF_8)) {
@@ -232,18 +238,107 @@ public final class SaveGame {
             if (version > VERSION) {
                 throw new IOException("Save game version " + version + " is newer than " + VERSION + "!");
             }
+            for (; version < VERSION; version++) {
+                upgrade(json, version);
+            }
+            json.addProperty("version", VERSION);
             for (String section : SECTIONS) {
                 if (!json.has(section)) {
                     throw new IOException("Save game has no " + section + ", it was saved before games could be loaded!");
                 }
             }
-            for (String type : json.getAsJsonObject("components").keySet()) {
+
+            // A component that is gone from the game is left out, an upgrade
+            // step can rename one instead
+            JsonObject components = json.getAsJsonObject("components");
+            for (String type : List.copyOf(components.keySet())) {
                 if (!COMPONENT_TYPES.containsKey(type)) {
-                    throw new IOException("Unknown component " + type + "!");
+                    logger.log(Level.WARNING, "Save game {0} has an unknown component {1}, it is left out!", file, type);
+                    components.remove(type);
                 }
             }
 
-            return new SaveGame(json);
+            SaveGame saveGame = new SaveGame(json);
+            saveGame.validate();
+            return saveGame;
+        } catch (RuntimeException ex) {
+            throw new IOException("Save game " + file.getFileName() + " is damaged!", ex);
+        }
+    }
+
+    /**
+     * Reads every section into its types, so that a damaged save is found
+     * here, before the running game is closed, and not while the saved game is
+     * being built. The components are read when the entity data is created,
+     * which is also before the running game is closed.
+     *
+     * @throws RuntimeException if a section can't be read
+     */
+    private void validate() {
+        getLevel();
+        getCampaignLevel();
+        getGameTime();
+        json.get("nextEntityId").getAsLong();
+        for (Keeper player : getPlayers()) {
+            Objects.requireNonNull(player, "player");
+        }
+        for (Map.Entry<String, JsonElement> stats : json.getAsJsonObject("playerStats").entrySet()) {
+            Short.parseShort(stats.getKey());
+            Objects.requireNonNull(GSON.fromJson(stats.getValue(), PlayerStatsControl.class), "playerStats");
+        }
+
+        JsonObject script = json.getAsJsonObject("levelInfo");
+        JsonArray flags = script.getAsJsonArray("flags");
+        if (flags.size() > ILevelInfo.FLAG_COUNT) {
+            throw new IllegalStateException("Too many flags: " + flags.size());
+        }
+        flags.forEach(JsonElement::getAsInt);
+        JsonArray timers = script.getAsJsonArray("timers");
+        if (timers.size() > ILevelInfo.TIMER_COUNT) {
+            throw new IllegalStateException("Too many timers: " + timers.size());
+        }
+        timers.forEach(timer -> Objects.requireNonNull(GSON.fromJson(timer, GameTimer.class), "timer"));
+        if (!script.get("timeLimit").isJsonNull()) {
+            script.get("timeLimit").getAsFloat();
+        }
+        script.get("levelScore").getAsInt();
+
+        for (Map.Entry<String, JsonElement> state : json.getAsJsonObject("triggers").entrySet()) {
+            Integer.parseInt(state.getKey());
+            Objects.requireNonNull(GSON.fromJson(state.getValue(), TriggerControl.State.class), "trigger");
+        }
+
+        for (JsonElement element : json.getAsJsonArray("parties")) {
+            JsonObject savedParty = element.getAsJsonObject();
+            savedParty.get("id").getAsLong();
+            savedParty.get("partyId").getAsShort();
+            Objects.requireNonNull(GSON.fromJson(savedParty.get("type"), PartyType.class), "party type");
+            GSON.fromJson(savedParty.get("leader"), EntityId.class);
+            Objects.requireNonNull(GSON.fromJson(savedParty.getAsJsonArray("members"), ENTITY_IDS_TYPE), "party members");
+        }
+
+        for (Map.Entry<String, JsonElement> room : json.getAsJsonObject("rooms").entrySet()) {
+            Long.parseLong(room.getKey());
+            JsonObject savedRoom = room.getValue().getAsJsonObject();
+            for (String furniture : new String[]{"floorFurniture", "wallFurniture", "pillars"}) {
+                Objects.requireNonNull(GSON.fromJson(savedRoom.get(furniture), ENTITY_IDS_TYPE), furniture);
+            }
+        }
+    }
+
+    /**
+     * Upgrades a save game of an older version by one version. When the file
+     * layout changes, {@link #VERSION} goes up and a step from the old version
+     * is added here, such as renaming a field or a component.
+     *
+     * @param json the save game, changed in place
+     * @param from the version of the save game
+     * @throws IOException if the version can't be upgraded
+     */
+    private static void upgrade(JsonObject json, int from) throws IOException {
+        switch (from) {
+            default ->
+                throw new IOException("Save game version " + from + " is too old to load!");
         }
     }
 
@@ -483,17 +578,26 @@ public final class SaveGame {
 
     /**
      * Sets the trigger trees of a newly loaded level to the saved state. The
-     * trees are matched by their first trigger
+     * trees are matched by their first trigger, a tree that doesn't match
+     * starts from the beginning and is logged
      *
      * @param triggerControls the trigger controls to restore
      */
     public void restoreTriggers(Collection<TriggerControl> triggerControls) {
         JsonObject triggers = json.getAsJsonObject("triggers");
+        Set<String> unmatched = new HashSet<>(triggers.keySet());
         for (TriggerControl triggerControl : triggerControls) {
-            JsonElement state = triggers.get(Integer.toString(triggerControl.getTriggerId()));
+            String triggerId = Integer.toString(triggerControl.getTriggerId());
+            JsonElement state = triggers.get(triggerId);
             if (state != null) {
                 triggerControl.setState(GSON.fromJson(state, TriggerControl.State.class));
+                unmatched.remove(triggerId);
+            } else {
+                logger.log(Level.WARNING, "The trigger tree {0} has no saved state, it starts from the beginning!", triggerId);
             }
+        }
+        for (String triggerId : unmatched) {
+            logger.log(Level.WARNING, "The saved trigger tree {0} matches no trigger tree of the level, its state is dropped!", triggerId);
         }
     }
 

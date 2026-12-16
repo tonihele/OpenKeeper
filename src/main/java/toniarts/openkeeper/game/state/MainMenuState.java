@@ -112,6 +112,7 @@ public final class MainMenuState extends AbstractAppState {
     private int levelBriefing = SoundEngine.NO_HANDLE;
     private int levelDebriefing = SoundEngine.NO_HANDLE;
     private boolean pendingDebriefing;
+    private String pendingLoadError;
     private Camera storedCamera;
 
     /**
@@ -349,6 +350,8 @@ public final class MainMenuState extends AbstractAppState {
         rootNode.attachChild(menuNode);
 
         boolean debriefing = pendingDebriefing;
+        String loadError = pendingLoadError;
+        pendingLoadError = null;
 
         app.enqueue(() -> {
 
@@ -366,6 +369,9 @@ public final class MainMenuState extends AbstractAppState {
                 }
             } else {
                 MainMenuState.this.screen.goToScreen(MainMenuScreenController.SCREEN_START_ID);
+                if (loadError != null) {
+                    MainMenuState.this.screen.showError("${menu.145}", loadError);
+                }
             }
             return null;
         });
@@ -730,6 +736,16 @@ public final class MainMenuState extends AbstractAppState {
             SoundManager.stopSound(levelDebriefing);
         }
         levelDebriefing = SoundEngine.NO_HANDLE;
+    }
+
+    /**
+     * Goes back to the main menu after a game failed to load, and says why
+     *
+     * @param message the error
+     */
+    public void showLoadError(String message) {
+        pendingLoadError = message;
+        setEnabled(true);
     }
 
     /**
