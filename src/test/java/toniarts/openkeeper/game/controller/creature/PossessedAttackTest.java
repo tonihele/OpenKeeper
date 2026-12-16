@@ -425,7 +425,7 @@ class PossessedAttackTest {
             if (name.equals("emit")) {
                 emittedEvents.add((GameEventType) args[0]);
             } else if (name.equals("emitEffect")) {
-                triggeredEffects.put((Integer) args[0], (Vector3f) args[1]);
+                triggeredEffects.put((Integer) args[0], (Vector3f) args[args.length == 3 ? 1 : 3]);
             }
             return null;
         });
