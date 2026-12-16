@@ -30,6 +30,18 @@ import toniarts.openkeeper.utils.Point;
 public interface IDoorsController extends IEntityWrapper<IDoorController> {
 
     /**
+     * Places a built, unlocked door, as a level script does (DKII.EXE script
+     * action 0x518AD0, case 0x27). A door that can't stand on the tile falls
+     * right away
+     *
+     * @param doorId the door
+     * @param tile the tile to place it on
+     * @param ownerId the owning keeper
+     * @return the door entity
+     */
+    public EntityId addDoor(short doorId, Point tile, short ownerId);
+
+    /**
      * Places a door blueprint. The door isn't built, it waits for its crate
      * from the workshop
      *
