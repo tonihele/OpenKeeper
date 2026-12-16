@@ -18,18 +18,23 @@ package toniarts.openkeeper.game.trigger.creature;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
+import toniarts.openkeeper.game.trigger.TriggerActionData;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PlayerBreachFixtures;
 import toniarts.openkeeper.tools.convert.map.Trigger;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * The Converted event of a creature tree. It fires when the creature's owner
@@ -72,6 +77,23 @@ class CreatureTriggerControlTest {
         CreatureTriggerControl control = convertedTree(null);
         control.update(1);
         assertEquals(0, flags[1]);
+    }
+
+    @Test
+    void treeStopsWithTheCreatureRemovedFromTheMap() throws Exception {
+        List<String> calls = new ArrayList<>();
+        CreatureTriggerControl control = convertedTree(proxy(ICreatureController.class, (method, args) -> {
+            calls.add(method.getName());
+            return null;
+        }));
+
+        control.doAction(new TriggerActionData(2, null, TriggerAction.ActionType.REMOVE_FROM_MAP));
+
+        // Not armed, the tree isn't walked again and the creature isn't asked whether it is dead
+        Method isArmed = AbstractThingTriggerControl.class.getDeclaredMethod("isArmed");
+        isArmed.setAccessible(true);
+        assertFalse((Boolean) isArmed.invoke(control));
+        assertEquals(List.of("removeFromMap"), calls);
     }
 
     /**
