@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.network.lobby.LobbyClientService;
+import toniarts.openkeeper.game.network.lobby.LobbyHostedService;
 import toniarts.openkeeper.game.network.session.AccountClientService;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 
@@ -62,6 +63,9 @@ class NetworkLoopbackTest {
         NetworkServer server = startServer();
         NetworkClient client = null;
         try {
+
+            // A map with one player slot refuses remote joins, as in DK II
+            server.getService(LobbyHostedService.class).setMap("Loopback", 2);
             Set<Byte> callChannels = ConcurrentHashMap.newKeySet();
             server.getServer().addMessageListener((source, m) -> callChannels.add(((RpcCallMessage) m).getChannel()), RpcCallMessage.class);
 

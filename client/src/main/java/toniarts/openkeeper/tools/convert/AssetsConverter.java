@@ -72,7 +72,7 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
         HI_SCORES(2, new ConvertProcess[]{}),
         FONTS(5, new ConvertProcess[]{}),
         MAP_THUMBNAILS(3, new ConvertProcess[]{TEXTURES}),
-        HD_TEXTURES(1, new ConvertProcess[]{TEXTURES});
+        HD_TEXTURES(2, new ConvertProcess[]{TEXTURES});
 
         private ConvertProcess(int version, ConvertProcess[] dependencies) {
             this.version = version;
@@ -283,7 +283,8 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
                         AppSettings settings = Main.getApplicationSettings();
                         Path converted = Paths.get(destination);
                         boolean on = HdTextures.convert(settings.getBoolean(HD_TEXTURES_SETTING), converted.resolve(TEXTURES_FOLDER),
-                                converted.resolveSibling(TEXTURES_FOLDER), HdTextures.TOOLS_DIR);
+                                converted.resolveSibling(TEXTURES_FOLDER), HdTextures.TOOLS_DIR,
+                                this::updateStatus);
                         synchronized (AssetsConverter.class) {
 
                             // Switched off if they couldn't be made, so the menu shows it
