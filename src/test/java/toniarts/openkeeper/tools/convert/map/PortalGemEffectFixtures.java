@@ -42,7 +42,8 @@ public final class PortalGemEffectFixtures {
         element.setMaxScale(0.15f);
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "getEffect" -> (int) args[0] == 257 ? effect : null;
+                    // The fire on a burning creature (262) is made the same way
+                    case "getEffect" -> (int) args[0] == 257 || (int) args[0] == 262 ? effect : null;
                     case "getEffectElement" -> (int) args[0] == 444 ? element : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });

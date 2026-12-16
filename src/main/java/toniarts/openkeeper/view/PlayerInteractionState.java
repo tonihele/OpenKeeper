@@ -34,6 +34,7 @@ import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -523,18 +524,13 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         playerEntityViewState.getRoot().collideWith(ray, results);
 
-        // See the results so we see what is going on
-        Node object;
         IEntityViewControl hit = null;
         for (int i = 0; i < results.size(); i++) {
-
-            // TODO: Now just creature control, but all interaction objects
-            object = results.getCollision(i).getGeometry().getParent().getParent();
-            IEntityViewControl control = object.getControl(IEntityViewControl.class);
+            IEntityViewControl control = findEntityViewControl(results.getCollision(i).getGeometry());
             if (control != null) {
 
                 // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
-                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(object);
+                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(control.getSpatial());
                 hit = victim != null ? victim : control;
                 break;
             }
@@ -548,6 +544,16 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             }
         }
         setInteractiveControl(hit);
+    }
+
+    static IEntityViewControl<?, ?> findEntityViewControl(Spatial hit) {
+        for (Spatial spatial = hit; spatial != null; spatial = spatial.getParent()) {
+            IEntityViewControl<?, ?> control = spatial.getControl(IEntityViewControl.class);
+            if (control != null) {
+                return control;
+            }
+        }
+        return null;
     }
 
     private void setInteractiveControl(IEntityViewControl interactiveControl) {
@@ -996,7 +1002,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         Creature creature = object != null && object.getDataObject() instanceof Creature targetCreature ? targetCreature : null;
         Short owner = object != null ? object.getControlId() : null;
         boolean chicken = object instanceof CreatureViewControl creatureControl && creatureControl.isChicken();
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, chicken, manaCost);
+        boolean fullHealth = object instanceof CreatureViewControl creatureControl && creatureControl.isAtFullHealth();
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, chicken, fullHealth, manaCost);
     }
 
     private TrapPlacementValidator.Failure getTrapPlacementFailure(Point tile) {

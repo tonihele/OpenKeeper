@@ -23,6 +23,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
+import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
@@ -40,6 +41,7 @@ import toniarts.openkeeper.game.component.CreatureTypePenalty;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
@@ -71,6 +73,8 @@ import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.PortalCreatureChoice;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -104,6 +108,11 @@ import java.util.stream.Collectors;
 public final class CreaturesController implements ICreaturesController {
 
     private static final Logger logger = System.getLogger(CreaturesController.class.getName());
+
+    /**
+     * How many game ticks the anger of the Make Unhappy special lasts
+     */
+    private static final int ANGRY_SPECIAL_TICKS = 100;
 
     private final IKwdFile kwdFile;
     private final EntityData entityData;
@@ -292,6 +301,7 @@ public final class CreaturesController implements ICreaturesController {
         CreatureComponent creature = entityData.getComponent(entity, CreatureComponent.class);
         int remainingHealth = Math.min(health.health, health.maxHealth / 6);
         if (creature.diesInstantly || remainingHealth <= 0) {
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
             entityData.removeComponent(entity, Health.class);
             entityData.removeComponent(entity, CreatureAi.class);
             entityData.removeComponent(entity, Regeneration.class);
@@ -413,6 +423,8 @@ public final class CreaturesController implements ICreaturesController {
         // Visuals
         Creature.AnimationType animationType = getStartingAnimation(healthComponent, creatureState);
         entityData.setComponent(entity, new CreatureViewState(creatureId, gameTimer.getGameTime(), animationType));
+
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
 
         return entity;
     }
@@ -840,8 +852,7 @@ public final class CreaturesController implements ICreaturesController {
 
         // Like in DK II, the creature takes the gold it carries with it
         entityData.removeComponent(entityId, Gold.class);
-        createController(entityId).removePossession();
-        entityData.removeEntity(entityId);
+        createController(entityId).remove();
     }
 
     @Override
@@ -858,6 +869,7 @@ public final class CreaturesController implements ICreaturesController {
         // Remove the entity and create new one, it is the easiest solution for now
         // We could go through all the components via reflection, remove them, and code all controllers to be change aware...
         // But for now, create a new entity
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entityId);
         entityData.removeEntity(entityId);
         EntityId newEntityId = entityData.createEntity();
 
@@ -869,19 +881,25 @@ public final class CreaturesController implements ICreaturesController {
 
     public int getAngryCreatureCount(short playerId, short creatureId) {
         int count = 0;
-        for (EntityId entityId : getPlayerEntities(playerId, CreatureComponent.class, Health.class, CreatureMood.class)) {
-            short type = entityData.getComponent(entityId, CreatureComponent.class).creatureId;
-            if (creatureId != 0 && type != creatureId) {
-                continue;
-            }
-            Creature creature = kwdFile.getCreature(type);
-            if (creature == null || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
+        IPlayerController player = gameController.getPlayerController(playerId);
+        if (player == null) {
+            return count;
+        }
+
+        // The player's record already has the living creatures by type, no need to search the entities for them
+        for (Map.Entry<Creature, Set<EntityId>> creatures : player.getCreatureControl().getTypes().entrySet()) {
+            Creature creature = creatures.getKey();
+            if ((creatureId != 0 && creature.getCreatureId() != creatureId)
+                    || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
                 continue;
             }
             int unhappyThreshold = CreatureMood.toRuntimeThreshold(
                     creature.getAttributes().getUnhappyThreshold());
-            if (entityData.getComponent(entityId, CreatureMood.class).getState(unhappyThreshold) == 2) {
-                count++;
+            for (EntityId entityId : creatures.getValue()) {
+                CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+                if (mood != null && mood.getState(unhappyThreshold) == 2) {
+                    count++;
+                }
             }
         }
         return count;
@@ -935,6 +953,15 @@ public final class CreaturesController implements ICreaturesController {
             if (entityData.getComponent(entityId, Owner.class).ownerId == playerId) {
                 continue;
             }
+
+            // Like DK II, the anger lasts 100 ticks and leaves Skeletons and Jack alone. Their timer is set too
+            // (DKII.EXE 0x4A4C90, 0x48B870)
+            entityData.setComponent(entityId, new AngrySpecialTimer(ANGRY_SPECIAL_TICKS));
+            CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+            Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
+            if (creature != null && creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_ANGER)) {
+                continue;
+            }
             entityData.setComponent(entityId, new CreatureMood(CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER,
                     CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER));
         }
@@ -942,14 +969,18 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public void stunImps(short playerId) {
-        short impId = kwdFile.getImp().getId();
         for (EntityId entityId : getPlayerEntities(playerId, CreatureComponent.class, Health.class)) {
-            if (entityData.getComponent(entityId, CreatureComponent.class).creatureId != impId) {
+
+            // Every worker, not only the Imp (DKII.EXE 0x4A4870). One that is already down, in the hand, in a cell
+            // or on a torture device is left as it is
+            ICreatureController creature = createController(entityId);
+            if (!entityData.getComponent(entityId, CreatureComponent.class).worker || creature.isIncapacitated()
+                    || creature.isImprisoned() || creature.isTortured()) {
                 continue;
             }
-
-            // Stunned creatures are unconscious, same as being knocked out in a fight
-            createController(entityId).getStateMachine().changeState(CreatureState.STUNNED);
+            creature.unassingCurrentTask();
+            creature.stopCreature();
+            creature.getStateMachine().changeState(CreatureState.STUNNED);
         }
     }
 
@@ -971,6 +1002,17 @@ public final class CreaturesController implements ICreaturesController {
             }
         }
         return entities;
+    }
+
+    @Override
+    public int getPossessedGroupSize(short playerId) {
+        for (EntityId possessed : entityData.findEntities(null, Possessed.class)) {
+            Owner owner = entityData.getComponent(possessed, Owner.class);
+            if (owner != null && owner.ownerId == playerId) {
+                return entityData.findEntities(new FieldFilter<>(FollowTarget.class, "entityId", possessed), FollowTarget.class).size();
+            }
+        }
+        return -1;
     }
 
     private void setSpells(EntityId entityId, Creature creature, int level) {

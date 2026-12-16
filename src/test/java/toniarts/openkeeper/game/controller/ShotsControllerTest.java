@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Invulnerable;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
@@ -43,8 +44,11 @@ import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.ShotViewState;
+import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -86,16 +90,19 @@ class ShotsControllerTest {
     private static final short INVISIBLE_ID = 22;
     private static final short CREATE_OBJECT_ID = 2;
     private static final short CREATE_CREATURE_ID = 10;
+    private static final short SKELETON_ARMY_ID = 54;
     private static final short CREATE_SINGLE_CREATURE_ID = 60;
     private static final short IMP_ID = 1;
     private static final short GOLD_OBJECT_ID = 1;
     private static final short CHICKEN_OBJECT_ID = 9;
     private static final short TRAINING_DUMMY_OBJECT_ID = 14;
+    private static final short BOULDER_OBJECT_ID = 74;
     private static final short SIGHT_OF_EVIL_ID = 33;
     private static final short SKELETON_ID = 9;
     private static final int RAISE_DEAD_EFFECT_ID = 324;
     private static final short DRAIN_ID = 42;
     private static final short SPIKE_ID = 27;
+    private static final short TIME_ID = 63;
     private static final short GAS_CLOUD_ID = 58;
     private static final short FIREBURST_ID = 14;
     private static final short DOOR_ID = 2;
@@ -103,6 +110,7 @@ class ShotsControllerTest {
     private static final short DOOR_FIREBALL_ID = 57;
     private static final short FREEZE_ID = 45;
     private static final short ALARM_ID = 13;
+    private static final short REAPER_FIREBALL_ID = 52;
     private static final short FEAR_ID = 25;
     private static final short POISON_SPIT_ID = 62;
     private static final short REAPER_ID = 2;
@@ -117,10 +125,12 @@ class ShotsControllerTest {
     private final List<EntityId> deadBodies = new ArrayList<>();
     private final List<Object[]> raised = new ArrayList<>();
     private final List<Object[]> effects = new ArrayList<>();
+    private final List<EntityId> knockedDown = new ArrayList<>();
     private final Set<Point> waterTiles = new HashSet<>();
     private final Set<Point> solidTiles = new HashSet<>();
     private final Set<Point> validTiles = new HashSet<>();
     private final List<EntityId> gasReactions = new ArrayList<>();
+    private final List<List<Object>> raiseDeadHitEvents = new ArrayList<>();
     private final List<Object[]> spawnedCreatures = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
     private final List<EntityId> pickedUpThings = new ArrayList<>();
@@ -136,6 +146,8 @@ class ShotsControllerTest {
         shotsById.put(ShotFixtures.GAS_MISSILE_ID, ShotFixtures.gasMissile());
         shotsById.put(ShotFixtures.GAS_MISSILE_CLOUD_ID, ShotFixtures.gasCloud(ShotFixtures.GAS_MISSILE_CLOUD_ID));
         shotsById.put(ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm());
+        shotsById.put(ShotFixtures.HAIL_STORM_CLOUD_ID, TrapFiringFixtures.shot(ShotFixtures.HAIL_STORM_CLOUD_ID, Shot.ProcessType.NONE, Shot.DamageType.RANGE_FROM_ORIGIN));
+        shotsById.put(ShotFixtures.GUIDED_BOLT_ID, ShotFixtures.guidedBolt());
         addShot(HEAL_ID, Shot.ProcessType.MODIFY_HEALTH);
         shotsById.put(HEAL_INSTANT_ID, ShotFixtures.healInstantShot(HEAL_INSTANT_ID, HEAL_ID));
         addShot(ARMOUR_ID, Shot.ProcessType.MODIFY_ARMOUR);
@@ -143,6 +155,7 @@ class ShotsControllerTest {
         addShot(INVISIBLE_ID, Shot.ProcessType.INVISIBLE);
         addShot(CREATE_OBJECT_ID, Shot.ProcessType.CREATE_OBJECT);
         addShot(CREATE_CREATURE_ID, Shot.ProcessType.CREATE_CREATURE);
+        shotsById.put(SKELETON_ARMY_ID, ShotFixtures.skeletonArmyShot(SKELETON_ARMY_ID, CREATE_CREATURE_ID));
         addShot(CREATE_SINGLE_CREATURE_ID, Shot.ProcessType.CREATE_SINGLE_CREATURE);
         addShot(SIGHT_OF_EVIL_ID, Shot.ProcessType.SIGHT_OF_EVIL);
         // Drain does its process when it hits, as in the original data
@@ -153,6 +166,8 @@ class ShotsControllerTest {
         shotsById.put(DOOR_FIREBALL_ID, TrapFiringFixtures.shot(DOOR_FIREBALL_ID, Shot.ProcessType.NONE, Shot.DamageType.HIT_THING));
         shotsById.put(FREEZE_ID, TrapFiringFixtures.shot(FREEZE_ID, Shot.ProcessType.FREEZE, Shot.DamageType.NONE));
         shotsById.put(ALARM_ID, TrapFiringFixtures.shot(ALARM_ID, Shot.ProcessType.ALARM, Shot.DamageType.NONE));
+        shotsById.put(ShotFixtures.WEB_ID, ShotFixtures.web());
+        shotsById.put(REAPER_FIREBALL_ID, TrapFiringFixtures.shot(REAPER_FIREBALL_ID, Shot.ProcessType.DECKEM, Shot.DamageType.HIT_THING));
         shotsById.put(FEAR_ID, TrapFiringFixtures.shot(FEAR_ID, Shot.ProcessType.FEAR, Shot.DamageType.NONE));
         // Poison Spit does its process when it hits, as in the original data
         shotsById.put(POISON_SPIT_ID, ShotFixtures.shot(POISON_SPIT_ID, Shot.ProcessType.POISON_SPIT, 0,
@@ -163,6 +178,7 @@ class ShotsControllerTest {
                     case "getObject" -> switch ((int) args[0]) {
                         case GOLD_OBJECT_ID -> GameObjectFixtures.gameObject("Gold", GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
                         case CHICKEN_OBJECT_ID -> GameObjectFixtures.gameObject("Chicken", GameObject.ObjectFlag.OBJECT_TYPE_FOOD, GameObject.ObjectFlag.DAMAGEABLE);
+                        case BOULDER_OBJECT_ID -> GameObjectFixtures.gameObject("Boulder");
                         case TRAINING_DUMMY_OBJECT_ID -> GameObjectFixtures.gameObject("Training Dummy");
                         default -> null;
                     };
@@ -179,7 +195,8 @@ class ShotsControllerTest {
                     throw new UnsupportedOperationException(method.getName());
                 });
 
-        // Only explicitly registered map tiles exist in this fixture.
+        // Only explicitly registered map tiles exist in this fixture. A 32 x 32 map, no strike lands on water.
+        // To a fire shot only the tiles in waterTiles are water
         IMapTileInformation mapTile = (IMapTileInformation) Proxy.newProxyInstance(
                 IMapTileInformation.class.getClassLoader(),
                 new Class<?>[]{IMapTileInformation.class},
@@ -189,6 +206,9 @@ class ShotsControllerTest {
                 IMapDataInformation.class.getClassLoader(),
                 new Class<?>[]{IMapDataInformation.class},
                 (proxy, method, args) -> {
+                    if (method.getName().equals("getWidth") || method.getName().equals("getHeight")) {
+                        return 32;
+                    }
                     if (method.getName().equals("getTile")) {
                         Point point = args.length == 1
                                 ? (Point) args[0]
@@ -211,6 +231,8 @@ class ShotsControllerTest {
                 playerEvents.add(List.of(args));
             } else if (method.getName().equals("emit") && args[0] == GameEventType.CREATURE_REACTED_TO_GAS) {
                 gasReactions.add((EntityId) args[1]);
+            } else if (method.getName().equals("emit") && args[0] == GameEventType.RAISE_DEAD_HIT) {
+                raiseDeadHitEvents.add(List.of(args));
             }
             return null;
         });
@@ -227,6 +249,16 @@ class ShotsControllerTest {
                 (proxy, method, args) -> method.getName().equals("getEntityLookupService") ? entityPositionLookup : null);
         ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(), new Class<?>[]{ICreaturesController.class},
                 (proxy, method, args) -> {
+                    if (method.getName().equals("createController")) {
+                        EntityId creature = (EntityId) args[0];
+                        return Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
+                                (controller, controllerMethod, controllerArgs) -> {
+                                    if (controllerMethod.getName().equals("knockDown")) {
+                                        knockedDown.add(creature);
+                                    }
+                                    return null;
+                                });
+                    }
                     switch (method.getName()) {
                         case "turnCreatureIntoAnother" ->
                             raised.add(args);
@@ -287,6 +319,53 @@ class ShotsControllerTest {
         shotsController.createShot(HEAL_INSTANT_ID, 3000, 0, PLAYER_ID, new Vector3f(), creature, warlock);
 
         assertEquals(-3000, entityData.getComponent(creature, Damage.class).damage);
+    }
+
+    @Test
+    void creatureSkeletonArmyRisesAtItsTarget() {
+        EntityId enemy = createCreature();
+        EntityId darkAngel = createCreature();
+
+        // Skeleton Army: creature 9 (Skeleton), three of them, through the death shot of an instant shot
+        shotsController.createShot(SKELETON_ARMY_ID, SKELETON_ID, 3, PLAYER_ID, new Vector3f(5.5f, 1f, 5.5f), enemy, darkAngel);
+
+        assertEquals(3, spawnedCreatures.size());
+        for (Object[] args : spawnedCreatures) {
+            assertArrayEquals(new Object[]{SKELETON_ID, PLAYER_ID, 1, new Vector2f(1.5f, 1.5f), ICreaturesController.SpawnType.CONJURE}, args);
+        }
+        assertNull(entityData.getComponent(enemy, Damage.class));
+    }
+
+    @Test
+    void skeletonArmyLeavesItsSkeletonsWhereItDies() {
+        EntityId enemy = createCreature();
+        EntityId darkAngel = createCreature();
+        EntityId shot = entityData.createEntity();
+        entityData.setComponent(shot, new ShotFlight(SKELETON_ARMY_ID, PLAYER_ID, darkAngel, enemy, SKELETON_ID, 3, new Vector3f(),
+                new Vector3f(), 0, 1));
+
+        // Create Creature does its process at its end, as in the original data
+        shotsById.put(CREATE_CREATURE_ID, ShotFixtures.shot(CREATE_CREATURE_ID, Shot.ProcessType.CREATE_CREATURE, 1,
+                EnumSet.of(Shot.ShotProcessFlag.AT_END)));
+        shotsController.createChildShot(shot, CREATE_CREATURE_ID, new Vector3f(2.5f, 1f, 3.5f));
+
+        assertEquals(3, spawnedCreatures.size());
+        for (Object[] args : spawnedCreatures) {
+            assertArrayEquals(new Object[]{SKELETON_ID, PLAYER_ID, 1, new Vector2f(2.5f, 3.5f), ICreaturesController.SpawnType.CONJURE}, args);
+        }
+        assertEquals(0, countShotEntities());
+    }
+
+    @Test
+    void healingDoesNothingToAHornedReaper() {
+        EntityId reaper = createCreature(PLAYER_ID, 10, 10);
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = REAPER_ID;
+        entityData.setComponent(reaper, creatureComponent);
+
+        shotsController.createShot(HEAL_ID, 50, 0, PLAYER_ID, new Vector3f(10, 1, 10), reaper, null);
+
+        assertNull(entityData.getComponent(reaper, Damage.class));
     }
 
     @Test
@@ -504,8 +583,43 @@ class ShotsControllerTest {
     }
 
     @Test
+    void shotHurtsEnemyDoorButNotOwnDoorOrOwnObject() {
+        EntityId enemyDoor = createThing(ENEMY_ID, new DoorComponent(DOOR_ID, false, false));
+        EntityId ownDoor = createThing(PLAYER_ID, new DoorComponent(DOOR_ID, false, false));
+        EntityId ownObject = createThing(PLAYER_ID, new ObjectComponent(TRAINING_DUMMY_OBJECT_ID, null));
+        EntityId ownTrap = createThing(PLAYER_ID, new TrapComponent());
+
+        hitWithFireball(enemyDoor);
+        hitWithFireball(ownDoor);
+        hitWithFireball(ownObject);
+        hitWithFireball(ownTrap);
+
+        assertEquals(50, entityData.getComponent(enemyDoor, Damage.class).damage);
+        assertNull(entityData.getComponent(ownDoor, Damage.class));
+        assertNull(entityData.getComponent(ownObject, Damage.class));
+        assertEquals(50, entityData.getComponent(ownTrap, Damage.class).damage);
+    }
+
+    @Test
+    void boulderTakesAQuarterFromFireWhoeverOwnsItAndNothingFromOtherShots() {
+        EntityId ownBoulder = createThing(PLAYER_ID, new ObjectComponent(BOULDER_OBJECT_ID, null));
+        EntityId enemyBoulder = createThing(ENEMY_ID, new ObjectComponent(BOULDER_OBJECT_ID, null));
+
+        hitWithFireball(ownBoulder);
+        hitWithFireball(enemyBoulder);
+        assertEquals(12, entityData.getComponent(ownBoulder, Damage.class).damage);
+        assertEquals(12, entityData.getComponent(enemyBoulder, Damage.class).damage);
+
+        shotsById.put(ShotFixtures.FIREBALL_ID, ShotFixtures.fireball(Shot.AttackCategory.PROJECTILE));
+        EntityId other = createThing(ENEMY_ID, new ObjectComponent(BOULDER_OBJECT_ID, null));
+        hitWithFireball(other);
+        assertNull(entityData.getComponent(other, Damage.class));
+    }
+
+    @Test
     void raiseDeadRaisesTheDeadBodiesOnTheTileForTheCaster() {
-        EntityId hit = createDeadBody(new Vector3f(2.8f, 1f, 4f));
+        Vector3f impactPosition = new Vector3f(2.8f, 1f, 4f);
+        EntityId hit = createDeadBody(impactPosition);
         EntityId onTheTile = createDeadBody(new Vector3f(3.2f, 1f, 3.9f));
         createDeadBody(new Vector3f(4f, 1f, 4f));
         EntityId living = createCreature();
@@ -514,15 +628,18 @@ class ShotsControllerTest {
         shotsController.fireShot(ShotFixtures.RAISE_DEAD_ID, SKELETON_ID, 0, PLAYER_ID, new Vector3f(1f, 1f, 4f), hit,
                 entityData.createEntity(), 3);
         EntityId shot = entityData.findEntity(null, ShotFlight.class);
+        assertTrue(raiseDeadHitEvents.isEmpty());
 
         shotsController.hit(shot, hit);
 
+        assertEquals(List.of(List.of(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT,
+                (int) ShotFixtures.RAISE_DEAD_ID, impactPosition)), raiseDeadHitEvents);
         assertEquals(2, raised.size());
         assertArrayEquals(new Object[]{hit, PLAYER_ID, SKELETON_ID}, raised.get(0));
         assertArrayEquals(new Object[]{onTheTile, PLAYER_ID, SKELETON_ID}, raised.get(1));
         assertEquals(2, effects.size());
         assertEquals(RAISE_DEAD_EFFECT_ID, effects.get(0)[0]);
-        assertEquals(new Vector3f(2.8f, 1f, 4f), effects.get(0)[1]);
+        assertEquals(impactPosition, effects.get(0)[1]);
     }
 
     private EntityId createDeadBody(Vector3f position) {
@@ -763,6 +880,21 @@ class ShotsControllerTest {
     }
 
     @Test
+    void instantShotLeavesItsDeathShotToItsDeath() {
+        EntityId target = createCreature();
+        EntityId mistress = createCreature(PLAYER_ID, 1.5f, 4.5f);
+        EntityId enemyByTheMistress = createCreature(ENEMY_ID, 1.5f, 4.5f);
+        shotsController.fireShot(ShotFixtures.HAIL_STORM_ID, 10, 2, PLAYER_ID, new Vector3f(1.5f, 1f, 4.5f), target, mistress, 4);
+
+        // The shot's turn is its move onto its target, the storm is left where the shot dies (0x4AFCB0, 0x4AB180)
+        shotsController.fly(entityData.findEntity(null, ShotFlight.class));
+
+        assertNull(entityData.getComponent(enemyByTheMistress, Damage.class));
+        assertNull(entityData.getComponent(target, Damage.class));
+        assertEquals(1, countShotEntities());
+    }
+
+    @Test
     void childShotStaysWhereItsParentIsWithTheParentsValues() {
         EntityId target = createCreature();
         EntityId bileDemon = createCreature(PLAYER_ID, 1.5f, 4.5f);
@@ -801,6 +933,41 @@ class ShotsControllerTest {
         assertEquals(200, entityData.getComponent(near, Damage.class).damage);
         assertEquals(100, entityData.getComponent(halfway, Damage.class).damage);
         assertNull(entityData.getComponent(own, Damage.class));
+    }
+
+    @Test
+    void timeDamageScalesWithTheLifeLeftInTheSquareAroundTheShot() {
+        shotsById.put(TIME_ID, ShotFixtures.timeShot(TIME_ID, 10, 2));
+        EntityId enemy = createCreature(ENEMY_ID, 10.5f, 10.5f);
+        EntityId own = createCreature(PLAYER_ID, 10.5f, 10.5f);
+        EntityId invulnerable = createCreature(ENEMY_ID, 10.5f, 10.5f);
+        entityData.setComponent(invulnerable, new Invulnerable());
+        EntityId below = createCreature(ENEMY_ID, 8.5f, 8.5f);
+        EntityId above = createCreature(ENEMY_ID, 12.5f, 12.5f);
+        EntityId shot = entityData.createEntity();
+        entityData.setComponents(shot, new Position(0, new Vector3f(10.5f, 1, 10.5f)),
+                new ShotFlight(TIME_ID, PLAYER_ID, null, null, 100, 0, new Vector3f(), new Vector3f(), 0, 5));
+
+        shotsController.damageArea(shot);
+
+        assertEquals(50, entityData.getComponent(enemy, Damage.class).damage);
+        assertEquals(50, entityData.getComponent(below, Damage.class).damage);
+        assertNull(entityData.getComponent(own, Damage.class));
+        assertNull(entityData.getComponent(invulnerable, Damage.class));
+        assertNull(entityData.getComponent(above, Damage.class));
+    }
+
+    @Test
+    void timeDamageIsFullWhileTheShotHasAllItsLife() {
+        shotsById.put(TIME_ID, ShotFixtures.timeShot(TIME_ID, 10, 2));
+        EntityId enemy = createCreature(ENEMY_ID, 10.5f, 10.5f);
+        EntityId shot = entityData.createEntity();
+        entityData.setComponents(shot, new Position(0, new Vector3f(10.5f, 1, 10.5f)),
+                new ShotFlight(TIME_ID, PLAYER_ID, null, null, 100, 0, new Vector3f(), new Vector3f(), 0, 10));
+
+        shotsController.damageArea(shot);
+
+        assertEquals(100, entityData.getComponent(enemy, Damage.class).damage);
     }
 
     @Test
@@ -878,6 +1045,31 @@ class ShotsControllerTest {
     }
 
     @Test
+    void reaperFireballKnocksItsTargetDown() {
+        EntityId target = createCreature(ENEMY_ID, 10, 10);
+        EntityId bystander = createCreature(ENEMY_ID, 10, 10);
+
+        shotsController.createShot(REAPER_FIREBALL_ID, 50, 0, PLAYER_ID, new Vector3f(10, 1, 10), target, null);
+
+        assertEquals(List.of(target), knockedDown);
+        assertEquals(50, entityData.getComponent(target, Damage.class).damage);
+        assertNull(entityData.getComponent(bystander, Damage.class));
+    }
+
+    @Test
+    void reaperFireballLeavesAHornedReaperOnItsFeet() {
+        EntityId reaper = createCreature(ENEMY_ID, 10, 10);
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = REAPER_ID;
+        entityData.setComponent(reaper, creatureComponent);
+
+        shotsController.createShot(REAPER_FIREBALL_ID, 50, 0, PLAYER_ID, new Vector3f(10, 1, 10), reaper, null);
+
+        assertTrue(knockedDown.isEmpty());
+        assertEquals(50, entityData.getComponent(reaper, Damage.class).damage);
+    }
+
+    @Test
     void alarmShotRaisesAnAlarmForItsOwnerWhereItWasFired() {
         Vector3f position = new Vector3f(10, 1, 10);
         gameTime = 5;
@@ -939,6 +1131,70 @@ class ShotsControllerTest {
         entityData.setComponents(shot, new Position(0, new Vector3f(1.5f, 1f, 1.5f)),
                 new ShotFlight(DRAIN_ID, PLAYER_ID, shooter, null, 25, 0, new Vector3f(), new Vector3f(), 3, 128));
         return shot;
+    }
+
+    @Test
+    void webSlowsEveryCreatureNearItButTheMaiden() {
+        EntityId maiden = createWalker(PLAYER_ID, 10, 9);
+        EntityId target = createWalker(ENEMY_ID, 10, 10.5f);
+        EntityId own = createWalker(PLAYER_ID, 11, 11);
+        EntityId farAway = createWalker(ENEMY_ID, 12.1f, 10);
+        gameTime = 5;
+
+        // Maiden Web: 15 seconds, 2 tiles. There is no owner check, the Maiden's own creatures are caught too
+        hitWithWeb(maiden, target);
+
+        assertSlowed(target);
+        assertSlowed(own);
+        assertEquals(2f, entityData.getComponent(maiden, Mobile.class).maxSpeed, DELTA);
+        assertNull(entityData.getComponent(maiden, SpeedChange.class));
+        assertEquals(2f, entityData.getComponent(farAway, Mobile.class).maxSpeed, DELTA);
+        assertNull(entityData.getComponent(farAway, SpeedChange.class));
+    }
+
+    @Test
+    void webLeavesARunningSpeedChangeAsItIs() {
+        EntityId target = createWalker(ENEMY_ID, 10, 10.5f);
+        entityData.setComponents(target, new Mobile(false, false, false, 3f), new SpeedChange(100));
+
+        hitWithWeb(createWalker(PLAYER_ID, 10, 8), target);
+
+        assertEquals(3f, entityData.getComponent(target, Mobile.class).maxSpeed, DELTA);
+        assertEquals(100, entityData.getComponent(target, SpeedChange.class).endTime, DELTA);
+    }
+
+    @Test
+    void webPassesOverACreaturePickedUpThisTick() {
+        EntityId target = createWalker(ENEMY_ID, 10, 10.5f);
+        // Still in the position lookup, but picked up so it has no position
+        EntityId pickedUp = createWalker(ENEMY_ID, 10, 10);
+        entityData.removeComponent(pickedUp, Position.class);
+        pickedUpThings.add(pickedUp);
+        gameTime = 5;
+
+        hitWithWeb(createWalker(PLAYER_ID, 10, 8), target);
+
+        assertSlowed(target);
+        assertNull(entityData.getComponent(pickedUp, SpeedChange.class));
+    }
+
+    private void hitWithWeb(EntityId maiden, EntityId target) {
+        shotsController.fireShot(ShotFixtures.WEB_ID, 15, 2, PLAYER_ID, new Vector3f(10, 1, 10), target, maiden, 8);
+
+        shotsController.hit(entityData.findEntity(null, ShotFlight.class), target);
+    }
+
+    private void assertSlowed(EntityId creature) {
+        assertEquals(0.5f, entityData.getComponent(creature, Mobile.class).maxSpeed, DELTA);
+        assertEquals(20, entityData.getComponent(creature, SpeedChange.class).endTime, DELTA);
+    }
+
+    private EntityId createWalker(short ownerId, float x, float y) {
+        EntityId creature = createCreature(ownerId, x, y);
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.speed = 2f;
+        entityData.setComponents(creature, creatureComponent, new Mobile(false, false, false, 2f));
+        return creature;
     }
 
     private EntityId createCreature(short ownerId, float x, float y) {
