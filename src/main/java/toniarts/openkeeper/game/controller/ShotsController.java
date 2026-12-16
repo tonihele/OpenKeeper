@@ -747,6 +747,15 @@ public final class ShotsController implements IShotsController {
                 EntityController.getPosition(entityData, shotEntity), null, flight.shooter));
     }
 
+    @Override
+    public void processAt(EntityId shotEntity, Shot.ShotProcessFlag moment, Vector3f position) {
+        ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot shot = kwdFile.getShotById(flight.shotId);
+        if (shot.getShotProcessFlags().contains(moment)) {
+            process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null, flight.shooter));
+        }
+    }
+
     /**
      * A fire shot sets a creature alight when the creature has less than 21 %
      * of its health left before the hit and doesn't stand on water (0x4AC420).
