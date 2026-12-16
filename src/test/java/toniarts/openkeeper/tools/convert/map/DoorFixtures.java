@@ -45,6 +45,12 @@ public final class DoorFixtures {
         return door;
     }
 
+    public static Door door(short doorId, int goldCost, int health, int healthGain) {
+        Door door = door(doorId, goldCost, health);
+        door.setHealthGain(healthGain);
+        return door;
+    }
+
     /**
      * A level variable, such as the share of the cost that a sold door
      * returns
