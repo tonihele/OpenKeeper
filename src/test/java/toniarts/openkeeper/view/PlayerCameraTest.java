@@ -120,6 +120,30 @@ class PlayerCameraTest {
     }
 
     @Test
+    void returnsToSavedZoomAfterLeavingTheNormalView() throws ReflectiveOperationException {
+        Thing.Camera standard = mode(220, 10f, 4f, 13f, 2f, 1f);
+        Camera camera = new Camera(800, 600);
+        PlayerCamera playerCamera = new PlayerCamera(camera, standard);
+        playerCamera.setHeight(-3f);
+        float zoomed = playerCamera.getHeight();
+
+        // DK II 0x44ACE0 saves the live zoom when leaving a normal view and restores it on return
+        playerCamera.saveZoom();
+        camera.setLocation(new Vector3f(5f, 1.5f, 5f));
+        playerCamera.initialize();
+
+        assertEquals(zoomed, playerCamera.getHeight(), 1e-3f);
+
+        // The saved zoom is used once, and stays inside the view's range
+        playerCamera.initialize();
+        assertEquals(10f, playerCamera.getHeight(), 1e-3f);
+        playerCamera.setHeight(30f);
+        playerCamera.saveZoom();
+        playerCamera.initialize();
+        assertEquals(13f, playerCamera.getHeight(), 1e-3f);
+    }
+
+    @Test
     void resetYawToNorthFacesNorthKeepingPitchAndLookAt()throws ReflectiveOperationException {
         Camera camera = new Camera(800, 600);
         PlayerCamera playerCamera = playerCamera(camera);
