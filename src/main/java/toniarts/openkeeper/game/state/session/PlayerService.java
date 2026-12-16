@@ -108,6 +108,15 @@ public interface PlayerService {
     public void zoomViewToPoint(Vector3f point, short playerId);
 
     /**
+     * Tell the two keepers involved that one gave mana to the other
+     *
+     * @param giverId the keeper who gave the mana
+     * @param receiverId the keeper who got the mana
+     * @param amount the amount of mana given
+     */
+    public void manaGiven(short giverId, short receiverId, int amount);
+
+    /**
      * Zoom camera to a entity
      *
      * @param entityId the entity to zoom to
