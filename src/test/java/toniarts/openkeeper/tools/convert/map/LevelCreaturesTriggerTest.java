@@ -26,6 +26,7 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
@@ -38,7 +39,13 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.CreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
+import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.ComparisonType;
 
@@ -74,7 +81,7 @@ class LevelCreaturesTriggerTest {
     void preservesTheParsedCreatureSelectorAndCountsAllOwners() throws IOException {
         try (Fixture f = new Fixture(ComparisonType.EQUAL_TO, 3, (short) 7)) {
             assertEquals((short) 7, f.kwd.getTrigger(1).<Short>getUserData("creatureId").shortValue());
-            f.creature((short) 7, (short) 0);
+            f.creature((short) 7, Player.NEUTRAL_PLAYER_ID);
             f.creature((short) 7, (short) 1);
             f.creature((short) 7, (short) 3);
             f.creature((short) 14, (short) 3);
@@ -91,6 +98,7 @@ class LevelCreaturesTriggerTest {
             EntityId inmate = f.creature((short) 14, (short) 1);
             f.data.setComponent(inmate, new CreatureImprisoned(0, 0));
             EntityId corpse = f.creature((short) 7, (short) 3);
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, f.data, corpse);
             f.data.removeComponent(corpse, Health.class);
             f.data.setComponent(f.data.createEntity(), new Health(100, 100));
             assertTrue(f.fires());
@@ -105,14 +113,19 @@ class LevelCreaturesTriggerTest {
             assertTrue(f.fires());
             EntityId second = f.creature((short) 7, (short) 1);
             assertFalse(f.fires());
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, f.data, first);
             f.data.removeComponent(first, Health.class);
             assertTrue(f.fires());
             CreatureComponent changed = new CreatureComponent();
             changed.creatureId = 14;
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, f.data, second);
             f.data.setComponent(second, changed);
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, f.data, second);
+            assertEquals(1, f.creatures.getCreatureCount((short) 14));
             assertFalse(f.fires());
-            EntityId third = f.creature((short) 7, (short) 0);
+            EntityId third = f.creature((short) 7, Player.NEUTRAL_PLAYER_ID);
             assertTrue(f.fires());
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, f.data, third);
             f.data.removeEntity(third);
             assertFalse(f.fires());
         }
@@ -128,6 +141,18 @@ class LevelCreaturesTriggerTest {
     }
 
     @Test
+    void usesPlayerRecordsWithoutRescanningEntities() throws IOException {
+        try (Fixture f = new Fixture(ComparisonType.EQUAL_TO, 0, (short) 0)) {
+            EntityId id = f.creature((short) 7, (short) 1);
+            assertFalse(f.fires());
+            // The removal event updates the record before the components are taken away.
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, f.data, id);
+            assertTrue(f.fires());
+            assertEquals(0, f.creatures.getCreatureCount((short) 7));
+        }
+    }
+
+    @Test
     void anEmptyLevelCanSatisfyAZeroCount() throws IOException {
         try (Fixture f = new Fixture(ComparisonType.EQUAL_TO, 0, (short) 0)) {
             assertTrue(f.fires());
@@ -136,13 +161,23 @@ class LevelCreaturesTriggerTest {
 
     private final class Fixture implements AutoCloseable {
         final EntityData data = new DefaultEntityData();
+        final Map<Short, PlayerCreatureControl> records = new HashMap<>();
         final AtomicInteger flag = new AtomicInteger();
         final IKwdFile kwd;
         final ILevelInfo level;
         final CreaturesController creatures;
 
         Fixture(ComparisonType comparison, int threshold, short selector) throws IOException {
-            kwd = script(comparison, threshold, selector);
+            IKwdFile parsed = script(comparison, threshold, selector);
+            Map<Short, Creature> definitions = new HashMap<>();
+            for (short type : new short[]{7, 14, 255}) {
+                Creature creature = new Creature();
+                creature.setCreatureId(type);
+                definitions.put(type, creature);
+            }
+            kwd = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+                    new Class<?>[]{IKwdFile.class}, (p, m, a) -> m.getName().equals("getCreature")
+                            ? definitions.get(a[0]) : m.invoke(parsed, a));
             level = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
                     new Class<?>[]{ILevelInfo.class}, (p, m, a) -> switch (m.getName()) {
                         case "getLevelData" -> kwd;
@@ -150,7 +185,18 @@ class LevelCreaturesTriggerTest {
                         case "setFlag" -> { flag.set((int) a[1]); yield null; }
                         default -> throw new UnsupportedOperationException(m.getName());
                     });
-            creatures = new CreaturesController(kwd, data, Map.of(), null, null, null, level);
+            Map<Short, IPlayerController> players = new HashMap<>();
+            for (short owner : new short[]{Player.NEUTRAL_PLAYER_ID, Player.GOOD_PLAYER_ID, Player.KEEPER1_ID}) {
+                // Use type 7 as the imp to exercise both the filtered and unfiltered counts.
+                var record = new PlayerCreatureControl(new Keeper(false, owner), definitions.get((short) 7), definitions.values());
+                records.put(owner, record);
+                players.put(owner, (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
+                        new Class<?>[]{IPlayerController.class}, (p, m, a) -> record));
+            }
+            IGameController game = (IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(),
+                    new Class<?>[]{IGameController.class}, (p, m, a) -> players);
+            creatures = new CreaturesController(kwd, data, Map.of(), null, game, null, level);
+            records.values().forEach(record -> record.start(data));
         }
 
         EntityId creature(short type, short owner) {
@@ -158,6 +204,7 @@ class LevelCreaturesTriggerTest {
             CreatureComponent creature = new CreatureComponent();
             creature.creatureId = type;
             data.setComponents(id, creature, new Health(100, 100), new Owner(owner, owner));
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, data, id);
             return id;
         }
 
@@ -171,6 +218,7 @@ class LevelCreaturesTriggerTest {
 
         @Override
         public void close() {
+            records.values().forEach(PlayerCreatureControl::stop);
             data.close();
         }
     }

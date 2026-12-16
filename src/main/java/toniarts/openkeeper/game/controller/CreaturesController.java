@@ -888,9 +888,14 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public int getCreatureCount(short creatureId) {
-        return entityData.findEntities(creatureId == 0 ? null
-                : new FieldFilter<>(CreatureComponent.class, "creatureId", creatureId),
-                CreatureComponent.class, Health.class).size();
+        Creature type = creatureId == 0 ? null : kwdFile.getCreature(creatureId);
+        int count = 0;
+        for (IPlayerController player : gameController.getPlayerControllers().values()) {
+            var creatures = player.getCreatureControl();
+            // The player's regular total excludes imps, but the level total includes them.
+            count += creatureId == 0 ? creatures.getTypeCount() + creatures.getImpCount() : creatures.getTypeCount(type);
+        }
+        return count;
     }
 
     @Override
