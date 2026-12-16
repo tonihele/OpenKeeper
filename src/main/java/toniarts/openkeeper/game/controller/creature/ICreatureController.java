@@ -68,6 +68,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void navigateToRandomPoint();
 
     /**
+     * The walk of a creature under the Chicken spell: to a random spot in the
+     * nearest Hatchery of its keeper that it can get to, and with no such
+     * Hatchery a step to a neighbouring tile that is not solid, water or lava
+     * (DKII.EXE 0x463BE0)
+     */
+    public void navigateAsChicken();
+
+    /**
      * Walks to a random tile in the Combat Pit we fight in, off its edge
      */
     public void navigateToRandomPointInCombatPit();
@@ -130,6 +138,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isAtAssignedTaskTarget();
 
     public void dropGold();
+
+    /**
+     * Takes the creature off the map for good, as the level script action
+     * Remove From Map does (DKII.EXE 0x49AC80, type 0x23). The creature is
+     * neither killed nor does it drop its gold, it just ceases to exist.
+     */
+    public void removeFromMap();
 
     public boolean isWorkNavigationRequired();
 
@@ -441,6 +456,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean isSlapped();
 
+    /**
+     * One tick of Jack out of its box: it loses 1 health and walks on to the
+     * tile diagonally past the middle of its keeper's Dungeon Heart, and once
+     * it stands there it loses 50 health a tick (DKII.EXE 0x46E820)
+     */
+    public void walkToHeartToDie();
+
     public boolean isPortalGemInPosession();
 
     /**
@@ -615,6 +637,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @param possessed should the creature be posessed or AI driven
      */
     public void setPossession(boolean possessed);
+
+    /**
+     * Selects the current AI movement speed from the creature runtime attributes.
+     * The current path and traversal capabilities are preserved. This is not a
+     * permanent override of subsequent movement commands or possessed input.
+     *
+     * @param running true for running, false for walking
+     */
+    void setMovementSpeed(boolean running);
 
     /**
      * Sets the movement intent for a possessed creature, as steered by its keeper
