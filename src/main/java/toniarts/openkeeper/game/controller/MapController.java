@@ -22,8 +22,11 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.map.FlashTileControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -34,6 +37,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapData;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
@@ -73,6 +77,7 @@ public final class MapController extends Container implements IMapController {
     private final IObjectsController objectsController;
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private final EntityData entityData;
+    private IEntityPositionLookup entityPositionLookup;
     private final IMapInformation<IMapTileController> mapInformation;
     private final ILevelInfo levelInfo;
     private final GameEventService gameEventService;
@@ -579,6 +584,11 @@ public final class MapController extends Container implements IMapController {
             gameEventService.emit(GameEventType.TERRAIN_DESTROYED, ThingFlag.TERRAIN, terrain.getTerrainId(), point);
             changeTerrain(tile, terrain.getDestroyedTypeTerrainId());
 
+            // Taking an enemy's floor destroys the traps on it, they take their own health as damage (DKII.EXE 0x4977F0)
+            if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+                destroyTraps(point);
+            }
+
 //            updateRoomWalls(tile);
 //            mapLoader.updateTiles(mapLoader.getSurroundingTiles(tile.getLocation(), true));
             // Notify
@@ -591,6 +601,20 @@ public final class MapController extends Container implements IMapController {
         }
 
         return returnedGold;
+    }
+
+    private void destroyTraps(Point point) {
+        for (EntityId trap : entityPositionLookup.getEntitiesInLocation(point)) {
+            Health health = entityData.getComponent(trap, Health.class);
+            if (health != null && entityData.getComponent(trap, TrapComponent.class) != null) {
+                EntityController.setDamage(entityData, trap, health.health);
+            }
+        }
+    }
+
+    @Override
+    public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
+        this.entityPositionLookup = entityPositionLookup;
     }
 
     @Override
