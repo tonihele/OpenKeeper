@@ -147,6 +147,7 @@ class CreatureNoFoodAngerTest {
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" -> creature;
             case "getRoomById" -> (int) args[0] == 4 ? hatchery : null;
+            case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> throw new UnsupportedOperationException(method.getName());
         });
         Keeper keeper = new Keeper(false, KEEPER_ID);
@@ -161,6 +162,9 @@ class CreatureNoFoodAngerTest {
         return new CreatureMoodSystem(entityData, kwdFile, List.of(player), () -> 0.0,
                 Map.of(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                         CreatureSleepFixtures.variable(
-                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550)), null);
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
+                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                        CreatureSleepFixtures.variable(
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)), null, null);
     }
 }

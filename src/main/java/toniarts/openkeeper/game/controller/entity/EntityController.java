@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.controller.entity;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
@@ -124,6 +126,7 @@ public class EntityController implements IEntityController {
     @Override
     public void remove() {
         removePossession();
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entityId);
         entityData.removeEntity(entityId);
     }
 
