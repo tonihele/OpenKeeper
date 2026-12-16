@@ -123,6 +123,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public void dropGold();
 
+    /**
+     * Takes the creature off the map for good, as the level script action
+     * Remove From Map does (DKII.EXE 0x49AC80, type 0x23). The creature is
+     * neither killed nor does it drop its gold, it just ceases to exist.
+     */
+    public void removeFromMap();
+
     public boolean isWorkNavigationRequired();
 
     public boolean isAssignedTaskValid();
@@ -613,6 +620,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @param possessed should the creature be posessed or AI driven
      */
     public void setPossession(boolean possessed);
+
+    /**
+     * Selects the current AI movement speed from the creature runtime attributes.
+     * The current path and traversal capabilities are preserved. This is not a
+     * permanent override of subsequent movement commands or possessed input.
+     *
+     * @param running true for running, false for walking
+     */
+    void setMovementSpeed(boolean running);
 
     /**
      * Sets the movement intent for a possessed creature, as steered by its keeper
