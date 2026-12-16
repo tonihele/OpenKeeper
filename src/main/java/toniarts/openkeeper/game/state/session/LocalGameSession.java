@@ -240,6 +240,15 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void manaGiven(short giverId, short receiverId, int amount) {
+        if (giverId == PLAYER_ID || receiverId == PLAYER_ID) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onManaGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToEntity(EntityId entityId, short playerId) {
         if (playerId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
@@ -454,6 +463,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void giveMana(short receiverId, int amount) {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onGiveMana(receiverId, amount, PLAYER_ID);
+        }
+    }
+
+    @Override
     public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onSetPossessedMovement(direction, rotation, speedMode, PLAYER_ID);
@@ -573,9 +589,9 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void sendEffect(int effectId, Vector3f position, float yaw) {
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
         for (GameSessionListener listener : listeners.getArray()) {
-            listener.onEffect(effectId, position, yaw);
+            listener.onEffect(effectId, entity, controlPointId, position, yaw);
         }
     }
 
