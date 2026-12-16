@@ -187,6 +187,7 @@ public class CreatureMoodSystemTest {
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getRoomById" -> lair;
             case "getCreature" -> creature;
+            case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> throw new UnsupportedOperationException(method.getName());
         });
 
@@ -207,7 +208,10 @@ public class CreatureMoodSystemTest {
         return new CreatureMoodSystem(entityData, kwdFile, controllers, () -> 0.0,
                 Map.of(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                         CreatureSleepFixtures.variable(
-                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550)));
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
+                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                        CreatureSleepFixtures.variable(
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)), null);
     }
 
     @Test

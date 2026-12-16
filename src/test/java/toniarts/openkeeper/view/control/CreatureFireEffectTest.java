@@ -43,7 +43,7 @@ class CreatureFireEffectTest {
     private final EntityId id = data.createEntity();
     private final Node model = new Node("Creature");
     private final CreatureViewControl control = new CreatureViewControl(id, data,
-            PortalGemEffectFixtures.creature(), null, null, null);
+            PortalGemEffectFixtures.creature(), null, null, null, null);
 
     CreatureFireEffectTest() {
         data.setComponent(id, new Owner((short) 1, (short) 1));
