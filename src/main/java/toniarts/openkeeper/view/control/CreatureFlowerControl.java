@@ -233,11 +233,16 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
 
     private String getMoodReasonIcon() {
         CreatureMood mood = getEntity().get(CreatureMood.class);
-        if (mood != null && getMoodState() > 0
-                && mood.getDominantReason() == CreatureMood.REASON_NO_LAIR) {
-            return "Textures/GUI/moods/SJ-Rest.png";
+        if (mood == null || getMoodState() <= 0) {
+            return null;
         }
-        return null;
+        return switch (mood.getDominantReason()) {
+            case CreatureMood.REASON_NO_FOOD -> "Textures/GUI/moods/SJ-Hungry.png";
+            case CreatureMood.REASON_NO_LAIR -> "Textures/GUI/moods/SJ-Rest.png";
+            case CreatureMood.REASON_NO_WORK -> "Textures/GUI/moods/SJ-Busy.png";
+            case CreatureMood.REASON_NO_PAY -> "Textures/GUI/moods/SJ-PayDay.png";
+            default -> "Textures/GUI/moods/SJ-Mistreat.png";
+        };
     }
 
     private String getStatusIcon() {

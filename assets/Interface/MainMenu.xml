@@ -16,6 +16,7 @@
     <!-- custom effects -->
     <registerEffect name="textGlow" class="toniarts.openkeeper.gui.nifty.effect.TextGlowEffect" />
     <registerEffect name="engineSound" class="toniarts.openkeeper.gui.nifty.effect.EngineSoundEffect" />
+    <registerEffect name="creditsAutoScroll" class="toniarts.openkeeper.gui.nifty.effect.CreditsAutoScroll" />
 
     <style id="text">
         <attributes font="Interface/Fonts/Frontend14.fnt" color="#bbbcbb" />
@@ -439,7 +440,7 @@
                                 <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
                             </effect>
                         </control>
-                        <text style="menuTextSmall" text=" Make HD textures at the next start (needs a Vulkan GPU, about 6 minutes)" />
+                        <text style="menuTextSmall" text=" Make HD textures at the next start (needs a Vulkan GPU, can take up to 30 minutes)" />
                     </panel>
                 </panel>
                 <!--Right side options panel-->
