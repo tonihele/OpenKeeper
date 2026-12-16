@@ -328,6 +328,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     private void onPauseKey(String name, boolean isPressed, float tpf) {
+        // Like DK II (0x405010) Esc first skips a scripted camera move, only then it opens the menu
+        if (isPressed && cameraState != null && cameraState.skipScriptedCamera()) {
+            return;
+        }
+
         // Only from the regular game view, not e.g. while possessing or in the end screens
         if (isPressed && screen != null
                 && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
