@@ -20,10 +20,13 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.CreatureSleep;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -42,7 +45,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * Evil creatures and creatures that are not evil grow angrier while they share
  * a room they work in (DKII.EXE 0x4E8C60)
  */
-class HatedCompanySystemTest {
+class CreatureHatedCompanyAngerTest {
 
     private static final short WARLOCK = 5;
     private static final short WIZARD = 20;
@@ -58,7 +61,7 @@ class HatedCompanySystemTest {
             SKELETON, TrapFiringFixtures.creature(SKELETON, Creature.CreatureFlag.IS_EVIL, Creature.CreatureFlag.DOESNT_GET_ANGRY_WITH_ENEMIES));
     private final Map<Point, IRoomController> rooms = Map.of(LIBRARY, room(), OTHER_LIBRARY, room());
     private double gameTime;
-    private final HatedCompanySystem system = createSystem();
+    private final CreatureMoodSystem system = createSystem();
 
     @Test
     void evilAndGoodSharingARoomGetAngryEvery32Ticks() {
@@ -105,7 +108,7 @@ class HatedCompanySystemTest {
         EntityId worker = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = creatureId;
-        entityData.setComponents(worker, creatureComponent, new CreatureMood(),
+        entityData.setComponents(worker, creatureComponent, new CreatureMood(), new CreatureSleep(), new Owner((short) 3, (short) 3),
                 new TaskComponent(worker.getId(), null, room, taskType, 0, true));
         return worker;
     }
@@ -122,7 +125,7 @@ class HatedCompanySystemTest {
         });
     }
 
-    private HatedCompanySystem createSystem() {
+    private CreatureMoodSystem createSystem() {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" ->
@@ -136,10 +139,12 @@ class HatedCompanySystemTest {
                 new Class<?>[]{IMapController.class},
                 (proxy, method, args) -> method.getName().equals("getRoomControllerByCoordinates") ? rooms.get((Point) args[0]) : null);
 
-        return new HatedCompanySystem(entityData, kwdFile,
-                Map.of(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+        return new CreatureMoodSystem(entityData, kwdFile, List.of(), () -> gameTime,
+                Map.of(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
+                        VariableFixtures.miscVariable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
+                        MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
                         VariableFixtures.miscVariable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)),
-                mapController, () -> gameTime);
+                mapController);
     }
 
 }
