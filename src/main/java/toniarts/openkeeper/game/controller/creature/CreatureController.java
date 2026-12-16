@@ -285,12 +285,6 @@ public final class CreatureController extends EntityController implements ICreat
             CreatureState.WANDER, CreatureState.WORK, CreatureState.DANCING);
 
     /**
-     * The effects a melee hit plays on its target, "Physical Hit Effect" and
-     * "Spark shower effect"
-     */
-    private static final int PHYSICAL_HIT_EFFECT_ID = 237;
-    private static final int SPARK_SHOWER_EFFECT_ID = 313;
-    /**
      * Of the attack spells, the one that was ready first: the smallest last
      * cast plus recharge, and the earlier slot on a tie (DK II 0x45CB00,
      * 0x48C800). A spell never cast counts as cast at 0.
