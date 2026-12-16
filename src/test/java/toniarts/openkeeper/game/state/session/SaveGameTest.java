@@ -315,6 +315,8 @@ class SaveGameTest {
         for (int flag = 0; flag < 3; flag++) {
             assertEquals(levelInfo.getFlag(flag), loadedLevelInfo.getFlag(flag), "Flag " + flag);
         }
+        // The repeat 255 trigger runs on every walk, as DK II does it
+        assertEquals(6, loadedLevelInfo.getFlag(1));
 
         Path first = folder.resolve("first.json.gz");
         new SaveGame("Test", null, time[0], levelInfo, List.of(), List.of(triggerControl), List.of(), List.of(), new DefaultEntityData()).write(first);
