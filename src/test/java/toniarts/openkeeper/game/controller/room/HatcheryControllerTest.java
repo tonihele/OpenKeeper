@@ -20,7 +20,10 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Decay;
@@ -31,6 +34,7 @@ import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -51,6 +55,10 @@ class HatcheryControllerTest {
     private static final short OTHER_KEEPER = 4;
 
     private final EntityData entityData = new DefaultEntityData();
+    private final Map<Point, List<EntityId>> entitiesByTile = new HashMap<>();
+    private IEntityPositionLookup entityPositionLookup = (IEntityPositionLookup) Proxy.newProxyInstance(
+            IEntityPositionLookup.class.getClassLoader(), new Class<?>[]{IEntityPositionLookup.class},
+            (proxy, method, args) -> entitiesByTile.getOrDefault((Point) args[0], List.of()));
     private final RoomInstance roomInstance = new RoomInstance(RoomFixtures.room((short) 7,
             List.of((short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0)));
 
@@ -99,10 +107,21 @@ class HatcheryControllerTest {
         assertEquals(OTHER_KEEPER, entityData.getComponent(chicken, Owner.class).ownerId);
     }
 
+    @Test
+    void hatcheryBuiltBeforeTheLookupExistsTakesNothingIn() {
+        entityPositionLookup = null;
+        EntityId chicken = looseChicken(ObjectsController.OBJECT_CHICKEN_ID, 1, 1);
+
+        buildHatchery(2);
+
+        assertNull(entityData.getComponent(chicken, Stored.class));
+    }
+
     private EntityId looseChicken(short objectId, int x, int y) {
         EntityId entityId = entityData.createEntity();
         entityData.setComponents(entityId, new ObjectComponent(objectId, ObjectType.FOOD), new Owner(OTHER_KEEPER, OTHER_KEEPER),
                 new Decay(0, 60), new Position(0, WorldUtils.pointToVector3f(x, y)));
+        entitiesByTile.computeIfAbsent(new Point(x, y), k -> new ArrayList<>()).add(entityId);
         return entityId;
     }
 
@@ -120,7 +139,7 @@ class HatcheryControllerTest {
             }
         }
 
-        HatcheryController room = new HatcheryController(entityData.createEntity(), entityData, kwdFile, roomInstance, objectsController, () -> 0.0);
+        HatcheryController room = new HatcheryController(entityData.createEntity(), entityData, kwdFile, roomInstance, objectsController, () -> 0.0, entityPositionLookup);
         room.construct();
         return room;
     }
