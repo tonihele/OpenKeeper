@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.CreatureTypeAttraction;
 import toniarts.openkeeper.game.component.CreatureTypePenalty;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.room.DoubleQuadController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
@@ -70,9 +71,11 @@ public final class PortalCreatureChoice {
     private static final int LIBRARY_ROOM_ID = 6;
     private static final int TRAINING_ROOM_ID = 7;
     private static final int WORKSHOP_ROOM_ID = 10;
+    private static final int PRISON_ROOM_ID = 11;
     private static final int TORTURE_CHAMBER_ROOM_ID = 12;
     private static final int TEMPLE_ROOM_ID = 13;
     private static final int CASINO_ROOM_ID = 15;
+    private static final int COMBAT_PIT_ROOM_ID = 16;
     private static final int HERO_PORTAL_ROOM_ID = 25;
     private static final short GOBLIN_BED_OBJECT_ID = 22;
     private static final int FAVOURED_GENERATIONS = 10;
@@ -472,7 +475,9 @@ public final class PortalCreatureChoice {
      * Get how many creatures a room supports when the Portal chooses its
      * creature. The furnished rooms count their furniture, one more if they
      * have any, except the Torture Chamber. The Temple supports two if it has
-     * its hand and a Portal none. The others count their tiles.
+     * its hand and a Portal none. The Prison and the Combat Pit count their
+     * inside tiles only, the ones with the room on all eight sides
+     * (0x4DCE70). The others count their tiles.
      *
      * @param room the room
      * @return the capacity
@@ -488,6 +493,8 @@ public final class PortalCreatureChoice {
                 furniture;
             case TEMPLE_ROOM_ID ->
                 room.getFloorFurnitureCount() > 0 ? 2 : 0;
+            case PRISON_ROOM_ID, COMBAT_PIT_ROOM_ID ->
+                room instanceof DoubleQuadController doubleQuad ? doubleQuad.getInsideCoordinates().size() : 0;
             default ->
                 room.getRoomInstance().getCoordinates().size();
         };
