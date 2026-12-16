@@ -224,5 +224,8 @@ public enum GameEventType {
     PORTAL_UNIQUE_ARRIVED,
 
     /** A worker reacted to gas at its position. */
-    CREATURE_REACTED_TO_GAS
+    CREATURE_REACTED_TO_GAS,
+
+    /** A Raise Dead shot hit a corpse, the subject is the shot type. */
+    RAISE_DEAD_HIT
 }
