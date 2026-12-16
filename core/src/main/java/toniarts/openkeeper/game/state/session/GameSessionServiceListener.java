@@ -185,6 +185,16 @@ public interface GameSessionServiceListener {
     public void onAddManaCheatTriggered(int amount, short playerId);
 
     /**
+     * Player wants to give mana to another keeper
+     *
+     * @param receiverId the keeper to give the mana to
+     * @param amount the amount requested
+     * @param playerId the player who gives
+     */
+    @Asynchronous
+    public void onGiveMana(short receiverId, int amount, short playerId);
+
+    /**
      * Player wants to steer the possessed creature
      *
      * @param direction normalized movement direction on the map plane

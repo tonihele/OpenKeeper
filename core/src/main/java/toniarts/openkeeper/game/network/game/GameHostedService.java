@@ -282,6 +282,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void manaGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onManaGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToEntity(EntityId entityId, short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
@@ -690,6 +700,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void giveMana(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveMana(receiverId, amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onSetPossessedMovement(direction, rotation, speedMode, clientInfo.getKeeper().getId());
@@ -800,6 +817,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onZoomViewToPoint(Vector3f point) {
             getCallback().onZoomViewToPoint(point);
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            getCallback().onManaGiven(giverId, receiverId, amount);
         }
 
         @Override

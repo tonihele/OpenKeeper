@@ -186,6 +186,15 @@ public interface GameSession {
     public void triggerAddManaCheat(int amount);
 
     /**
+     * Give mana to another keeper
+     *
+     * @param receiverId the keeper to give the mana to
+     * @param amount the amount of mana to give
+     */
+    @Asynchronous
+    public void giveMana(short receiverId, int amount);
+
+    /**
      * Steer the currently possessed creature
      *
      * @param direction normalized movement direction on the map plane, zero

@@ -350,6 +350,16 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
+        public void onGiveMana(short receiverId, int amount, short playerId) {
+            game.runPlayerAction(() -> {
+                int given = gameWorldController.giveMana(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.manaGiven(playerId, receiverId, given);
+                }
+            });
+        }
+
+        @Override
         public void onSetPossessedMovement(Vector2f direction, float rotation, byte speedMode, short playerId) {
             EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
             if (possessed != null) {
