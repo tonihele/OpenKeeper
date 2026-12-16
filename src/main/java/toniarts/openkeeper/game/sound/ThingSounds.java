@@ -17,7 +17,6 @@
 package toniarts.openkeeper.game.sound;
 
 import com.jme3.math.Vector3f;
-import java.util.Set;
 import javax.annotation.Nullable;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -259,33 +258,6 @@ public final class ThingSounds {
      */
     public static int playCreature(Creature creature, Creature.AnimationType animation, Vector3f position) {
         int event = getCreatureEvent(animation);
-        if (event < 0) {
-            return SoundEngine.NO_HANDLE;
-        }
-        return play(creature.getSoundCategory(), event, position);
-    }
-
-    /**
-     * The sound a new creature makes where it appears (DKII.EXE 0x4872A0). The Horned Reaper always makes it,
-     * the others only for the local keeper's own creatures from game tick 2 on, so the creatures placed at the
-     * start of the level stay silent. The original also wants a flag of the tile under the creature (the byte
-     * at +9, bit 0x20), it is not known what it is and is left out. DK II also stays silent while loading a
-     * save, OpenKeeper has no saves.
-     *
-     * @return the sound event, {@code -1} for no sound
-     */
-    public static int getArrivalEvent(Set<Creature.CreatureFlag> flags, boolean ownedByLocalKeeper, long gameTick) {
-        if (flags.contains(Creature.CreatureFlag.IS_HORNY)) {
-            return CREATURE_HORNY_ARRIVAL;
-        }
-        return ownedByLocalKeeper && gameTick >= 2 ? CREATURE_ENTRANCE : -1;
-    }
-
-    /**
-     * Plays the arrival sound of a new creature.
-     */
-    public static int playArrival(Creature creature, boolean ownedByLocalKeeper, long gameTick, Vector3f position) {
-        int event = getArrivalEvent(creature.getFlags(), ownedByLocalKeeper, gameTick);
         if (event < 0) {
             return SoundEngine.NO_HANDLE;
         }
