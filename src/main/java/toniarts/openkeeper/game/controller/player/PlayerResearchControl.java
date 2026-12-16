@@ -62,8 +62,8 @@ public final class PlayerResearchControl {
     private static boolean research(ResearchableEntity researchableEntity, int researchPoints, int researchAmount) {
         researchableEntity.setResearch(researchableEntity.getResearch() + researchAmount);
         if (researchableEntity.getResearch() >= researchPoints) {
-            // The discovery or the upgrade is added with delay by the spellbook actually materializing,
-            // the progress is reset then, see completeResearch
+            // The discovery is added with delay by the spellbook actually materializing, the upgrade
+            // without a book, the progress is reset then, see completeResearch and completeUpgrade
             return true;
         }
         return false;
@@ -80,6 +80,15 @@ public final class PlayerResearchControl {
      */
     public ResearchableEntity research(int researchAmount) {
         ResearchableEntity researchableEntity = keeper.getCurrentResearch();
+
+        // Like 0x4C2DC0, if the item became owned some other way (script, book), move on without completing it
+        if (researchableEntity != null && !isCurrentResearchValid(researchableEntity)) {
+            setNextResearchTarget();
+            researchableEntity = keeper.getCurrentResearch();
+            if (researchableEntity == null) {
+                return null;
+            }
+        }
         boolean advanceToNext = research(researchableEntity, getResearchPoints(kwdFile, researchableEntity), researchAmount);
 
         if (!advanceToNext) {
@@ -95,12 +104,37 @@ public final class PlayerResearchControl {
     }
 
     /**
+     * An owned item is only worth researching further if it is a spell with
+     * an upgrade not yet made (0x4C2DC0)
+     */
+    private static boolean isCurrentResearchValid(ResearchableEntity current) {
+        return !current.isDiscovered() || (current.getResearchableType() == ResearchableType.SPELL
+                && current.isUpgradedable() && !current.isUpgraded());
+    }
+
+    /**
      * Finishes the current research once its result has been stored: resets
      * the progress and moves on to the next target
      */
     public void completeResearch() {
         keeper.getCurrentResearch().setResearch(0);
         setNextResearchTarget();
+    }
+
+    /**
+     * Finishes the current research when it is the upgrade of a spell the
+     * keeper already has. DK II marks the spell upgraded and puts no second
+     * book on the shelf (0x4E0F00)
+     */
+    public void completeUpgrade() {
+        ResearchableEntity spell = keeper.getCurrentResearch();
+        spell.setUpgraded(true);
+        completeResearch();
+        if (researchListeners != null) {
+            for (PlayerResearchableEntityListener researchableEntityListener : researchListeners) {
+                researchableEntityListener.onEntityAdded(keeper.getId(), spell);
+            }
+        }
     }
 
     /**
