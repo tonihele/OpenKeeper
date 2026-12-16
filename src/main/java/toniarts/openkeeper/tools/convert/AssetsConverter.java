@@ -285,7 +285,8 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
                         AppSettings settings = Main.getApplicationSettings();
                         Path converted = Paths.get(destination);
                         boolean on = HdTextures.convert(settings.getBoolean(HD_TEXTURES_SETTING), converted.resolve(TEXTURES_FOLDER),
-                                converted.resolveSibling(TEXTURES_FOLDER), HdTextures.TOOLS_DIR);
+                                converted.resolveSibling(TEXTURES_FOLDER), HdTextures.TOOLS_DIR,
+                                this::updateStatus);
                         synchronized (AssetsConverter.class) {
 
                             // Switched off if they couldn't be made, so the menu shows it
