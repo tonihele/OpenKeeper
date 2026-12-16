@@ -74,6 +74,12 @@ public interface GameEventService {
     void emitToPlayer(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, short playerId);
 
     /**
+     * An event about an entity at its current position, delivered only to the specified player. Nothing happens
+     * if the entity has no position or is neither a creature, a door, a trap nor an object.
+     */
+    void emitToPlayer(GameEventType type, EntityId entity, short playerId);
+
+    /**
      * An event only one player gets, with no place, and with a subject id but no subject kind
      */
     void emitToPlayer(GameEventType type, int subjectId, short playerId);

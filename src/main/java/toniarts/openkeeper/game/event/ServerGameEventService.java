@@ -114,6 +114,16 @@ public final class ServerGameEventService implements GameEventService {
     }
 
     @Override
+    public void emitToPlayer(GameEventType type, EntityId entity, short playerId) {
+        ThingFlag kind = getKind(entityData, entity);
+        Position position = entityData.getComponent(entity, Position.class);
+        if (kind != null && position != null) {
+            create(type, kind, getTypeId(entityData, entity, kind), null, 0, entity,
+                    WorldUtils.vectorToPoint(position.position), playerId);
+        }
+    }
+
+    @Override
     public void emitToPlayer(GameEventType type, int subjectId, short playerId) {
         create(type, null, subjectId, null, 0, null, null, playerId);
     }

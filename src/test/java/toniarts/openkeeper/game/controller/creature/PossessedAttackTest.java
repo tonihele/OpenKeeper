@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
@@ -319,6 +320,94 @@ class PossessedAttackTest {
 
         assertEquals(DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
         assertTrue(dugTiles.isEmpty());
+    }
+
+    @Test
+    void frozenCreatureDoesNotHitAndKeepsItsRecharge() {
+        EntityId enemy = createCreature(HERO, new Vector3f(5, 0, 5.8f));
+        entityData.setComponent(us, new Frozen(gameTime, 5));
+
+        createController().executePossessedAttack();
+
+        assertNull(entityData.getComponent(enemy, Damage.class));
+        assertNull(entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+        assertNull(entityData.getComponent(us, CreatureViewState.class));
+    }
+
+    @Test
+    void frozenWorkerDoesNotDig() {
+        makeWorker();
+        terrain.put(new Point(5, 6), DIRT);
+        entityData.setComponent(us, new Frozen(gameTime, 5));
+
+        createController().executePossessedAttack();
+
+        assertTrue(dugTiles.isEmpty());
+        assertNull(entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+    }
+
+    @Test
+    void attackInputWhileFrozenIsDropped() {
+        entityData.setComponent(us, new Frozen(gameTime, 5));
+        CreatureController controller = createController();
+
+        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(false);
+
+        assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
+    }
+
+    @Test
+    void attackPendingBeforeFreezingIsDroppedOnceFrozen() {
+        CreatureController controller = createController();
+        controller.setPossessedAttack(true);
+        entityData.setComponent(us, new Frozen(gameTime, 5));
+
+        controller.setPossessedAttack(true);
+
+        assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
+    }
+
+    @Test
+    void attacksAndDigsNormallyAfterThaw() {
+        makeWorker();
+        terrain.put(new Point(5, 6), DIRT);
+        EntityId enemy = createCreature(HERO, new Vector3f(5, 0, 5.8f));
+        CreatureController controller = createController();
+        entityData.setComponent(us, new Frozen(gameTime, 5));
+        controller.executePossessedAttack();
+        entityData.removeComponent(us, Frozen.class);
+
+        // The recharge wasn't started by the blocked attempt, so the first swing after thaw is immediate
+        controller.executePossessedAttack();
+        assertEquals(DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
+        assertEquals(gameTime, entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+
+        // And the recharge applies as usual
+        controller.executePossessedAttack();
+        assertEquals(DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
+        gameTime += RECHARGE * 2;
+        controller.executePossessedAttack();
+        assertEquals(2 * DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
+    }
+
+    @Test
+    void rechargeRunningBeforeFreezingIsNotExtendedOrResetByIt() {
+        EntityId enemy = createCreature(HERO, new Vector3f(5, 0, 5.8f));
+        CreatureController controller = createController();
+        controller.executePossessedAttack();
+        double swungAt = gameTime;
+
+        gameTime += 1;
+        entityData.setComponent(us, new Frozen(gameTime, 5));
+        controller.executePossessedAttack();
+        assertEquals(swungAt, entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+
+        // The game time kept running during the freeze, so the recharge is long over at thaw
+        gameTime += 5;
+        entityData.removeComponent(us, Frozen.class);
+        controller.executePossessedAttack();
+        assertEquals(2 * DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
     }
 
     private void makeWorker() {
