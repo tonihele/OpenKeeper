@@ -38,6 +38,7 @@ public final class GuiIconControl extends AbstractController {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element elmnt, Parameters prmtrs) {
+        super.bind(elmnt);
         this.nifty = nifty;
         this.screen = screen;
         this.parameters = prmtrs;
