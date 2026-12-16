@@ -709,9 +709,64 @@ public final class ShotsController implements IShotsController {
     @Override
     public void damageArea(EntityId shotEntity) {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot shot = kwdFile.getShotById(flight.shotId);
+        Vector3f position = EntityController.getPosition(entityData, shotEntity);
+        if (shot.getDamageType() == Shot.DamageType.TIME) {
+            damageByLifetime(flight, shot, position);
+            return;
+        }
 
-        damage(new ShotRequest(kwdFile.getShotById(flight.shotId), flight.shotData1, flight.shotData2, flight.ownerId,
-                EntityController.getPosition(entityData, shotEntity), null));
+        damage(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null));
+    }
+
+    /**
+     * Time damage (0x4AC940) hurts the things of other players in a square
+     * twice the shot's radius (in tiles) wide, with shot data 1 times the
+     * share of life the shot has left. The square is like the one of constant
+     * damage. Creatures are hurt unless invulnerable, doors and damageable
+     * objects always.
+     *
+     * @param flight the shot's flight
+     * @param shot the shot type
+     * @param position the shot's position
+     */
+    private void damageByLifetime(ShotFlight flight, Shot shot, Vector3f position) {
+        if (shot.getHealth() <= 0) {
+            return;
+        }
+        int damage = flight.shotData1 * flight.health / shot.getHealth();
+        if (damage == 0) {
+            return;
+        }
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        Point tile = WorldUtils.vectorToPoint(position);
+        int radius = (int) shot.getRadius();
+        for (int x = tile.x - radius; x < tile.x + radius; x++) {
+            for (int y = tile.y - radius; y < tile.y + radius; y++) {
+                for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    // One picked up this tick is still in the lookup, but not on the map
+                    if (isHitByLifetime(entityId, flight.ownerId)
+                            && EntityController.getPosition(entityData, entityId) != null) {
+                        EntityController.setDamage(entityData, entityId, damage);
+                    }
+                }
+            }
+        }
+    }
+
+    private boolean isHitByLifetime(EntityId entityId, short playerId) {
+        Owner owner = entityData.getComponent(entityId, Owner.class);
+        if (owner == null || owner.ownerId == playerId || entityData.getComponent(entityId, Health.class) == null) {
+            return false;
+        }
+        if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
+            return entityData.getComponent(entityId, Invulnerable.class) == null;
+        }
+        ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
+        if (object != null) {
+            return kwdFile.getObject(object.objectId).getFlags().contains(GameObject.ObjectFlag.DAMAGEABLE);
+        }
+        return entityData.getComponent(entityId, DoorComponent.class) != null;
     }
 
     @Override
