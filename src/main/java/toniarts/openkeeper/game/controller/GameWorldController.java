@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
@@ -57,6 +58,7 @@ import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.TransferredCreature;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -1542,6 +1544,22 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                     if (owner != null && owner.ownerId != playerId && health != null) {
                         gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
                         creaturesController.createController(dropOnEntity).setDamage(health.health);
+                    }
+                    entityData.removeEntity(entity);
+                } else if (dropOnCreature != null && objectComponent != null
+                        && objectComponent.objectId == ObjectsController.OBJECT_SPECIAL_TRANSFER_CREATURE_ID) {
+
+                    // Like in DK II (0x4A3FC0), in single player the special takes one of the user's own creatures
+                    // off the map and keeps its kind and level (0x560820, 0x5608B0) for the next level
+                    Owner owner = entityData.getComponent(dropOnEntity, Owner.class);
+                    CreatureExperience experience = entityData.getComponent(dropOnEntity, CreatureExperience.class);
+                    if (owner != null && owner.ownerId == playerId && experience != null
+                            && players.values().stream().filter(keeper -> !keeper.isAi()).count() == 1) {
+                        gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
+                        entityData.setComponent(entityData.createEntity(),
+                                new TransferredCreature(playerId, dropOnCreature.creatureId, experience.level));
+                        creaturesController.createController(dropOnEntity).removePossession();
+                        entityData.removeEntity(dropOnEntity);
                     }
                     entityData.removeEntity(entity);
                 } else {
