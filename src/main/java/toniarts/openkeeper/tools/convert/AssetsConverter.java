@@ -72,7 +72,7 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
         HI_SCORES(2, new ConvertProcess[]{}),
         FONTS(5, new ConvertProcess[]{}),
         MAP_THUMBNAILS(3, new ConvertProcess[]{TEXTURES}),
-        HD_TEXTURES(1, new ConvertProcess[]{TEXTURES});
+        HD_TEXTURES(2, new ConvertProcess[]{TEXTURES});
 
         private ConvertProcess(int version, ConvertProcess[] dependencies) {
             this.version = version;
