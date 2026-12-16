@@ -51,4 +51,12 @@ public class LobbyUtilsTest {
         assertTrue(LobbyUtils.canRemovePlayer(ai2, players));
         assertTrue(LobbyUtils.canRemovePlayer(human, players));
     }
+
+    @Test
+    public void rejectsFullAndSingleSlotGames() {
+        assertTrue(LobbyUtils.canJoin(2, 4));
+        assertFalse(LobbyUtils.canJoin(4, 4));
+        assertFalse(LobbyUtils.canJoin(1, 1));
+        assertFalse(LobbyUtils.canJoin(0, 1));
+    }
 }
