@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
@@ -88,6 +89,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Thing;
@@ -96,6 +98,7 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -423,6 +426,33 @@ class CreatureControllerTest {
     }
 
     @Test
+    void stunnedCreatureGetsUpAfterItsStunTime() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.getComponent(f.entity, CreatureComponent.class).stunDuration = .5f;
+            f.controller.getStateMachine().changeState(CreatureState.STUNNED);
+            f.controller.processTick(0);
+            f.tick();
+            f.tick();
+            assertEquals(CreatureState.STUNNED, f.state());
+            f.tick();
+            assertEquals(CreatureState.GETTING_UP, f.state());
+        }
+    }
+
+    @Test
+    void frozenCreatureStaysStunnedUntilItThaws() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new Frozen(0, 10));
+            f.controller.getStateMachine().changeState(CreatureState.STUNNED);
+            f.controller.processTick(0);
+            for (int i = 0; i < 8; i++) {
+                f.tick();
+            }
+            assertEquals(CreatureState.STUNNED, f.state());
+        }
+    }
+
+    @Test
     void rejectedTargetFallsBackToIdleWithoutRetryingRequest() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.bed, new Stored(f.data.createEntity(), ObjectType.LAIR));
@@ -582,6 +612,50 @@ class CreatureControllerTest {
             assertTrue(f.events.contains(GameEventType.MELEE_HIT));
             assertEquals(CreatureState.FIGHT, f.state());
         }
+    }
+
+    @Test
+    void meleeHitShowsItsEffectsAtTheStrikePointOrElseOnTheTarget() {
+
+        // The view finds point 0 on the attacker's model, and takes the target's position when it isn't there (0x498E30)
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_BLADE, Material.METAL1);
+            hitWithMelee(f);
+            Vector3f target = new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 4.5f);
+            assertEquals(2, f.effects.size());
+            assertArrayEquals(new Object[]{237, f.entity, 0, target, 0f}, f.effects.get(0));
+            assertArrayEquals(new Object[]{313, f.entity, 0, target, 0f}, f.effects.get(1));
+        }
+    }
+
+    @Test
+    void onlyABladeOrScytheOnMetalMakesSparks() {
+        assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BLUNT, Material.METAL2));
+        assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BLADE, Material.FLESH));
+        assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BODY, Material.METAL1));
+        assertEquals(List.of(237, 313), meleeHitEffects(Creature.AttackType.MELEE_SCYTHE, Material.METAL2));
+        assertEquals(List.of(), meleeHitEffects(Creature.AttackType.NONE, Material.METAL1));
+    }
+
+    /**
+     * The effect ids of one melee hit by a creature on a creature of its own kind
+     */
+    private static List<Integer> meleeHitEffects(Creature.AttackType attackType, Material material) {
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, attackType, material);
+            hitWithMelee(f);
+            return f.effects.stream().map(effect -> (Integer) effect[0]).toList();
+        }
+    }
+
+    private static void hitWithMelee(Fixture f) {
+        EntityId target = f.meleeTarget();
+        CreatureComponent creature = new CreatureComponent();
+        creature.creatureId = 6;
+        f.data.setComponent(target, creature);
+        f.controller.executeAttack(target);
+        f.controller.getStateMachine().update();
+        assertTrue(f.events.contains(GameEventType.MELEE_HIT));
     }
 
     @Test
@@ -1331,8 +1405,13 @@ class CreatureControllerTest {
         final HealthSystem healthSystem;
         final CreatureFallSystem fall;
         final List<GameEventType> events = new java.util.ArrayList<>();
+        final List<Object[]> effects = new java.util.ArrayList<>();
         final GameEventService eventService = proxy(GameEventService.class, (method, args) -> {
-            events.add((GameEventType) args[0]);
+            if (method.equals("emitEffect")) {
+                effects.add(args);
+            } else {
+                events.add((GameEventType) args[0]);
+            }
             return null;
         });
         final List<Double> eatAttempts = new java.util.ArrayList<>();
