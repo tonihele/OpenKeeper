@@ -151,13 +151,13 @@ class DoorAccessTest {
     @Test
     void aPickedDoorStandsOpenForAnyoneUntilItsTimeRunsOut() {
         data.setComponents(door, new DoorComponent(DOOR_TYPE, true, false),
-                new DoorViewState(DOOR_TYPE, true, false, false), new DoorPicked(DoorPicked.PICKED_NOW));
+                new DoorViewState(DOOR_TYPE, true, false, false), new DoorPicked(5));
         views.processTick(0.25f);
         assertTrue(isOpen());
         assertNull(positions.getBlockingDoor(4, 4, ENEMY));
 
-        // DOOR_PICKED_TIME_SECONDS is 5 here, 20 ticks of a quarter of a second
-        for (int tick = 1; tick < 20; tick++) {
+        // The 5 seconds are 20 ticks of a quarter of a second, the last one closes it
+        for (int tick = 1; tick < 19; tick++) {
             views.processTick(0.25f);
         }
         assertTrue(isOpen());

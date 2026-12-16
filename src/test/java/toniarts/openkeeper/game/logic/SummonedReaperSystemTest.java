@@ -270,7 +270,7 @@ class SummonedReaperSystemTest {
         entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(5, 5)));
         entityData.setComponent(reaper, new Position(0, WorldUtils.pointToVector3f(5, 5)));
         SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now,
-                null, entityPositionLookup());
+                null, entityPositionLookup(), null);
 
         tickAt(system, 10);
 

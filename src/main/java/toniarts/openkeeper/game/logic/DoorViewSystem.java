@@ -21,7 +21,6 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
-import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.Collections;
 import java.util.Set;
@@ -32,7 +31,6 @@ import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ILevelInfo;
-import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -49,7 +47,6 @@ import toniarts.openkeeper.utils.WorldUtils;
 public final class DoorViewSystem implements IGameLogicUpdatable {
 
     private final EntitySet doorEntities;
-    private final EntitySet pickedDoors;
 
     private final EntityData entityData;
     private final SafeArrayList<EntityId> doorEntityIds;
@@ -61,17 +58,14 @@ public final class DoorViewSystem implements IGameLogicUpdatable {
         this.entityPositionLookup = entityPositionLookup;
         this.levelInfo = levelInfo;
 
-        doorEntities = entityData.getEntities(new AndFilter(DoorComponent.class,
-                new FieldFilter(DoorComponent.class, "locked", false), new FieldFilter(DoorComponent.class, "blueprint", false)),
+        doorEntities = entityData.getEntities(new FieldFilter(DoorComponent.class, "blueprint", false),
                 DoorViewState.class, DoorComponent.class, Position.class, Owner.class);
         doorEntityIds = new SafeArrayList<>(EntityId.class);
         processAddedEntities(doorEntities);
-        pickedDoors = entityData.getEntities(DoorPicked.class, DoorViewState.class);
     }
 
     @Override
     public void processTick(float tpf) {
-        updatePickedDoors(tpf);
 
         // Add new & remove old
         if (doorEntities.applyChanges()) {
@@ -85,12 +79,24 @@ public final class DoorViewSystem implements IGameLogicUpdatable {
         // doorway or on either tile of the passage through it. A Barricade never opens.
         for (EntityId doorEntityId : doorEntityIds.getArray()) {
             Entity doorEntity = doorEntities.getEntity(doorEntityId);
-            boolean shouldBeOpen = entityData.getComponent(doorEntityId, DoorPicked.class) != null;
             Position position = doorEntity.get(Position.class);
             Point tile = WorldUtils.vectorToPoint(position.position);
             Keeper owner = levelInfo.getPlayer(doorEntity.get(Owner.class).ownerId);
             Door door = levelInfo.getLevelData().getDoorById(doorEntity.get(DoorComponent.class).doorId);
-            if (!shouldBeOpen && owner != null && !door.getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
+            boolean shouldBeOpen = false;
+
+            // A picked door is held open before the lock is looked at (0x4A55F0)
+            DoorPicked picked = entityData.getComponent(doorEntityId, DoorPicked.class);
+            if (picked != null) {
+                if (picked.remainingSeconds > tpf) {
+                    entityData.setComponent(doorEntityId, new DoorPicked(picked.remainingSeconds - tpf));
+                    shouldBeOpen = true;
+                } else {
+                    entityData.removeComponent(doorEntityId, DoorPicked.class);
+                }
+            }
+            if (!shouldBeOpen && !doorEntity.get(DoorComponent.class).locked && owner != null
+                    && !door.getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
 
                 // A door turned to stand between walls north and south has its passage east to west
                 boolean eastToWest = position.rotation != 0;
@@ -104,34 +110,6 @@ public final class DoorViewSystem implements IGameLogicUpdatable {
             if (doorViewState.open != shouldBeOpen) {
                 entityData.setComponent(doorEntityId, new DoorViewState(doorViewState.doorId, doorViewState.locked,
                         doorViewState.blueprint, shouldBeOpen));
-            }
-        }
-    }
-
-    /**
-     * A picked door stands open, locked or not, until its lock picked timer
-     * runs out (DKII.EXE 0x4A6DF0 starts it at DOOR_PICKED_TIME_SECONDS, the
-     * door's update 0x4A55F0 counts it down a tick at a time)
-     */
-    private void updatePickedDoors(float tpf) {
-        pickedDoors.applyChanges();
-        for (Entity door : pickedDoors) {
-            double timeLeft = door.get(DoorPicked.class).timeLeft;
-            timeLeft = timeLeft == DoorPicked.PICKED_NOW
-                    ? levelInfo.getLevelData().getVariables().get(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS).getValue()
-                    : timeLeft - tpf;
-            if (timeLeft > 0) {
-                entityData.setComponent(door.getId(), new DoorPicked(timeLeft));
-            } else {
-                entityData.removeComponent(door.getId(), DoorPicked.class);
-            }
-
-            // An unlocked door is closed below once nobody is in it, a locked one here
-            DoorViewState viewState = door.get(DoorViewState.class);
-            boolean open = timeLeft > 0 || (viewState.open && doorEntities.getEntity(door.getId()) != null);
-            if (viewState.open != open) {
-                entityData.setComponent(door.getId(), new DoorViewState(viewState.doorId, viewState.locked,
-                        viewState.blueprint, open));
             }
         }
     }
@@ -174,7 +152,6 @@ public final class DoorViewSystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         doorEntities.release();
-        pickedDoors.release();
         doorEntityIds.clear();
     }
 

@@ -34,7 +34,6 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
-import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
@@ -47,6 +46,7 @@ import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -76,15 +76,17 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
     private final EntityData entityData;
     private final Map<Short, Keeper> keepers;
     private final ICreaturesController creaturesController;
+    private final IDoorsController doorsController;
     private final INavigationService navigationService;
     private final IEntityPositionLookup entityPositionLookup;
     private final Random random;
 
     ReaperAi(EntityData entityData, Map<Short, Keeper> keepers, ICreaturesController creaturesController,
-            INavigationService navigationService, IEntityPositionLookup entityPositionLookup, Random random) {
+            IDoorsController doorsController, INavigationService navigationService, IEntityPositionLookup entityPositionLookup, Random random) {
         this.entityData = entityData;
         this.keepers = keepers;
         this.creaturesController = creaturesController;
+        this.doorsController = doorsController;
         this.navigationService = navigationService;
         this.entityPositionLookup = entityPositionLookup;
         this.random = random;
@@ -170,7 +172,7 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
                     continue;
                 }
                 if (entityData.getComponent(entityId, Owner.class).ownerId != ownerId) {
-                    entityData.setComponent(entityId, new DoorPicked(DoorPicked.PICKED_NOW));
+                    doorsController.pickDoor(entityId);
                 } else if (door.locked) {
                     entityData.setComponent(entityId, new DoorComponent(door.doorId, false, false));
                     DoorViewState viewState = entityData.getComponent(entityId, DoorViewState.class);

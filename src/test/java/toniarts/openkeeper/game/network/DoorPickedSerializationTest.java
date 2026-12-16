@@ -42,20 +42,7 @@ class DoorPickedSerializationTest {
         buffer.flip();
         Object read = Serializer.readClassAndObject(buffer);
 
-        assertEquals(4.25, ((DoorPicked) read).timeLeft);
-    }
-
-    @Test
-    void justPickedSurvivesTheNetwork() throws IOException {
-        Serializer.getExactSerializerRegistration(EntityId.class);
-        NetworkServer.initialize();
-        ByteBuffer buffer = ByteBuffer.allocate(1024);
-
-        Serializer.writeClassAndObject(buffer, new DoorPicked(DoorPicked.PICKED_NOW));
-        buffer.flip();
-        Object read = Serializer.readClassAndObject(buffer);
-
-        assertEquals(DoorPicked.PICKED_NOW, ((DoorPicked) read).timeLeft);
+        assertEquals(4.25, ((DoorPicked) read).remainingSeconds);
     }
 
 }

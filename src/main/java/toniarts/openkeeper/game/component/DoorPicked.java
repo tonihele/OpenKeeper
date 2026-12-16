@@ -19,29 +19,23 @@ package toniarts.openkeeper.game.component;
 import com.simsilica.es.EntityComponent;
 
 /**
- * A door whose lock has been picked. It stays open, for anyone, until the time
- * runs out, like DK II's lock picked timer (DKII.EXE 0x4A6DF0 sets it, the
- * door's update 0x4A55F0 counts it down and holds the door open meanwhile).
+ * The door has been picked and is held open, even if locked, until the time
+ * runs out.
  */
 public final class DoorPicked implements EntityComponent {
 
-    /**
-     * The lock has just been picked, the door's timer starts again from the
-     * level's DOOR_PICKED_TIME_SECONDS
-     */
-    public static final double PICKED_NOW = -1;
-
-    /**
-     * How long the door still stays open, in seconds, or {@link #PICKED_NOW}
-     */
-    public double timeLeft;
+    public double remainingSeconds;
 
     public DoorPicked() {
         // For serialization
     }
 
-    public DoorPicked(double timeLeft) {
-        this.timeLeft = timeLeft;
+    public DoorPicked(double remainingSeconds) {
+        this.remainingSeconds = remainingSeconds;
     }
 
+    @Override
+    public String toString() {
+        return "DoorPicked{remainingSeconds=" + remainingSeconds + '}';
+    }
 }

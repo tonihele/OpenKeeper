@@ -50,6 +50,7 @@ import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
@@ -390,7 +391,7 @@ class ReaperAiTest {
         assertTrue(entityData.getComponent(blueprint, DoorComponent.class).locked);
 
         // The other keeper's door has its lock picked, his own and the blueprint don't
-        assertEquals(DoorPicked.PICKED_NOW, entityData.getComponent(enemy, DoorPicked.class).timeLeft);
+        assertNotNull(entityData.getComponent(enemy, DoorPicked.class));
         assertNull(entityData.getComponent(own, DoorPicked.class));
         assertNull(entityData.getComponent(blueprint, DoorPicked.class));
         for (EntityId door : List.of(own, enemy, blueprint)) {
@@ -527,12 +528,23 @@ class ReaperAiTest {
                     return entityData.findEntities(null, Position.class).stream().filter(entityId
                             -> args[0].equals(WorldUtils.vectorToPoint(entityData.getComponent(entityId, Position.class).position))).toList();
                 });
-        return new ReaperAi(entityData, keepers, creaturesController(), navigationService(), entityPositionLookup, new Random() {
+        return new ReaperAi(entityData, keepers, creaturesController(), doorsController(), navigationService(), entityPositionLookup, new Random() {
             @Override
             public int nextInt(int bound) {
                 return roll;
             }
         });
+    }
+
+    private IDoorsController doorsController() {
+        return (IDoorsController) Proxy.newProxyInstance(IDoorsController.class.getClassLoader(),
+                new Class<?>[]{IDoorsController.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("pickDoor")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    entityData.setComponent((EntityId) args[0], new DoorPicked(5));
+                    return null;
+                });
     }
 
     private ICreaturesController creaturesController() {
