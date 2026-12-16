@@ -1690,6 +1690,16 @@ public final class CreatureController extends EntityController implements ICreat
         return Optional.ofNullable(shortestDistance);
     }
 
+    private float getPlanarDistanceToCreature(EntityId target) {
+        Position targetPosition = entityData.getComponent(target, Position.class);
+        Vector3f ourPosition = getPosition();
+        if (targetPosition == null || ourPosition == null) {
+            return Float.MAX_VALUE;
+        }
+        return FastMath.sqrt(FastMath.sqr(ourPosition.x - targetPosition.position.x)
+                + FastMath.sqr(ourPosition.z - targetPosition.position.z));
+    }
+
     private boolean isInRange(float range, EntityId target) {
         return range >= getDistanceToCreature(target) || (isStopped() && isAtSameTile(target));
     }
@@ -1723,8 +1733,10 @@ public final class CreatureController extends EntityController implements ICreat
         // TODO: how to apply the damage? Create a component for THIS creature that adds the damage to enemy after the countdown is finished?
         // Always prefer melee if in range
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
-                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget)) {
+        Optional<CreatureSpell> spellToCast = getPreferredAttackSpell(attackTarget);
+        if ((DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
+                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget))
+                && CombatRules.shouldMelee(spellToCast.isPresent(), spellToCast.isPresent() && levelInfo.getLevelData().getCreatureSpellById(spellToCast.get().creatureSpellId).getFlags().contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES) && entityData.getComponent(attackTarget, CreatureComponent.class) == null, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle())) {
             if (isAttackRecharged(creatureMeleeAttack)) {
                 // Half of the swings play the second melee animation, if the first one is flagged for it (0x4B37D0)
                 CreatureMeleeAttack swing = new CreatureMeleeAttack(creatureMeleeAttack, gameTimer.getGameTime());
@@ -1742,7 +1754,7 @@ public final class CreatureController extends EntityController implements ICreat
                 releaseMeleeHit();
             }
         } else {
-            Optional<CreatureSpell> attack = getPreferredAttackSpell(attackTarget);
+            Optional<CreatureSpell> attack = spellToCast;
             if (attack.isPresent()) {
                 CreatureSpells creatureSpells = entityData.getComponent(entityId, CreatureSpells.class);
                 for (EntityId creatureSpellEntity : creatureSpells.creatureSpells) {
