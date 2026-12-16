@@ -1212,7 +1212,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * The "Make Safe" special: claims every unclaimed solid rock wall adjacent to the player's own land
+     * The "Make Safe" special: around every open tile of the player, diagonals included, claims the
+     * unclaimed solid walls and restores the player's own damaged walls to full health. Impenetrable
+     * walls and other keepers' walls are left alone (DKII.EXE 0x4A43E0)
      *
      * @param playerId the player claiming the walls
      */
@@ -1220,18 +1222,30 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         var mapData = mapController.getMapData();
         for (int x = 0; x < mapData.getWidth(); x++) {
             for (int y = 0; y < mapData.getHeight(); y++) {
-                Point p = new Point(x, y);
-                IMapTileController tile = mapData.getTile(p);
-                if (tile == null || tile.getOwnerId() != Player.NEUTRAL_PLAYER_ID) {
+                IMapTileController open = mapData.getTile(x, y);
+                if (open == null || open.getOwnerId() != playerId
+                        || mapController.getTerrain(open).getFlags().contains(Terrain.TerrainFlag.SOLID)) {
                     continue;
                 }
 
-                Terrain terrain = mapController.getTerrain(tile);
-                if (terrain.getMaxHealthTypeTerrainId() == 0 || !mapController.isClaimableWall(p, playerId)) {
-                    continue;
-                }
+                for (Point p : WorldUtils.getSurroundingTiles(mapData, open.getLocation(), true)) {
+                    IMapTileController tile = mapData.getTile(p);
+                    Terrain terrain = mapController.getTerrain(tile);
+                    if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                            || terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE)) {
+                        continue;
+                    }
 
-                mapController.alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), playerId);
+                    if (tile.getOwnerId() == playerId) {
+                        if (!tile.isAtFullHealth()) {
+                            tile.setHealth(tile.getMaxHealth());
+                        }
+                    } else if (tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID && terrain.getMaxHealthTypeTerrainId() != 0
+                            && (terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE) ? !tile.isAtFullHealth()
+                                    : terrain.getMaxHealthTypeTerrainId() != terrain.getTerrainId())) {
+                        mapController.alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), playerId);
+                    }
+                }
             }
         }
     }
@@ -1590,7 +1604,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // Add position
         // Maybe in the future the physics deal with this and we just need to detect that we are airborne
-        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.DROP_HEIGHT), coordinates.y);
+        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.HAND_DROP_HEIGHT), coordinates.y);
         if (devicePosition != null) {
 
             // The victim is on the device and faces the way the device does
@@ -2065,6 +2079,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public IDoorsController getDoorsController() {
         return doorsController;
+    }
+
+    @Override
+    public GameEventService getGameEventService() {
+        return gameEventService;
     }
 
     @Override
