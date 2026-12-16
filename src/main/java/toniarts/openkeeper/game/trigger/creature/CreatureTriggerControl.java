@@ -268,15 +268,16 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
                 return true;
 
             case ALTER_SPEED:
-                // STUB: 0 = walk, otherwise run. The creature controller has no movement speed to
-                // set, the speed comes from the creature's state and its attributes
-                logStub(trigger, "The creature controller has no movement speed to set, the speed comes from the creature's state and its attributes");
+                if (instanceControl != null) {
+                    instanceControl.setMovementSpeed(trigger.getUserData("available", short.class) != 0);
+                }
                 return true;
 
             case REMOVE_FROM_MAP:
-                // STUB: mode 0 removes the creature silently, 1 kills it. The creature controller
-                // has no way to remove or kill a creature from the outside, it dies by its health
-                logStub(trigger, "The creature controller has no way to remove or kill a creature from the outside, it dies by its health");
+                instanceControl.removeFromMap();
+
+                // The creature is gone, its tree is done with it: no death event and no more actions on it
+                setTreeArmed(false);
                 return true;
 
             case SET_FIGHT_FLAG:

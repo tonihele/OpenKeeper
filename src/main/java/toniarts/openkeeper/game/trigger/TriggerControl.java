@@ -293,6 +293,13 @@ public class TriggerControl extends Control {
                 logStub(trigger, "no world wide creature count");
                 return false;
 
+            case PARTY_MEMBERS_INCAPACITATED:
+
+                // The party is named in the condition (the byte the editor does not name), the same
+                // way in the party's tree, in a member's tree and anywhere else
+                return compare(trigger, countIncapacitatedMembers(trigger.getUserData("unknown", short.class)),
+                        trigger.getUserData("value", int.class));
+
             case LEVEL_PLAYED:
                 // STUB: the number of attempts at this level. The game does not keep any attempt
                 // statistics (nothing persists between sessions), so there is nothing to compare to.
@@ -303,6 +310,30 @@ public class TriggerControl extends Control {
                 reportUnhandled("condition", trigger);
                 return false;
         }
+    }
+
+    /**
+     * Count the members of a party that cannot fight: the members that are
+     * dead, down or not spawned (yet), of the members the party is defined
+     * with.
+     *
+     * @param partyId the party
+     * @return the number of incapacitated members, 0 if there is no such party
+     */
+    private int countIncapacitatedMembers(short partyId) {
+        IPartyController party = creaturesController.getParty(partyId);
+        if (party == null) {
+            return 0;
+        }
+        int able = 0;
+        if (party.isCreated()) {
+            for (ICreatureController member : party.getActualMembers()) {
+                if (!member.isDead() && !member.isIncapacitated()) {
+                    able++;
+                }
+            }
+        }
+        return party.getMembers().size() - able;
     }
 
     private boolean isFlagActive(TriggerGenericData trigger) {
@@ -358,8 +389,19 @@ public class TriggerControl extends Control {
                 createCreature(trigger);
                 return true;
 
+            case CREATE_DOOR:
+            case CREATE_TRAP:
+                createDoorOrTrap(trigger);
+                return true;
+
             case INFORMATION:
                 return true; // No-op in the original game as well
+
+            case CREATE_PORTAL_GEM:
+                gameController.getGameWorldController().getObjectsController().loadObject(
+                        trigger.getUserData("objectId", short.class), trigger.getUserData("playerId", short.class),
+                        trigger.getUserData("posX", int.class), trigger.getUserData("posY", int.class));
+                return true;
 
             case MAKE:
                 makeAvailable(trigger);
@@ -412,9 +454,8 @@ public class TriggerControl extends Control {
     private boolean doPresentationAction(TriggerActionData trigger) {
         switch (trigger.getType()) {
             case DISPLAY_OBJECTIVE:
-                // STUB (partly): the objective text of the local player is not shown, the game has no
-                // service for the objective panel text. Only the "zoom to action point" part works.
-                logStub(trigger, "the objective text is not shown");
+                // DKII keeps the objective text id on the player (DKII.EXE 0x518AD0, case 4); here it goes to the client as a message
+                playerService.showMessage(trigger.getUserData("objectiveId", int.class), getLocalPlayerId());
                 zoomToAP(getLocalPlayerId(), trigger.getUserData("actionPointId", short.class));
                 return true;
 
@@ -461,11 +502,6 @@ public class TriggerControl extends Control {
      */
     private boolean doStubAction(TriggerActionData trigger) {
         String reason = switch (trigger.getType()) {
-            // STUB: needs to create a Portal Gem object (object 28 for player 1 in every shipped
-            // record) on a tile. The trigger controls do not have access to the objects
-            // controller, only the creature and the map controllers
-            case CREATE_PORTAL_GEM ->
-                "the objects controller is not available to the triggers";
             // STUB: collapse the hero gate room on the tile (1-based). Rooms can be captured
             // (IRoomController.captured) and destroyed, but there is no "collapse" that plays
             // the gate's own collapse sequence and removes the gate for good
@@ -507,6 +543,25 @@ public class TriggerControl extends Control {
             logStub(trigger, "creature flags " + flags + " are not applied");
         }
         creaturesController.spawnCreature(creatureId, playerId, level, WorldUtils.pointToVector2f(p), ICreaturesController.SpawnType.PLACE);
+    }
+
+    /**
+     * Creates a built door or trap for a player, the tile is 0-based. A player
+     * that isn't in the level is skipped without an error (DKII.EXE 0x518AD0,
+     * cases 0x27 and 0x28)
+     */
+    private void createDoorOrTrap(TriggerActionData trigger) {
+        short playerId = trigger.getUserData("playerId", short.class);
+        if (levelInfo.getPlayer(playerId) == null) {
+            return;
+        }
+        short typeId = trigger.getUserData("typeId", short.class);
+        Point tile = new Point(trigger.getUserData("posX", int.class), trigger.getUserData("posY", int.class));
+        if (trigger.getType() == TriggerAction.ActionType.CREATE_DOOR) {
+            gameController.getGameWorldController().getDoorsController().addDoor(typeId, tile, playerId);
+        } else {
+            gameController.getGameWorldController().getTrapsController().addTrap(typeId, tile, playerId);
+        }
     }
 
     private void setAlliance(TriggerActionData trigger) {
