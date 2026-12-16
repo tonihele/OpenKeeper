@@ -116,6 +116,8 @@ import toniarts.openkeeper.game.data.ObjectiveType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -1900,8 +1902,10 @@ public final class CreatureController extends EntityController implements ICreat
             shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), shotPosition, castShot.target, entityId);
 
             // TODO: Of course not like that, the shot is created and it does what it does
-            // Set the damage, a spell for our own creatures does them none
-            if (!creatureSpell.getFlags().contains(CreatureSpellFlag.CREATURE)) {
+            // Set the damage, a spell for our own creatures does them none, a shot that makes things has the thing in
+            // its value
+            if (!creatureSpell.getFlags().contains(CreatureSpellFlag.CREATURE)
+                    && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getAttackCategory() != Shot.AttackCategory.GENERATION) {
                 setDamage(castShot.target, creatureSpell.getShotData1());
             }
         }
@@ -2804,6 +2808,12 @@ public final class CreatureController extends EntityController implements ICreat
     public void substractGold(int amount) {
         Gold gold = entityData.getComponent(entityId, Gold.class);
         entityData.setComponent(entityId, new Gold(gold.gold - amount, gold.maxGold));
+    }
+
+    @Override
+    public void removeFromMap() {
+        entityData.removeComponent(entityId, Gold.class); // Carried gold vanishes with the creature
+        remove();
     }
 
     @Override
@@ -3844,6 +3854,17 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void setMovementSpeed(boolean running) {
+        Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+        CreatureComponent attributes = entityData.getComponent(entityId, CreatureComponent.class);
+        if (mobile == null || attributes == null) {
+            return;
+        }
+        entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater,
+                mobile.canWalkOnLava, running ? attributes.runSpeed : attributes.speed, running));
+    }
+
+    @Override
     public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
         // Use the level scaled speeds, same as the AI movement does
         Creature.Attributes attributes = creature.getAttributes();
@@ -4073,7 +4094,7 @@ public final class CreatureController extends EntityController implements ICreat
         short keeperId = getOwnerId();
         removeFromRoomStrorage();
         removeLair();
-        entityData.setComponent(entityId, new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID));
+        changeOwner(entityId, Player.GOOD_PLAYER_ID);
         entityData.setComponent(entityId, new Objective(Thing.HeroParty.Objective.KILL_PLAYER, keeperId, 0));
 
         // The mentor tells the keeper, like DK II (0x4750B0, message 0x13)
@@ -4090,13 +4111,19 @@ public final class CreatureController extends EntityController implements ICreat
         removeLair();
 
         // Set new owner
-        entityData.setComponent(entity, new Owner(playerId, playerId));
+        changeOwner(entity, playerId);
 
         // Remove good player stuff
         entityData.removeComponent(entity, Objective.class);
 
         // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);
+    }
+
+    private void changeOwner(EntityId entity, short playerId) {
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
+        entityData.setComponent(entity, new Owner(playerId, playerId));
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
 
     @Override
