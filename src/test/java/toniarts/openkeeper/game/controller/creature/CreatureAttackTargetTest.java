@@ -98,7 +98,7 @@ class CreatureAttackTargetTest {
         EntityId target = createCreature((short) 3, 14, 23);
         EntityId attacker = createCreature((short) 1, 13, 22);
         entityData.setComponent(attacker, new AttackTarget(target));
-        CreatureController controller = createController(attacker, true);
+        CreatureController controller = createController(attacker, target, true);
 
         controller.getStateMachine().changeState(CreatureState.FIGHT);
         controller.getStateMachine().changeState(CreatureState.MELEE_ATTACK);
