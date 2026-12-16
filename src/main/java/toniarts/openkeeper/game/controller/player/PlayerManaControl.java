@@ -87,6 +87,10 @@ public final class PlayerManaControl {
         updateListerners();
     }
 
+    public int getMana() {
+        return keeper.getMana();
+    }
+
     public void addMana(int value) {
         value = Math.max(0, keeper.getMana() + value);
         keeper.setMana(Math.min(value, keeper.getMaxMana()));
