@@ -659,6 +659,14 @@ public final class ShotsController implements IShotsController {
         ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
         Shot shot = kwdFile.getShotById(flight.shotId);
 
+        // DK II requests the corpse impact from the shot's bank at the body it hits (0x4AC002).
+        if (shot.getProcessType() == RAISE_DEAD && entityData.getComponent(thing, Death.class) != null) {
+            Vector3f impactPosition = EntityController.getPosition(entityData, thing);
+            if (impactPosition != null) {
+                gameEventService.emit(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT, shot.getShotId(), impactPosition);
+            }
+        }
+
         // A shot that hits things does its damage to the thing it hits (0x4ABD60)
         if (shot.getDamageType() == Shot.DamageType.HIT_THING) {
             dealDamage(shotEntity, thing);
@@ -754,6 +762,15 @@ public final class ShotsController implements IShotsController {
             if (damage > 0) {
                 EntityController.setDamage(entityData, thing, damage);
             }
+        }
+    }
+
+    @Override
+    public void processAt(EntityId shotEntity, Shot.ShotProcessFlag moment, Vector3f position) {
+        ShotFlight flight = entityData.getComponent(shotEntity, ShotFlight.class);
+        Shot shot = kwdFile.getShotById(flight.shotId);
+        if (shot.getShotProcessFlags().contains(moment)) {
+            process(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null, flight.shooter));
         }
     }
 
