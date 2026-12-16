@@ -197,42 +197,6 @@ public final class ChickenController extends EntityController implements IChicke
     }
 
     @Override
-    public boolean dodgeCreature() {
-        Position position = entityData.getComponent(entityId, Position.class);
-        if (position == null || entityData.getComponent(entityId, Stored.class) != null) {
-            return false;
-        }
-        Point tile = WorldUtils.vectorToPoint(position.position);
-        for (int[] offset : DODGE_TILES) {
-            Point p = new Point(tile.x + offset[0], tile.y + offset[1]);
-            if (mapController.getMapData().getTile(p) == null || mapController.isSolid(p)) {
-                continue;
-            }
-
-            // DK II looks at the first creature of a tile only. One picked up or removed earlier in this tick has no
-            // position but stays in the lookup until it updates, so it is not on the tile any more
-            ICreatureController creature = entityPositionLookup.getEntityTypesInLocation(p, ICreatureController.class).stream()
-                    .filter(c -> c.getPosition() != null).findFirst().orElse(null);
-            if (creature == null || creature.canFly() || creature.isWorker()) {
-                continue;
-            }
-
-            // Half a tile straight away from the creature, north when it stands right on the chicken
-            Vector3f away = position.position.subtract(creature.getPosition()).setY(0);
-            away = away.lengthSquared() == 0 ? new Vector3f(0, 0, -1) : away.normalizeLocal();
-            Vector3f target = position.position.add(away.multLocal(WorldUtils.TILE_WIDTH / 2));
-            Point targetTile = WorldUtils.vectorToPoint(target);
-            if (mapController.getMapData().getTile(targetTile) != null && !mapController.isSolid(targetTile)) {
-                entityData.setComponent(entityId, new Navigation(targetTile, null,
-                        List.of(new Vector2(position.position.x, position.position.z), new Vector2(target.x, target.z))));
-                return true;
-            }
-        }
-
-        return false;
-    }
-
-    @Override
     public StateMachine<IChickenController, ChickenState> getStateMachine() {
         return stateMachine;
     }
