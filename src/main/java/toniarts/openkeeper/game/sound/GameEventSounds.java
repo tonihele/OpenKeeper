@@ -89,6 +89,13 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_PORTAL_UNIQUE_ARRIVAL, null);
             case CREATURE_REBELLED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MOODS004.getId(), null);
+            case CREATURE_ARRIVED -> { // The Horned Reaper has a sound of its own (0x4872A0)
+                Creature creature = kwdFile.getCreature((short) event.subjectId);
+                if (creature != null) {
+                    add(sounds, subject, creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                            ? ThingSounds.CREATURE_HORNY_ARRIVAL : ThingSounds.CREATURE_ENTRANCE, event.position);
+                }
+            }
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
             case CREATURE_TELEPORT_OUT ->
@@ -169,6 +176,8 @@ public final class GameEventSounds {
             }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
+            case RAISE_DEAD_HIT ->
+                add(sounds, subject, GlobalType.SPELL_HIT_CORPSE.getId(), event.position);
             case TRAP_FIRED -> // From the trap's own bank, the Magic Door's trap's too (0x4A80E0, 0x4A55F0)
                 add(sounds, kwdFile.getTrapById(event.subjectId).getSoundCategory(), ThingSounds.TRAP_TRIGGER, event.position);
             case IMPS_CREATED ->
