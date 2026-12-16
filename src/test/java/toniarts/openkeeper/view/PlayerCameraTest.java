@@ -120,6 +120,30 @@ class PlayerCameraTest {
     }
 
     @Test
+    void returnsToSavedZoomAfterLeavingTheNormalView() throws ReflectiveOperationException {
+        Thing.Camera standard = mode(220, 10f, 4f, 13f, 2f, 1f);
+        Camera camera = new Camera(800, 600);
+        PlayerCamera playerCamera = new PlayerCamera(camera, standard);
+        playerCamera.setHeight(-3f);
+        float zoomed = playerCamera.getHeight();
+
+        // DK II 0x44ACE0 saves the live zoom when leaving a normal view and restores it on return
+        playerCamera.saveZoom();
+        camera.setLocation(new Vector3f(5f, 1.5f, 5f));
+        playerCamera.initialize();
+
+        assertEquals(zoomed, playerCamera.getHeight(), 1e-3f);
+
+        // The saved zoom is used once, and stays inside the view's range
+        playerCamera.initialize();
+        assertEquals(10f, playerCamera.getHeight(), 1e-3f);
+        playerCamera.setHeight(30f);
+        playerCamera.saveZoom();
+        playerCamera.initialize();
+        assertEquals(13f, playerCamera.getHeight(), 1e-3f);
+    }
+
+    @Test
     void resetYawToNorthFacesNorthKeepingPitchAndLookAt()throws ReflectiveOperationException {
         Camera camera = new Camera(800, 600);
         PlayerCamera playerCamera = playerCamera(camera);
@@ -152,6 +176,19 @@ class PlayerCameraTest {
     }
 
     @Test
+    void movingByNothingKeepsTheView() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLimit(new com.jme3.math.Vector2f(50, 50));
+        playerCamera.setLookAt(20.5f, 30.5f);
+        Vector3f lookAt = playerCamera.getLookAt().clone();
+
+        playerCamera.move(0f, 0f);
+
+        assertEquals(lookAt.x, playerCamera.getLookAt().x, 1e-4f);
+        assertEquals(lookAt.z, playerCamera.getLookAt().z, 1e-4f);
+    }
+
+    @Test
     void glideToAPlaceTakesLongerTheFurtherItGoes() throws ReflectiveOperationException {
 
         // DK II (0x44A270): 25.6 ms for every squared tile of the distance, 2 tiles take 102.4 ms
@@ -175,6 +212,24 @@ class PlayerCameraTest {
         glide.update(0.25f);
         assertEquals(25f, playerCamera.getLookAt().z, 1e-3f);
         glide.update(0.25f);
+        assertEquals(40f, playerCamera.getLookAt().z, 1e-3f);
+        assertEquals(List.of(glide), removed);
+    }
+
+    @Test
+    void skippingAGlideFinishesItOnTheNextTick() throws ReflectiveOperationException {
+
+        // DK II (0x44A270 with 1): the glide ends 1 ms from now, it is not cut off on the spot
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLookAt(10f, 10f);
+        List<IControl> removed = new ArrayList<>();
+        PlayerCameraControl glide = glide(playerCamera, new Vector3f(10f, 0, 40f), removed);
+        glide.update(0.1f);
+        assertTrue(removed.isEmpty());
+
+        glide.finish();
+        glide.update(0.002f);
+
         assertEquals(40f, playerCamera.getLookAt().z, 1e-3f);
         assertEquals(List.of(glide), removed);
     }
