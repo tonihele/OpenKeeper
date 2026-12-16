@@ -564,7 +564,7 @@ class CreatureSupportSpellTest {
         assertEquals(new Vector3f(5, 0, 8), entityData.getComponent(us, Teleport.class).destination);
         assertNull(entityData.getComponent(us, Navigation.class));
         assertEquals(gameTime, entityData.getComponent(spell, CreatureSpell.class).attactStartTime);
-        assertArrayEquals(new Object[]{321, new Vector3f(5, 0, 5), 0f}, effects.get(0));
+        assertArrayEquals(new Object[]{321, null, 0, new Vector3f(5, 0, 5), 0f}, effects.get(0));
     }
 
     @Test
@@ -583,7 +583,7 @@ class CreatureSupportSpellTest {
         gameTime += 0.25;
         controller.processTick(0.25f);
         assertEquals(new Vector3f(5, 0, 8), entityData.getComponent(us, Position.class).position);
-        assertArrayEquals(new Object[]{322, new Vector3f(5, 0, 8), 0f}, effects.get(1));
+        assertArrayEquals(new Object[]{322, null, 0, new Vector3f(5, 0, 8), 0f}, effects.get(1));
 
         gameTime += 0.25;
         controller.processTick(0.25f);
