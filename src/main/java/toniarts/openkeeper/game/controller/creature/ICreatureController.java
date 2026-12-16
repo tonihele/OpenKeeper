@@ -68,9 +68,23 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void navigateToRandomPoint();
 
     /**
+     * The walk of a creature under the Chicken spell: to a random spot in the
+     * nearest Hatchery of its keeper that it can get to, and with no such
+     * Hatchery a step to a neighbouring tile that is not solid, water or lava
+     * (DKII.EXE 0x463BE0)
+     */
+    public void navigateAsChicken();
+
+    /**
      * Walks to a random tile in the Combat Pit we fight in, off its edge
      */
     public void navigateToRandomPointInCombatPit();
+
+    /**
+     * A prisoner with nothing to do. Now and then it walks to a tile of the
+     * cage next to the one it stands on
+     */
+    public void idleInPrison();
 
     public IPartyController getParty();
 
@@ -122,6 +136,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isAtAssignedTaskTarget();
 
     public void dropGold();
+
+    /**
+     * Takes the creature off the map for good, as the level script action
+     * Remove From Map does (DKII.EXE 0x49AC80, type 0x23). The creature is
+     * neither killed nor does it drop its gold, it just ceases to exist.
+     */
+    public void removeFromMap();
 
     public boolean isWorkNavigationRequired();
 
@@ -581,8 +602,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * The way out of a prisoner in a jail break, for a prisoner that was let
      * out: walks to the tile of the cage below the door of the Prison, then
      * onto the door, and is free once it stands on it
+     *
+     * @return true if the prisoner is in a jail break, false if it just stays in the Prison
      */
-    public void escapePrison();
+    public boolean escapePrison();
 
     /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.
@@ -605,6 +628,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @param possessed should the creature be posessed or AI driven
      */
     public void setPossession(boolean possessed);
+
+    /**
+     * Selects the current AI movement speed from the creature runtime attributes.
+     * The current path and traversal capabilities are preserved. This is not a
+     * permanent override of subsequent movement commands or possessed input.
+     *
+     * @param running true for running, false for walking
+     */
+    void setMovementSpeed(boolean running);
 
     /**
      * Sets the movement intent for a possessed creature, as steered by its keeper
