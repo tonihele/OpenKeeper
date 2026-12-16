@@ -237,5 +237,7 @@ public enum GameEventType {
      * An alliance ended, only its two keepers get this. The subject id is the
      * keeper who broke it and the target id the other keeper
      */
-    ALLIANCE_BROKEN
+    ALLIANCE_BROKEN,
+    /** A Raise Dead shot hit a corpse, the subject is the shot type. */
+    RAISE_DEAD_HIT
 }
