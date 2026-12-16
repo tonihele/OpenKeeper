@@ -1027,6 +1027,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         double dy = p.y - originY;
                         return dx * dx + dy * dy;
                     })).orElseThrow();
+                } else if (coordinates.contains(currentPosition)) {
+
+                    // Already on a spot of the room, start work at once like DK II (0x471A70)
+                    target = currentPosition;
                 } else {
                     target = Utils.getRandomItem(coordinates);
                 }

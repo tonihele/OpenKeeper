@@ -125,6 +125,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private Label tooltip;
     private boolean initHud = false;
     private String cinematicText;
+    private float cinematicTextTime;
+    private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
     private int battleIndex = -1;
@@ -161,6 +163,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 tabs.refreshLayout();
             }
         }
+        updateCinematicTextScroll(tpf);
         updateSpellRecharge(tpf);
         lastUpdate += tpf;
 
@@ -189,6 +192,28 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 updateWorkshopAvailability();
             }
             lastUpdate = 0;
+        }
+    }
+
+    /**
+     * A speech text taller than its panel waits 8 s, then moves up one pixel
+     * every 200 ms until its end shows (DKII.EXE 0x40A3E0)
+     */
+    private void updateCinematicTextScroll(float tpf) {
+        if (screen == null || !SCREEN_CINEMATIC_ID.equals(screen.getScreenId())) {
+            return;
+        }
+        Element text = screen.findElementById("speechText");
+        if (text == null || text.getParent() == null || text.getHeight() == 0) {
+            return; // Not laid out yet
+        }
+        cinematicTextTime += tpf;
+        int overflow = Math.max(0, text.getHeight() - text.getParent().getHeight());
+        int scroll = (int) Math.min(Math.max(0, cinematicTextTime - 8f) / 0.2f, overflow);
+        if (scroll != cinematicTextScroll) {
+            cinematicTextScroll = scroll;
+            text.setConstraintY(SizeValue.px(-scroll));
+            text.getParent().layoutElements();
         }
     }
 
@@ -1127,6 +1152,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private void setCinematicText(String text) {
         Label label = nifty.getScreen(SCREEN_CINEMATIC_ID).findNiftyControl("speechText", Label.class);
+        if (!text.equals(cinematicText)) {
+            cinematicTextTime = 0; // Showing the same text again does not restart the scroll
+        }
         cinematicText = text;
         label.setText(cinematicText);
     }
