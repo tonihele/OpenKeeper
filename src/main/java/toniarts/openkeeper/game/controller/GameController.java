@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.trigger.door.DoorTriggerLogicController;
 import toniarts.openkeeper.game.trigger.object.ObjectTriggerLogicController;
 import toniarts.openkeeper.game.trigger.party.PartyTriggerLogicController;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -52,6 +53,7 @@ import toniarts.openkeeper.tools.convert.map.Variable;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -216,6 +218,10 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             short player2 = (short) playerAlliance.getPlayerIdTwo();
             createAlliance(player1, player2);
         }
+        EnumSet<GameLevel.LevFlag> levelFlags = levelInfo.kwdFile.getGameLevel().getLvlFlags();
+        if (levelFlags.contains(GameLevel.LevFlag.IS_SKIRMISH_LEVEL) || levelFlags.contains(GameLevel.LevFlag.IS_MULTIPLAYER_LEVEL)) {
+            applyStartingAlliances(levelInfo.players);
+        }
 
         // Set player availabilities
         // TODO: the player customized game settings
@@ -323,6 +329,30 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // the level script is what loses or wins the level
         if (isTimeLimitReached(previous, levelInfo.timeLimit)) {
             logger.log(Level.INFO, "Level time limit reached");
+        }
+    }
+
+    /**
+     * Makes the alliances set before a skirmish or multiplayer game mutual, and
+     * allies every keeper with the neutral player
+     *
+     * @param players the participating players by id
+     */
+    static void applyStartingAlliances(Map<Short, Keeper> players) {
+        Keeper neutral = players.get(Player.NEUTRAL_PLAYER_ID);
+        for (Keeper keeper : players.values()) {
+            if (keeper.getId() < Player.KEEPER1_ID) {
+                continue;
+            }
+            for (Keeper other : players.values()) {
+                if (other.getId() >= Player.KEEPER1_ID && other != keeper && other.isAlly(keeper.getId())) {
+                    keeper.createAlliance(other.getId());
+                }
+            }
+            if (neutral != null) {
+                keeper.createAlliance(Player.NEUTRAL_PLAYER_ID);
+                neutral.createAlliance(keeper.getId());
+            }
         }
     }
 
@@ -450,6 +480,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void start() {
+
+        // The records of the players' creatures are read from the entities once, from here on the events keep them
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().start(entityData);
+        }
         controllers.stream().forEach(IGameLogicUpdatable::start);
     }
 
@@ -458,6 +493,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         gameWorldController.clearRoomActions();
         controllers.stream().forEach(IGameLogicUpdatable::stop);
         controllers.clear();
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().stop();
+        }
     }
 
     @Override
