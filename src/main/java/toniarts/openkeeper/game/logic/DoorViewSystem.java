@@ -21,12 +21,12 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
-import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.Collections;
 import java.util.Set;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -58,8 +58,7 @@ public final class DoorViewSystem implements IGameLogicUpdatable {
         this.entityPositionLookup = entityPositionLookup;
         this.levelInfo = levelInfo;
 
-        doorEntities = entityData.getEntities(new AndFilter(DoorComponent.class,
-                new FieldFilter(DoorComponent.class, "locked", false), new FieldFilter(DoorComponent.class, "blueprint", false)),
+        doorEntities = entityData.getEntities(new FieldFilter(DoorComponent.class, "blueprint", false),
                 DoorViewState.class, DoorComponent.class, Position.class, Owner.class);
         doorEntityIds = new SafeArrayList<>(EntityId.class);
         processAddedEntities(doorEntities);
@@ -85,7 +84,19 @@ public final class DoorViewSystem implements IGameLogicUpdatable {
             Keeper owner = levelInfo.getPlayer(doorEntity.get(Owner.class).ownerId);
             Door door = levelInfo.getLevelData().getDoorById(doorEntity.get(DoorComponent.class).doorId);
             boolean shouldBeOpen = false;
-            if (owner != null && !door.getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
+
+            // A picked door is held open before the lock is looked at (0x4A55F0)
+            DoorPicked picked = entityData.getComponent(doorEntityId, DoorPicked.class);
+            if (picked != null) {
+                if (picked.remainingSeconds > tpf) {
+                    entityData.setComponent(doorEntityId, new DoorPicked(picked.remainingSeconds - tpf));
+                    shouldBeOpen = true;
+                } else {
+                    entityData.removeComponent(doorEntityId, DoorPicked.class);
+                }
+            }
+            if (!shouldBeOpen && !doorEntity.get(DoorComponent.class).locked && owner != null
+                    && !door.getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
 
                 // A door turned to stand between walls north and south has its passage east to west
                 boolean eastToWest = position.rotation != 0;
