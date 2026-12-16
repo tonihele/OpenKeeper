@@ -474,7 +474,7 @@
                                 <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
                             </effect>
                         </control>
-                        <text style="menuTextSmall" text=" Make HD textures at the next start (needs a Vulkan GPU, about 6 minutes)" />
+                        <text style="menuTextSmall" text=" Make HD textures at the next start (needs a Vulkan GPU, can take up to 30 minutes)" />
                     </panel>
                 </panel>
                 <!--Right side options panel-->
