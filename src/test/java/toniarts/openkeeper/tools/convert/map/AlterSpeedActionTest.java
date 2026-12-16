@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
@@ -189,7 +190,8 @@ class AlterSpeedActionTest {
             stats.creatureId = 7;
             stats.speed = walkSpeed;
             stats.runSpeed = runSpeed;
-            data.setComponents(actor, stats, new Mobile(true, false, true, walkSpeed));
+            // A creature with no health is dead to its script tree since #1577
+            data.setComponents(actor, stats, new Health(10, 10), new Mobile(true, false, true, walkSpeed));
             Creature definition = new Creature();
             definition.getAttributes().setSpeed(0.5f);
             definition.getAttributes().setRunSpeed(0.75f);
