@@ -72,7 +72,7 @@ class RoomControllerFactoryTest {
             }
         }
         return RoomControllerFactory.constructRoom(entityData, null, roomInstance, noObjects(),
-                Collections.emptyMap(), null);
+                Collections.emptyMap(), null, null);
     }
 
     private static IObjectsController noObjects() {
