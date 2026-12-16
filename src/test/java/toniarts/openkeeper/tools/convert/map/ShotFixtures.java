@@ -59,6 +59,11 @@ public final class ShotFixtures {
     public static final int FIREBALL_HIT_EFFECT_ID = 234;
 
     /**
+     * Shot 61 as it ships in the original data, the Maiden's web
+     */
+    public static final short WEB_ID = 61;
+
+    /**
      * Shot 3 as it ships in the original data, the Bile Demon's Gas Cloud
      */
     public static final short GAS_CLOUD_ID = 3;
@@ -136,6 +141,18 @@ public final class ShotFixtures {
     }
 
     /**
+     * The Maiden's web, with the values of the original data
+     */
+    public static Shot web() {
+        Shot shot = shot(WEB_ID, Shot.ProcessType.WEB_AREA_EFFECT, 16, EnumSet.of(Shot.ShotProcessFlag.HIT_COLLIDE_THING));
+        shot.setSpeed(0.5f);
+        shot.setRadius(0.2f);
+        shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.MOVE_TOWARDS_TARGET));
+        return shot;
+    }
+
+    /**
      * The Vampire's Raise Dead, with the values of the original data
      */
     public static Shot raiseDead() {
@@ -204,6 +221,16 @@ public final class ShotFixtures {
         shot.setDeathShotId(GRENADE_EXPLOSION_ID);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME, Shot.ShotFlag.BOUNCE, Shot.ShotFlag.THROWN_PROJECTILE,
                 Shot.ShotFlag.MOVE_TOWARDS_TARGET, Shot.ShotFlag.RECOIL));
+        return shot;
+    }
+
+    /**
+     * A shot with the damage that runs down with its health, of the given radius in tiles
+     */
+    public static Shot timeShot(short shotId, int health, float radius) {
+        Shot shot = shot(shotId, Shot.ProcessType.NONE, health, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+        shot.setDamageType(Shot.DamageType.TIME);
+        shot.setRadius(radius);
         return shot;
     }
 
@@ -311,6 +338,17 @@ public final class ShotFixtures {
         shot.setCollideType(Shot.CollideType.OWN_CREATURES);
         shot.setDeathShotId(deathShotId);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_THING));
+        return shot;
+    }
+
+    /**
+     * Shot 54, Skeleton Army Shot, as it ships in the original data: it is cast
+     * on an enemy and dies into the given shot
+     */
+    public static Shot skeletonArmyShot(short shotId, short deathShotId) {
+        Shot shot = healInstantShot(shotId, deathShotId);
+        shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
+        shot.setAttackCategory(Shot.AttackCategory.GENERATION);
         return shot;
     }
 
