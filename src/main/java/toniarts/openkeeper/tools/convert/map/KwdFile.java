@@ -2931,6 +2931,15 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 trigger.setUserData("posY", reader.readUnsignedShort());
                 break;
 
+            case CREATE_DOOR:
+            case CREATE_TRAP:
+                trigger.setUserData("typeId", reader.readUnsignedByte());
+                trigger.setUserData("playerId", reader.readUnsignedByte());
+                reader.readAndCheckNull(2);
+                trigger.setUserData("posX", reader.readUnsignedShort());
+                trigger.setUserData("posY", reader.readUnsignedShort());
+                break;
+
             case SET_OBJECTIVE:
                 trigger.setUserData("playerId", reader.readUnsignedByte());
                 trigger.setUserData("type", reader.readUnsignedByte()); // Creature.JobType
