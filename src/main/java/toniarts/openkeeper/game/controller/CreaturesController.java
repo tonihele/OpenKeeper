@@ -72,6 +72,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
 import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.PlayerCreature;
 import toniarts.openkeeper.game.event.ServerEvents;
@@ -425,6 +426,14 @@ public final class CreaturesController implements ICreaturesController {
         entityData.setComponent(entity, new CreatureViewState(creatureId, gameTimer.getGameTime(), animationType));
 
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
+
+        // A new creature is heard where it appears, by its keeper only, and not the ones the level starts with:
+        // the game tick has to be 2 at least. The Horned Reaper always is, by everyone (DK II 0x4872A0)
+        boolean horny = creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
+        if (horny || Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec()) >= 2) {
+            gameController.getGameEventService().emitToPlayer(GameEventType.CREATURE_ARRIVED, entity,
+                    horny ? GameEventService.ALL_PLAYERS : ownerId);
+        }
 
         return entity;
     }
@@ -875,6 +884,18 @@ public final class CreaturesController implements ICreaturesController {
 
         // Load the creature anew
         loadCreature(newEntityId, kwdFile.getCreature(creatureId), creatureComponent.name, creatureComponent.bloodType, 100, 0, 1, SpawnType.PLACE, position.position.x, position.position.z, playerId, position.rotation, null, (short) 0, 0, trigger != null ? trigger.triggerId : null);
+    }
+
+    @Override
+    public int getCreatureCount(short creatureId) {
+        Creature type = creatureId == 0 ? null : kwdFile.getCreature(creatureId);
+        int count = 0;
+        for (IPlayerController player : gameController.getPlayerControllers().values()) {
+            var creatures = player.getCreatureControl();
+            // The player's regular total excludes imps, but the level total includes them.
+            count += creatureId == 0 ? creatures.getTypeCount() + creatures.getImpCount() : creatures.getTypeCount(type);
+        }
+        return count;
     }
 
     @Override
