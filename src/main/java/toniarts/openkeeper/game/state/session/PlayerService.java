@@ -124,6 +124,15 @@ public interface PlayerService {
     public void zoomViewToPoint(Vector3f point, short playerId);
 
     /**
+     * Tell the two keepers involved that one gave mana to the other
+     *
+     * @param giverId the keeper who gave the mana
+     * @param receiverId the keeper who got the mana
+     * @param amount the amount of mana given
+     */
+    public void manaGiven(short giverId, short receiverId, int amount);
+
+    /**
      * Zoom camera to a entity
      *
      * @param entityId the entity to zoom to
@@ -163,9 +172,12 @@ public interface PlayerService {
      */
     public void endGame(boolean win, short playerId);
 
-    /** Broadcasts a generated effect without rounding its world position to a tile. */
+    /**
+     * Broadcasts a generated effect without rounding its world position to a tile. With an entity, the effect is at
+     * that control point of the entity's model, and at the position when the model doesn't have the point.
+     */
     @Asynchronous(reliable = false)
-    void sendEffect(int effectId, Vector3f position, float yaw);
+    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
 
     @Asynchronous(reliable = false)
     void sendEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId,
