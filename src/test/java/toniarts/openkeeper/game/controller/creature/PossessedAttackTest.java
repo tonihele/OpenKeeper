@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -429,7 +430,9 @@ class PossessedAttackTest {
             }
             return null;
         });
-        return new CreatureController(us, entityData, new Creature(), null, null, gameTimer, gameSettings, creaturesController,
+        Creature definition = new Creature();
+        CreatureSleepFixtures.setMelee(definition, entityData.getComponent(us, CreatureMeleeAttack.class).getAttackType(), creatureMaterial);
+        return new CreatureController(us, entityData, definition, null, null, gameTimer, gameSettings, creaturesController,
                 positionLookup, mapController, levelInfo, null, null, events);
     }
 
