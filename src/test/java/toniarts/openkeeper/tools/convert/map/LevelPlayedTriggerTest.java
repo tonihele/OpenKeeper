@@ -73,7 +73,7 @@ class LevelPlayedTriggerTest {
                     case "setFlag" -> { flag.set((int) a[1]); yield null; }
                     default -> throw new UnsupportedOperationException(m.getName());
                 });
-        TriggerControl control = new TriggerControl(null, level, null, null, null, 1);
+        TriggerControl control = new TriggerControl(null, level, null, null, null, null, 1);
         control.update(.25f);
         control.update(.25f);
         return flag.get() == 1;

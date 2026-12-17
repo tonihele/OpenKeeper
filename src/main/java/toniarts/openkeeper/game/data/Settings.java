@@ -18,25 +18,25 @@ package toniarts.openkeeper.game.data;
 
 import com.jme3.input.KeyInput;
 import com.jme3.system.AppSettings;
+import toniarts.openkeeper.Main;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
+
 import java.io.BufferedInputStream;
 import java.io.BufferedOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.lang.System.Logger;
-import java.lang.reflect.Field;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
-import toniarts.openkeeper.Main;
+
 import static toniarts.openkeeper.Main.TITLE;
 import static toniarts.openkeeper.Main.getApplicationIcons;
-import toniarts.openkeeper.game.data.CampaignLevel;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Level;
-import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.MPD;
 import static toniarts.openkeeper.game.data.CampaignLevel.LevelType.Secret;
 
 /**
@@ -74,12 +74,15 @@ public final class Settings {
         SECRET_LEVEL_STATUS(LevelStatus.class, SecretLevelStatus.NOT_DISCOVED, SettingCategory.CAMPAIGN),
         MPD_LEVEL_STATUS(LevelStatus.class, LevelStatus.NOT_COMPLETED, SettingCategory.CAMPAIGN),
         // Graphic
+        BORDERLESS(Boolean.class, false, SettingCategory.GRAPHICS),
         ANISOTROPY(Integer.class, 0, SettingCategory.GRAPHICS),
         SSAO(Boolean.class, false, SettingCategory.GRAPHICS),
         SSAO_SAMPLE_RADIUS(Float.class, 5.94f, SettingCategory.GRAPHICS),
         SSAO_INTENSITY(Float.class, 3.92f, SettingCategory.GRAPHICS),
         SSAO_SCALE(Float.class, 0.33f, SettingCategory.GRAPHICS),
         SSAO_BIAS(Float.class, 0.1f, SettingCategory.GRAPHICS),
+        // Effects that are in Dungeon Keeper II's data but the original never shows
+        UNFINISHED_EXTRAS(Boolean.class, false, SettingCategory.GRAPHICS),
         // Lighting
         AMBIENT_LIGHT(Float.class, 0f, SettingCategory.GRAPHICS),
         CHEAP_LIGHTING(Boolean.class, false, SettingCategory.GRAPHICS),
@@ -175,7 +178,11 @@ public final class Settings {
         GAME_NAME(String.class, "My OpenKeeper game", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_IP(String.class, "127.0.0.1", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_PORT(Integer.class, 7575, SettingCategory.MISCELLANEOUS),
+        // Computer players
+        COMPUTER_PLAYER(Boolean.class, true, SettingCategory.MISCELLANEOUS),
+        COMPUTER_PLAYER_LOG(Boolean.class, false, SettingCategory.MISCELLANEOUS),
         // Sound settings
+        AUDIO_OUTPUT_MODE(String.class, "AUTO", SettingCategory.SOUND),
         MASTER_VOLUME(Float.class, 1.0f, SettingCategory.SOUND),
         VOICE_VOLUME(Float.class, 1.0f, SettingCategory.SOUND),
         VOICE_ENABLED(Boolean.class, true, SettingCategory.SOUND),
@@ -258,7 +265,7 @@ public final class Settings {
     private static final int MAX_FPS = 200;
     private static final Path USER_HOME_FOLDER = Paths.get(System.getProperty("user.home"), ".".concat(Main.TITLE));
     private static final Path USER_SETTINGS_FILE = USER_HOME_FOLDER.resolve("openkeeper.properties");
-    public static final List<String> OPENGL = Settings.getRenderers();
+    public static final List<String> RENDERERS = Settings.getRenderers();
     public static final List<Integer> SAMPLES = new ArrayList<>(Arrays.asList(new Integer[]{0, 2, 4, 6, 8, 16}));
     public static final List<Integer> ANISOTROPHIES = new ArrayList<>(Arrays.asList(new Integer[]{0, 2, 4, 8, 16}));
     
@@ -272,6 +279,8 @@ public final class Settings {
 
         // Init the settings
         this.settings = settings;
+        // jME 3.10 defaults to ANGLE GLES3; retain OpenKeeper's prior LWJGL OpenGL default.
+        this.settings.setRenderer(AppSettings.LWJGL_OPENGL32);
 
         if (Files.exists(USER_SETTINGS_FILE)) {
             try (InputStream in = Files.newInputStream(USER_SETTINGS_FILE);
@@ -282,6 +291,12 @@ public final class Settings {
             }
         }
         this.settings.setFrameRate(Math.max(MAX_FPS, settings.getFrequency()));
+
+        // Ask jME for borderless fullscreen before it creates the SDL window.
+        if (getBoolean(Setting.BORDERLESS)) {
+            settings.setFullscreen(true);
+            settings.setFullscreenMode(AppSettings.FULLSCREEN_MODE_BORDERLESS_WINDOW);
+        }
 
         // Assing some app level settings
         settings.setTitle(TITLE);
@@ -313,19 +328,7 @@ public final class Settings {
      * @return list of available renderers
      */
     public static List<String> getRenderers() {
-        List<String> renderers = new ArrayList<>();
-
-        try {
-            for (Field f : AppSettings.class.getFields()) {
-                if (f.getName().startsWith("LWJGL_OPENGL") && f.getType().equals(String.class)) {
-                    renderers.add((String) f.get(AppSettings.class));
-                }
-            }
-        } catch (IllegalAccessException | IllegalArgumentException | SecurityException ex) {
-            logger.log(Logger.Level.ERROR, ex.getMessage());
-        }
-
-        return renderers;
+        return GraphicsBackend.getRendererOptions();
     }
 
     /**
@@ -543,6 +546,19 @@ public final class Settings {
             default:
                 return isCampaignVariationCompleted(levelNumber, null);
         }
+    }
+
+    /**
+     * Checks whether winning the other branch of a forking level (6, 11, 15)
+     * closed this level, like in DKII.EXE (CPlayer_4BE630)
+     *
+     * @param level the level
+     * @return true if the level can no longer be played in the campaign
+     */
+    public boolean isLevelClosed(CampaignLevel level) {
+        return level.getType() == CampaignLevel.LevelType.Level && !level.getVariation().isEmpty()
+                && isCampaignLevelCompleted(level.getLevel())
+                && !LevelStatus.COMPLETED.equals(getLevelStatus(level));
     }
 
     private boolean isCampaignVariationCompleted(int levelNumber, String variation) {
