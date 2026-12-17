@@ -366,7 +366,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     public enum CreatureFlag3 implements IFlagEnum {
         IS_IMMUNE_TO_LIGHTNING(1), // King Reginald, Stone Knight and Jack, the lightning shot (0x4AF1E0) leaves them alone
         UNK_2(2), // Only in stone knight
-        UNK_4(4), // Only skeleton and Jack
+        IS_IMMUNE_TO_ANGER(4), // Skeleton and Jack, the anger changes (0x478B80, 0x478C30, 0x478CE0) leave them alone
         UNK_8(8);
 
         private final long flagValue;

@@ -60,6 +60,7 @@ class DeliverTrapCrateTaskTest {
         worker = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getEntityId" -> workerId;
+            case "fireEvent" -> null;
             case "hashCode" -> System.identityHashCode(proxy);
             case "equals" -> proxy == args[0];
             default -> throw new UnsupportedOperationException(method.getName());
