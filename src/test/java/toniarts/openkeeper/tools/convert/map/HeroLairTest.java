@@ -282,6 +282,7 @@ class HeroLairTest {
             case "getThings" -> List.of();
             case "getCreature" -> knight;
             case "getImp" -> new Creature();
+            case "getGameLevel" -> new GameLevel();
             default -> null;
         });
         return new CreaturesController(level, data, Map.of(), stub(IGameTimer.class, (method, args) -> null),
