@@ -60,6 +60,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     private InputManager inputManager;
 
     private EntityId target;
+    private Spatial cameraTransitionTarget;
     private RawInputListener inputListener;
     public Vector2f mousePosition = Vector2f.ZERO;
     private Action action;
@@ -91,11 +92,15 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
             return;
         }
 
+        cancelCameraTransition();
         inputManager.setCursorVisible(!enabled);
 
         if (enabled) {
             changeAction(Action.MELEE);
             app.getInputManager().addRawInputListener(inputListener);
+
+            // Remember the zoom to come back to when leaving the possession
+            stateManager.getState(PlayerCameraState.class).getCamera().saveZoom();
 
             // Fly into the creature, then hand over to the first person camera
             Spatial spatial = getTargetSpatial();
@@ -103,10 +108,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 stateManager.getState(PossessionCameraState.class).setEnabled(true);
                 onEnter();
             } else {
-                removeCameraControls(spatial);
+                cameraTransitionTarget = spatial;
                 spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
                     @Override
                     public void onExit() {
+                        cameraTransitionTarget = null;
                         if (PossessionInteractionState.this.isEnabled()) {
                             stateManager.getState(PossessionCameraState.class).setEnabled(true);
                             PossessionInteractionState.this.onEnter();
@@ -130,10 +136,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 onExit();
             } else {
                 pc.setLookAt(spatial.getWorldTranslation());
-                removeCameraControls(spatial);
+                cameraTransitionTarget = spatial;
                 spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
                     @Override
                     public void onExit() {
+                        cameraTransitionTarget = null;
                         PossessionInteractionState.this.onExit();
                     }
                 });
@@ -142,10 +149,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
-    private static void removeCameraControls(Spatial spatial) {
-        PossessionCameraControl control;
-        while ((control = spatial.getControl(PossessionCameraControl.class)) != null) {
-            spatial.removeControl(control);
+    private void cancelCameraTransition() {
+        if (cameraTransitionTarget != null) {
+            cameraTransitionTarget.removeControl(PossessionCameraControl.class);
+            cameraTransitionTarget = null;
         }
     }
 
@@ -163,6 +170,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
     @Override
     public void cleanup() {
+        cancelCameraTransition();
         app.getInputManager().removeRawInputListener(inputListener);
 
         super.cleanup();
@@ -198,6 +206,20 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         stateManager.getState(PossessionCameraState.class).setTarget(target);
     }
 
+    /**
+     * The attack key, the left mouse button or the configured use/attack key
+     * (Space), does the melee attack. In the original both go to the same
+     * function (0x4100F0).
+     *
+     * @param pressed whether the key went down or up
+     */
+    private void useAttack(boolean pressed) {
+        // Only the melee attack for now, but always let go of it
+        if (action == Action.MELEE || !pressed) {
+            stateManager.getState(GameClientState.class).getGameClientService().setPossessedAttack(pressed);
+        }
+    }
+
     private void initializeInput() {
         inputListener = new RawInputListener() {
             @Override
@@ -225,7 +247,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
             @Override
             public void onMouseButtonEvent(MouseButtonEvent evt) {
                 if (evt.getButtonIndex() == MouseInput.BUTTON_LEFT) {
-                    // attack
+                    useAttack(evt.isPressed());
                 } else if (evt.getButtonIndex() == MouseInput.BUTTON_RIGHT && evt.isReleased()) {
 
                     // The server tells us when the possession has ended
@@ -235,6 +257,12 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
             @Override
             public void onKeyEvent(KeyInputEvent evt) {
+
+                // Same as the left mouse button, holding the key is not repeated here
+                if (evt.getKeyCode() == (int) Settings.Setting.USE_ATTACK.getDefaultValue() && !evt.isRepeating()) {
+                    useAttack(evt.isPressed());
+                }
+
                 if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_MELEE.getDefaultValue() && evt.isReleased()) {
                     changeAction(Action.MELEE);
                 } else if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_SPELL_1.getDefaultValue() && evt.isReleased()) {

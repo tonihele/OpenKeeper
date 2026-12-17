@@ -189,6 +189,16 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void giveGold(short receiverId, int amount) {
+        getDelegate().giveGold(receiverId, amount);
+    }
+
+    @Override
+    public void cancelCallToArms() {
+        getDelegate().cancelCallToArms();
+    }
+
+    @Override
     public void transitionEnd() {
         getDelegate().transitionEnd();
     }
@@ -233,8 +243,18 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void giveMana(short receiverId, int amount) {
+        getDelegate().giveMana(receiverId, amount);
+    }
+
+    @Override
     public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
         getDelegate().setPossessedMovement(direction, rotation, speedMode);
+    }
+
+    @Override
+    public void setPossessedAttack(boolean attacking) {
+        getDelegate().setPossessedAttack(attacking);
     }
 
     @Override
@@ -377,6 +397,13 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onEffect(effectId, entity, controlPointId, position, yaw);
+            }
+        }
+
+        @Override
         public void onEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId, EntityId entity, Point position) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onEvent(type, subjectKind, subjectId, targetKind, targetId, entity, position);
@@ -419,9 +446,23 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onZoomViewToPoint(point);
+            }
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onManaGiven(giverId, receiverId, amount);
             }
         }
 
@@ -436,6 +477,13 @@ public final class GameClientService extends AbstractClientService
         public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onTilesReveal(points, explore, keeperId);
+            }
+        }
+
+        @Override
+        public void onSightOfEvil(Point centre, int radius, int durationTicks, short keeperId) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onSightOfEvil(centre, radius, durationTicks, keeperId);
             }
         }
 

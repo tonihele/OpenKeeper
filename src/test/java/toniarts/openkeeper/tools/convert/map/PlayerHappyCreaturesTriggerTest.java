@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.controller.CreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerControl;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric.ComparisonType;
@@ -257,7 +258,9 @@ class PlayerHappyCreaturesTriggerTest {
 
         boolean fires() {
             flag.set(0);
-            var control = new PlayerTriggerControl(null, level, null, null, creatures, 1, (short) 3, null);
+            var game = (IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(),
+                    new Class<?>[]{IGameController.class}, (proxy, method, args) -> null);
+            var control = new PlayerTriggerControl(game, level, null, null, creatures, 1, (short) 3, null);
             control.update(.25f);
             control.update(.25f);
             return flag.get() == 1;
