@@ -34,11 +34,11 @@ import com.jme3.renderer.Camera;
 import com.jme3.scene.Spatial;
 import toniarts.openkeeper.utils.Point;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.Cinematic;
 import toniarts.openkeeper.game.control.Container;
-import toniarts.openkeeper.game.control.IContainer;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.Setting;
@@ -65,18 +65,24 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     private AppStateManager stateManager;
     private InputManager inputManager;
 
-    private final IContainer container;
+    private final Container container;
+    private PlayerCameraRotateControl rotateControl;
+    private PlayerCameraControl glideControl;
     private PlayerCamera camera;
     private Camera storedCamera;
     private final Player player;
 
     private final Set<Integer> keys = new HashSet<>();
     private boolean mouseRotating = false;
+    private boolean speedScroll = false;
 
     // Extra keys
     private static final float ZOOM_MOUSE = 0.08f;
     private static final float ZOOM_SPEED = 20f;
     private static final float MOVE_SPEED = 10f;
+    private static final float SPEED_SCROLL_FACTOR = 8f;
+    private static final List<Set<Integer>> SPECIAL_KEY_PAIRS = List.of(Set.of(KeyInput.KEY_LSHIFT, KeyInput.KEY_RSHIFT),
+            Set.of(KeyInput.KEY_LCONTROL, KeyInput.KEY_RCONTROL), Set.of(KeyInput.KEY_LMENU, KeyInput.KEY_RMENU));
     private static final float ROTATION_SPEED = 4f;
     private static final float EDGE_SCROLL_MARGIN = 5f;
     private static final float CAMERA_MODE_BLEND_TIME = 0.5f;
@@ -115,6 +121,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         Setting.ISOMETRIC_CAMERA.name(),
         Setting.TOP_DOWN_CAMERA.name(),
         Setting.OBLIQUE_CAMERA.name(),
+        Setting.SPEED_SCROLL.name(),
         CAMERA_MOUSE_ZOOM_IN,
         CAMERA_MOUSE_ZOOM_OUT,
         CAMERA_MOUSE_ROTATE,
@@ -192,10 +199,10 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         GameClientState gs = this.stateManager.getState(GameClientState.class);
         Thing.Camera result = null;
 
+        // Like in DK II (0x449A30), a later record of the same mode replaces the earlier one
         for (Thing.Camera thing : gs.getLevelData().getThings(Thing.Camera.class)) {
             if (thing.getId() == id) {
                 result = thing;
-                break;
             }
         }
 
@@ -297,11 +304,25 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     }
 
     public void zoomToPoint(Vector3f point) {
-        container.addControl(new PlayerCameraControl(camera, point));
+
+        // Only one glide at a time, the latest one wins. Glides take as long as the distance needs, so an
+        // older long one would otherwise outlast a newer short one and pull the camera back to its target
+        if (glideControl != null) {
+            container.removeControl(glideControl);
+        }
+        glideControl = new PlayerCameraControl(camera, point);
+        container.addControl(glideControl);
     }
 
     public void rotateAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-        container.addControl(new PlayerCameraRotateControl(camera, relative, angle, time));
+
+        // Only one orbit at a time, and it starts from the point
+        if (rotateControl != null) {
+            container.removeControl(rotateControl);
+        }
+        camera.setLookAt(point);
+        rotateControl = new PlayerCameraRotateControl(camera, relative, angle, time);
+        container.addControl(rotateControl);
     }
 
     @Override
@@ -323,7 +344,10 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         camera.update(tpf);
 
         updateEdgeScroll(tpf);
+        updateAudioListener();
+    }
 
+    public void updateAudioListener() {
         // Update audio listener position. The camera hovers high up and behind what it looks at, and the more
         // it is zoomed out the further behind. Listen from right above the look at point instead, so that
         // the rooms and creatures on the screen do not get further away as you zoom out.
@@ -338,8 +362,17 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         SoundManager.setListener(WorldUtils.vectorToPoint(listenerLocation));
     }
 
+    /**
+     * DK II refuses camera input during a scripted path, a scripted view and a
+     * change of view (CCamera_isInputAllowed, DKII.EXE 0x44D590).
+     */
+    private boolean isCameraInputAllowed() {
+        return stateManager.getState(Cinematic.class) == null && !camera.isBlending()
+                && container.getNumControls() == 0;
+    }
+
     private void updateEdgeScroll(float tpf) {
-        if (!inputManager.isCursorVisible()) {
+        if (!isCameraInputAllowed() || !inputManager.isCursorVisible()) {
             return;
         }
 
@@ -405,6 +438,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         addKeyMapping(Setting.ISOMETRIC_CAMERA);
         addKeyMapping(Setting.TOP_DOWN_CAMERA);
         addKeyMapping(Setting.OBLIQUE_CAMERA);
+        addKeyMapping(Setting.SPEED_SCROLL);
 
         inputManager.addMapping(SPECIAL_KEY_ALT, new KeyTrigger(KeyInput.KEY_LMENU), new KeyTrigger(KeyInput.KEY_RMENU));
         inputManager.addMapping(SPECIAL_KEY_CONTROL, new KeyTrigger(KeyInput.KEY_LCONTROL), new KeyTrigger(KeyInput.KEY_RCONTROL));
@@ -438,6 +472,30 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         inputManager.removeListener(this);
     }
 
+    /**
+     * Skips a scripted camera move, like Space or Esc do in DK II (0x405010): a running camera path, else a
+     * glide, else an orbit. The speech is cut off too.
+     *
+     * @return {@code true} if there was something to skip and the key is used up
+     */
+    public boolean skipScriptedCamera() {
+        Cinematic transition = stateManager.getState(Cinematic.class);
+        PlayerCameraControl glide = container.getControl(PlayerCameraControl.class);
+        PlayerCameraRotateControl orbit = container.getControl(PlayerCameraRotateControl.class);
+        if (transition == null && glide == null && orbit == null) {
+            return false;
+        }
+        stateManager.getState(SoundState.class).stopSpeech();
+        if (transition != null) {
+            transition.stop();
+        } else if (glide != null) {
+            glide.finish();
+        } else {
+            orbit.finish();
+        }
+        return true;
+    }
+
     @Override
     public void onAction(String name, boolean isPressed, float tpf) {
         if (!isEnabled()) {
@@ -446,16 +504,12 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
 
         if (name.equals(Setting.USE_ATTACK.name())) {
             if (isPressed) {
-                Cinematic transition = stateManager.getState(Cinematic.class);
-                if (transition != null) {
-                    stateManager.getState(SoundState.class).stopSpeech();
-                    transition.stop();
-                }
+                skipScriptedCamera();
             }
             return;
         }
 
-        if (isPressed) {
+        if (isPressed && isCameraInputAllowed()) {
             if (name.equals(Setting.ISOMETRIC_CAMERA.name())) {
                 setCameraMode(Thing.Camera.CameraMode.GAME);
                 return;
@@ -466,6 +520,10 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
                 setCameraMode(Thing.Camera.CameraMode.FAR);
                 return;
             }
+        }
+
+        if (name.equals(Setting.SPEED_SCROLL.name())) {
+            speedScroll = isPressed;
         }
 
         switch (name) {
@@ -507,7 +565,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
 
     @Override
     public void onAnalog(String name, float value, float tpf) {
-        if (!isEnabled()) {
+        if (!isEnabled() || !isCameraInputAllowed()) {
             return;
         }
 
@@ -580,14 +638,14 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
             }
             camera.zoom(-value * ZOOM_SPEED);
 
-        } else if (isCombinationPressed(name, Setting.CAMERA_UP)) {
-            camera.move(0, value * getMoveSpeed());
-        } else if (isCombinationPressed(name, Setting.CAMERA_DOWN)) {
-            camera.move(0, -value * getMoveSpeed());
-        } else if (isCombinationPressed(name, Setting.CAMERA_LEFT)) {
-            camera.move(value * getMoveSpeed(), 0);
-        } else if (isCombinationPressed(name, Setting.CAMERA_RIGHT)) {
-            camera.move(-value * getMoveSpeed(), 0);
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_UP)) {
+            camera.move(0, value * getScrollKeySpeed());
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_DOWN)) {
+            camera.move(0, -value * getScrollKeySpeed());
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_LEFT)) {
+            camera.move(value * getScrollKeySpeed(), 0);
+        } else if (isScrollKeyPressed(name, Setting.CAMERA_RIGHT)) {
+            camera.move(-value * getScrollKeySpeed(), 0);
         } else if (isCombinationPressed(name, Setting.CAMERA_ROTATE_LEFT)) {
             camera.rotateAround(-value * ROTATION_SPEED);
         } else if (isCombinationPressed(name, Setting.CAMERA_ROTATE_RIGHT)) {
@@ -622,6 +680,37 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
             }
         }
         return false;
+    }
+
+    /**
+     * The speed scroll key, Shift by default, doesn't stop the scroll keys like
+     * the other special keys do, it speeds them up
+     */
+    private boolean isScrollKeyPressed(String name, Setting s) {
+        return isCombinationPressed(name, s) || speedScroll && name.equals(s.name()) && getSpeedScrollKeys().containsAll(keys);
+    }
+
+    /**
+     * The special keys held down while the speed scroll key is, both of the
+     * pair when it is bound to Shift, Ctrl or Alt, and none for another key
+     */
+    private static Set<Integer> getSpeedScrollKeys() {
+        int key = Main.getUserSettings().getInteger(Setting.SPEED_SCROLL);
+        for (Set<Integer> pair : SPECIAL_KEY_PAIRS) {
+            if (pair.contains(key)) {
+                return pair;
+            }
+        }
+        return Set.of();
+    }
+
+    /**
+     * Like DK II, the scroll keys move the view 8 times as fast while the speed
+     * scroll key is held (0x442140). Scrolling at the screen edges is never
+     * sped up (0x406DF0).
+     */
+    private float getScrollKeySpeed() {
+        return speedScroll ? getMoveSpeed() * SPEED_SCROLL_FACTOR : getMoveSpeed();
     }
 
     private boolean isCombinationPressed(String name, Setting s) {

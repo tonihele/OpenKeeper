@@ -57,7 +57,7 @@ public final class ArtResource {
         DOESNT_LOOP(0x0080), // if ANIMATING_TEXTURE but in all ArtResourceType
         FLAT(0x0100),
         DOESNT_USE_PROGRESSIVE_MESH(0x0200),
-        UNKNOWN_1(0x0400), // FIXME unknown flag. In creature Imp (animIdle1)
+        RANDOM_SWIPE(0x0400), // Half the time the creature's swipe (second melee) animation plays instead (0x4B37D0)
         UNKNOWN_2(0x8000), // FIXME unknown flag. In creature Imp (animMelee1)
         USE_ANIMATING_TEXTURE_FOR_SELECTION(0x10000),
         PRELOAD(0x20000),
@@ -103,6 +103,22 @@ public final class ArtResource {
     private short sometimesOne;
 
     private Map<String, Number> data = null;
+
+    public ArtResource() {
+    }
+
+    /**
+     * Art that the game itself uses, not found in the data files. Like the
+     * skeletons DK II shows on the Electric Chair.
+     *
+     * @param name the name of the model
+     * @param type the type of the art
+     */
+    public ArtResource(String name, ArtResourceType type) {
+        this.name = name;
+        this.type = type;
+        this.flags = EnumSet.noneOf(ArtResourceFlag.class);
+    }
 
     public String getName() {
         return name;

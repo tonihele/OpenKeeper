@@ -142,7 +142,9 @@ class CreatureMoodsActionTest {
         });
         CreatureMoodSystem system = new CreatureMoodSystem(data, kwd, List.of(player), () -> time,
                 Map.of(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
-                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -10)));
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -10),
+                        Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 0)), null);
         try {
             CreatureMood before = mood(id);
             action(0);
@@ -166,7 +168,9 @@ class CreatureMoodsActionTest {
         CreatureMood before = mood(id);
         CreatureMoodSystem system = new CreatureMoodSystem(data, kwd, List.of(), () -> time,
                 Map.of(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
-                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -10)));
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -10),
+                        Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 0)), null);
         try {
             action(0);
             for (int i = 1; i <= 4; i++) {
@@ -198,7 +202,9 @@ class CreatureMoodsActionTest {
         });
         SlapSystem system = new SlapSystem(data, kwd, List.of(player),
                 Map.of(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS,
-                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 10)));
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_DURATION_FROM_SLAPPING_SECONDS, 10),
+                        Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
+                        CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 1000)), null);
         try {
             CreatureMood before = mood(id);
             action(0);
@@ -235,7 +241,7 @@ class CreatureMoodsActionTest {
             if (method.equals("getLevelData")) return script;
             throw new UnsupportedOperationException(method);
         });
-        new TriggerControl(null, info, () -> time, null, creatures, 1).update(0.25f);
+        new TriggerControl(null, info, () -> time, null, creatures, null, 1).update(0.25f);
     }
 
     private EntityId entity(short owner) {
@@ -253,6 +259,7 @@ class CreatureMoodsActionTest {
 
     private static Creature creature() {
         Creature result = CreatureSleepFixtures.sleeper(4);
+        result.setFlags3(java.util.EnumSet.noneOf(Creature.CreatureFlag3.class));
         result.getAttributes().setAngerNoLair((short) 40);
         result.getAttributes().setAngerSlap((short) 100);
         result.getAttributes().setSlapDamage(5);

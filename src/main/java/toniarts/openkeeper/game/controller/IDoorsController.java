@@ -17,6 +17,8 @@
 package toniarts.openkeeper.game.controller;
 
 import com.simsilica.es.EntityId;
+import java.util.Collection;
+import java.util.OptionalInt;
 import toniarts.openkeeper.game.controller.door.IDoorController;
 import toniarts.openkeeper.utils.Point;
 
@@ -28,6 +30,18 @@ import toniarts.openkeeper.utils.Point;
 public interface IDoorsController extends IEntityWrapper<IDoorController> {
 
     /**
+     * Places a built, unlocked door, as a level script does (DKII.EXE script
+     * action 0x518AD0, case 0x27). A door that can't stand on the tile falls
+     * right away
+     *
+     * @param doorId the door
+     * @param tile the tile to place it on
+     * @param ownerId the owning keeper
+     * @return the door entity
+     */
+    public EntityId addDoor(short doorId, Point tile, short ownerId);
+
+    /**
      * Places a door blueprint. The door isn't built, it waits for its crate
      * from the workshop
      *
@@ -37,5 +51,32 @@ public interface IDoorsController extends IEntityWrapper<IDoorController> {
      * @return the door entity
      */
     public EntityId addDoorBlueprint(short doorId, Point tile, short ownerId);
+
+    /**
+     * Builds the door of a blueprint when its crate is delivered
+     *
+     * @param blueprint the blueprint, nothing happens if it is not a blueprint
+     * (anymore)
+     */
+    public void buildDoor(EntityId blueprint);
+
+    /**
+     * Holds a door open, even a locked one, for the level's door picked time
+     * (DKII.EXE 0x4A6DF0)
+     *
+     * @param door the door, nothing happens if it is a blueprint
+     */
+    public void pickDoor(EntityId door);
+
+    /**
+     * Sells the keeper's door or door blueprint on the tile. The door is gone,
+     * the caller returns the gold to the keeper
+     *
+     * @param entitiesOnTile the entities on the tile
+     * @param playerId the selling keeper
+     * @return the gold the sale returns, empty if the keeper has no door
+     * there
+     */
+    public OptionalInt sellDoor(Collection<EntityId> entitiesOnTile, short playerId);
 
 }
