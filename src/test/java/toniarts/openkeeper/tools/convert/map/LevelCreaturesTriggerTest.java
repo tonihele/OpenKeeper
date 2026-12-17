@@ -195,7 +195,7 @@ class LevelCreaturesTriggerTest {
             }
             IGameController game = (IGameController) Proxy.newProxyInstance(IGameController.class.getClassLoader(),
                     new Class<?>[]{IGameController.class}, (p, m, a) -> players);
-            creatures = new CreaturesController(kwd, data, Map.of(), null, game, null, level);
+            creatures = new CreaturesController(kwd, data, Map.of(), null, game, null, level, null);
             records.values().forEach(record -> record.start(data));
         }
 
