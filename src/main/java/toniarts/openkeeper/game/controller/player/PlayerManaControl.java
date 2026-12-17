@@ -56,10 +56,6 @@ public final class PlayerManaControl {
         setMana(new PlayerMana(limit(mana.mana + gain - loose, mana.maxMana), mana.maxMana, gain, loose));
     }
 
-    public int getMana() {
-        return keeper.getMana();
-    }
-
     public void addMana(int value) {
         PlayerMana mana = getPlayerMana();
         setMana(new PlayerMana(limit(mana.mana + value, mana.maxMana), mana.maxMana, mana.manaGain, mana.manaLoose));
