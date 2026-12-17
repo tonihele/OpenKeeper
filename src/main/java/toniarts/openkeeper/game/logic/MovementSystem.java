@@ -496,21 +496,25 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private void processChangedEntities(Set<Entity> changedEntities) {
         for (Entity entity : changedEntities) {
 
-            // Dirty trick to try to see if the navigation has changed. A walk
-            // to the tile the creature only turned on needs path following too,
-            // and so does a new walk to the same tile after the last one ended:
-            // the logic tick asks for it before we see the old one removed. A
-            // walker that only turns at the end of the walk it follows keeps it
+            // Dirty trick to try to see if the navigation has changed. A new
+            // walk to the same tile is followed at once too: a walk to the tile
+            // the creature only turned on, or one asked for while the last walk
+            // still runs or before we see it removed. Kept until the last walk
+            // ends, it would be walked from its start, which the creature has
+            // left by then. The creature keeps its speed. A walker that only
+            // turns at the end of the walk it follows keeps it
             Navigation navigation = entity.get(Navigation.class);
             Navigation followed = navigationsByEntityId.get(entity.getId());
             ISteerableEntity steerableEntity = steerableEntitiesByEntityId.get(entity.getId());
-            // A walk with nothing to do was dropped without any steering
-            EntitySteeringBehavior steeringBehavior = steeringBehaviorsBySteerableEntity.get(steerableEntity);
-            FollowWaypoints pathFollowing = steeringBehavior != null ? steeringBehavior.getPathFollowing() : null;
             if (followed == null || !navigation.target.equals(followed.target)
-                    || navigation != followed && navigation.navigationPath.size() > 1 && (pathFollowing == null || pathFollowing.isFinished())) {
+                    || navigation != followed && navigation.navigationPath.size() > 1) {
+                Vector2 velocity = steerableEntity != null ? steerableEntity.getLinearVelocity() : new Vector2();
                 deleteEntity(entity);
                 addEntity(entity);
+                ISteerableEntity walker = steerableEntitiesByEntityId.get(entity.getId());
+                if (walker != null) {
+                    walker.getLinearVelocity().set(velocity);
+                }
                 continue;
             }
 
@@ -540,8 +544,18 @@ public final class MovementSystem implements IGameLogicUpdatable {
             entityData.removeComponent(id, Navigation.class);
             return false;
         }
-        return destination != null && controller.getCost(
-                map.getMapData().getTile(from), destination, map, positionLookup) != null;
+        if (destination != null && controller.getCost(map.getMapData().getTile(from), destination, map, positionLookup) != null) {
+            return true;
+        }
+
+        // DK II plans a walk again from where the creature is when it is held up (0x4D3C40 calls 0x4D5100). A walker
+        // held up by a step it can't take gives its walk up, for the AI to plan it again. Furniture never stops a
+        // step, so a walker held up by it still walks through (see FollowWaypoints)
+        EntitySteeringBehavior steering = steeringBehaviorsBySteerableEntity.get(steerableEntitiesByEntityId.get(id));
+        if (steering != null && steering.getPathFollowing() != null && steering.getPathFollowing().isThroughObstacles()) {
+            entityData.removeComponent(id, Navigation.class);
+        }
+        return false;
     }
 
     private void applySteering(EntityId entityId, ISteerableEntity steerableEntity, SteeringAcceleration<Vector2> steering, float tpf) {

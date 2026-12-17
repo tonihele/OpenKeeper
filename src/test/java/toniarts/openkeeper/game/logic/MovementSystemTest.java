@@ -199,6 +199,39 @@ class MovementSystemTest {
     }
 
     /**
+     * A new walk to the same tile, asked for while the creature still walks
+     * the last one, is walked from where the creature is when it is asked for.
+     * It isn't kept until the last walk ends, to be walked from its start then
+     */
+    @Test
+    void aNewWalkToTheSameTileDuringTheLastOneIsWalkedAtOnce() {
+        EntityData data = new DefaultEntityData();
+        EntityId id = data.createEntity();
+        data.setComponents(id, new Position(0, new Vector3f(2, 0, 2)), new Mobile(false, false, false, 1),
+                new Navigation(new Point(6, 6), null, List.of(new Vector2(2, 2), new Vector2(2, 6), new Vector2(6, 6))));
+        MovementSystem movement = new MovementSystem(data, map(false, false));
+        try {
+            for (int tick = 0; tick < 4; tick++) {
+                movement.processTick(.25f);
+            }
+            Vector3f asked = data.getComponent(id, Position.class).position.clone();
+            data.setComponent(id, new Navigation(new Point(6, 6), null,
+                    List.of(new Vector2(asked.x, asked.z), new Vector2(2, 6), new Vector2(6, 6))));
+            float furthest = 0;
+            for (int tick = 0; tick < 80 && data.getComponent(id, Navigation.class) != null; tick++) {
+                movement.processTick(.25f);
+                Vector3f position = data.getComponent(id, Position.class).position;
+                furthest = Math.max(furthest, position.x);
+                assertTrue(position.x > furthest - .1f, "it walked back to where the new walk was asked for: " + position);
+            }
+            assertNull(data.getComponent(id, Navigation.class), "the walk never finished");
+            assertEquals(6, data.getComponent(id, Position.class).position.x, .1f);
+        } finally {
+            movement.stop();
+        }
+    }
+
+    /**
      * A walk with nothing to do is dropped without any steering. A new walk
      * asked for before the movement has seen the old one removed is walked
      */

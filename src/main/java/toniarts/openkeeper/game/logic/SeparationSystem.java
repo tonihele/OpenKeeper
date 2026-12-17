@@ -24,6 +24,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
@@ -45,7 +46,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * update (0x4D4760) it runs once a game tick. The push is stored in
  * {@link SeparationPush} for the movement to add to the path following.
  * <br>
- * Every creature counts, whoever owns it. Two creatures overlap when they are
+ * Every creature counts, whoever owns it, but one being carried pushes
+ * nobody, not even the worker carrying it. Two creatures overlap when they are
  * closer than the sum of their radii, half their widths. The push grows as
  * 1/sqrt(d/R) - 1, or as 1/(d/R) - 1 from a creature that stands its ground (a
  * blocker), is shared by mass, and is stronger when moving away from the other
@@ -155,7 +157,7 @@ public final class SeparationSystem implements IGameLogicUpdatable {
         CreatureComponent otherCreature = entityData.getComponent(otherId, CreatureComponent.class);
         Position otherPosition = entityData.getComponent(otherId, Position.class);
         Creature other = otherCreature == null ? null : kwdFile.getCreature(otherCreature.creatureId);
-        if (other == null || otherPosition == null) {
+        if (other == null || otherPosition == null || entityData.getComponent(otherId, HauledBy.class) != null) {
             return;
         }
 

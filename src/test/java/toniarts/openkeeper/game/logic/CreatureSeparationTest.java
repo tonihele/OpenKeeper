@@ -33,13 +33,16 @@ import java.util.function.IntConsumer;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SeparationPush;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -217,6 +220,44 @@ class CreatureSeparationTest {
         new SeparationSystem(entityData, kwdFile(), map(), positionLookup()).processTick(1 / 4f);
 
         assertNull(entityData.getComponent(reaper, SeparationPush.class));
+    }
+
+    @Test
+    void aCarriedCreatureDoesNotPushTheImpCarryingIt() {
+        EntityId imp = creature(IMP, new Point(5, 5), new Point(5, 4));
+        EntityId body = standing(KNIGHT, 5, 5, CreatureState.UNCONSCIOUS);
+        entityData.setComponent(body, new HauledBy(imp));
+
+        new SeparationSystem(entityData, kwdFile(), map(), positionLookup()).processTick(1 / 4f);
+
+        assertNull(entityData.getComponent(imp, SeparationPush.class));
+    }
+
+    /**
+     * DK II plans a walk again when it is held up (0x4D3C40 calls 0x4D5100).
+     * Here the walker gives its walk up for its AI to plan it again from where
+     * it stands, when its next step would take it into a wall
+     */
+    @Test
+    void aWalkerHeldUpByAWallGivesItsWalkUp() {
+        EntityId walker = creature(KNIGHT, new Point(3, 2), new Point(3, 4));
+        entityData.setComponent(walker, new Mobile(false, false, false, 2));
+        ICreatureController controller = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
+                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getOwnerId" -> (short) 3;
+            case "getCost" -> solidTiles.contains(tileLocations.get(args[1])) ? null : 1f;
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
+                new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> controller);
+        MovementSystem movementSystem = new MovementSystem(entityData, map(), kwdFile(), positionLookup(), creaturesController);
+
+        for (int tick = 0; tick < 15 && entityData.getComponent(walker, Navigation.class) != null; tick++) {
+            movementSystem.processTick(1 / 4f);
+        }
+
+        assertNull(entityData.getComponent(walker, Navigation.class), "Still walking into the wall");
+        assertEquals(new Point(3, 2), WorldUtils.vectorToPoint(position(walker)));
     }
 
     private EntityId standing(short creatureId, float x, float y, CreatureState state) {
