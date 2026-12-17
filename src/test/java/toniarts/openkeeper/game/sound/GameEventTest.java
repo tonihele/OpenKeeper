@@ -4,6 +4,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -18,6 +19,9 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.CreatureSpell;
+import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.utils.Point;
 
@@ -37,6 +41,59 @@ class GameEventTest {
     private ServerGameEventService service;
     private final List<Object[]> sent = new ArrayList<>();
 
+    @Test
+    void gasReactionUsesTheWorkersOwnBankAndAnExclusivePositionalVoice() {
+        short workerId = 1;
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
+                        method.getName().equals("getCreature") && (short) args[0] == workerId
+                                ? SoundFixtures.creature("WORKER_BANK") : null);
+        Point tile = new Point(2, 3);
+        GameEventType type = GameEventType.CREATURE_REACTED_TO_GAS;
+        GameEvent event = new GameEvent(type, ThingFlag.CREATURE, workerId, null, 0, new EntityId(1), tile);
+
+        assertEquals(List.of(new GameEventSounds.Sound("WORKER_BANK", 0x336, tile)), GameEventSounds.getSounds(event, level));
+        assertTrue(GameEventSounds.isExclusive(type));
+    }
+
+    @Test
+    void creatureReleaseWithMissingDataOrZeroEventStaysSilent() {
+        CreatureSpell[] spells = {ShotFixtures.withSoundEvent(ShotFixtures.creatureSpell((short) 1,
+                EnumSet.noneOf(CreatureSpell.CreatureSpellFlag.class), CreatureSpell.AlternativeShot.NONE, (short) 1, 0), 0x115)};
+        Shot[] shots = {ShotFixtures.withSoundCategory(ShotFixtures.fireball(), "SHOT_BANK")};
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreatureSpellById" -> spells[0];
+                    case "getShotById" -> shots[0];
+                    default -> null;
+                });
+        GameEvent event = new GameEvent(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, 1,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SHOT_BANK", 0x115, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+        CreatureSpell definition = spells[0];
+        spells[0] = null;
+        assertTrue(GameEventSounds.getSounds(event, level).isEmpty());
+        spells[0] = definition;
+        Shot shot = shots[0];
+        shots[0] = null;
+        assertTrue(GameEventSounds.getSounds(event, level).isEmpty());
+        shots[0] = shot;
+        ShotFixtures.withSoundEvent(spells[0], 0);
+        assertTrue(GameEventSounds.getSounds(event, level).isEmpty());
+    }
+
+    @Test
+    void aGenericShotLaunchStillUsesItsOrdinaryLaunchEvent() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
+                        ? ShotFixtures.withSoundCategory(ShotFixtures.fireball(), "SHOT_BANK") : null);
+        GameEvent event = new GameEvent(GameEventType.SHOT_LAUNCH, ThingFlag.SHOT, 1,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SHOT_BANK", 0xEF, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+    }
+
     @BeforeEach
     void setUp() {
         entityData = new DefaultEntityData();
@@ -48,6 +105,25 @@ class GameEventTest {
                     return null;
                 });
         service = new ServerGameEventService(entityData, playerService);
+    }
+
+    @Test
+    void uniquePortalArrivalUsesTheAuthoredPortalBankForEveryoneWithoutAPosition() {
+        service.emit(GameEventType.PORTAL_UNIQUE_ARRIVED, ThingFlag.ROOM, 25, (Point) null);
+        assertEquals(1, sent.size());
+        Object[] args = sent.getFirst();
+        assertNull(args[7], "The native request has no owner-only audience gate");
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) ->
+                        method.getName().equals("getRoomById") && (int) values[0] == 25
+                                ? SoundFixtures.room("CUSTOM_PORTAL") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("CUSTOM_PORTAL", 0x34B, null)),
+                GameEventSounds.getSounds(event, level));
+        IKwdFile missing = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> null);
+        assertTrue(GameEventSounds.getSounds(event, missing).isEmpty());
     }
 
     @Test
@@ -201,6 +277,17 @@ class GameEventTest {
     }
 
     @Test
+    void storedGoldClinksWithTheGoldsDropSound() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getObject") && (int) args[0] == 1 ? SoundFixtures.object("OBJECT_GOLD") : null);
+        GameEvent event = new GameEvent(GameEventType.CREATURE_STORE_GOLD, ThingFlag.CREATURE, 2, null, 0, null, new Point(4, 5));
+
+        // DK II (0x466AC0) plays the gold object's sound 0xC4 at the creature
+        assertEquals(List.of(new GameEventSounds.Sound("OBJECT_GOLD", 0xC4, new Point(4, 5))),
+                GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
     void slappedObjectSquawksOnItsOwnCategory() {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> method.getName().equals("getObject") ? SoundFixtures.object("OBJECT_CHICKEN") : null);
@@ -236,6 +323,60 @@ class GameEventTest {
 
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null)),
                 GameEventSounds.getSounds(event, null));
+    }
+
+    @Test
+    void madeTrapPlaysItsMadeSoundAtTheCrate() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getTrapById") ? SoundFixtures.trap("TRAP_GAS") : null);
+        GameEvent event = new GameEvent(GameEventType.WORKSHOP_ITEM_MADE, ThingFlag.TRAP, 1, null, 0, null, new Point(3, 4));
+
+        // DK II (0x4F5240) plays sound 0x10F from the trap's bank at the crate
+        assertEquals(List.of(new GameEventSounds.Sound("TRAP_GAS", 0x10F, new Point(3, 4))), GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
+    void mentorTellsWhichTrapOrDoorWasMade() {
+
+        // DK II's message 0x1A picks the speech by the crate's object type: 5 is the Alarm Trap's crate, "An Alarm Trap
+        // has been created in your Workshop", 92 the Guard Post's
+        assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, 1400, null)),
+                GameEventSounds.getSounds(new GameEvent(GameEventType.WORKSHOP_ITEM_MADE_MESSAGE, null, 5, null, 0, null, null), null));
+        assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, 1487, null)),
+                GameEventSounds.getSounds(new GameEvent(GameEventType.WORKSHOP_ITEM_MADE_MESSAGE, null, 92, null, 0, null, null), null));
+        assertEquals(List.of(),
+                GameEventSounds.getSounds(new GameEvent(GameEventType.WORKSHOP_ITEM_MADE_MESSAGE, null, 1, null, 0, null, null), null));
+    }
+
+    @Test
+    void workerMakesTheSoundOfArmingATrapOrBuildingADoor() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getCreature") ? SoundFixtures.creature("CREATURE_IMP") : null);
+
+        // DK II plays 0x328 (0x4671B0) and 0x327 (0x467460) from the worker's bank, not 0x10F from the trap's or door's
+        assertEquals(List.of(new GameEventSounds.Sound("CREATURE_IMP", 0x328, new Point(3, 4))), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.CREATURE_ARM_TRAP, ThingFlag.CREATURE, 1, null, 0, null, new Point(3, 4)), kwdFile));
+        assertEquals(List.of(new GameEventSounds.Sound("CREATURE_IMP", 0x327, new Point(3, 4))), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.CREATURE_BUILD_DOOR, ThingFlag.CREATURE, 1, null, 0, null, new Point(3, 4)), kwdFile));
+    }
+
+    @Test
+    void firingTrapPlaysItsTriggerSound() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getTrapById") ? SoundFixtures.trap("TRAP_SENTRY") : null);
+        GameEvent event = new GameEvent(GameEventType.TRAP_FIRED, ThingFlag.TRAP, 1, null, 0, null, new Point(3, 4));
+
+        // DK II (0x4A80E0) plays sound 0xEB from the trap's bank where the trap is
+        assertEquals(List.of(new GameEventSounds.Sound("TRAP_SENTRY", 0xEB, new Point(3, 4))), GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
+    void mentorSaysThereIsNotEnoughGold() {
+
+        // DK II's message 0x37 variant 6 (0x4C3860, 0x4C33B0) has no speech of its own in the message table and takes
+        // the default one, "You do not have enough gold"
+        assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.GOLD002.getId(), null)),
+                GameEventSounds.getSounds(new GameEvent(GameEventType.NOT_ENOUGH_GOLD, null, 0, null, 0, null, null), null));
     }
 
     @Test
