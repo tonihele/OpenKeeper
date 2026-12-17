@@ -339,8 +339,8 @@ class PossessedAttackTest {
         entityData.setComponent(us, new Frozen(gameTime, 5));
         CreatureController controller = createController();
 
-        controller.setPossessedAttack(true);
-        controller.setPossessedAttack(false);
+        controller.setPossessedAttack(true, 0);
+        controller.setPossessedAttack(false, 0);
 
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }
@@ -348,10 +348,10 @@ class PossessedAttackTest {
     @Test
     void attackPendingBeforeFreezingIsDroppedOnceFrozen() {
         CreatureController controller = createController();
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
         entityData.setComponent(us, new Frozen(gameTime, 5));
 
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
 
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }
