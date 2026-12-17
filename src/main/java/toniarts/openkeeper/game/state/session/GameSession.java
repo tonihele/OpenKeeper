@@ -123,6 +123,15 @@ public interface GameSession {
     public void getGold(int amount);
 
     /**
+     * Give gold to another keeper
+     *
+     * @param receiverId the keeper to give the gold to
+     * @param amount the amount of gold to give
+     */
+    @Asynchronous
+    public void giveGold(short receiverId, int amount);
+
+    /**
      * Report an actual HUD click. The server obtains the player from this
      * session; clients never supply a script or player identity.
      *
@@ -194,6 +203,15 @@ public interface GameSession {
      */
     @Asynchronous
     public void triggerAddManaCheat(int amount);
+
+    /**
+     * Give mana to another keeper
+     *
+     * @param receiverId the keeper to give the mana to
+     * @param amount the amount of mana to give
+     */
+    @Asynchronous
+    public void giveMana(short receiverId, int amount);
 
     /**
      * Steer the currently possessed creature
