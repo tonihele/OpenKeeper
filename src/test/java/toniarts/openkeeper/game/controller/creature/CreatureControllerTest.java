@@ -1061,6 +1061,16 @@ class CreatureControllerTest {
     }
 
     @Test
+    void withdrawsToItsOwnHeartNotToTheRuinOfAnEnemyHeartItHasClaimed() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5), room((short) 5, (short) 3, 20, 30, 5, true));
+
+            assertTrue(Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(withdrawalTile(f)));
+        }
+    }
+
+    @Test
     void withALairItCanNotWalkToDoesNotWithdraw() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             f.data.setComponent(f.bed, new Position(0, new Vector3f(20, WorldUtils.FLOOR_HEIGHT, 4)));
@@ -1112,6 +1122,10 @@ class CreatureControllerTest {
      * A square room of a keeper, its top left tile at x, y
      */
     private static IRoomController room(short roomId, short ownerId, int x, int y, int size) {
+        return room(roomId, ownerId, x, y, size, false);
+    }
+
+    private static IRoomController room(short roomId, short ownerId, int x, int y, int size, boolean destroyed) {
         RoomInstance instance = new RoomInstance(CreatureAttractionFixtures.room(roomId));
         for (int j = 0; j < size; j++) {
             for (int i = 0; i < size; i++) {
@@ -1122,6 +1136,7 @@ class CreatureControllerTest {
         return proxy(IRoomController.class, (method, args) -> switch (method) {
             case "getRoomInstance" -> instance;
             case "isDungeonHeart" -> roomId == 5;
+            case "isDestroyed" -> destroyed;
             default -> throw new UnsupportedOperationException(method);
         });
     }

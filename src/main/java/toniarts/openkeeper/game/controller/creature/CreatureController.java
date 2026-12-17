@@ -2675,7 +2675,9 @@ public final class CreatureController extends EntityController implements ICreat
             if (room.getRoomInstance().getOwnerId() == getOwnerId() && !room.getRoomInstance().isDestroyed()
                     && !BRIDGE_ROOM_IDS.contains(room.getRoomInstance().getRoom().getRoomId())) {
                 rooms.add(room);
-                if (room.isDungeonHeart()) {
+
+                // Not the ruin of an enemy's heart that we have claimed
+                if (room.isDungeonHeart() && !room.isDestroyed()) {
                     heart = room;
                 }
             }
