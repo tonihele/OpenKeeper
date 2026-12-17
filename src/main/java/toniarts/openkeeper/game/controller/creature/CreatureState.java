@@ -574,6 +574,8 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
 
+            // Back to a walk once the withdraw is over (DK II 0x461850)
+            entity.setMovementSpeed(false);
         }
 
         @Override

@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -773,6 +774,34 @@ class CreatureControllerTest {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             f.data.setComponent(f.bed, new Position(0, new Vector3f(20, WorldUtils.FLOOR_HEIGHT, 4)));
             assertEquals(new Point(20, 4), withdrawalTile(f));
+        }
+    }
+
+    @Test
+    void withdrawIsRunAndWalkedAgainOnceItIsOver() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            CreatureComponent component = new CreatureComponent(f.data.getComponent(f.entity, CreatureComponent.class));
+            component.speed = 0.5f;
+            component.runSpeed = 0.9f;
+            f.data.setComponents(f.entity, component, new Mobile(false, false, false, 0.5f));
+            EntityId hero = heroNextToWorker(f, 3.5f, 3);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+            Mobile mobile = f.data.getComponent(f.entity, Mobile.class);
+            assertTrue(mobile.running);
+            assertEquals(0.9f, mobile.maxSpeed);
+
+            // There, with the enemy on someone else
+            f.data.setComponent(hero, new AttackTarget(f.data.createEntity()));
+            f.data.setComponent(hero, new Position(0, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 4)));
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+            mobile = f.data.getComponent(f.entity, Mobile.class);
+            assertFalse(mobile.running);
+            assertEquals(0.5f, mobile.maxSpeed);
         }
     }
 

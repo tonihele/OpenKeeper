@@ -2643,6 +2643,9 @@ public final class CreatureController extends EntityController implements ICreat
         if (!stateMachine.isInState(CreatureState.FLEE)) {
             stateMachine.changeState(CreatureState.FLEE);
         }
+
+        // A withdraw is run, not walked (DK II 0x4611D0 ends with movement mode 1, the run speed: 0x4887D0)
+        setMovementSpeed(true);
     }
 
     /**
