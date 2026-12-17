@@ -1,5 +1,5 @@
 /*
- * Copyright (C) 2014-2024 OpenKeeper
+ * Copyright (C) 2014-2026 OpenKeeper
  *
  * OpenKeeper is free software: you can redistribute it and/or modify
  * it under the terms of the GNU General Public License as published by
@@ -14,23 +14,26 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.utils;
+package toniarts.openkeeper.game.component;
 
-import java.util.List;
+import com.simsilica.es.EntityComponent;
 
 /**
- *
- * @author Toni Helenius <helenius.toni@gmail.com>
+ * A creature taken along to the next level by the Transfer Creature special
  */
-public interface DisplayModeProvider {
+public final class TransferredCreature implements EntityComponent {
 
-    /**
-     * Gets the diplay modes supported by the current device. The resolutions
-     * are sorted by their native order
-     *
-     * @return sorted list of available display modes
-     */
-    List<DisplayMode> getDisplayModes();
+    public short ownerId;
+    public short creatureId;
+    public int level;
 
-    boolean isFullScreenSupported();
+    public TransferredCreature() {
+        // For serialization
+    }
+
+    public TransferredCreature(short ownerId, short creatureId, int level) {
+        this.ownerId = ownerId;
+        this.creatureId = creatureId;
+        this.level = level;
+    }
 }

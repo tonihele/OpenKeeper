@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.util.SafeArrayList;
@@ -27,6 +28,7 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
@@ -56,6 +58,7 @@ import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.TransferredCreature;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -63,6 +66,7 @@ import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
@@ -97,6 +101,7 @@ import toniarts.openkeeper.tools.convert.map.Tile;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import java.lang.System.Logger.Level;
@@ -243,6 +248,28 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public int addGold(short playerId, int sum) {
         return addGold(playerId, null, sum);
+    }
+
+    /**
+     * A keeper gives mana to another keeper, never more than the giver has
+     * (DKII.EXE 0x5141B0)
+     *
+     * @param giverId the keeper giving the mana
+     * @param receiverId the keeper receiving the mana
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    @Override
+    public int giveMana(short giverId, short receiverId, int requested) {
+        IPlayerController receiver = playerControllers.get(receiverId);
+        if (receiverId == giverId || receiver == null || receiver.getManaControl() == null) {
+            return 0;
+        }
+        PlayerManaControl giver = playerControllers.get(giverId).getManaControl();
+        int amount = Math.max(0, Math.min(requested, giver.getMana()));
+        giver.addMana(-amount);
+        receiver.getManaControl().addMana(amount);
+        return amount;
     }
 
     /**
@@ -395,6 +422,32 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         playerControllers.get(playerId).getGoldControl().subGold(amount - moneyLeft);
 
         return moneyLeft;
+    }
+
+    /**
+     * A keeper gives gold to another keeper, never more than the giver has. It
+     * goes to the receiver's treasuries, and what doesn't fit lands at its
+     * Dungeon Heart (DKII.EXE 0x514100)
+     *
+     * @param giverId the keeper giving the gold
+     * @param receiverId the keeper receiving the gold
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    @Override
+    public int giveGold(short giverId, short receiverId, int requested) {
+        Keeper receiver = players.get(receiverId);
+        if (receiverId == giverId || receiver == null) {
+            return 0;
+        }
+        int amount = Math.max(0, Math.min(requested, players.get(giverId).getGold()));
+        substractGold(amount, giverId);
+        int goldLeft = addGold(receiverId, amount);
+        Point heart = receiver.getDungeonHeartLocation();
+        if (goldLeft > 0 && heart != null) {
+            objectsController.addLooseGold(heart.x, heart.y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
+        }
+        return amount;
     }
 
     private void substractGoldCapacityFromPlayer(EntityId instance) {
@@ -580,6 +633,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -1172,8 +1226,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 makeSafe(playerId);
             case ObjectsController.OBJECT_SPECIAL_DESTROY_WALLS_ID ->
                 destroyEnemyWalls(playerId);
-            case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID ->
-                addGoldRoomByRoom(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
+            case ObjectsController.OBJECT_SPECIAL_INCREASE_GOLD_ID -> {
+
+                // Like DK II (0x4A4710), what the gold rooms can't hold is left as loose gold where the special was
+                int goldLeft = addGoldRoomByRoom(playerId, (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_GOLD_AMOUNT).getValue());
+                if (goldLeft > 0) {
+                    dropLooseGold(WorldUtils.vectorToPoint(position.position), WorldUtils.vector3fToVector2f(position.position), goldLeft);
+                }
+            }
             case ObjectsController.OBJECT_SPECIAL_MANA_BOOST_ID ->
                 playerControllers.get(playerId).getManaControl().addMana((int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_INCREASE_MANA_AMOUNT).getValue());
             case ObjectsController.OBJECT_SPECIAL_STUN_IMPS_ID ->
@@ -1188,6 +1248,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 creaturesController.healCreatures(playerId);
             case ObjectsController.OBJECT_SPECIAL_LOCATE_HIDDEN_LAND_ID ->
                 notifyOnSpecialActivated(playerId, objectId);
+            case ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID -> {
+
+                // It is used on a creature, so it goes to the hand and works when dropped on one
+                return false;
+            }
             default -> {
                 logger.log(Level.WARNING, "Unknown special, objectId: {0}", objectId);
                 return false;
@@ -1197,7 +1262,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * The "Make Safe" special: claims every unclaimed solid rock wall adjacent to the player's own land
+     * The "Make Safe" special: around every open tile of the player, diagonals included, claims the
+     * unclaimed solid walls and restores the player's own damaged walls to full health. Impenetrable
+     * walls and other keepers' walls are left alone (DKII.EXE 0x4A43E0)
      *
      * @param playerId the player claiming the walls
      */
@@ -1205,18 +1272,30 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         var mapData = mapController.getMapData();
         for (int x = 0; x < mapData.getWidth(); x++) {
             for (int y = 0; y < mapData.getHeight(); y++) {
-                Point p = new Point(x, y);
-                IMapTileController tile = mapData.getTile(p);
-                if (tile == null || tile.getOwnerId() != Player.NEUTRAL_PLAYER_ID) {
+                IMapTileController open = mapData.getTile(x, y);
+                if (open == null || open.getOwnerId() != playerId
+                        || mapController.getTerrain(open).getFlags().contains(Terrain.TerrainFlag.SOLID)) {
                     continue;
                 }
 
-                Terrain terrain = mapController.getTerrain(tile);
-                if (terrain.getMaxHealthTypeTerrainId() == 0 || !mapController.isClaimableWall(p, playerId)) {
-                    continue;
-                }
+                for (Point p : WorldUtils.getSurroundingTiles(mapData, open.getLocation(), true)) {
+                    IMapTileController tile = mapData.getTile(p);
+                    Terrain terrain = mapController.getTerrain(tile);
+                    if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                            || terrain.getFlags().contains(Terrain.TerrainFlag.IMPENETRABLE)) {
+                        continue;
+                    }
 
-                mapController.alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), playerId);
+                    if (tile.getOwnerId() == playerId) {
+                        if (!tile.isAtFullHealth()) {
+                            tile.setHealth(tile.getMaxHealth());
+                        }
+                    } else if (tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID && terrain.getMaxHealthTypeTerrainId() != 0
+                            && (terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE) ? !tile.isAtFullHealth()
+                                    : terrain.getMaxHealthTypeTerrainId() != terrain.getTerrainId())) {
+                        mapController.alterTerrain(p, terrain.getMaxHealthTypeTerrainId(), playerId);
+                    }
+                }
             }
         }
     }
@@ -1288,19 +1367,38 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * The "Receive imps" special: conjures new level 5 imps for the player on the special's spot. The original
-     * skips the spell for these, so there is no cast sound.
+     * The "Receive imps" special: conjures new level 5 imps for the player. Like DK II (0x4A4980) they stand
+     * in a ring round the player's Dungeon Heart, each facing a random way, or on the special's spot when
+     * the player has no heart. The original skips the spell for these, so there is no cast sound.
      *
      * @param playerId the player receiving the imps
      * @param position where the special was
      */
     private void receiveImps(short playerId, Position position) {
         short impId = kwdFile.getImp().getCreatureId();
-        Vector2f spot = WorldUtils.vector3fToVector2f(position.position);
+        IRoomController heart = playerControllers.get(playerId).getRoomControl().getDungeonHeart();
         int amount = (int) gameSettings.get(Variable.MiscVariable.MiscType.SPECIAL_RECEIVE_IMPS_AMOUNT).getValue();
         for (int i = 0; i < amount; i++) {
-            creaturesController.spawnCreature(impId, playerId, RECEIVE_IMPS_LEVEL, spot, ICreaturesController.SpawnType.CONJURE);
+            Vector2f spot = heart != null ? getReceivedImpSpot(heart.getRoomInstance().getCenter(), i, amount)
+                    : WorldUtils.vector3fToVector2f(position.position);
+            EntityId imp = creaturesController.spawnCreature(impId, playerId, RECEIVE_IMPS_LEVEL, spot, ICreaturesController.SpawnType.CONJURE);
+            Position impPosition = entityData.getComponent(imp, Position.class);
+            entityData.setComponent(imp, new Position(Utils.getRandom().nextFloat() * FastMath.TWO_PI, impPosition.position));
         }
+    }
+
+    /**
+     * Where a Receive Imps special puts one of its imps: like DK II (0x4A4980) 2 tiles from the middle of the
+     * Dungeon Heart, the ring split in whole steps of DK II's 2048 angle units, starting north
+     *
+     * @param heartCenter the middle tile of the Dungeon Heart
+     * @param index which of the imps
+     * @param amount how many imps the special gives
+     * @return the spot of the imp
+     */
+    static Vector2f getReceivedImpSpot(Point heartCenter, int index, int amount) {
+        float angle = (index * (2048 / amount) & 0x7FF) * FastMath.TWO_PI / 2048;
+        return new Vector2f(heartCenter.x + 2 * FastMath.sin(angle), heartCenter.y - 2 * FastMath.cos(angle));
     }
 
     private void putToKeeperHand(PlayerHandControl playerHandControl, EntityId entity, short playerId) {
@@ -1472,6 +1570,34 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
                     // Like in DK II, a chicken dropped on a creature that eats chickens is eaten by it, whoever owns it
                     creaturesController.createController(dropOnEntity).eat(objectsController.createController(entity));
+                } else if (dropOnCreature != null && objectComponent != null
+                        && objectComponent.objectId == ObjectsController.OBJECT_SPECIAL_KILL_CREATURES_ID) {
+
+                    // Like in DK II (0x4A4D80), the Kill Creatures special takes all the health of a creature
+                    // that is not the user's. It is used up either way (0x513760)
+                    Owner owner = entityData.getComponent(dropOnEntity, Owner.class);
+                    Health health = entityData.getComponent(dropOnEntity, Health.class);
+                    if (owner != null && owner.ownerId != playerId && health != null) {
+                        gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
+                        creaturesController.createController(dropOnEntity).setDamage(health.health);
+                    }
+                    entityData.removeEntity(entity);
+                } else if (dropOnCreature != null && objectComponent != null
+                        && objectComponent.objectId == ObjectsController.OBJECT_SPECIAL_TRANSFER_CREATURE_ID) {
+
+                    // Like in DK II (0x4A3FC0), in single player the special takes one of the user's own creatures
+                    // off the map and keeps its kind and level (0x560820, 0x5608B0) for the next level
+                    Owner owner = entityData.getComponent(dropOnEntity, Owner.class);
+                    CreatureExperience experience = entityData.getComponent(dropOnEntity, CreatureExperience.class);
+                    if (owner != null && owner.ownerId == playerId && experience != null
+                            && players.values().stream().filter(keeper -> !keeper.isAi()).count() == 1) {
+                        gameEventService.emit(GameEventType.SPECIAL_ACTIVATED, entity, dropPosition);
+                        entityData.setComponent(entityData.createEntity(),
+                                new TransferredCreature(playerId, dropOnCreature.creatureId, experience.level));
+                        creaturesController.createController(dropOnEntity).removePossession();
+                        entityData.removeEntity(dropOnEntity);
+                    }
+                    entityData.removeEntity(entity);
                 } else {
                     Vector3f pos = new Vector3f(coordinates.x, 1, coordinates.y);
                     entityData.setComponent(entity, new Position(0, pos));
@@ -1554,7 +1680,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // Add position
         // Maybe in the future the physics deal with this and we just need to detect that we are airborne
-        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.DROP_HEIGHT), coordinates.y);
+        Vector3f pos = new Vector3f(coordinates.x, (tortureOrImprisonment ? WorldUtils.FLOOR_HEIGHT : WorldUtils.HAND_DROP_HEIGHT), coordinates.y);
         if (devicePosition != null) {
 
             // The victim is on the device and faces the way the device does
@@ -1845,6 +1971,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         Creature targetCreature = null;
         Short targetOwner = null;
         boolean targetChicken = false;
+        boolean targetFullHealth = false;
         if (target != null) {
             CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
             if (creatureComponent != null) {
@@ -1856,8 +1983,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
             CreatureAi creatureAi = entityData.getComponent(target, CreatureAi.class);
             targetChicken = creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+            Health health = entityData.getComponent(target, Health.class);
+            targetFullHealth = health != null && health.health == health.maxHealth;
         }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, manaCost)
+        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetFullHealth, manaCost)
                 || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
             return;
         }
@@ -1913,9 +2042,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        // Validate
-        if (DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, door, player.getGold())
-                != DoorPlacementValidator.Failure.NONE) {
+        // Validate. Like DK II (0x4C33B0), a keeper without the gold for it is told so
+        DoorPlacementValidator.Failure failure = DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
+                playerId, door, player.getGold());
+        if (failure == DoorPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
+            gameEventService.emitToPlayer(GameEventType.NOT_ENOUGH_GOLD, playerId);
+        }
+        if (failure != DoorPlacementValidator.Failure.NONE) {
             return;
         }
 
@@ -1933,6 +2066,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -1965,8 +2099,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Validate
         boolean hasWorkshop = playerControllers.get(playerId).getRoomControl()
                 .getTypeCount(kwdFile.getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0;
-        if (TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, trap, hasWorkshop,
-                player.getGold()) != TrapPlacementValidator.Failure.NONE) {
+        TrapPlacementValidator.Failure failure = TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
+                playerId, trap, hasWorkshop, player.getGold());
+
+        // Like DK II (0x4C3860), a keeper without the gold for it is told so
+        if (failure == TrapPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
+            gameEventService.emitToPlayer(GameEventType.NOT_ENOUGH_GOLD, playerId);
+        }
+        if (failure != TrapPlacementValidator.Failure.NONE) {
             return;
         }
 
@@ -1984,6 +2124,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
         substractGold(cost, playerId);
+        playerControllers.get(playerId).getStatsControl().addGoldSpentOnBuilding(cost);
         return true;
     }
 
@@ -2015,6 +2156,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     @Override
+    public GameEventService getGameEventService() {
+        return gameEventService;
+    }
+
+    @Override
     public IObjectsController getObjectsController() {
         return objectsController;
     }
@@ -2031,5 +2177,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
         this.entityPositionLookup = entityPositionLookup;
+        mapController.setEntityPositionLookup(entityPositionLookup);
     }
 }
