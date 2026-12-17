@@ -96,7 +96,7 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     public void onGameEnded(boolean win);
 
     @Asynchronous(reliable = false)
-    void onEffect(int effectId, Vector3f position, float yaw);
+    void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
 
     @Asynchronous(reliable = false)
     void onEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId,
@@ -131,8 +131,28 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     @Asynchronous
     public void onShowMessage(int textId);
 
+    /**
+     * A keeper gave gold to another keeper, and the client is one of the two
+     *
+     * @param giverId the keeper who gave the gold
+     * @param receiverId the keeper who got the gold
+     * @param amount the amount of gold given
+     */
+    @Asynchronous
+    public void onGoldGiven(short giverId, short receiverId, int amount);
+
     @Asynchronous
     public void onZoomViewToPoint(Vector3f point);
+
+    /**
+     * A keeper gave mana to another keeper, and the client is one of the two
+     *
+     * @param giverId the keeper who gave the mana
+     * @param receiverId the keeper who got the mana
+     * @param amount the amount of mana given
+     */
+    @Asynchronous
+    public void onManaGiven(short giverId, short receiverId, int amount);
 
     @Asynchronous
     public void onZoomViewToEntity(EntityId entityId);

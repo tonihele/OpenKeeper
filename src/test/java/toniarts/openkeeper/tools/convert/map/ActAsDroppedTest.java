@@ -87,6 +87,7 @@ class ActAsDroppedTest {
         dwarf.setSpells(List.of());
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
             case "getThings" -> List.of();
+            case "getGameLevel" -> new GameLevel();
             case "getCreature" -> dwarf;
             case "getImp" -> ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
             default -> null;

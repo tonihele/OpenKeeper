@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.navigation.steering;
 
 import com.badlogic.gdx.ai.steer.behaviors.ReachOrientation;
 import com.badlogic.gdx.math.Vector2;
+import com.jme3.math.FastMath;
 import toniarts.openkeeper.utils.Point;
 import java.util.List;
 import java.util.function.ToDoubleFunction;
@@ -88,7 +89,9 @@ public final class EntitySteeringFactory {
                 ReachOrientation orient = new ReachOrientation(steerable,
                         new TargetLocation(WorldUtils.pointToVector2(faceTarget),
                                 path.isEmpty() ? WorldUtils.pointToVector2(p) : path.getLast()));
-                orient.setDecelerationRadius(0.2f);
+                // The turn slows down over the whole half turn. With a tiny radius the creature turns at full speed
+                // until the last 0.2 rad, cannot brake in time and swings past the facing and back (#1538)
+                orient.setDecelerationRadius(FastMath.PI);
                 orient.setTimeToTarget(0.001f);
                 orient.setAlignTolerance(0.1f);
                 prioritySteering.add(orient);
