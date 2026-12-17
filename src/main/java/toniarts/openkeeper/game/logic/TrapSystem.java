@@ -29,6 +29,8 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Owner;
@@ -36,12 +38,16 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
+import toniarts.openkeeper.game.component.TrapTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.TriggerWave;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -64,22 +70,30 @@ import toniarts.openkeeper.utils.WorldUtils;
  * A Trigger Trap sets off its owner's traps around it. A trap next to an armed
  * Trigger Trap leaves the triggering to it and doesn't trigger on its own.
  * When the Trigger Trap fires, a wave spreads from it at the level's trigger
- * speed up to {@value #TRIGGER_TRAP_RANGE} tiles, and every recharged trap of
+ * speed to one tile, the four tiles next to it, and every recharged trap of
  * the owner it reaches fires. A trap that can see the Trigger Trap's victim
  * fires at it, the others fire without a target.
  * <br>
  * A hidden trap shows itself to the other players when it fires, if it is
  * revealed when fired. Creatures that reveal traps reveal the hidden traps of
  * their enemies on their tile and the eight tiles around it.
+ * <br>
+ * A door with a trap, the Magic Door, fires the trap's shot at the first
+ * creature of another keeper, an ally's too, it has a clear line to in the
+ * {@value #DOOR_TRAP_RANGE} tiles around it, but only while it is closed. Its owner pays the trap's mana for the shot
+ * and the door recharges like a trap (0x4A55F0). The door doesn't charge,
+ * threaten or show itself like a trap does.
  *
  * @see IShotsController for what the shots do
  */
 public final class TrapSystem implements IGameLogicUpdatable {
 
     /**
-     * How far, in tiles, a Trigger Trap's wave reaches
+     * How far, in tiles, a Trigger Trap's wave reaches. One tile, so it reaches
+     * the four tiles next to the Trigger Trap but not the diagonal ones
+     * (0x4A8E70)
      */
-    private static final float TRIGGER_TRAP_RANGE = 4;
+    private static final float TRIGGER_TRAP_RANGE = 1;
 
     /**
      * Where a Trigger Trap needs to be to take over another trap's triggering.
@@ -93,16 +107,24 @@ public final class TrapSystem implements IGameLogicUpdatable {
      */
     private static final int TRAP_REVEAL_RANGE = 1;
 
+    /**
+     * How far, in tiles, a door with a trap looks for a victim. The 5 x 5
+     * tiles around it
+     */
+    private static final int DOOR_TRAP_RANGE = 2;
+
     private final EntityData entityData;
     private final IKwdFile kwdFile;
     private final IGameTimer gameTimer;
     private final IEntityPositionLookup entityPositionLookup;
     private final Map<Short, IPlayerController> playerControllers;
     private final IShotsController shotsController;
+    private final GameEventService gameEventService;
     private final float triggerSpeed;
     private final EntitySet trapEntities;
     private final EntitySet hiddenTrapEntities;
     private final EntitySet triggerWaves;
+    private final EntitySet doorTrapEntities;
 
     /**
      * The trap system
@@ -114,15 +136,17 @@ public final class TrapSystem implements IGameLogicUpdatable {
      * a trap sees
      * @param playerControllers the players, for their mana and enemies
      * @param shotsController fires the shots
+     * @param gameEventService shows the effects
      */
     public TrapSystem(EntityData entityData, IKwdFile kwdFile, IGameTimer gameTimer, IEntityPositionLookup entityPositionLookup,
-            Map<Short, IPlayerController> playerControllers, IShotsController shotsController) {
+            Map<Short, IPlayerController> playerControllers, IShotsController shotsController, GameEventService gameEventService) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.gameTimer = gameTimer;
         this.entityPositionLookup = entityPositionLookup;
         this.playerControllers = playerControllers;
         this.shotsController = shotsController;
+        this.gameEventService = gameEventService;
         triggerSpeed = kwdFile.getVariables().get(
                 Variable.MiscVariable.MiscType.TRIGGER_TRAP_TRIGGER_SPEED_TILES_PER_SECOND).getValue();
 
@@ -130,6 +154,8 @@ public final class TrapSystem implements IGameLogicUpdatable {
         hiddenTrapEntities = entityData.getEntities(new FieldFilter<>(TrapViewState.class, "hidden", true),
                 TrapViewState.class, Owner.class, Position.class, Health.class);
         triggerWaves = entityData.getEntities(TriggerWave.class);
+        doorTrapEntities = entityData.getEntities(TrapComponent.class, DoorComponent.class, DoorViewState.class, Owner.class,
+                Position.class, Health.class);
     }
 
     @Override
@@ -141,7 +167,14 @@ public final class TrapSystem implements IGameLogicUpdatable {
         double gameTime = gameTimer.getGameTime();
         for (Entity trapEntity : trapEntities) {
             if (!trapEntity.get(TrapViewState.class).blueprint) {
-                processTrap(trapEntity, gameTime);
+                processTrap(trapEntity, gameTime, tpf);
+            }
+        }
+
+        doorTrapEntities.applyChanges();
+        for (Entity doorEntity : doorTrapEntities) {
+            if (!doorEntity.get(DoorComponent.class).blueprint) {
+                processDoorTrap(doorEntity, gameTime);
             }
         }
 
@@ -159,22 +192,27 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
     }
 
-    private void processTrap(Entity trapEntity, double gameTime) {
+    private void processTrap(Entity trapEntity, double gameTime, float tpf) {
         TrapFiring firing = getFiring(trapEntity.getId());
         if (gameTime >= firing.threatEndTime && entityData.getComponent(trapEntity.getId(), Threat.class) != null) {
             entityData.removeComponent(trapEntity.getId(), Threat.class);
         }
+        Trap trap = kwdFile.getTrapById(trapEntity.get(TrapComponent.class).trapId);
         if (gameTime < firing.rechargedTime) {
+
+            // DK II (0x4A84E0) aims a sight trap at its victim on every tick, recharging or not, so it keeps the victim
+            if (trap.getTriggerType() == Trap.TriggerType.LINE_OF_SIGHT) {
+                findTargetInSight(trapEntity, trap.getTriggerData(), gameTime, tpf);
+            }
             return;
         }
 
-        Trap trap = kwdFile.getTrapById(trapEntity.get(TrapComponent.class).trapId);
         if (trap.getShotTypeId() == 0) {
 
             // Nothing to fire, the Guard Post for one
             return;
         }
-        EntityId target = isTriggeredByTriggerTrap(trapEntity, trap) ? null : findTarget(trapEntity, trap);
+        EntityId target = isTriggeredByTriggerTrap(trapEntity, trap) ? null : findTarget(trapEntity, trap, gameTime, tpf);
         if (target == null) {
 
             // Losing the victim starts the charging over
@@ -192,6 +230,36 @@ public final class TrapSystem implements IGameLogicUpdatable {
                         firing.threatEndTime));
             }
         }
+    }
+
+    private void processDoorTrap(Entity doorEntity, double gameTime) {
+        if (gameTime < getFiring(doorEntity.getId()).rechargedTime) {
+            return;
+        }
+
+        Trap trap = kwdFile.getTrapById(doorEntity.get(TrapComponent.class).trapId);
+        short ownerId = doorEntity.get(Owner.class).ownerId;
+        EntityId target = findTargetAroundDoor(doorEntity, ownerId);
+        if (target == null || doorEntity.get(DoorViewState.class).open) {
+            return;
+        }
+        if (!payForShot(trap, ownerId)) {
+
+            // Without the mana the door shows its trap's powerless effect and tries again on the next tick (0x4A55F0)
+            if (trap.getPowerlessEffectId() != 0) {
+                gameEventService.emitEffect(trap.getPowerlessEffectId(), doorEntity.get(Position.class).position, 0);
+            }
+            return;
+        }
+
+        // The shot starts half a tile above the door
+        Vector3f shotStart = doorEntity.get(Position.class).position.add(0, WorldUtils.TILE_HEIGHT / 2, 0);
+        if (shotsController.fireShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId, shotStart, target,
+                doorEntity.getId(), 0)) {
+            notifyShotLaunch(trap, shotStart);
+        }
+        gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), doorEntity.get(Position.class).position);
+        entityData.setComponent(doorEntity.getId(), new TrapFiring(gameTime + trap.getRechargeTime(), TrapFiring.NOT_CHARGING, 0));
     }
 
     private TrapFiring getFiring(EntityId trapId) {
@@ -224,6 +292,15 @@ public final class TrapSystem implements IGameLogicUpdatable {
             shotsController.createShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId,
                     trapPosition.clone(), target, null);
         }
+
+        // The trap makes its trigger sound (0x4A80E0), besides the shot's own launch cue
+        notifyShotLaunch(trap, trapPosition);
+        gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), trapPosition);
+
+        // A trap that turns into its shot, like the Jack in the Box, is gone
+        if (entityData.getComponent(trapEntity.getId(), TrapComponent.class) == null) {
+            return true;
+        }
         if (trap.getFlags().contains(Trap.TrapFlag.REVEAL_WHEN_FIRED)) {
             reveal(trapEntity);
         }
@@ -243,6 +320,13 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
 
         return true;
+    }
+
+    /** The shot's own launch cue, separate from the trap's activation sound. */
+    private void notifyShotLaunch(Trap trap, Vector3f position) {
+        if (trap.getShotTypeId() != 0) {
+            gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.SHOT, trap.getShotTypeId(), position);
+        }
     }
 
     /**
@@ -427,7 +511,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
     private boolean payForShot(Trap trap, short ownerId) {
 
-        // The good player has no mana, its traps fire for free
+        // DK II gives the good player unlimited mana (0x4B9EC0), so it never pays
         if (!trap.getFlags().contains(Trap.TrapFlag.REQUIRE_MANA) || ownerId == Player.GOOD_PLAYER_ID) {
             return true;
         }
@@ -445,36 +529,56 @@ public final class TrapSystem implements IGameLogicUpdatable {
         return true;
     }
 
-    private EntityId findTarget(Entity trapEntity, Trap trap) {
+    private EntityId findTarget(Entity trapEntity, Trap trap, double gameTime, float tpf) {
         if (trap.getTriggerType() == null) {
             return null;
         }
 
+        short ownerId = trapEntity.get(Owner.class).ownerId;
+        Point trapTile = WorldUtils.vectorToPoint(trapEntity.get(Position.class).position);
         return switch (trap.getTriggerType()) {
             case LINE_OF_SIGHT ->
-                findTargetInSight(trapEntity, trap.getTriggerData());
+                findTargetInSight(trapEntity, trap.getTriggerData(), gameTime, tpf);
             case PRESSURE ->
-                findTargetOnTrap(trapEntity, true);
+                findTargetOnTile(ownerId, trapTile, true);
             case TRIGGER ->
-                findTargetOnTrap(trapEntity, false);
+                findTargetOnTile(ownerId, trapTile, false);
             default ->
                 null;
         };
     }
 
     /**
-     * The nearest enemy creature in the trap's sight
+     * The nearest enemy creature in the trap's sight. Like DK II (0x4A9400),
+     * the creature the trap aimed at on the tick before stays its target while
+     * it is in sight and not beyond the range, the edge of the range included.
+     * Another creature takes over only if it is strictly nearer, and strictly
+     * inside the range.
      *
      * @param trapEntity the trap
-     * @param range the trigger range in tiles, the victim needs to be closer
+     * @param range the trigger range in tiles, a new victim needs to be closer
+     * @param gameTime the current game time
+     * @param tpf the length of a tick
      * @return the victim, {@code null} if none is in sight
      */
-    private EntityId findTargetInSight(Entity trapEntity, int range) {
+    private EntityId findTargetInSight(Entity trapEntity, int range, double gameTime, float tpf) {
         Vector3f trapPosition = trapEntity.get(Position.class).position;
         Point trapTile = WorldUtils.vectorToPoint(trapPosition);
         short ownerId = trapEntity.get(Owner.class).ownerId;
         float closestDistanceSquared = range * range;
         EntityId target = null;
+        TrapTarget last = entityData.getComponent(trapEntity.getId(), TrapTarget.class);
+        if (last != null && gameTime > last.time && gameTime - last.time < tpf * 1.5f) {
+            Entity kept = getCreature(last.target);
+            if (kept != null && canSetOffTraps(kept, true)) {
+                Vector3f keptPosition = kept.get(Position.class).position;
+                float distanceSquared = distanceSquared(trapPosition, keptPosition);
+                if (distanceSquared <= closestDistanceSquared && entityPositionLookup.hasLineOfSight(trapPosition, keptPosition)) {
+                    closestDistanceSquared = distanceSquared;
+                    target = last.target;
+                }
+            }
+        }
         for (int x = trapTile.x - range; x <= trapTile.x + range; x++) {
             for (int y = trapTile.y - range; y <= trapTile.y + range; y++) {
                 for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
@@ -495,22 +599,51 @@ public final class TrapSystem implements IGameLogicUpdatable {
             }
         }
 
+        if (target != null) {
+            entityData.setComponent(trapEntity.getId(), new TrapTarget(target, gameTime));
+        } else if (last != null) {
+            entityData.removeComponent(trapEntity.getId(), TrapTarget.class);
+        }
         return target;
     }
 
     /**
-     * A creature standing on the trap. Any creature but the owner's and the
+     * The first creature the door finds on a tile it has a clear line to. The
+     * door goes through the tiles row by row, not nearest first
+     *
+     * @param doorEntity the door
+     * @param ownerId the door's owner
+     * @return the victim, {@code null} if there is none
+     */
+    private EntityId findTargetAroundDoor(Entity doorEntity, short ownerId) {
+        Vector3f doorPosition = doorEntity.get(Position.class).position;
+        Point doorTile = WorldUtils.vectorToPoint(doorPosition);
+        for (int y = doorTile.y - DOOR_TRAP_RANGE; y <= doorTile.y + DOOR_TRAP_RANGE; y++) {
+            for (int x = doorTile.x - DOOR_TRAP_RANGE; x <= doorTile.x + DOOR_TRAP_RANGE; x++) {
+                if (entityPositionLookup.hasLineOfSight(doorPosition, WorldUtils.pointToVector3f(x, y))) {
+                    EntityId target = findTargetOnTile(ownerId, new Point(x, y), false);
+                    if (target != null) {
+                        return target;
+                    }
+                }
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * A creature standing on a tile. Any creature but the owner's and the
      * neutral player's will do
      *
-     * @param trapEntity the trap
+     * @param ownerId the owner of the trap or door
+     * @param tile the tile
      * @param checkCreatureType whether creature types that don't set off traps
-     * are left out, trigger traps don't care
-     * @return the victim, {@code null} if nobody stands on the trap
+     * are left out, trigger traps and doors don't care
+     * @return the victim, {@code null} if nobody stands on the tile
      */
-    private EntityId findTargetOnTrap(Entity trapEntity, boolean checkCreatureType) {
-        Point trapTile = WorldUtils.vectorToPoint(trapEntity.get(Position.class).position);
-        short ownerId = trapEntity.get(Owner.class).ownerId;
-        for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(trapTile)) {
+    private EntityId findTargetOnTile(short ownerId, Point tile, boolean checkCreatureType) {
+        for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
             Entity creatureEntity = getCreature(entityId);
             if (creatureEntity == null) {
                 continue;
@@ -579,6 +712,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
         trapEntities.release();
         hiddenTrapEntities.release();
         triggerWaves.release();
+        doorTrapEntities.release();
     }
 
 }

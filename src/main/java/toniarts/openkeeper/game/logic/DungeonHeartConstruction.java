@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.utils.GameTimeCounter;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -179,6 +180,14 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
 
         if (!started) {
             triggerAtHearts(START_LEVEL_EFFECT_ID);
+            for (EntityId entityId : dungeonHeartPlugs) {
+                Owner owner = entityData.getComponent(entityId, Owner.class);
+                if (owner != null) {
+                    // TODO: Synchronize this sound with the Heart opening animation (cork blast and arches).
+                    gameEventService.emitToPlayer(GameEventType.DUNGEON_HEART_OPENING,
+                            WorldUtils.vectorToPoint(dungeonHeartPositions.get(entityId)), owner.ownerId);
+                }
+            }
             started = true;
         }
 

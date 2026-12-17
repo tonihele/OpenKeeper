@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -81,6 +82,7 @@ class GambleTest {
     private final List<int[]> goldPiles = new ArrayList<>();
     private final List<EntityId> spun = new ArrayList<>();
     private int keeperGold = 5000;
+    private double gameTime;
     private EntityId creatureId;
     private ICreatureController creature;
 
@@ -95,6 +97,7 @@ class GambleTest {
         setting(MiscType.GAMBLING_JACKPOT_BASIC_AMOUNT, 1000);
         setting(MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, 240);
         setting(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 2000);
+        setting(MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS, 30);
 
         creatureId = entityData.createEntity();
         entityData.setComponents(creatureId, new Gold(100, 400), new CreatureMood(10000, 0, 0, 10000, 0, 3000),
@@ -268,6 +271,57 @@ class GambleTest {
         assertFalse(isSpinning(otherTable));
     }
 
+    @Test
+    void fearlessForDelaySecondsAfterLeavingOnlyIfGambledFullDelay() {
+        // The gold is enough for the whole test, and no jackpot
+        entityData.setComponent(creatureId, new Gold(400, 400));
+        Gamble gamble = gamble(PayOut.SMILES, NO_JACKPOT);
+
+        // 29 seconds is not enough
+        gamble.executeTask(creature, 29f);
+        gameTime = 100;
+        gamble.leaveCasino(creature);
+        assertFalse(fearless().isFearless(101));
+
+        // The last second arms it, but it is not fearless while it still gambles
+        Gamble second = gamble(PayOut.SMILES, NO_JACKPOT);
+        second.executeTask(creature, 1f);
+        assertFalse(fearless().isFearless(150));
+        assertEquals(30, fearless().secondsLeft);
+        gameTime = 200;
+        second.leaveCasino(creature);
+        assertTrue(fearless().isFearless(229.9));
+        assertFalse(fearless().isFearless(230));
+
+        // Another full delay arms a new window, the progress of a short visit is kept
+        Gamble third = gamble(PayOut.SMILES, NO_JACKPOT);
+        third.executeTask(creature, 10f);
+        third.leaveCasino(creature);
+        assertEquals(20, fearless().secondsLeft);
+        assertFalse(fearless().armed);
+        Gamble fourth = gamble(PayOut.SMILES, NO_JACKPOT);
+        fourth.executeTask(creature, 20f);
+        assertTrue(fearless().armed);
+        gameTime = 300;
+        fourth.leaveCasino(creature);
+        assertTrue(fearless().isFearless(329));
+    }
+
+    private GamblingFearless fearless() {
+        return entityData.getComponent(creatureId, GamblingFearless.class);
+    }
+
+    @Test
+    void theAlcoveBarrelsAreTheTargetOfAGamblerStandingAtThem() {
+        rouletteWheel(5, 5.49f);
+        assertNull(gamble(PayOut.SMILES, NO_JACKPOT).getTaskTarget());
+
+        EntityId barrels = entityData.createEntity();
+        entityData.setComponents(barrels, new ObjectComponent(CasinoController.ALCOVE_BARRELS_OBJECT_ID, null),
+                new Position(0, new Vector3f(5, 1, 4.6f)));
+        assertEquals(barrels, gamble(PayOut.SMILES, NO_JACKPOT).getTaskTarget());
+    }
+
     private EntityId rouletteWheel(float x, float z) {
         EntityId wheel = entityData.createEntity();
         entityData.setComponents(wheel, new ObjectComponent(CasinoController.ROULETTE_WHEEL_OBJECT_ID, null),
@@ -305,6 +359,9 @@ class GambleTest {
         IRoomObjectControl control = (IRoomObjectControl) Proxy.newProxyInstance(IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> {
             if ("isFullCapacity".equals(method.getName())) {
                 return false;
+            }
+            if ("addItem".equals(method.getName())) {
+                return args[0]; // The gambler is counted in the room
             }
             throw new UnsupportedOperationException(method.getName());
         });
@@ -354,7 +411,7 @@ class GambleTest {
             throw new UnsupportedOperationException(method.getName());
         });
         return new Gamble(null, null, entityPositionLookup, new Point(5, 5), KEEPER, room, null, entityData, gameWorldController,
-                objectsController, gameSettings, () -> payOut, fixedRandom(jackpotRoll));
+                objectsController, gameSettings, () -> gameTime, () -> payOut, fixedRandom(jackpotRoll));
     }
 
     private ICreatureController creature() {

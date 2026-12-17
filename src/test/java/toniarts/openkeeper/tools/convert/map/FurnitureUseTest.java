@@ -334,7 +334,7 @@ class FurnitureUseTest {
     private Manufacture manufacture(ResearchableType type) {
         PlayerManufactureControl manufacture = new PlayerManufactureControl();
         manufacture.setOrder(new ManufactureOrders.Order(type, (short) 1, Integer.MAX_VALUE, (short) 2));
-        return new Manufacture(null, null, new Point(4, 4), PLAYER, room, tasks, manufacture, objects);
+        return new Manufacture(null, null, new Point(4, 4), PLAYER, room, tasks, manufacture, objects, null);
     }
 
     private EntityId furniture(short type, int x, int y) {

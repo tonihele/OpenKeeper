@@ -20,6 +20,7 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 
 /**
  * Controls game object entities
@@ -27,6 +28,8 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public interface IObjectController extends IEntityController {
+
+    public GameObject getObject();
 
     /** Starts actual use, idempotently for this creature. Not a reservation. */
     public void beginUse(EntityId creatureId);

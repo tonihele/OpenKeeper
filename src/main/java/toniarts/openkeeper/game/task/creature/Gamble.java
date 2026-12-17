@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.task.creature;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -30,8 +31,10 @@ import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -48,6 +51,7 @@ import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * Gambles in the Casino, the room for the Drink job. Once a second the
@@ -82,7 +86,10 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
     private final int jackpotAmount;
     private final int jackpotPayTimeLimit;
     private final int maxGoldPile;
+    private final int fearlessDelay;
+    private final IGameTimer gameTimer;
     private int secondsGambled = 0;
+    private Vector2f workPosition;
 
     /**
      * Gambling in the Casino
@@ -101,16 +108,19 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
      * @param objectsController the objects controller, for the casino's
      * takings
      * @param gameSettings the level variables
+     * @param gameTimer the game time, for the end of the fearlessness
      * @param payOut the pay out setting of the casino
      * @param random the random number generator
      */
     public Gamble(final INavigationService navigationService, final IMapController mapController,
             final IEntityPositionLookup entityPositionLookup, Point p, short playerId,
             IRoomController room, TaskManager taskManager, EntityData entityData, IGameWorldController gameWorldController,
-            IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, Supplier<PayOut> payOut,
-            RandomGenerator random) {
+            IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer,
+            Supplier<PayOut> payOut, RandomGenerator random) {
         super(navigationService, mapController, p, playerId, room, taskManager);
 
+        this.gameTimer = gameTimer;
+        fearlessDelay = getSetting(gameSettings, MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS);
         this.entityPositionLookup = entityPositionLookup;
         this.entityData = entityData;
         this.gameWorldController = gameWorldController;
@@ -139,12 +149,57 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
 
     @Override
     public Vector2f getTarget(ICreatureController creature) {
-        return getAccessibleTargetNextToLocation(creature);
+
+        // The tile the gambler stands on
+        return WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(getWorkPosition(creature)));
+    }
+
+    @Override
+    public Vector2f getWorkPosition(ICreatureController creature) {
+
+        // DK II puts the gambler on a circle round the object, 1.1 times half the object's width plus half its own.
+        // At a Roulette Table it stands on one of the two sides without a wheel, in front of the Alcove Barrels within
+        // an eighth of a turn either way, and elsewhere at a random angle (0x456500, 0x456690). Picked once, the
+        // position is asked every tick
+        if (workPosition == null) {
+            IObjectController furniture = getFurniture(objectsController);
+            if (furniture == null) {
+                workPosition = WorldUtils.pointToVector2f(getTaskLocation());
+            } else {
+                float angle;
+                if (furniture.getObject().getObjectId() == CasinoController.ROULETTE_TABLE_OBJECT_ID) {
+                    angle = random.nextBoolean() ? FastMath.HALF_PI : -FastMath.HALF_PI;
+                } else if (isOnWall(furniture)) {
+                    angle = getAngleIntoRoom(furniture) + (random.nextFloat() - 0.5f) * FastMath.HALF_PI;
+                } else {
+                    angle = random.nextFloat() * FastMath.TWO_PI;
+                }
+                workPosition = getPositionAt(furniture.getPosition(), angle, 1.1f * getDistanceToFurniture(furniture, creature));
+            }
+        }
+        return workPosition;
     }
 
     @Override
     public boolean isFaceTarget() {
         return true;
+    }
+
+    /**
+     * The Alcove Barrels, when that is the place of this task: there the
+     * creature drinks instead of playing (DKII.EXE 0x456690, 0x456B70)
+     *
+     * @return the barrels, or {@code null} at a machine or a table
+     */
+    @Override
+    public EntityId getTaskTarget() {
+        for (IObjectController object : entityPositionLookup.getEntityTypesInLocation(getTaskLocation(), IObjectController.class)) {
+            ObjectComponent objectComponent = entityData.getComponent(object.getEntityId(), ObjectComponent.class);
+            if (objectComponent != null && objectComponent.objectId == CasinoController.ALCOVE_BARRELS_OBJECT_ID) {
+                return object.getEntityId();
+            }
+        }
+        return null;
     }
 
     @Override
@@ -154,6 +209,8 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+        super.executeTask(creature, executionDuration);
+
         while (secondsGambled + 1 <= executionDuration && canCoverStake(creature) && !isBigWinner(creature)) {
             secondsGambled++;
             gamble(creature, payOut.get());
@@ -170,12 +227,37 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         return true;
     }
 
+    @Override
+    public void unassign(ICreatureController creature) {
+        super.unassign(creature);
+        leaveCasino(creature);
+    }
+
+    /**
+     * The creature that has gambled for the whole delay is fearless for the
+     * same time after it leaves, the one that has not gets nothing (0x47AF20)
+     */
+    void leaveCasino(ICreatureController creature) {
+        GamblingFearless fearless = entityData.getComponent(creature.getEntityId(), GamblingFearless.class);
+        if (fearless != null && fearless.armed) {
+            entityData.setComponent(creature.getEntityId(),
+                    new GamblingFearless(fearless.secondsLeft, false, gameTimer.getGameTime() + fearlessDelay));
+        }
+    }
+
     private boolean canCoverStake(ICreatureController creature) {
         return creature.getGold() > Math.abs(moneyGoldPerSecond);
     }
 
     private void gamble(ICreatureController creature, PayOut mode) {
         boolean smiles = (mode == PayOut.SMILES);
+
+        // A second closer to being fearless, the count starts again once it is armed (0x47AD70)
+        GamblingFearless fearless = entityData.getComponent(creature.getEntityId(), GamblingFearless.class);
+        float secondsLeft = (fearless != null ? fearless.secondsLeft : fearlessDelay) - 1;
+        boolean armed = (fearless != null && fearless.armed) || secondsLeft <= 0;
+        entityData.setComponent(creature.getEntityId(), new GamblingFearless(secondsLeft <= 0 ? fearlessDelay : secondsLeft,
+                armed, fearless != null ? fearless.fearlessUntil : 0));
 
         // The mood
         CreatureMood mood = entityData.getComponent(creature.getEntityId(), CreatureMood.class);
