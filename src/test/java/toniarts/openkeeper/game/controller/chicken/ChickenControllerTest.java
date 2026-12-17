@@ -81,7 +81,7 @@ class ChickenControllerTest {
             return null;
         });
 
-        new ChickenController(egg, entityData, null, null, null, null, objectsController, mapController).growIntoChicken();
+        new ChickenController(egg, entityData, null, null, null, null, objectsController, mapController, null).growIntoChicken();
 
         boolean hatched = transformed.contains(egg);
         assertEquals(hatched, entityData.getComponent(egg, Position.class) != null);
