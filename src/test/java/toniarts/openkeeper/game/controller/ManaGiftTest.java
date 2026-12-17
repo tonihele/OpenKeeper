@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -138,11 +139,14 @@ class ManaGiftTest {
         Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> settings = Map.of(
                 Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 100000));
-        PlayerManaControl giver = new PlayerManaControl(giverKeeper, settings);
-        PlayerManaControl receiver = new PlayerManaControl(receiverKeeper, settings);
+        DefaultEntityData data = new DefaultEntityData();
+        data.setComponents(data.createEntity(), new KeeperComponent(GIVER_ID));
+        data.setComponents(data.createEntity(), new KeeperComponent(RECEIVER_ID));
+        PlayerManaControl giver = new PlayerManaControl(giverKeeper, data, settings);
+        PlayerManaControl receiver = new PlayerManaControl(receiverKeeper, data, settings);
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
-                levelInfo, new DefaultEntityData(), settings,
+                levelInfo, data, settings,
                 Map.of(GIVER_ID, proxy(IPlayerController.class, (name, args) -> giver),
                         RECEIVER_ID, proxy(IPlayerController.class, (name, args) -> receiver)),
                 null, proxy(GameEventService.class, (name, args) -> null));
