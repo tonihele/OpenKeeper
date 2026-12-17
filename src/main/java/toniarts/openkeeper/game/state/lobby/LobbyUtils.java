@@ -38,6 +38,18 @@ public final class LobbyUtils {
     }
 
     /**
+     * Can a player join a game. DK II only lets a game be joined while it has
+     * room and more than one player slot (DKII.EXE 0x54D370).
+     *
+     * @param occupied the number of players already in the game
+     * @param maxPlayers the player limit of the map
+     * @return {@code true} if joining is allowed
+     */
+    public static boolean canJoin(int occupied, int maxPlayers) {
+        return maxPlayers > 1 && occupied < maxPlayers;
+    }
+
+    /**
      * Can the player be removed from the lobby. Like in DK II, the only
      * remaining computer player can't be removed (Button_kickPlayer,
      * DKII.EXE 0x545610).

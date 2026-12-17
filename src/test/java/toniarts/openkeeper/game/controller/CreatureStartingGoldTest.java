@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureGoldFixtures;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 
@@ -97,6 +98,8 @@ class CreatureStartingGoldTest {
                 imp;
             case "getThings" ->
                 List.of();
+            case "getGameLevel" ->
+                CreatureSleepFixtures.level(4);
             default ->
                 defaultValue(method.getReturnType());
         });

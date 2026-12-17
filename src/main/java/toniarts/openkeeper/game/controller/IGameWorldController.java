@@ -52,6 +52,16 @@ public interface IGameWorldController {
      */
     int addGold(short playerId, Point p, int sum);
 
+    /**
+     * A keeper gives mana to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the mana
+     * @param receiverId the keeper receiving the mana
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    int giveMana(short giverId, short receiverId, int requested);
+
     //    public Collection<IPlayerController> getPlayerControllers() {
     //        return playerControllers.values();
     //    }
@@ -106,6 +116,16 @@ public interface IGameWorldController {
      * @return amount of money that could not be substracted from the player
      */
     int substractGold(int amount, short playerId, Point p);
+
+    /**
+     * A keeper gives gold to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the gold
+     * @param receiverId the keeper receiving the gold
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    int giveGold(short giverId, short receiverId, int requested);
 
     /**
      * Get a map controller

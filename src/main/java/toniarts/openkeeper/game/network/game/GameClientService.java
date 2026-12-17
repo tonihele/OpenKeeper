@@ -189,6 +189,11 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void giveGold(short receiverId, int amount) {
+        getDelegate().giveGold(receiverId, amount);
+    }
+
+    @Override
     public void cancelCallToArms() {
         getDelegate().cancelCallToArms();
     }
@@ -235,6 +240,11 @@ public final class GameClientService extends AbstractClientService
     @Override
     public void triggerAddManaCheat(int amount) {
         getDelegate().triggerAddManaCheat(amount);
+    }
+
+    @Override
+    public void giveMana(short receiverId, int amount) {
+        getDelegate().giveMana(receiverId, amount);
     }
 
     @Override
@@ -443,9 +453,23 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onZoomViewToPoint(point);
+            }
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onManaGiven(giverId, receiverId, amount);
             }
         }
 
