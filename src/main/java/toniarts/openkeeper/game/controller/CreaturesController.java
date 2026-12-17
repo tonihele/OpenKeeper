@@ -340,10 +340,15 @@ public final class CreaturesController implements ICreaturesController {
         // The name and the blood type are unique among the owner's creatures
         Set<String> names = new HashSet<>();
         Set<String> bloodTypes = new HashSet<>();
-        for (EntityId ownedCreature : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", ownerId), Owner.class, CreatureComponent.class)) {
-            CreatureComponent creatureComponent = entityData.getComponent(ownedCreature, CreatureComponent.class);
-            names.add(creatureComponent.name);
-            bloodTypes.add(creatureComponent.bloodType);
+        IPlayerController player = gameController.getPlayerController(ownerId);
+        if (player != null) {
+            for (Set<EntityId> ownedCreatures : player.getCreatureControl().getAllCreatures().values()) {
+                for (EntityId ownedCreature : ownedCreatures) {
+                    CreatureComponent creatureComponent = entityData.getComponent(ownedCreature, CreatureComponent.class);
+                    names.add(creatureComponent.name);
+                    bloodTypes.add(creatureComponent.bloodType);
+                }
+            }
         }
         String name = Utils.generateCreatureName(names);
         String bloodType = Utils.generateBloodType(bloodTypes);
