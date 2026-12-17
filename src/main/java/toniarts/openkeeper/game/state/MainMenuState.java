@@ -901,7 +901,17 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
+        public void goldGiven(short giverId, short receiverId, int amount) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
         public void zoomViewToPoint(Vector3f point, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void manaGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
