@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.OptionalInt;
 import java.util.Set;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.HealthGain;
@@ -173,6 +174,17 @@ public final class DoorsController implements IDoorsController {
     }
 
     @Override
+    public EntityId addDoor(short doorId, Point tile, short ownerId) {
+        EntityId entity = loadDoor(tile.x, tile.y, doorId, ownerId, null, false, false);
+
+        // A door the script puts where it can't stand falls right away
+        if (!isStanding(entity)) {
+            entityData.removeEntity(entity);
+        }
+        return entity;
+    }
+
+    @Override
     public EntityId addDoorBlueprint(short doorId, Point tile, short ownerId) {
         return loadDoor(tile.x, tile.y, doorId, ownerId, null, false, true);
     }
@@ -191,6 +203,14 @@ public final class DoorsController implements IDoorsController {
         DoorViewState viewState = entityData.getComponent(blueprint, DoorViewState.class);
         if (viewState != null) {
             entityData.setComponent(blueprint, new DoorViewState(viewState.doorId, viewState.locked, false, viewState.open, hidden));
+        }
+    }
+
+    @Override
+    public void pickDoor(EntityId door) {
+        DoorComponent doorComponent = entityData.getComponent(door, DoorComponent.class);
+        if (doorComponent != null && !doorComponent.blueprint) {
+            entityData.setComponent(door, new DoorPicked(gameSettings.get(Variable.MiscVariable.MiscType.DOOR_PICKED_TIME_SECONDS).getValue()));
         }
     }
 
