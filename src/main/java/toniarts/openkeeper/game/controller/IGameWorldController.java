@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
 import toniarts.openkeeper.game.listener.SpecialListener;
 import toniarts.openkeeper.utils.Point;
@@ -50,6 +51,16 @@ public interface IGameWorldController {
      * @return returns a sum of gold that could not be added to player's gold
      */
     int addGold(short playerId, Point p, int sum);
+
+    /**
+     * A keeper gives mana to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the mana
+     * @param receiverId the keeper receiving the mana
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    int giveMana(short giverId, short receiverId, int requested);
 
     //    public Collection<IPlayerController> getPlayerControllers() {
     //        return playerControllers.values();
@@ -107,6 +118,16 @@ public interface IGameWorldController {
     int substractGold(int amount, short playerId, Point p);
 
     /**
+     * A keeper gives gold to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the gold
+     * @param receiverId the keeper receiving the gold
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    int giveGold(short giverId, short receiverId, int requested);
+
+    /**
      * Get a map controller
      *
      * @return map controller
@@ -131,6 +152,17 @@ public interface IGameWorldController {
      * @param playerId the player who is selling the room
      */
     public void sell(Vector2f start, Vector2f end, short playerId);
+
+    /**
+     * Level script terrain change. Does nothing when the tile already has the
+     * terrain. Otherwise the tile leaves its room, a room terrain builds a room
+     * tile for the player, and the alter terrain effect plays.
+     *
+     * @param p the tile
+     * @param terrainId the new terrain
+     * @param playerId the player the tile is given to
+     */
+    void alterTerrain(Point p, short terrainId, short playerId);
 
     /**
      * Removes room tiles without treating the removal as a player sale.
@@ -194,6 +226,13 @@ public interface IGameWorldController {
      * @return doors controller
      */
     public IDoorsController getDoorsController();
+
+    /**
+     * Get the game event service
+     *
+     * @return the game event service
+     */
+    public GameEventService getGameEventService();
 
     /**
      * Get the traps controller
