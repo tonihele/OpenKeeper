@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.state.lobby;
 
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.List;
@@ -34,6 +35,34 @@ public final class LobbyUtils {
 
     private LobbyUtils() {
         // No, nope...
+    }
+
+    /**
+     * Can a player join a game. DK II only lets a game be joined while it has
+     * room and more than one player slot (DKII.EXE 0x54D370).
+     *
+     * @param occupied the number of players already in the game
+     * @param maxPlayers the player limit of the map
+     * @return {@code true} if joining is allowed
+     */
+    public static boolean canJoin(int occupied, int maxPlayers) {
+        return maxPlayers > 1 && occupied < maxPlayers;
+    }
+
+    /**
+     * Can the player be removed from the lobby. Like in DK II, the only
+     * remaining computer player can't be removed (Button_kickPlayer,
+     * DKII.EXE 0x545610).
+     *
+     * @param target the player to remove, may be {@code null}
+     * @param players the current player list
+     * @return {@code true} if the removal is allowed
+     */
+    public static boolean canRemovePlayer(ClientInfo target, Collection<ClientInfo> players) {
+        if (target == null) {
+            return false;
+        }
+        return !target.getKeeper().isAi() || players.stream().filter(c -> c.getKeeper().isAi()).count() > 1;
     }
 
     /**

@@ -198,6 +198,7 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
         Creature creature = uniqueLayouts
                 ? creatureChoice.chooseUniqueCreature(player, playerControllersById.values(), creaturesController, kwdFile)
                 : null;
+        boolean uniqueArrival = creature != null;
         if (creature == null) {
             creature = creatureChoice.chooseCreature(player, entrance, creaturesController,
                     type -> isCreatureAvailableFromPool(type, player, pool) && isCreatureRequirementsSatisfied(type, player));
@@ -214,6 +215,10 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
             entityData.setComponent(entityId, new PortalAttracted());
             updatePortalLimit(player);
             entrance.onSpawn(timeElapsed, entityId);
+            if (uniqueArrival) {
+                gameEventService.emit(GameEventType.PORTAL_UNIQUE_ARRIVED, GameEvent.ThingFlag.ROOM,
+                        entrance.getRoom().getRoomId(), (Point) null);
+            }
         }
     }
 
