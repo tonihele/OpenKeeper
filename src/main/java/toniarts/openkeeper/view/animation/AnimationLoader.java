@@ -44,6 +44,7 @@ public final class AnimationLoader {
     private static final String START_ANIM_NODE_NAME = "Start";
     private static final String END_ANIM_NODE_NAME = "End";
     private static final String ANIM_WITH_LISTENERS_NAME = "animWithListeners";
+    private static final String ANIM_BACKWARDS_NAME = "animBackwards";
     private static final AnimEventListener ANIM_EVENT_LISTENER = new AnimEventListener();
 
     private AnimationLoader() {
@@ -188,6 +189,26 @@ public final class AnimationLoader {
      */
     public static void playAnimation(Spatial spatial, ArtResource anim, AssetManager assetManager) {
         playAnimation(spatial, anim, assetManager, false);
+    }
+
+    /**
+     * Start playing an animation from its last frame back to its first
+     *
+     * @param spatial the root
+     * @param anim wanted animation
+     * @param assetManager the AssetManager
+     */
+    public static void playAnimationBackwards(Spatial spatial, ArtResource anim, AssetManager assetManager) {
+        playAnimation(spatial, anim, assetManager);
+
+        Node root = (Node) spatial;
+        Spatial spat = root.getChild(anim.getName());
+        var animComposer = spat != null ? spat.getControl(AnimComposer.class) : null;
+        if (animComposer != null) {
+            animComposer.actionSequence(ANIM_BACKWARDS_NAME, Tweens.invert(animComposer.action(KmfModelLoader.DUMMY_ANIM_CLIP_NAME)),
+                    Tweens.callMethod(ANIM_EVENT_LISTENER, "onAnimationDone", animComposer, root.getControl(AnimationControl.class), root, anim, getLoopModeOnChannel(spat)));
+            animComposer.setCurrentAction(ANIM_BACKWARDS_NAME);
+        }
     }
 
     /**

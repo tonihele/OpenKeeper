@@ -143,8 +143,8 @@ public final class ID3v1 extends Tag {
             stream.read(b, 0, 4);
             year = new String(b, 0, getStringLength());
             stream.read(b, 0, 30);
-            if (b[27] == 0 && b[28] > 0) {
-                track = b[28];
+            if (b[28] == 0 && b[29] > 0) {
+                track = b[29];
                 version = 1;
             }
             comment = new String(b, 0, getStringLength());

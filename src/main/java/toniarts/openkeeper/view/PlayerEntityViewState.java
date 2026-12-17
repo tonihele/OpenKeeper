@@ -51,6 +51,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapViewState;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GeneratedEffect;
@@ -59,6 +60,7 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 import toniarts.openkeeper.tools.convert.map.Door;
@@ -119,7 +121,11 @@ public class PlayerEntityViewState extends AbstractAppState {
     /**
      * The control point of the creature animations at the head
      */
-    private static final int HEAD_CONTROL_POINT = 5000;
+    private static final int HEAD_CONTROL_POINT = ControlPointType.HEAD.getFirstId();
+    /**
+     * "Blood Pool Effect", under the head of a creature that died and left a body
+     */
+    private static final int BLOOD_POOL_EFFECT_ID = 140;
 
     /**
      * "Level up Effect", the sparkles around a creature that gained a level
@@ -170,6 +176,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Node rootNode;
     private final IMapDataInformation<? extends IMapTileInformation> mapData;
     private final IFogOfWarInformation fogOfWarInformation;
+    private boolean unfinishedExtras;
 
     private final TextParser textParser;
     private final Node root;
@@ -278,6 +285,16 @@ public class PlayerEntityViewState extends AbstractAppState {
         burningSounds = new BurningSoundState(kwdFile, entityData, fogOfWarInformation);
         shotSounds = new ShotSoundState(kwdFile, entityData, fogOfWarInformation);
         shotModelContainer = new ShotModelContainer(entityData);
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     @Override
@@ -623,8 +640,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             Creature creature = kwdFile.getCreature(creatureViewState.creatureId);
             result = creatureLoader.load(assetManager, creatureViewState);
             if (result != null) {
-                CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state, assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
+                CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state,
+                        kwdFile.getObject(ObjectsController.OBJECT_CHICKEN_ID), assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
+                control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
 
@@ -787,14 +806,9 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         updateDazedEffect(object, viewState, e.get(Position.class));
 
-        // Trigger the death effect once, when the creature actually dies
+        // Trigger the death effects once, when the creature actually dies
         if (!wasAlreadyDead && viewState.state == Creature.AnimationType.DEATH_POSE) {
-            int deathEffectId = control.getDeathEffectId();
-            if (deathEffectId == 0) {
-                // use the default puddle of blood
-                deathEffectId = 129;
-            }
-            stateManager.getState(EffectManagerState.class).load(nodeCreatures, object.getWorldTranslation(), deathEffectId, true, control.getOwnerId());
+            showDeathEffects(object, control);
         }
 
         // Dead bodies are charred
@@ -802,6 +816,25 @@ public class PlayerEntityViewState extends AbstractAppState {
             CharredOverlay.apply(object, assetManager);
         }
         applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), true);
+    }
+
+    /**
+     * Like the original, a dying creature plays its own death effect where it is, and the body it leaves gets a
+     * pool of blood once, on the floor under the head of the shown animation. A creature without a head point, like
+     * the knights, gets the pool where it is.
+     */
+    private void showDeathEffects(Spatial object, IEntityViewControl control) {
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        Vector3f position = object.getWorldTranslation();
+        effectManagerState.load(nodeCreatures, position.clone(), control.getDeathEffectId(), false, control.getOwnerId());
+
+        Vector3f bloodPool = position.clone();
+        Vector3f head = new Vector3f();
+        if (object instanceof Node creatureNode && AnimationLoader.getControlPoint(creatureNode, HEAD_CONTROL_POINT, head) != null) {
+            creatureNode.localToWorld(head, head);
+            bloodPool.set(head.x, position.y, head.z);
+        }
+        effectManagerState.load(nodeCreatures, bloodPool, BLOOD_POOL_EFFECT_ID, false, control.getOwnerId());
     }
 
     /**
@@ -906,17 +939,49 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     private void showGeneratedEffect(GeneratedEffect effect) {
-        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
-                || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(effect.position()))) {
+        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null) {
+            return;
+        }
+        Vector3f position = getEffectPosition(effect);
+        if (!fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
             return;
         }
         VisualEffect visual = stateManager.getState(EffectManagerState.class)
-                .load(root, effect.position(), effect.effectId(), false);
+                .load(root, position, effect.effectId(), false);
         if (visual != null) {
             if (kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN) {
                 visual.generateThroughoutLifetime();
             }
             visual.getEffectNode().rotate(0, effect.yaw(), 0);
+        }
+    }
+
+    /**
+     * Where a generated effect goes: at the control point of the entity's model when the shown animation has the
+     * point, like the strike point of a melee hit (0x498E30), and at the effect's own position otherwise
+     */
+    private Vector3f getEffectPosition(GeneratedEffect effect) {
+        Spatial spatial = effect.entity() != null ? getEntitySpatial(effect.entity()) : null;
+        Vector3f point = new Vector3f();
+        if (spatial instanceof Node model && AnimationLoader.getControlPoint(model, effect.controlPointId(), point) != null) {
+            return root.worldToLocal(model.localToWorld(point, point), point);
+        }
+        return effect.position();
+    }
+
+    private void showPossessionEffect(GameEvent event) {
+        if (!isInitialized() || event.entity == null) {
+            return;
+        }
+        Shot shot = kwdFile.getShotById((short) event.subjectId);
+        if (shot == null || shot.getProcessType() != Shot.ProcessType.POSSESS_CREATURE) {
+            return;
+        }
+        // Instant possession shots have no ShotViewState. Use the client model, since
+        // client entity data does not support individual component lookups.
+        Spatial creature = getEntitySpatial(event.entity);
+        if (creature != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(creature.getLocalTranslation()))) {
+            playShotEffects(shot, creature.getLocalTranslation());
         }
     }
 
@@ -929,6 +994,8 @@ public class PlayerEntityViewState extends AbstractAppState {
             stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
+        } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
+            stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
         }
     }
 
