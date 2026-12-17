@@ -764,6 +764,11 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
+        }
+
+        @Override
         public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds) {
             app.enqueue(() -> {
                 SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
