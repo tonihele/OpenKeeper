@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
@@ -52,6 +53,7 @@ import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -88,6 +90,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Thing;
@@ -96,6 +99,7 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
@@ -423,6 +427,71 @@ class CreatureControllerTest {
     }
 
     @Test
+    void stunnedCreatureGetsUpAfterItsStunTime() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.getComponent(f.entity, CreatureComponent.class).stunDuration = .5f;
+            f.controller.getStateMachine().changeState(CreatureState.STUNNED);
+            f.controller.processTick(0);
+            f.tick();
+            f.tick();
+            assertEquals(CreatureState.STUNNED, f.state());
+            f.tick();
+            assertEquals(CreatureState.GETTING_UP, f.state());
+        }
+    }
+
+    @Test
+    void frozenCreatureStaysStunnedUntilItThaws() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new Frozen(0, 10));
+            f.controller.getStateMachine().changeState(CreatureState.STUNNED);
+            f.controller.processTick(0);
+            for (int i = 0; i < 8; i++) {
+                f.tick();
+            }
+            assertEquals(CreatureState.STUNNED, f.state());
+        }
+    }
+
+    @Test
+    void theNeutralCreatureJoinsTheKeeperOfACreatureItSeesAndThatOneKeepsItsLair() {
+        try (Fixture f = new Fixture(9)) {
+            EntityId neutral = f.neutral(5);
+
+            f.creatures.createController(neutral).checkSurroundings();
+
+            assertEquals(3, f.data.getComponent(neutral, Owner.class).ownerId);
+            assertEquals(3, f.data.getComponent(f.entity, Owner.class).ownerId);
+            assertEquals(f.bed, f.sleep().lairObjectId);
+        }
+    }
+
+    @Test
+    void theNeutralCreatureOnlySeesInsideItsSightRange() {
+        try (Fixture f = new Fixture(9)) {
+
+            // Sight 4 from x = 7 reaches x = 4 at the most, the keeper's creature stands at x = 3
+            EntityId neutral = f.neutral(7);
+
+            f.creatures.createController(neutral).checkSurroundings();
+
+            assertEquals(Player.NEUTRAL_PLAYER_ID, f.data.getComponent(neutral, Owner.class).ownerId);
+        }
+    }
+
+    @Test
+    void theNeutralCreatureNeedsAClearLineOfSight() {
+        try (Fixture f = new Fixture(9)) {
+            EntityId neutral = f.neutral(5);
+            f.clearSight = false;
+
+            f.creatures.createController(neutral).checkSurroundings();
+
+            assertEquals(Player.NEUTRAL_PLAYER_ID, f.data.getComponent(neutral, Owner.class).ownerId);
+        }
+    }
+
+    @Test
     void rejectedTargetFallsBackToIdleWithoutRetryingRequest() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.bed, new Stored(f.data.createEntity(), ObjectType.LAIR));
@@ -585,6 +654,50 @@ class CreatureControllerTest {
     }
 
     @Test
+    void meleeHitShowsItsEffectsAtTheStrikePointOrElseOnTheTarget() {
+
+        // The view finds point 0 on the attacker's model, and takes the target's position when it isn't there (0x498E30)
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_BLADE, Material.METAL1);
+            hitWithMelee(f);
+            Vector3f target = new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 4.5f);
+            assertEquals(2, f.effects.size());
+            assertArrayEquals(new Object[]{237, f.entity, 0, target, 0f}, f.effects.get(0));
+            assertArrayEquals(new Object[]{313, f.entity, 0, target, 0f}, f.effects.get(1));
+        }
+    }
+
+    @Test
+    void onlyABladeOrScytheOnMetalMakesSparks() {
+        assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BLUNT, Material.METAL2));
+        assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BLADE, Material.FLESH));
+        assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BODY, Material.METAL1));
+        assertEquals(List.of(237, 313), meleeHitEffects(Creature.AttackType.MELEE_SCYTHE, Material.METAL2));
+        assertEquals(List.of(), meleeHitEffects(Creature.AttackType.NONE, Material.METAL1));
+    }
+
+    /**
+     * The effect ids of one melee hit by a creature on a creature of its own kind
+     */
+    private static List<Integer> meleeHitEffects(Creature.AttackType attackType, Material material) {
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, attackType, material);
+            hitWithMelee(f);
+            return f.effects.stream().map(effect -> (Integer) effect[0]).toList();
+        }
+    }
+
+    private static void hitWithMelee(Fixture f) {
+        EntityId target = f.meleeTarget();
+        CreatureComponent creature = new CreatureComponent();
+        creature.creatureId = 6;
+        f.data.setComponent(target, creature);
+        f.controller.executeAttack(target);
+        f.controller.getStateMachine().update();
+        assertTrue(f.events.contains(GameEventType.MELEE_HIT));
+    }
+
+    @Test
     void fleesInAnEnemyOrRuinedHeartButStandsInItsOwn() {
         assertEquals(CreatureState.FLEE, stateWhenThreatenedInHeart((short) 4, false));
         assertEquals(CreatureState.FLEE, stateWhenThreatenedInHeart((short) 3, true));
@@ -697,6 +810,21 @@ class CreatureControllerTest {
             f.data.setComponent(f.entity, new CreatureMeleeAttack(0, 30, 1.2f, .3f));
             f.controller.shouldFleeOrAttack();
             assertEquals(CreatureState.FIGHT, f.state());
+        }
+    }
+
+    @Test
+    void dropsAnAttackTargetThatIsNoLongerOnTheMap() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 4, 3);
+            f.data.setComponent(f.entity, new AttackTarget(hero));
+
+            // Its keeper picks the enemy up
+            f.data.removeComponent(hero, Position.class);
+            f.sensed = Set.of();
+
+            assertNull(f.controller.getAttackTarget());
+            assertNull(f.data.getComponent(f.entity, AttackTarget.class));
         }
     }
 
@@ -1319,8 +1447,15 @@ class CreatureControllerTest {
         final HealthSystem healthSystem;
         final CreatureFallSystem fall;
         final List<GameEventType> events = new java.util.ArrayList<>();
+        final ICreaturesController creatures;
+        boolean clearSight = true;
+        final List<Object[]> effects = new java.util.ArrayList<>();
         final GameEventService eventService = proxy(GameEventService.class, (method, args) -> {
-            events.add((GameEventType) args[0]);
+            if (method.equals("emitEffect")) {
+                effects.add(args);
+            } else {
+                events.add((GameEventType) args[0]);
+            }
             return null;
         });
         final List<Double> eatAttempts = new java.util.ArrayList<>();
@@ -1413,17 +1548,21 @@ class CreatureControllerTest {
                     CreatureSleepFixtures.variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 100));
             settings.put(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550));
+            settings.put(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                    CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150));
             settings.put(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND, 0));
             settings.put(MiscType.WORKER_FULL_GOLD_MARGIN, CreatureSleepFixtures.variable(MiscType.WORKER_FULL_GOLD_MARGIN, 340));
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {
                 case "getSensedEntities" -> sensed;
+                case "hasLineOfSight" -> clearSight;
                 case "getEntityLocation" -> null; // Not on a Hero Lair
                 case "getBlockingDoor" -> null;
                 case "getEntitiesInLocation" -> {
-                    List<EntityId> here = new java.util.ArrayList<>(onTile);
+                    List<EntityId> here = new java.util.ArrayList<>(args.length == 1 ? onTile : List.of());
+                    Point tile = args.length == 1 ? (Point) args[0] : new Point((int) args[0], (int) args[1]);
                     sensed.stream()
-                            .filter(other -> WorldUtils.vectorToPoint(data.getComponent(other, Position.class).position).equals(args[0]))
+                            .filter(other -> WorldUtils.vectorToPoint(data.getComponent(other, Position.class).position).equals(tile))
                             .forEach(here::add);
                     yield here;
                 }
@@ -1442,11 +1581,22 @@ class CreatureControllerTest {
                 case "getPlayer" -> keeper;
                 default -> throw new UnsupportedOperationException(method);
             });
-            ICreaturesController creatures = proxy(ICreaturesController.class, (method, args) -> switch (method) {
+            ICreaturesController[] creaturesController = new ICreaturesController[1];
+            creaturesController[0] = proxy(ICreaturesController.class, (method, args) -> switch (method) {
                 case "isValidEntity" -> data.getComponent((EntityId) args[0], Position.class) != null;
                 case "createController" -> proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
                     case "getEntityId" -> args[0];
                     case "isWorker" -> false;
+                    case "checkSurroundings" -> {
+                        new CreatureController((EntityId) args[0], data, definition, null, taskManager, () -> time,
+                                settings, creaturesController[0], lookup, map, levelInfo, null, null, eventService).checkSurroundings();
+                        yield null;
+                    }
+                    case "convertCreature" -> {
+                        new CreatureController((EntityId) args[0], data, definition, null, taskManager, () -> time,
+                                settings, creaturesController[0], lookup, map, levelInfo, null, null, eventService).convertCreature((Short) args2[0]);
+                        yield null;
+                    }
                     default -> throw new UnsupportedOperationException(method2);
                 });
                 default -> throw new UnsupportedOperationException(method);
@@ -1469,11 +1619,12 @@ class CreatureControllerTest {
                 });
                 default -> throw new UnsupportedOperationException(method);
             });
+            creatures = creaturesController[0];
             controllers = () -> new CreatureController(entity, data, definition, navigation, taskManager, () -> time,
-                    settings, creatures, lookup, map, levelInfo, objects, null, eventService);
+                    settings, creaturesController[0], lookup, map, levelInfo, objects, null, eventService);
             controller = controllers.get();
             sleepSystem = new CreatureSleepSystem(data, kwd, () -> time);
-            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings);
+            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings, null);
             healthSystem = new HealthSystem(data, lookup, settings, null, null, List.of(), map, () -> time, eventService);
         }
 
@@ -1534,6 +1685,21 @@ class CreatureControllerTest {
 
         int health() { return data.getComponent(entity, Health.class).health; }
         CreatureSleep sleep() { return data.getComponent(entity, CreatureSleep.class); }
+
+        /**
+         * A neutral creature with sight 4 on the keeper's creature's row, that
+         * finds the keeper's creature when it looks around
+         */
+        EntityId neutral(int x) {
+            EntityId neutral = data.createEntity();
+            CreatureComponent component = new CreatureComponent();
+            component.creatureId = 6;
+            data.setComponents(neutral, component, new Health(1000, 1000), new Owner(Player.NEUTRAL_PLAYER_ID, Player.NEUTRAL_PLAYER_ID),
+                    new Position(0, new Vector3f(x, WorldUtils.FLOOR_HEIGHT, 4)), new CreatureAi(0, CreatureState.IDLE, (short) 6), new Fearless(),
+                    new Gold(0, 100), new CreatureMood(0, 0, 0, 0, 0, 0), new Senses(4, 4));
+            sensed = Set.of(entity);
+            return neutral;
+        }
         CreatureState state() { return controller.getStateMachine().getCurrentState(); }
 
         @Override public void close() {
