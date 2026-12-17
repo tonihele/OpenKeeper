@@ -142,6 +142,16 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     @Asynchronous
     public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId);
 
+    /**
+     * A keeper gave gold to another keeper, and the client is one of the two
+     *
+     * @param giverId the keeper who gave the gold
+     * @param receiverId the keeper who got the gold
+     * @param amount the amount of gold given
+     */
+    @Asynchronous
+    public void onGoldGiven(short giverId, short receiverId, int amount);
+
     @Asynchronous
     public void onZoomViewToPoint(Vector3f point);
 

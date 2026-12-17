@@ -282,6 +282,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void goldGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToPoint(Vector3f point, short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
@@ -639,6 +649,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void giveGold(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveGold(receiverId, amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void cancelCallToArms() {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onCancelCallToArms(clientInfo.getKeeper().getId());
@@ -815,6 +832,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId) {
             getCallback().onShowMentorMessage(speechId, position, namedPlayerId);
+        }
+
+        @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            getCallback().onGoldGiven(giverId, receiverId, amount);
         }
 
         @Override
