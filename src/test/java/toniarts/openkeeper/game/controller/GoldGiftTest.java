@@ -159,6 +159,7 @@ class GoldGiftTest {
         data.setComponents(data.createEntity(), new KeeperComponent(GIVER_ID), new Gold(0, 0));
         data.setComponents(data.createEntity(), new KeeperComponent(RECEIVER_ID), new Gold(0, 0));
         return data;
+    }
 
     private int stored(Point tile) {
         return world.getMapController().getRoomControllerByCoordinates(tile).getObjectControl(ObjectType.GOLD).getCurrentCapacity();
