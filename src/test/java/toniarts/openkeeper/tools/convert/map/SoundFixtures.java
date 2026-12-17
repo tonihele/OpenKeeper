@@ -15,10 +15,35 @@ public final class SoundFixtures {
         return object;
     }
 
+    public static Creature creature(String soundCategory) {
+        Creature creature = new Creature();
+        creature.setSoundCategory(soundCategory);
+        return creature;
+    }
+
     public static Room room(String soundCategory) {
         Room room = new Room();
         room.setSoundCategory(soundCategory);
         return room;
+    }
+
+    public static Terrain terrain(String soundCategory) {
+        Terrain terrain = new Terrain();
+        terrain.setSoundCategory(soundCategory);
+        return terrain;
+    }
+
+    public static Trap trap(String soundCategory) {
+        Trap trap = new Trap();
+        trap.setSoundCategory(soundCategory);
+        return trap;
+    }
+
+    public static Shot shot(Shot.ProcessType processType, String soundCategory) {
+        Shot shot = new Shot();
+        shot.setProcessType(processType);
+        shot.setSoundCategory(soundCategory);
+        return shot;
     }
 
 }

@@ -28,14 +28,18 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -45,6 +49,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.CombatPitFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
@@ -93,6 +98,17 @@ class CombatPitFightTest {
         EntityId friend = createFighter(KEEPER, 1, 7, pit);
 
         assertEquals(friend, createController(us).getAttackTarget().getEntityId());
+    }
+
+    @Test
+    void invisibleEnemyIsNoTarget() {
+        EntityId us = createFighter(KEEPER, 1, 5, null);
+        EntityId enemy = createFighter(ENEMY, 1, 6, null);
+        sensed.put(us, Set.of(enemy));
+        assertEquals(enemy, createController(us).getAttackTarget().getEntityId());
+
+        entityData.setComponent(enemy, new Invisible(30));
+        assertNull(createController(us).getAttackTarget());
     }
 
     @Test
@@ -152,6 +168,32 @@ class CombatPitFightTest {
         assertEquals(30, entityData.getComponent(other, Damage.class).damage);
     }
 
+    @Test
+    void beatingTheOpponentCheersTheVictorUpOnce() {
+        gameSettings.put(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, CombatPitFixtures.pitVariable(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, -16400));
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        EntityId beaten = createFighter(ENEMY, 1, 6, pit);
+        entityData.setComponents(us, new AttackTarget(beaten), new CreatureMood(0, 0, 0, 0, 0, 20000));
+        entityData.setComponent(beaten, new Unconscious(10.0));
+
+        assertNull(createController(us).getAttackTarget());
+        assertEquals(3600, entityData.getComponent(us, CreatureMood.class).other);
+
+        createController(us).getAttackTarget();
+        assertEquals(3600, entityData.getComponent(us, CreatureMood.class).other);
+    }
+
+    @Test
+    void opponentLeavingThePitIsNoWin() {
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        EntityId gone = createFighter(ENEMY, 1, 6, null);
+        entityData.setComponents(us, new AttackTarget(gone), new CreatureMood(0, 0, 0, 0, 0, 20000));
+        entityData.setComponent(gone, new Unconscious(10.0));
+
+        assertNull(createController(us).getAttackTarget());
+        assertEquals(20000, entityData.getComponent(us, CreatureMood.class).other);
+    }
+
     /**
      * Face to face, so no bonus for hitting from the side or back
      */
@@ -174,7 +216,11 @@ class CombatPitFightTest {
 
     private CreatureController createController(EntityId entity) {
         Map<Short, Keeper> keepers = Map.of(KEEPER, new Keeper(false, KEEPER), ENEMY, new Keeper(false, ENEMY));
-        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creatures.get((Short) args[0]) : null);
+        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getCreature" -> creatures.get((Short) args[0]);
+            case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            default -> null;
+        });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
             case "getLevelData" -> kwdFile;
             case "getPlayer" -> keepers.get((Short) args[0]);
@@ -188,7 +234,11 @@ class CombatPitFightTest {
             case "createController" -> createController((EntityId) args[0]);
             default -> null;
         });
-        INavigationService navigationService = stub(INavigationService.class, (name, args) -> "findPath".equals(name) ? new DefaultGraphPath<>() : null);
+        INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
+            case "findPath" -> new DefaultGraphPath<>();
+            case "isReachable" -> true;
+            default -> null;
+        });
 
         return new CreatureController(entity, entityData, creatures.get(FIGHTER), navigationService,
                 null, gameTimer, gameSettings, creaturesController, positionLookup, null, levelInfo, null, null,

@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller.player;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -30,6 +31,7 @@ public final class PlayerStatsControl {
     private int payDays;
     private int enemyCreaturesKilled;
     private final Map<Short, Integer> creaturesKilledByOwner = new HashMap<>();
+    private int goldSpentOnBuilding;
     private final Map<Creature, Integer> slapsMap = new HashMap<>();
     private final Map<Creature, Integer> pickUpsMap = new HashMap<>();
     private final Map<Creature, Integer> dropsMap = new HashMap<>();
@@ -76,6 +78,28 @@ public final class PlayerStatsControl {
         return payDays;
     }
 
+    /**
+     * Get the gold the player has paid for room tiles, doors and traps. It
+     * isn't given back when they are sold. DK II keeps it in CPlayer +0x177
+     * (added in 0x4C5C30 for room tiles, 0x4C33B0 for doors and 0x4C3860 for
+     * traps) and shows it with the gold as the Dungeon Value of the Player
+     * Information window (0x4C2C30)
+     *
+     * @return the gold spent on building
+     */
+    public int getGoldSpentOnBuilding() {
+        return goldSpentOnBuilding;
+    }
+
+    /**
+     * Add the price of a room, a door or a trap the player paid for
+     *
+     * @param gold the price paid
+     */
+    public void addGoldSpentOnBuilding(int gold) {
+        goldSpentOnBuilding += gold;
+    }
+
     public void creatureSlapped(Creature creature) {
         increaseMapCount(creature, slapsMap);
     }
@@ -111,6 +135,33 @@ public final class PlayerStatsControl {
 
     public void creatureDropped(Creature creature) {
         increaseMapCount(creature, dropsMap);
+    }
+
+    /**
+     * Get how many times each creature type has been slapped
+     *
+     * @return read only view
+     */
+    public Map<Creature, Integer> getSlaps() {
+        return Collections.unmodifiableMap(slapsMap);
+    }
+
+    /**
+     * Get how many times each creature type has been picked up
+     *
+     * @return read only view
+     */
+    public Map<Creature, Integer> getPickUps() {
+        return Collections.unmodifiableMap(pickUpsMap);
+    }
+
+    /**
+     * Get how many times each creature type has been dropped
+     *
+     * @return read only view
+     */
+    public Map<Creature, Integer> getDrops() {
+        return Collections.unmodifiableMap(dropsMap);
     }
 
 }
