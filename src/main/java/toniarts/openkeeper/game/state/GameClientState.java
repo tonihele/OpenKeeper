@@ -780,6 +780,11 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
             app.enqueue(() -> playerState.zoomToPoint(point));
         }

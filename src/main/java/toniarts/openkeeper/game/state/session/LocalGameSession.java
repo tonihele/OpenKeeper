@@ -261,6 +261,15 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void goldGiven(short giverId, short receiverId, int amount) {
+        if (giverId == PLAYER_ID || receiverId == PLAYER_ID) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToPoint(Vector3f point, short playerId) {
         if (playerId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
@@ -420,6 +429,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     public void getGold(int amount) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onGetGold(amount, PLAYER_ID);
+        }
+    }
+
+    @Override
+    public void giveGold(short receiverId, int amount) {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onGiveGold(receiverId, amount, PLAYER_ID);
         }
     }
 
