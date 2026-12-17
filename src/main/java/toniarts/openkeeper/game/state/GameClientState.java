@@ -777,11 +777,21 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
 
             // Called from the game logic thread, the camera belongs to the render thread
             Vector3f target = point.clone();
             app.enqueue(() -> playerState.zoomToPoint(target));
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
         }
 
         @Override
