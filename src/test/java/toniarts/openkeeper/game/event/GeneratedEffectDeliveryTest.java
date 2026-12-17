@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.event;
 
 import com.jme3.math.Vector3f;
+import com.simsilica.es.EntityId;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import org.junit.jupiter.api.Test;
@@ -42,11 +43,14 @@ class GeneratedEffectDeliveryTest {
         var server = new ServerGameEventService(null, session);
         var position = new Vector3f(10.25f, 1f, 20.75f);
         server.emitEffect(123, position, .75f);
-        assertEquals(1, received.size());
-        assertArrayEquals(new Object[]{123, position, .75f, false}, received.getFirst());
-        server.emitEffect(981, position, .25f, true);
+        var attacker = new EntityId(7);
+        server.emitEffect(237, attacker, 0, position, .5f);
         assertEquals(2, received.size());
-        assertArrayEquals(new Object[]{981, position, .25f, true}, received.get(1));
+        assertArrayEquals(new Object[]{123, null, 0, position, .75f, false}, received.getFirst());
+        assertArrayEquals(new Object[]{237, attacker, 0, position, .5f, false}, received.getLast());
+        server.emitEffect(981, position, .25f, true);
+        assertEquals(3, received.size());
+        assertArrayEquals(new Object[]{981, null, 0, position, .25f, true}, received.getLast());
         session.removeGameSessionListener(listener);
     }
 }

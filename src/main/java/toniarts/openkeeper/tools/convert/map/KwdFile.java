@@ -2706,9 +2706,15 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             case CREATURE_GOLD_HELD:
             case CREATURE_HEALTH:
             case LEVEL_TIME:
-            case LEVEL_CREATURES:
                 trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
                 reader.readAndCheckNull(3); // reader.skipBytes(3);
+                trigger.setUserData("value", reader.readUnsignedInteger());
+                break;
+
+            case LEVEL_CREATURES:
+                trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
+                trigger.setUserData("creatureId", reader.readUnsignedByte());
+                reader.readAndCheckNull(2);
                 trigger.setUserData("value", reader.readUnsignedInteger());
                 break;
 
@@ -2928,6 +2934,15 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 trigger.setUserData("playerId", reader.readUnsignedByte());
                 trigger.setUserData("level", reader.readUnsignedByte());
                 trigger.setUserData("flag", reader.readUnsignedByte()); // TriggerAction.CreatureFlag.
+                trigger.setUserData("posX", reader.readUnsignedShort());
+                trigger.setUserData("posY", reader.readUnsignedShort());
+                break;
+
+            case CREATE_DOOR:
+            case CREATE_TRAP:
+                trigger.setUserData("typeId", reader.readUnsignedByte());
+                trigger.setUserData("playerId", reader.readUnsignedByte());
+                reader.readAndCheckNull(2);
                 trigger.setUserData("posX", reader.readUnsignedShort());
                 trigger.setUserData("posY", reader.readUnsignedShort());
                 break;

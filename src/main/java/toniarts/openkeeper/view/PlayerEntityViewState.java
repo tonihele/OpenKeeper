@@ -51,6 +51,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapViewState;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GeneratedEffect;
@@ -639,7 +640,8 @@ public class PlayerEntityViewState extends AbstractAppState {
             Creature creature = kwdFile.getCreature(creatureViewState.creatureId);
             result = creatureLoader.load(assetManager, creatureViewState);
             if (result != null) {
-                CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state, assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
+                CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state,
+                        kwdFile.getObject(ObjectsController.OBJECT_CHICKEN_ID), assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
@@ -968,18 +970,21 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     private void showGeneratedEffect(GeneratedEffect effect) {
-        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
-                || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(effect.position()))) {
+        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null) {
+            return;
+        }
+        Vector3f position = getEffectPosition(effect);
+        if (!fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
             return;
         }
 
         EffectManagerState manager = stateManager.getState(EffectManagerState.class);
         boolean cube = kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN;
-        VisualEffect visual = cube ? manager.loadSustained(root, effect.position(), effect.effectId())
-                : manager.load(root, effect.position(), effect.effectId(), false);
+        VisualEffect visual = cube ? manager.loadSustained(root, position, effect.effectId())
+                : manager.load(root, position, effect.effectId(), false);
         if (visual != null) {
             if (cube) {
-                visual.setFogVisibility(position -> fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position)));
+                visual.setFogVisibility(point -> fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(point)));
             }
             if (effect.briefShotGeneralEffect()) {
                 if (!cube) {
@@ -991,6 +996,19 @@ public class PlayerEntityViewState extends AbstractAppState {
             }
             visual.getEffectNode().rotate(0, effect.yaw(), 0);
         }
+    }
+
+    /**
+     * Where a generated effect goes: at the control point of the entity's model when the shown animation has the
+     * point, like the strike point of a melee hit (0x498E30), and at the effect's own position otherwise
+     */
+    private Vector3f getEffectPosition(GeneratedEffect effect) {
+        Spatial spatial = effect.entity() != null ? getEntitySpatial(effect.entity()) : null;
+        Vector3f point = new Vector3f();
+        if (spatial instanceof Node model && AnimationLoader.getControlPoint(model, effect.controlPointId(), point) != null) {
+            return root.worldToLocal(model.localToWorld(point, point), point);
+        }
+        return effect.position();
     }
 
     private void showPossessionEffect(GameEvent event) {

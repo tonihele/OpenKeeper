@@ -272,11 +272,31 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void goldGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToPoint(Vector3f point, short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
                 gameSession.getValue().onZoomViewToPoint(point);
                 break;
+            }
+        }
+    }
+
+    @Override
+    public void manaGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onManaGiven(giverId, receiverId, amount);
             }
         }
     }
@@ -443,9 +463,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void sendEffect(int effectId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
         for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onEffect(effectId, position, yaw, briefShotGeneralEffect);
+            gameSession.onEffect(effectId, entity, controlPointId, position, yaw, briefShotGeneralEffect);
         }
     }
 
@@ -626,6 +646,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void giveGold(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveGold(receiverId, amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void cancelCallToArms() {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onCancelCallToArms(clientInfo.getKeeper().getId());
@@ -686,6 +713,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         public void triggerAddManaCheat(int amount) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onAddManaCheatTriggered(amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
+        public void giveMana(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveMana(receiverId, amount, clientInfo.getKeeper().getId());
             }
         }
 
@@ -798,8 +832,18 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            getCallback().onGoldGiven(giverId, receiverId, amount);
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
             getCallback().onZoomViewToPoint(point);
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            getCallback().onManaGiven(giverId, receiverId, amount);
         }
 
         @Override
@@ -863,8 +907,8 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void onEffect(int effectId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
-            getCallback().onEffect(effectId, position, yaw, briefShotGeneralEffect);
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
+            getCallback().onEffect(effectId, entity, controlPointId, position, yaw, briefShotGeneralEffect);
         }
 
         @Override

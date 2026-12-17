@@ -901,7 +901,17 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
+        public void goldGiven(short giverId, short receiverId, int amount) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
         public void zoomViewToPoint(Vector3f point, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void manaGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
@@ -931,7 +941,7 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
-        public void sendEffect(int effectId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
+        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
             // The main menu has no running map effect generators.
         }
 

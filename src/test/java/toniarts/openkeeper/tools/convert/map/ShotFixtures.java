@@ -36,6 +36,7 @@ public final class ShotFixtures {
      * fireball
      */
     public static final short FIREBALL_ID = 1;
+    public static final short GUIDED_BOLT_ID = 35;
 
     /**
      * The Vampire's Raise Dead
@@ -48,9 +49,19 @@ public final class ShotFixtures {
     public static final short CYCLONE_ID = 41;
 
     /**
+     * Create Creature, the shot a Skeleton Army shot dies into
+     */
+    public static final short CREATE_CREATURE_ID = 2;
+
+    /**
      * The fireball's effect when it hits a thing, "Spot Hit 4"
      */
     public static final int FIREBALL_HIT_EFFECT_ID = 234;
+
+    /**
+     * Shot 61 as it ships in the original data, the Maiden's web
+     */
+    public static final short WEB_ID = 61;
 
     /**
      * Shot 3 as it ships in the original data, the Bile Demon's Gas Cloud
@@ -107,15 +118,37 @@ public final class ShotFixtures {
      * The fireball, with the values of the original data
      */
     public static Shot fireball() {
+        return fireball(Shot.AttackCategory.FIRE);
+    }
+
+    /**
+     * The fireball with another attack category
+     *
+     * @param attackCategory the attack category
+     * @return the shot
+     */
+    public static Shot fireball(Shot.AttackCategory attackCategory) {
         Shot shot = shot(FIREBALL_ID, Shot.ProcessType.NONE, 60, EnumSet.noneOf(Shot.ShotProcessFlag.class));
         shot.setSpeed(0.9f);
         shot.setRadius(0.2f);
         shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
         shot.setDamageType(Shot.DamageType.HIT_THING);
-        shot.setAttackCategory(Shot.AttackCategory.FIRE);
+        shot.setAttackCategory(attackCategory);
         shot.setHitThingEffectId(FIREBALL_HIT_EFFECT_ID);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.DIE_OVER_TIME,
                 Shot.ShotFlag.MOVE_TOWARDS_TARGET, Shot.ShotFlag.RECOIL));
+        return shot;
+    }
+
+    /**
+     * The Maiden's web, with the values of the original data
+     */
+    public static Shot web() {
+        Shot shot = shot(WEB_ID, Shot.ProcessType.WEB_AREA_EFFECT, 16, EnumSet.of(Shot.ShotProcessFlag.HIT_COLLIDE_THING));
+        shot.setSpeed(0.5f);
+        shot.setRadius(0.2f);
+        shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_SOLID, Shot.ShotFlag.DIE_WHEN_HIT_THING, Shot.ShotFlag.MOVE_TOWARDS_TARGET));
         return shot;
     }
 
@@ -192,6 +225,16 @@ public final class ShotFixtures {
     }
 
     /**
+     * A shot with the damage that runs down with its health, of the given radius in tiles
+     */
+    public static Shot timeShot(short shotId, int health, float radius) {
+        Shot shot = shot(shotId, Shot.ProcessType.NONE, health, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+        shot.setDamageType(Shot.DamageType.TIME);
+        shot.setRadius(radius);
+        return shot;
+    }
+
+    /**
      * Hail Storm, with the values of the original data
      */
     public static Shot hailStorm() {
@@ -228,6 +271,33 @@ public final class ShotFixtures {
     public static Creature withShotOffset(Creature creature, float forward, float up) {
         creature.getSpells().getFirst().setShotOffset(0, -forward, up);
         return creature;
+    }
+
+    /**
+     * Shot 2, Create Creature, with the values of the original data: it does
+     * what it does when its one turn is over
+     */
+    public static Shot createCreature() {
+        Shot shot = shot(CREATE_CREATURE_ID, Shot.ProcessType.CREATE_CREATURE, 1, EnumSet.of(Shot.ShotProcessFlag.AT_END));
+        shot.setCollideType(Shot.CollideType.NONE);
+        shot.setDamageType(Shot.DamageType.NONE);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME));
+        return shot;
+    }
+
+    /**
+     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
+     * the original data
+     *
+     * @return the shot
+     */
+    public static Shot guidedBolt() {
+        Shot shot = fireball();
+        shot.setShotId(GUIDED_BOLT_ID);
+        shot.setProcessType(Shot.ProcessType.GUIDED);
+        shot.setSpeed(0.7f);
+
+        return shot;
     }
 
     public static Shot briefFlyingShot(short shotId, int effectId) {
@@ -279,6 +349,18 @@ public final class ShotFixtures {
         Shot shot = shot(shotId, Shot.ProcessType.INSTANTANEOUS_HIT, 1, EnumSet.of(Shot.ShotProcessFlag.CONSTANT));
         shot.setCollideType(Shot.CollideType.OWN_CREATURES);
         shot.setDeathShotId(deathShotId);
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_WHEN_HIT_THING));
+        return shot;
+    }
+
+    /**
+     * Shot 54, Skeleton Army Shot, as it ships in the original data: it is cast
+     * on an enemy and dies into the given shot
+     */
+    public static Shot skeletonArmyShot(short shotId, short deathShotId) {
+        Shot shot = healInstantShot(shotId, deathShotId);
+        shot.setCollideType(Shot.CollideType.ENEMY_CREATURES);
+        shot.setAttackCategory(Shot.AttackCategory.GENERATION);
         return shot;
     }
 
@@ -320,6 +402,10 @@ public final class ShotFixtures {
 
     public static KeeperSpell keeperSpell(KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost) {
         return keeperSpell(castRule, targetRule, manaCost, 0, (short) 1);
+    }
+
+    public static KeeperSpell keeperSpell(short keeperSpellId, KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost) {
+        return keeperSpell(castRule, targetRule, manaCost, 0, keeperSpellId);
     }
 
     public static KeeperSpell keeperSpell(KeeperSpell.CastRule castRule, KeeperSpell.TargetRule targetRule, int manaCost, float rechargeTime, short keeperSpellId) {

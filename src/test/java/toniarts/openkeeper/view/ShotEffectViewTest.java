@@ -46,7 +46,7 @@ class ShotEffectViewTest {
         try (Fixture f = new Fixture()) {
             var show = PlayerEntityViewState.class.getDeclaredMethod("showGeneratedEffect", GeneratedEffect.class);
             show.setAccessible(true);
-            show.invoke(f.view, new GeneratedEffect(981, new Vector3f(3, 1, 5), 0, true));
+            show.invoke(f.view, new GeneratedEffect(981, new Vector3f(3, 1, 5), 0, null, 0, true));
             assertNotNull(f.general);
             assertEquals(1, f.general.generations);
         }

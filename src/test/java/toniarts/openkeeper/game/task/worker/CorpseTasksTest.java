@@ -31,6 +31,8 @@ import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
+import toniarts.openkeeper.game.controller.IGameWorldController;
+import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -38,8 +40,11 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
+import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -154,6 +159,41 @@ class CorpseTasksTest {
     }
 
     @Test
+    void fullGraveyardSendsTheImpToAnotherOneWithRoom() {
+        addGraveyard();
+        RoomCorpseControl other = addGraveyard(new Point(20, 20), entityData.createEntity());
+        assertNull(graveyardStorage.addItem(createCorpse(ENEMY), GRAVEYARD_LOCATION));
+        EntityId corpse = createCorpse(ENEMY);
+        entityData.setComponent(corpse, new HauledBy(imp));
+        List<Object> assigned = new ArrayList<>();
+        CarryCorpseToGraveyardTask task = new CarryCorpseToGraveyardTask(null, mapController(), GRAVEYARD_LOCATION, PLAYER, graveyards.get(0), realTaskManager(), entityData, corpse);
+
+        task.executeTask(creature(assigned), 0);
+
+        assertEquals(1, assigned.size());
+        assertEquals(new Point(20, 20), ((CarryCorpseToGraveyardTask) assigned.get(0)).getTaskLocation());
+        assertEquals(imp, entityData.getComponent(corpse, HauledBy.class).entityId);
+        assertNull(entityData.getComponent(corpse, Stored.class));
+        assertEquals(0, other.getCurrentCapacity());
+    }
+
+    @Test
+    void noOtherGraveyardWithRoomDropsTheCorpse() {
+        addGraveyard();
+        assertNull(graveyardStorage.addItem(createCorpse(ENEMY), GRAVEYARD_LOCATION));
+        EntityId corpse = createCorpse(ENEMY);
+        entityData.setComponent(corpse, new HauledBy(imp));
+        List<Object> assigned = new ArrayList<>();
+        CarryCorpseToGraveyardTask task = new CarryCorpseToGraveyardTask(null, mapController(), GRAVEYARD_LOCATION, PLAYER, graveyards.get(0), realTaskManager(), entityData, corpse);
+
+        task.executeTask(creature(assigned), 0);
+
+        assertTrue(assigned.isEmpty());
+        assertNull(entityData.getComponent(corpse, HauledBy.class));
+        assertNull(entityData.getComponent(corpse, Stored.class));
+    }
+
+    @Test
     void decayedCorpseCanNotBeStored() {
         addGraveyard();
         EntityId corpse = createCorpse(ENEMY);
@@ -181,38 +221,69 @@ class CorpseTasksTest {
     }
 
     private void addGraveyard() {
+        graveyardStorage = addGraveyard(GRAVEYARD_LOCATION, graveyardEntity);
+    }
+
+    private RoomCorpseControl addGraveyard(Point location, EntityId roomEntity) {
         RoomInstance roomInstance = new RoomInstance(new Room());
-        roomInstance.addCoordinate(GRAVEYARD_LOCATION);
+        roomInstance.addCoordinate(location);
+        RoomCorpseControl[] storage = new RoomCorpseControl[1];
         IRoomController room = (IRoomController) Proxy.newProxyInstance(
                 IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
-                    case "getEntityId" -> graveyardEntity;
+                    case "getEntityId" -> roomEntity;
                     case "getOwnerId" -> PLAYER;
                     case "getRoomInstance" -> roomInstance;
                     case "isTileAccessible" -> true;
                     case "isRemoved", "isDestroyed" -> false;
-                    case "isFullCapacity" -> graveyardFull || graveyardStorage.isFullCapacity();
-                    case "getObjectControl" -> graveyardStorage;
+                    case "isFullCapacity" -> graveyardFull || storage[0].isFullCapacity();
+                    case "getObjectControl" -> storage[0];
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        graveyardStorage = new RoomCorpseControl(null, room, entityData, () -> 0) {
+        storage[0] = new RoomCorpseControl(null, room, entityData, () -> 0) {
             @Override
             protected int getNumberOfAccessibleTiles() {
                 return roomInstance.getCoordinates().size();
             }
         };
         graveyards.add(room);
+        return storage[0];
     }
 
     private ICreatureController creature() {
+        return creature(new ArrayList<>());
+    }
+
+    private ICreatureController creature(List<Object> assignedTasks) {
         return (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> imp;
                     case "getOwnerId" -> PLAYER;
                     case "getPosition" -> new Vector3f();
+                    case "getCreatureCoordinates" -> GRAVEYARD_LOCATION;
+                    case "setAssignedTask" -> {
+                        assignedTasks.add(args[0]);
+                        yield null;
+                    }
+                    case "hashCode" -> System.identityHashCode(proxy);
+                    case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
+    }
+
+    private TaskManager realTaskManager() {
+        INavigationService navigation = (INavigationService) Proxy.newProxyInstance(
+                INavigationService.class.getClassLoader(), new Class<?>[]{INavigationService.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "isReachable" -> true;
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        IGameWorldController gameWorld = (IGameWorldController) Proxy.newProxyInstance(
+                IGameWorldController.class.getClassLoader(), new Class<?>[]{IGameWorldController.class}, (proxy, method, args) -> null);
+        ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(
+                ILevelInfo.class.getClassLoader(), new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> method.getName().equals("getLevelData")
+                ? Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class}, (p, m, a) -> null) : null);
+        return new TaskManager(entityData, gameWorld, mapController(), null, null, navigation, List.of(), levelInfo, null, null);
     }
 
     private ITaskManager taskManager() {
@@ -235,12 +306,14 @@ class CorpseTasksTest {
         IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(
                 IMapDataInformation.class.getClassLoader(), new Class<?>[]{IMapDataInformation.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getTile" -> tile;
+                    case "getWidth", "getHeight" -> 0;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         return (IMapController) Proxy.newProxyInstance(
                 IMapController.class.getClassLoader(), new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getMapData" -> mapData;
                     case "getRoomsByFunction" -> new ArrayList<>(graveyards);
+                    case "addListener" -> null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
