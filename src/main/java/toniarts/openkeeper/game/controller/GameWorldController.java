@@ -424,6 +424,32 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         return moneyLeft;
     }
 
+    /**
+     * A keeper gives gold to another keeper, never more than the giver has. It
+     * goes to the receiver's treasuries, and what doesn't fit lands at its
+     * Dungeon Heart (DKII.EXE 0x514100)
+     *
+     * @param giverId the keeper giving the gold
+     * @param receiverId the keeper receiving the gold
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    @Override
+    public int giveGold(short giverId, short receiverId, int requested) {
+        Keeper receiver = players.get(receiverId);
+        if (receiverId == giverId || receiver == null) {
+            return 0;
+        }
+        int amount = Math.max(0, Math.min(requested, players.get(giverId).getGold()));
+        substractGold(amount, giverId);
+        int goldLeft = addGold(receiverId, amount);
+        Point heart = receiver.getDungeonHeartLocation();
+        if (goldLeft > 0 && heart != null) {
+            objectsController.addLooseGold(heart.x, heart.y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
+        }
+        return amount;
+    }
+
     private void substractGoldCapacityFromPlayer(EntityId instance) {
         IRoomController roomController = mapController.getRoomController(instance);
         if (roomController.canStoreGold()) {
