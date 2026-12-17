@@ -40,7 +40,7 @@ class TimerSpeechTriggerTest {
             enabled.add((boolean) a[0]);
             return null;
         });
-        var control = new TriggerControl(null, level, null, null, null, 1);
+        var control = new TriggerControl(null, level, null, null, null, null, 1);
         for (short value : new short[]{0, 1, 0, 1}) {
             var action = new TriggerActionData(2, null, ActionType.SET_TIMER_SPEECH);
             action.setUserData("available", value);

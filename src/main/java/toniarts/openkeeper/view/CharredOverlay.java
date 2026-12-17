@@ -27,10 +27,10 @@ import com.jme3.texture.Texture;
 import com.jme3.texture.Texture2D;
 import com.jme3.texture.image.ImageRaster;
 import com.jme3.util.BufferUtils;
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.util.Map;
 import java.util.WeakHashMap;
-import java.util.logging.Level;
-import java.util.logging.Logger;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.utils.AssetUtils;
 
@@ -43,7 +43,7 @@ import toniarts.openkeeper.utils.AssetUtils;
  */
 public final class CharredOverlay {
 
-    private static final Logger logger = Logger.getLogger(CharredOverlay.class.getName());
+    private static final Logger logger = System.getLogger(CharredOverlay.class.getName());
 
     private static final String CHARRED_TEXTURE = "CharredTexture";
     private static final String USER_DATA_KEY_CHARRED = "charred";
@@ -118,7 +118,7 @@ public final class CharredOverlay {
         return baked;
     }
 
-    private static Texture createBakedTexture(Texture diffuse, Texture charred) {
+    static Texture createBakedTexture(Texture diffuse, Texture charred) {
         Image source = diffuse.getImage();
         Image overlay = charred.getImage();
         if (source == null || overlay == null || source.getData().isEmpty() || overlay.getData().isEmpty()) {
@@ -134,11 +134,13 @@ public final class CharredOverlay {
         ImageRaster overlayRaster = ImageRaster.create(overlay);
         ImageRaster resultRaster = ImageRaster.create(result);
         ColorRGBA pixel = new ColorRGBA();
+        ColorRGBA overlayPixel = new ColorRGBA();
         for (int y = 0; y < height; y++) {
             int overlayY = y * overlay.getHeight() / height;
             for (int x = 0; x < width; x++) {
                 sourceRaster.getPixel(x, y, pixel);
-                ColorRGBA overlayPixel = overlayRaster.getPixel(x * overlay.getWidth() / width, overlayY);
+                // The convenience overload allocates a ColorRGBA for every pixel.
+                overlayRaster.getPixel(x * overlay.getWidth() / width, overlayY, overlayPixel);
 
                 // Plain alpha blend of the overlay on top, the body's own alpha stays
                 float a = overlayPixel.a;
