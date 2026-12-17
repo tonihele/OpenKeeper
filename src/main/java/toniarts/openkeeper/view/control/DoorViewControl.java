@@ -133,9 +133,8 @@ public final class DoorViewControl extends EntityViewControl<Door, DoorViewState
                 setBlueprint(true);
             } else if (current != null) {
 
-                // The door got built
+                // The door got built, the worker that built it makes the sound
                 setBlueprint(false);
-                playSound(ThingSounds.MANUFACTURED);
             }
         }
         currentState = target;
