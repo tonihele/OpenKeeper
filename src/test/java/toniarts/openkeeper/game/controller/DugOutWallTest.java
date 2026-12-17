@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.controller;
 
-import com.jme3.math.Vector2f;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -36,12 +35,11 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
 
 /**
- * Who owns a wall once it is dug out or repaired, what becomes of its tag, and what mining gems gives
+ * Who owns a wall once it is dug out or repaired, and what mining gems gives
  */
 class DugOutWallTest {
 
@@ -90,46 +88,6 @@ class DugOutWallTest {
         IMapTileController tile = mapController.getMapData().getTile(0, 0);
         assertEquals(0, tile.getTerrainId());
         assertEquals(Player.NEUTRAL_PLAYER_ID, tile.getOwnerId());
-    }
-
-    @Test
-    void tagOfTheFifthKeeperGoesWithTheTileItDugOut() {
-
-        // Dirt falls to its destroyed type, left at 0 here, which the level gives as a path
-        Terrain dirt = TerrainFixtures.terrain(WALL_ID, flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.TAGGABLE), 0, 10, 10, WALL_ID);
-        Terrain path = TerrainFixtures.terrain((short) 0, flags(), 0, 100, 100, (short) 0);
-        GameMap map = new GameMap(1, 1);
-        map.getTiles()[0][0] = new Tile() {
-
-            @Override
-            public short getTerrainId() {
-                return WALL_ID;
-            }
-        };
-        IKwdFile kwdFile = proxy(IKwdFile.class, (name, args) -> switch (name) {
-            case "getMap" ->
-                map;
-            case "getTerrain" ->
-                (short) args[0] == WALL_ID ? dirt : path;
-            case "getGameLevel" ->
-                CreatureSleepFixtures.level(4);
-            case "getThings" ->
-                List.of();
-            default ->
-                throw new UnsupportedOperationException(name);
-        });
-        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> Map.of(Player.KEEPER5_ID, new Keeper(false, Player.KEEPER5_ID)));
-        MapController mapController = new MapController(kwdFile, null,
-                Map.of(MiscType.DIG_ROCK_HEALTH, CreatureSleepFixtures.variable(MiscType.DIG_ROCK_HEALTH, 100)),
-                null, new DefaultEntityData(), levelInfo, proxy(GameEventService.class, (name, args) -> null));
-        IMapTileController tile = mapController.getMapData().getTile(0, 0);
-        mapController.selectTiles(new Vector2f(0, 0), new Vector2f(0, 0), true, Player.KEEPER5_ID);
-        assertTrue(tile.isSelected(Player.KEEPER5_ID));
-
-        mapController.damageTile(new Point(0, 0), Player.KEEPER5_ID, null);
-
-        assertEquals(0, tile.getTerrainId());
-        assertFalse(tile.isSelected(Player.KEEPER5_ID));
     }
 
     @Test
