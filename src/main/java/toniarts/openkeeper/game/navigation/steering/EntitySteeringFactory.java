@@ -69,7 +69,9 @@ public final class EntitySteeringFactory {
                 FollowPath<Vector2, LinePath.LinePathParam> followPath = new FollowPath(steerable,
                         new LinePath<>(SteeringUtils.pathToArray(path), true), 0.2f);
                 followPath.setDecelerationRadius(0.2f);
-                followPath.setArrivalTolerance(0.1f);
+                // A creature facing furniture stops moving as soon as the path ends.
+                // Bring it within the work position tolerance before it turns.
+                followPath.setArrivalTolerance(faceTarget == null ? 0.1f : 0.05f);
                 prioritySteering.add(followPath);
             }
 
