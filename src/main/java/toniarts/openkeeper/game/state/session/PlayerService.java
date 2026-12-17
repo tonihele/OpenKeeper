@@ -116,6 +116,15 @@ public interface PlayerService {
     public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic);
 
     /**
+     * Tell the two keepers involved that one gave gold to the other
+     *
+     * @param giverId the keeper who gave the gold
+     * @param receiverId the keeper who got the gold
+     * @param amount the amount of gold given
+     */
+    public void goldGiven(short giverId, short receiverId, int amount);
+
+    /**
      * Zoom camera to a point
      *
      * @param point the point to zoom to
