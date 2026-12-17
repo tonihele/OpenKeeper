@@ -20,6 +20,7 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import java.util.EnumSet;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -29,6 +30,17 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CombatRulesTest {
 
     private static final Vector3f TARGET = new Vector3f(5, 0, 5);
+
+    @Test
+    void meleesWithinOneTileUnlessSupportStyleOrNoUsableSpell() {
+        assertTrue(CombatRules.shouldMelee(true, false, 0.9f, Creature.FightStyle.BLITZER));
+        assertFalse(CombatRules.shouldMelee(true, false, 2f, Creature.FightStyle.BLITZER));
+        assertFalse(CombatRules.shouldMelee(true, false, 0.9f, Creature.FightStyle.SUPPORT));
+        assertTrue(CombatRules.shouldMelee(false, false, 2f, Creature.FightStyle.BLITZER));
+        assertTrue(CombatRules.shouldMelee(false, false, 2f, Creature.FightStyle.SUPPORT));
+        // A creatures-only spell is no use on a door or an object, however far or whatever the style
+        assertTrue(CombatRules.shouldMelee(true, true, 2f, Creature.FightStyle.SUPPORT));
+    }
 
     @Test
     void hitFromTheFrontGetsNoBonus() {

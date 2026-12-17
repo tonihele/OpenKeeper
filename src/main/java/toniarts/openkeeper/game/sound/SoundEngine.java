@@ -66,7 +66,6 @@ public class SoundEngine {
     private final int[] channelVolume = new int[CHANNEL_COUNT];
     private final boolean[] channelMuted = new boolean[CHANNEL_COUNT];
 
-    private int masterVolume = 100;
     private int generationCounter = 1;
     private Point listener = new Point();
     private boolean paused;
@@ -136,7 +135,7 @@ public class SoundEngine {
      * previewing in the tools. Not tracked, so it can not be stopped.
      */
     public synchronized void playClip(String assetPath) {
-        AudioBackend backend = factory.create(AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(assetPath), masterVolume / 100.0f));
+        AudioBackend backend = factory.create(AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(assetPath), getMasterVolume() / 100.0f));
         if (backend != null) {
             backend.play();
         }
@@ -225,6 +224,17 @@ public class SoundEngine {
     public synchronized void stopAll(SoundCategory category, int eventId) {
         for (SoundVoice voice : voices.values()) {
             if (voice.getCategory() == category && voice.getEvent().getId() == eventId) {
+                voice.setStopped(true);
+            }
+        }
+    }
+
+    /**
+     * Stops every voice that plays on the channel, fading them out.
+     */
+    public synchronized void stopChannel(int channel) {
+        for (SoundVoice voice : voices.values()) {
+            if ((voice.getChannelMask() & (1 << channel)) != 0) {
                 voice.setStopped(true);
             }
         }
@@ -323,11 +333,11 @@ public class SoundEngine {
     }
 
     public int getMasterVolume() {
-        return masterVolume;
+        return getChannelVolume(0);
     }
 
     public void setMasterVolume(int volume) {
-        masterVolume = SoundRng.clampVolume(volume);
+        setChannelVolume(0, volume);
     }
 
     public int getChannelVolume(int channel) {
@@ -484,7 +494,7 @@ public class SoundEngine {
     }
 
     private float effectiveGain(SoundVoice voice, int volume) {
-        float gain = volume / 100.0f * (masterVolume / 100.0f);
+        float gain = volume / 100.0f;
         int mask = voice.getChannelMask();
         for (int channel = 0; channel < CHANNEL_COUNT; channel++) {
             if ((mask & (1 << channel)) == 0) {

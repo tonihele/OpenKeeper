@@ -114,7 +114,7 @@ class TortureAdmissionTest {
     @Test
     void rejectedDropSpawnKeepsItsOrdinaryDropStateAndPosition() {
         try (var f = new Fixture()) {
-            var factory = new CreaturesController(f.kwd, f.data, Map.of(), () -> 20, f.game, f.map, null);
+            var factory = new CreaturesController(f.kwd, f.data, Map.of(), () -> 0, f.game, f.map, null);
             EntityId victim = factory.spawnCreature((short) 6, (short) 1, 1, new Vector2f(1, 0), ICreaturesController.SpawnType.DROP);
             assertNull(f.data.getComponent(victim, CreatureTortured.class));
             assertNull(f.data.getComponent(victim, Stored.class));
@@ -140,7 +140,7 @@ class TortureAdmissionTest {
     @Test
     void realSpawnUsesTheSameAdmissionAndKeepsTheSelectedPosition() {
         try (var f = new Fixture()) {
-            var factory = new CreaturesController(f.kwd, f.data, Map.of(), () -> 20, f.game, f.map, null);
+            var factory = new CreaturesController(f.kwd, f.data, Map.of(), () -> 0, f.game, f.map, null);
             EntityId victim = factory.spawnCreature((short) 6, (short) 1, 1, new Vector2f(.25f, 0), ICreaturesController.SpawnType.DROP);
             assertEquals(f.wheel, f.data.getComponent(victim, CreatureTortured.class).device);
             assertEquals(CreatureState.TORTURED, f.data.getComponent(victim, CreatureAi.class).getCreatureState());
@@ -152,7 +152,7 @@ class TortureAdmissionTest {
     @Test
     void ordinaryPlacementDoesNotAdmitButOwnRoomDropDoes() {
         try (var f = new Fixture()) {
-            var factory = new CreaturesController(f.kwd, f.data, Map.of(), () -> 20, f.game, f.map, null);
+            var factory = new CreaturesController(f.kwd, f.data, Map.of(), () -> 0, f.game, f.map, null);
             EntityId placed = factory.spawnCreature((short) 6, (short) 1, 1, new Vector2f(), ICreaturesController.SpawnType.PLACE);
             assertNull(f.data.getComponent(placed, CreatureTortured.class));
             EntityId dropped = factory.spawnCreature((short) 6, (short) 3, 1, new Vector2f(), ICreaturesController.SpawnType.DROP);
@@ -213,6 +213,7 @@ class TortureAdmissionTest {
         final Creature creature = definition((short) 6), imp = definition((short) 1);
         final IKwdFile kwd = proxy(IKwdFile.class, (name, args) -> switch (name) {
             case "getThings" -> List.of();
+            case "getGameLevel" -> ShotFixtures.gameLevel(20);
             case "getCreature" -> ((Number) args[0]).shortValue() == 1 ? imp : creature;
             case "getImp" -> imp;
             case "getCreatureStats" -> null;
