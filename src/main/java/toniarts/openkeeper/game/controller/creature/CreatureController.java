@@ -1955,6 +1955,7 @@ public final class CreatureController extends EntityController implements ICreat
                 double hitDelay = (int) (creature.getShotDelay() * ticksPerSec) / (double) ticksPerSec;
                 entityData.setComponent(entityId, new MeleeHit(attackTarget, gameTimer.getGameTime() + hitDelay));
                 releaseMeleeHit();
+                turnOnUs(attackTarget);
             }
         } else {
             Optional<CreatureSpell> attack = spellToCast;
@@ -1972,8 +1973,35 @@ public final class CreatureController extends EntityController implements ICreat
                 // The shot leaves during the cast, after the spell's shot delay (0x4984D0)
                 entityData.setComponent(entityId, new CastShot(attack.get().creatureSpellId, attackTarget, attack.get().range,
                         gameTimer.getGameTime() + getShotDelay(attack.get().creatureSpellId)));
+                turnOnUs(attackTarget);
             }
         }
+    }
+
+    /**
+     * The creature we start an attack on turns on us, when it is in a fight
+     * and its own target isn't a creature, or is one that others attack too
+     * (DK II 0x45AA20, called by 0x45F030 as the attack starts). So one that
+     * hits a Dungeon Heart turns on a worker that swings at it. One that backs
+     * off or won't fight stays as it is
+     *
+     * @param victim the target of the attack we start
+     */
+    private void turnOnUs(EntityId victim) {
+        CreatureAi victimAi = entityData.getComponent(victim, CreatureAi.class);
+        if (entityData.getComponent(victim, CreatureComponent.class) == null || victimAi == null
+                || !FIGHT_STATES.contains(victimAi.getCreatureState()) || victimAi.getCreatureState() == CreatureState.BACK_OFF
+                || entityData.getComponent(victim, Peaceful.class) != null) {
+            return;
+        }
+        AttackTarget victimTarget = entityData.getComponent(victim, AttackTarget.class);
+        if (victimTarget != null && entityData.getComponent(victimTarget.entityId, CreatureComponent.class) != null
+                && (victimTarget.entityId.equals(entityId) || entityData.findEntities(
+                        new FieldFilter<>(AttackTarget.class, "entityId", victimTarget.entityId), AttackTarget.class).size() <= 1)) {
+            return;
+        }
+        entityData.setComponent(victim, new AttackTarget(entityId, gameTimer.getGameTime(),
+                getCreatureCoordinates(entityData, victim), Double.NaN));
     }
 
     @Override

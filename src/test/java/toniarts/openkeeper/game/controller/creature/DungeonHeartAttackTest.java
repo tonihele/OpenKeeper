@@ -169,6 +169,50 @@ class DungeonHeartAttackTest {
     }
 
     @Test
+    void creatureHittingTheHeartTurnsOnAWorkerThatSwingsAtIt() {
+        EntityId hero = createCreature(HERO, FIGHTER, new Point(10, 8));
+        EntityId heart = createHeart(KEEPER);
+        EntityId worker = createCreature(KEEPER, IMP, new Vector3f(10.4f, 0, 8));
+        sensed.put(hero, Set.of(heart, worker));
+        entityData.setComponent(hero, new AttackTarget(heart));
+        entityData.setComponent(hero, new CreatureAi(0, CreatureState.MELEE_ATTACK, FIGHTER));
+
+        createController(worker).executeAttack(hero);
+
+        assertEquals(worker, entityData.getComponent(hero, AttackTarget.class).entityId);
+        CreatureController controller = createController(hero);
+        controller.getStateMachine().changeState(CreatureState.FIGHT);
+        assertEquals(worker, controller.getAttackTarget().getEntityId());
+    }
+
+    @Test
+    void creatureKeepsACreatureNobodyElseAttacksWhenAnotherSwingsAtIt() {
+        EntityId hero = createCreature(HERO, FIGHTER, new Point(10, 20));
+        EntityId target = createCreature(KEEPER, FIGHTER, new Vector3f(10.4f, 0, 20));
+        EntityId worker = createCreature(KEEPER, IMP, new Vector3f(9.6f, 0, 20));
+        entityData.setComponent(hero, new AttackTarget(target));
+        entityData.setComponent(hero, new CreatureAi(0, CreatureState.FIGHT, FIGHTER));
+
+        createController(worker).executeAttack(hero);
+        assertEquals(target, entityData.getComponent(hero, AttackTarget.class).entityId);
+
+        // With another one on its target, it turns on the one that swings at it
+        entityData.setComponent(createCreature(HERO, FIGHTER, new Point(11, 20)), new AttackTarget(target));
+        entityData.setComponent(worker, new CreatureMeleeAttack(0, 100, 1, 0.5f));
+        createController(worker).executeAttack(hero);
+        assertEquals(worker, entityData.getComponent(hero, AttackTarget.class).entityId);
+
+        // Not one that backs off, or isn't in a fight
+        for (CreatureState state : new CreatureState[]{CreatureState.BACK_OFF, CreatureState.WORK}) {
+            entityData.setComponent(hero, new AttackTarget(target));
+            entityData.setComponent(hero, new CreatureAi(0, state, FIGHTER));
+            entityData.setComponent(worker, new CreatureMeleeAttack(0, 100, 1, 0.5f));
+            createController(worker).executeAttack(hero);
+            assertEquals(target, entityData.getComponent(hero, AttackTarget.class).entityId);
+        }
+    }
+
+    @Test
     void creatureOnItsWayLeavesTheHeartForAWorkerNearerThanThePillar() {
         EntityId hero = createCreature(HERO, FIGHTER, new Point(10, 13));
         EntityId heart = createHeart(KEEPER);
