@@ -1135,7 +1135,13 @@ public final class CreatureController extends EntityController implements ICreat
                 //workNavigationRequired = false;
 
                 Point destination = WorldUtils.vectorToPoint(loc);
-                createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, false, true);
+                boolean noPath = createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, false, true);
+
+                // A worker with no way to its job lets go of it, and of what it carries, and looks for work again.
+                // In DK II a walk that finds no path ends where the creature stands, and the job ends with it
+                if (noPath && isWorker()) {
+                    unassingCurrentTask();
+                }
             }
         }
     }
