@@ -23,6 +23,7 @@ import de.lessvoid.nifty.controls.ButtonClickedEvent;
 import de.lessvoid.nifty.builder.LayerBuilder;
 import de.lessvoid.nifty.builder.PanelBuilder;
 import de.lessvoid.nifty.builder.ScreenBuilder;
+import de.lessvoid.nifty.elements.render.ImageRenderer;
 import de.lessvoid.nifty.input.keyboard.KeyboardInputEvent;
 import de.lessvoid.nifty.nulldevice.NullSoundDevice;
 import de.lessvoid.nifty.spi.input.InputSystem;
@@ -112,6 +113,26 @@ class CustomTabGroupControlTest {
         nifty.update();
         assertTrue(group.getTabAtIndex(1).isVisible());
         assertTrue(group.getTabAtIndex(2).isVisible());
+    }
+
+    @Test
+    void dimmedTabKeepsItsTintWhenSelectedAndRestoresItWhenAvailable() {
+        Nifty nifty = createHud(true);
+        var screen = nifty.getCurrentScreen();
+        var group = screen.findNiftyControl("tabs", CustomTabGroupControl.class);
+        var tab = group.getTabAtIndex(1);
+        var button = screen.findElementById("tabs#tab-button-panel#tabButton-1");
+
+        group.setTabDimmed(tab, true);
+        assertEquals(128f / 255f, button.getRenderer(ImageRenderer.class).getImage().getColor().getRed());
+
+        group.setSelectedTabIndex(1);
+        nifty.update();
+        assertEquals(1, group.getSelectedTabIndex());
+        assertEquals(128f / 255f, button.getRenderer(ImageRenderer.class).getImage().getColor().getRed());
+
+        group.setTabDimmed(tab, false);
+        assertEquals(1f, button.getRenderer(ImageRenderer.class).getImage().getColor().getRed());
     }
 
     private Nifty createHud(boolean pinnable) {

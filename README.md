@@ -9,7 +9,7 @@ OpenKeeper is written in Java using [JMonkeyEngine](http://jmonkeyengine.org/). 
 
 Builds are available from the CI:
 
-[![Build Status](https://github.com/tonihele/OpenKeeper/actions/workflows/gradle.yml/badge.svg)](../../actions)
+[![Build Status](https://github.com/tonihele/OpenKeeper/actions/workflows/gradle.yml/badge.svg)](../../actions) [![Code coverage](https://app.deepsource.com/gh/tonihele/OpenKeeper.svg/?label=code+coverage&show_trend=true)](https://app.deepsource.com/gh/tonihele/OpenKeeper/)
 
 [Here is my YouTube channel where I sometimes publish videos of the progress](https://www.youtube.com/user/Kaljis83/videos).
 
