@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.controller;
 
-import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.game.data.ActionPoint;
@@ -39,6 +38,18 @@ public interface ILevelInfo {
     IKwdFile getLevelData();
 
     Keeper getPlayer(short playerId);
+
+    /**
+     * Checks whether two players are the same or allied from the first player's perspective.
+     */
+    static boolean isAllied(ILevelInfo levelInfo, short playerId, short otherPlayerId) {
+        if (playerId == otherPlayerId) {
+            return true;
+        }
+
+        Keeper keeper = levelInfo == null ? null : levelInfo.getPlayer(playerId);
+        return keeper != null && keeper.isAlly(otherPlayerId);
+    }
 
     Map<Short, Keeper> getPlayers();
 
