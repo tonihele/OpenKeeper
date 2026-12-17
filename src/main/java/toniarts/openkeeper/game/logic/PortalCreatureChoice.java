@@ -31,8 +31,10 @@ import java.util.Set;
 import java.util.function.Predicate;
 import java.util.random.RandomGenerator;
 import toniarts.openkeeper.game.component.CreatureTypeAttraction;
+import toniarts.openkeeper.game.component.CreatureTypePenalty;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.room.DoubleQuadController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
@@ -52,6 +54,8 @@ import toniarts.openkeeper.utils.Point;
  * </ul>
  * A type the keeper can attract for the first time during the level is
  * favoured: 200 times on the next generation, then 9 times, 8 times and so on.
+ * A type that left the dungeon is shunned: it can't come on the next
+ * generation, then its weight is divided by 9, by 8 and so on.
  * Nothing comes while the keeper lacks Lair space for the creatures it has.
  * <br>
  * In skirmish and multiplayer games a secret room layout calls in its unique
@@ -67,13 +71,21 @@ public final class PortalCreatureChoice {
     private static final int LIBRARY_ROOM_ID = 6;
     private static final int TRAINING_ROOM_ID = 7;
     private static final int WORKSHOP_ROOM_ID = 10;
+    private static final int PRISON_ROOM_ID = 11;
     private static final int TORTURE_CHAMBER_ROOM_ID = 12;
     private static final int TEMPLE_ROOM_ID = 13;
     private static final int CASINO_ROOM_ID = 15;
+    private static final int COMBAT_PIT_ROOM_ID = 16;
     private static final int HERO_PORTAL_ROOM_ID = 25;
     private static final short GOBLIN_BED_OBJECT_ID = 22;
     private static final int FAVOURED_GENERATIONS = 10;
     private static final double FIRST_GENERATION_FAVOUR = 200;
+
+    /**
+     * For how many generations the Portals hold it against a creature type
+     * that one of its kind left the dungeon
+     */
+    public static final int PENALTY_GENERATIONS = 10;
 
     /**
      * The secret room layouts of the unique creatures, in the order the
@@ -313,9 +325,24 @@ public final class PortalCreatureChoice {
             }
         }
 
+        // And the penalty
+        for (EntityId entityId : findPenalties(player.getKeeper().getId())) {
+            CreatureTypePenalty penalty = entityData.getComponent(entityId, CreatureTypePenalty.class);
+            if (penalty.penalty > 1) {
+                entityData.setComponent(entityId, new CreatureTypePenalty(penalty.playerId, penalty.creatureId, penalty.penalty - 1));
+            } else {
+                entityData.removeEntity(entityId);
+            }
+        }
+
         double total = 0;
         for (double weight : weights.values()) {
             total += weight;
+        }
+        if (total == 0) {
+
+            // Only shunned types could come
+            return null;
         }
         return pick(weights, random.nextDouble() * total);
     }
@@ -342,7 +369,8 @@ public final class PortalCreatureChoice {
             EntityId attraction = getAttraction(player.getKeeper().getId(), creature.getCreatureId());
             int generations = attraction != null ? entityData.getComponent(attraction, CreatureTypeAttraction.class).favour : 0;
             double multiplier = generations == FAVOURED_GENERATIONS ? FIRST_GENERATION_FAVOUR : Math.max(1, generations);
-            weights.put(creature, getWeight(creature, player) * multiplier);
+            weights.put(creature, getWeight(creature, player) * multiplier
+                    / getPenaltyDivisor(player.getKeeper().getId(), creature.getCreatureId()));
         }
         return weights;
     }
@@ -369,6 +397,26 @@ public final class PortalCreatureChoice {
             }
         }
         return null;
+    }
+
+    /**
+     * Get what the weight of a creature type is divided by since one of its
+     * kind left the dungeon. On the first generation the type can't come at
+     * all, it stays a candidate with no weight.
+     */
+    private double getPenaltyDivisor(short playerId, short creatureId) {
+        for (EntityId entityId : findPenalties(playerId)) {
+            CreatureTypePenalty penalty = entityData.getComponent(entityId, CreatureTypePenalty.class);
+            if (penalty.creatureId == creatureId) {
+                return penalty.penalty == PENALTY_GENERATIONS ? Double.POSITIVE_INFINITY : penalty.penalty;
+            }
+        }
+        return 1;
+    }
+
+    private Set<EntityId> findPenalties(short playerId) {
+        return entityData.findEntities(new FieldFilter<>(CreatureTypePenalty.class, "playerId", playerId),
+                CreatureTypePenalty.class);
     }
 
     private Set<EntityId> findAttractions(short playerId) {
@@ -427,7 +475,9 @@ public final class PortalCreatureChoice {
      * Get how many creatures a room supports when the Portal chooses its
      * creature. The furnished rooms count their furniture, one more if they
      * have any, except the Torture Chamber. The Temple supports two if it has
-     * its hand and a Portal none. The others count their tiles.
+     * its hand and a Portal none. The Prison and the Combat Pit count their
+     * inside tiles only, the ones with the room on all eight sides
+     * (0x4DCE70). The others count their tiles.
      *
      * @param room the room
      * @return the capacity
@@ -443,6 +493,8 @@ public final class PortalCreatureChoice {
                 furniture;
             case TEMPLE_ROOM_ID ->
                 room.getFloorFurnitureCount() > 0 ? 2 : 0;
+            case PRISON_ROOM_ID, COMBAT_PIT_ROOM_ID ->
+                room instanceof DoubleQuadController doubleQuad ? doubleQuad.getInsideCoordinates().size() : 0;
             default ->
                 room.getRoomInstance().getCoordinates().size();
         };

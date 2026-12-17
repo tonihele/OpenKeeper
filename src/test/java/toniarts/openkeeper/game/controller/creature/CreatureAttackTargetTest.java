@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.controller.creature;
 
-import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -33,6 +32,8 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -72,6 +73,27 @@ class CreatureAttackTargetTest {
         assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
     }
 
+    /**
+     * DK II clears the fight target when the creature goes from its fight
+     * states to any other state, so it doesn't go back to that enemy after,
+     * say, a sleep (0x476D30, 0x47A980)
+     */
+    @Test
+    void aTargetIsForgottenOnceTheCreatureStopsFighting() {
+        EntityId target = createCreature((short) 3, 14, 23);
+        EntityId attacker = createCreature((short) 1, 13, 22);
+        entityData.setComponent(attacker, new AttackTarget(target));
+        CreatureController controller = createController(attacker, true);
+
+        controller.getStateMachine().changeState(CreatureState.FIGHT);
+        controller.getStateMachine().changeState(CreatureState.MELEE_ATTACK);
+        controller.getStateMachine().changeState(CreatureState.FIGHT);
+        assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+
+        controller.getStateMachine().changeState(CreatureState.SLEEPING);
+        assertNull(entityData.getComponent(attacker, AttackTarget.class));
+    }
+
     private EntityId createCreature(short owner, float x, float y) {
         EntityId entity = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
@@ -84,16 +106,18 @@ class CreatureAttackTargetTest {
     private CreatureController createController(EntityId entity, boolean pathExists) {
         Creature creature = ShotFixtures.creature((short) 14, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         INavigationService navigationService = stub(INavigationService.class,
-                (name, args) -> "findPath".equals(name) && pathExists ? new DefaultGraphPath<>() : null);
+                (name, args) -> "isReachable".equals(name) ? pathExists : null);
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
             case "isValidEntity" -> true;
             case "createController" -> stub(ICreatureController.class, (method, params) -> null);
             default -> null;
         });
+        ILevelInfo levelInfo = stub(ILevelInfo.class,
+                (name, args) -> "getPlayer".equals(name) ? new Keeper(false, (Short) args[0]) : null);
         return new CreatureController(entity, entityData, creature, navigationService, null, () -> 0, Map.of(),
                 creaturesController, stub(IEntityPositionLookup.class,
                         (name, args) -> "getSensedEntities".equals(name) ? Set.of() : null),
-                null, null, null, null, null);
+                null, levelInfo, null, null, null);
     }
 
     @FunctionalInterface

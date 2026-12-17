@@ -27,9 +27,12 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 public final class CombatRules {
 
     /**
-     * How many creatures can attack the same creature at once in melee
+     * How many creatures can attack the same creature at once in melee, and
+     * how many with spells. DK II keeps a list of 8 of each (creature +0x514
+     * and +0x504, filled in 0x45A9A0)
      */
     public static final int MAX_MELEE_ATTACKERS = 8;
+    public static final int MAX_RANGED_ATTACKERS = 8;
 
     /**
      * The original measures angles in 2048 steps per full circle
@@ -37,6 +40,13 @@ public final class CombatRules {
     private static final int HALF_CIRCLE_STEPS = 1024;
     private static final int STEPS_PER_BONUS_PERCENT = 20;
     private static final int MIN_REAR_ATTACK_BONUS_PERCENT = 16;
+
+    /**
+     * Closer than this, in tiles, a creature that is not a support fighter
+     * stops casting and fights in melee (0x45CB00 compares the squared
+     * distance to 0x1000, one tile in the original's fixed point)
+     */
+    private static final float MELEE_SWITCH_DISTANCE = 1f;
 
     private CombatRules() {
         // Nope
@@ -73,6 +83,24 @@ public final class CombatRules {
         }
 
         return damage + damage * bonusPercent / 100;
+    }
+
+    /**
+     * Does the creature fight in melee instead of casting an attack spell. It
+     * does when no attack spell is usable, and when the target is closer than
+     * a tile, except for the support fight style, which keeps casting up close
+     * (0x45CB00).
+     *
+     * @param hasUsableAttackSpell is there an attack spell ready and in range
+     * @param spellOnlyOnCreaturesButTargetIsNot the spell only works on creatures and the target is not one (a door
+     * or an object), which also means melee (0x45CB00)
+     * @param distanceTiles the distance to the target on the ground plane
+     * @param style the creature's fight style
+     * @return true if the creature should use its melee attack
+     */
+    public static boolean shouldMelee(boolean hasUsableAttackSpell, boolean spellOnlyOnCreaturesButTargetIsNot, float distanceTiles, Creature.FightStyle style) {
+        return !hasUsableAttackSpell || spellOnlyOnCreaturesButTargetIsNot
+                || distanceTiles < MELEE_SWITCH_DISTANCE && style != Creature.FightStyle.SUPPORT;
     }
 
     /**

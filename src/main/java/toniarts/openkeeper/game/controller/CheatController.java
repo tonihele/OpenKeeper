@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.controller.player.PlayerDoorControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
 import toniarts.openkeeper.game.controller.player.PlayerTrapControl;
+import toniarts.openkeeper.game.logic.PayDaySystem;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.game.task.creature.Gamble;
@@ -52,8 +53,10 @@ public final class CheatController implements ICheatController {
     private final IGameWorldController gameWorldController;
     private final IMapController mapController;
     private final EntityData entityData;
+    private final PayDaySystem payDaySystem;
 
-    public CheatController(IKwdFile kwdFile, IGameController gameController, EntityData entityData) {
+    public CheatController(IKwdFile kwdFile, IGameController gameController, EntityData entityData, PayDaySystem payDaySystem) {
+        this.payDaySystem = payDaySystem;
         this.kwdFile = kwdFile;
         this.gameController = gameController;
         this.entityData = entityData;
@@ -76,6 +79,10 @@ public final class CheatController implements ICheatController {
                 gameWorldController.addGold(playerId, CHEAT_MONEY_AMOUNT);
                 break;
             }
+            case PAY_DAY: {
+                payDaySystem.payDayNow(playerId);
+                break;
+            }
             case REMOVE_FOW: {
                 mapController.disableFogOfWar(playerId);
                 break;
@@ -92,14 +99,20 @@ public final class CheatController implements ICheatController {
                 break;
             }
             case UNLOCK_DOORS_TRAPS: {
+
+                // Not the heroes' own doors and traps, they aren't a keeper's to build and have no name in DK II
                 PlayerDoorControl playerDoorControl = gameController.getPlayerController(playerId).getDoorControl();
                 for (Door door : kwdFile.getDoors()) {
-                    playerDoorControl.setTypeAvailable(door, true);
+                    if (!door.getFlags().contains(Door.DoorFlag.IS_GOOD)) {
+                        playerDoorControl.setTypeAvailable(door, true);
+                    }
                 }
 
                 PlayerTrapControl playerTrapControl = gameController.getPlayerController(playerId).getTrapControl();
                 for (Trap trap : kwdFile.getTraps()) {
-                    playerTrapControl.setTypeAvailable(trap, true);
+                    if (!trap.getFlags().contains(Trap.TrapFlag.IS_GOOD)) {
+                        playerTrapControl.setTypeAvailable(trap, true);
+                    }
                 }
                 break;
             }

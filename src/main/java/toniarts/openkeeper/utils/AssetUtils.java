@@ -833,7 +833,7 @@ public final class AssetUtils {
                     }
                     if (material.getMaterialDef().getMaterialParam("Ambient") != null) {
                         material.setColor("Ambient", highlightColor);
-                    } else {
+                    } else if (material.getMaterialDef().getMaterialParam("Color") != null) {
                         material.setColor("Color", highlightColor);
                     }
                     if (material.getMaterialDef().getMaterialParam("UseMaterialColors") != null) {
@@ -941,8 +941,17 @@ public final class AssetUtils {
         return getCanonicalAssetKey(asset, true);
     }
 
-    /** Resolve expected animation-end probes without logging a missing-file warning. */
-    private static String getCanonicalAssetKey(String asset, boolean warnIfMissing) {
+    /**
+     * Returns case sensitive and valid asset key for loading the given asset.
+     * Assets that may be missing, like animation frames past the last one, are
+     * looked up without a warning
+     *
+     * @param asset the asset key, i.e. Textures\GUI/wrongCase.png
+     * @param warnIfMissing whether to log a warning if the asset is missing
+     * @return fully qualified and working asset key, the given key if the
+     * asset is missing
+     */
+    public static String getCanonicalAssetKey(String asset, boolean warnIfMissing) {
         return PathUtils.getCanonicalRelativePath(AssetsConverter.getAssetsFolder(), asset, warnIfMissing)
                 .replaceAll(PathUtils.QUOTED_FILE_SEPARATOR, "/");
     }
