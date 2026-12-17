@@ -107,6 +107,16 @@ public interface GameSessionServiceListener {
     public void onGetGold(int amount, short playerId);
 
     /**
+     * Player wants to give gold to another keeper
+     *
+     * @param receiverId the keeper to give the gold to
+     * @param amount the amount requested
+     * @param playerId the player who gives
+     */
+    @Asynchronous
+    public void onGiveGold(short receiverId, int amount, short playerId);
+
+    /**
      * Player wants to take down the Call to Arms banner
      *
      * @param playerId who wants it
