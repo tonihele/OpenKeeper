@@ -1033,10 +1033,30 @@ class CreatureControllerTest {
             f.data.removeComponent(f.entity, CreatureSleep.class);
             f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5), room((short) 8, (short) 3, 20, 2, 1),
                     room((short) 1, (short) 4, 30, 2, 3), room((short) 1, (short) 3, 30, 10, 3));
-            f.walkable = p -> !Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(p);
+            f.walkable = p -> !Set.of(new Point(41, 15), new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(p);
 
             // The heart itself or the Treasury, never the bridge or the other keeper's room
             assertTrue(Set.of(new Point(44, 18), new Point(31, 11)).contains(withdrawalTile(f)));
+        }
+    }
+
+    @Test
+    void withdrawsToTheHeartCornerTileNextToTheCornerOfItsMiddleItCanNotWalkOn() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5));
+            // Of the heart only the outer tiles can be walked on, not its middle 3x3, and there is rock round it
+            f.walkable = p -> p.x < 40 || Math.max(Math.abs(p.x - 43), Math.abs(p.y - 17)) == 2;
+
+            // DK II's withdraw ends on 42,16, two off the heart's reference tile 44,18, or else on the reference tile
+            // itself, the heart being the only room. Both are corners of the middle, so we stop a tile further out
+            assertTrue(Set.of(new Point(41, 15), new Point(45, 19)).contains(withdrawalTile(f)));
+            for (int i = 0; i < 20; i++) {
+                f.data.removeComponent(f.entity, Navigation.class);
+                assertTrue(f.controller.flee());
+                assertTrue(Set.of(new Point(41, 15), new Point(45, 19))
+                        .contains(f.data.getComponent(f.entity, Navigation.class).target));
+            }
         }
     }
 

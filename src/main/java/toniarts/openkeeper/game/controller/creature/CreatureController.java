@@ -2683,8 +2683,8 @@ public final class CreatureController extends EntityController implements ICreat
         ThreadLocalRandom random = ThreadLocalRandom.current();
         if (heart != null) {
             Point reference = heart.getRoomInstance().getReferenceTile();
-            Point corner = new Point(reference.x + (random.nextBoolean() ? -2 : 2), reference.y + (random.nextBoolean() ? -2 : 2));
-            if (navigationService.findPath(ourLocation, corner, this) != null) {
+            Point corner = getReachableWithdrawalTile(new Point(reference.x + (random.nextBoolean() ? -2 : 2), reference.y + (random.nextBoolean() ? -2 : 2)), heart);
+            if (corner != null) {
                 return corner;
             }
         }
@@ -2692,8 +2692,8 @@ public final class CreatureController extends EntityController implements ICreat
             return null;
         }
         for (int i = 0; i < WITHDRAW_ROOM_TRIES; i++) {
-            Point reference = rooms.get(random.nextInt(rooms.size())).getRoomInstance().getReferenceTile();
-            if (navigationService.findPath(ourLocation, reference, this) != null) {
+            Point reference = getReachableWithdrawalTile(rooms.get(random.nextInt(rooms.size())).getRoomInstance().getReferenceTile(), heart);
+            if (reference != null) {
                 return reference;
             }
         }
@@ -2708,6 +2708,36 @@ public final class CreatureController extends EntityController implements ICreat
                         .or(() -> finder.findAround(ourLocation, 1, 2))
                 : finder.findAround(ourLocation, 1, 5);
         return destination.orElse(null);
+    }
+
+    /**
+     * The tile a withdraw to a room's tile ends on. DK II's creatures stand on
+     * the corners of the middle of their Dungeon Heart, and its withdraw sends
+     * them there. Ours can't walk on the heart's middle, so a withdraw to one
+     * of those corners ends on the heart's corner tile next to it
+     *
+     * @param tile the tile DK II withdraws to
+     * @param heart our Dungeon Heart, null if we have none
+     * @return the tile to withdraw to, null if we can't walk there
+     */
+    private Point getReachableWithdrawalTile(Point tile, IRoomController heart) {
+        Point ourLocation = getCreatureCoordinates();
+        if (navigationService.findPath(ourLocation, tile, this) != null) {
+            return tile;
+        }
+        if (heart == null) {
+            return null;
+        }
+
+        // The heart's reference tile is a tile down and right of its centre
+        Point reference = heart.getRoomInstance().getReferenceTile();
+        int dx = tile.x - reference.x + 1;
+        int dy = tile.y - reference.y + 1;
+        if (Math.abs(dx) != 1 || Math.abs(dy) != 1) {
+            return null;
+        }
+        Point corner = new Point(tile.x + dx, tile.y + dy);
+        return navigationService.findPath(ourLocation, corner, this) != null ? corner : null;
     }
 
     /**
