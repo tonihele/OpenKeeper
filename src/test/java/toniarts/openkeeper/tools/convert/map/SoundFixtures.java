@@ -45,4 +45,11 @@ public final class SoundFixtures {
         return trap;
     }
 
+    public static Shot shot(Shot.ProcessType processType, String soundCategory) {
+        Shot shot = new Shot();
+        shot.setProcessType(processType);
+        shot.setSoundCategory(soundCategory);
+        return shot;
+    }
+
 }

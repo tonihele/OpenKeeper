@@ -29,6 +29,16 @@ class SightOfEvilRevealTest {
     private final SightOfEvilReveal reveal = new SightOfEvilReveal(20, 20, 7, DURATION, 40, 40);
 
     @Test
+    void closingSoundUsesItsOwnRemainingLifetimeThreshold() {
+        assertFalse(reveal.isClosingSoundDue(40), "The visual shrink begins before the native sound request");
+        assertFalse(reveal.isClosingSoundDue(43.99));
+        assertTrue(reveal.isClosingSoundDue(44));
+        assertTrue(reveal.isClosingSoundDue(63));
+        assertFalse(reveal.isClosingSoundDue(64));
+        assertFalse(new SightOfEvilReveal(20, 20, 7, 20, 40, 40).isClosingSoundDue(0));
+    }
+
+    @Test
     void nothingIsRevealedAtTheStart() {
         assertFalse(reveal.isRevealed(20, 20, 0));
     }

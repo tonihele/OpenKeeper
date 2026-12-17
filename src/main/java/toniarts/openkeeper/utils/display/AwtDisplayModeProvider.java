@@ -14,7 +14,7 @@
  * You should have received a copy of the GNU General Public License
  * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
  */
-package toniarts.openkeeper.utils;
+package toniarts.openkeeper.utils.display;
 
 import java.awt.GraphicsDevice;
 import java.awt.GraphicsEnvironment;
@@ -70,6 +70,11 @@ final class AwtDisplayModeProvider extends DefaultDisplayModeProvider {
         GraphicsDevice device = getGraphicsDevice();
 
         return device.isFullScreenSupported();
+    }
+
+    @Override
+    public boolean isBorderlessFullScreenSupported() {
+        return false;
     }
 
 }
