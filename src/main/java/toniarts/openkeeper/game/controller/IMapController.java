@@ -12,6 +12,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
@@ -284,5 +285,13 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
      * @param points coordinate(s) to add
      */
     public void addRoomCoordinate(EntityId roomInstance, Collection<Point> points);
+
+    /**
+     * Sets the lookup used to find the entities on a tile. It needs the map, so
+     * it can only be given after the construction.
+     *
+     * @param entityPositionLookup the entities by tile
+     */
+    public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup);
 
 }

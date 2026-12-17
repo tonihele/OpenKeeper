@@ -56,9 +56,11 @@ public final class ThingSounds {
     public static final int CREATURE_DIE = 0xDA;
     public static final int CREATURE_LAND = 0xF6;
     public static final int CREATURE_DIG_BLOCKED = 0x335;
+    public static final int CREATURE_GAS_REACTION = 0x336;
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;
+    public static final int CREATURE_HORNY_ARRIVAL = 0xFB; // the Horned Reaper, on its own category
     public static final int CREATURE_DRINK = 0xE1;
     public static final int CREATURE_SACRIFICE = 0xE2;
     public static final int CREATURE_FALL = 0xE6;
@@ -70,6 +72,8 @@ public final class ThingSounds {
     public static final int CREATURE_ON_FIRE = 0x340;
     public static final int CREATURE_TORTURE_FIRE = 0x31B; // upside down over the coals, on a wheel on the wall
     public static final int CREATURE_TORTURE_WATER = 0x31C; // upside down over the water, on a wheel on the wall
+    public static final int CREATURE_ARM_TRAP = 0x328;
+    public static final int CREATURE_BUILD_DOOR = 0x327;
 
     // Hand
     public static final int TAG = 0xEC;
@@ -228,8 +232,6 @@ public final class ThingSounds {
                 CREATURE_EAT;
             case PRAYING ->
                 CREATURE_PRAY;
-            case ENTRANCE ->
-                CREATURE_ENTRANCE;
             case RESEARCHING ->
                 CREATURE_RESEARCH;
             case MANUFACTURING ->
