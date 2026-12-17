@@ -93,7 +93,7 @@ class MiningSoundTest {
             root.removeControl(control);
         }
         Creature creature = SoundFixtures.animatedCreature(CATEGORY, Creature.AnimationType.MELEE_ATTACK, work);
-        control = new CreatureViewControl(id, data, creature, Creature.AnimationType.DIG, assets, null);
+        control = new CreatureViewControl(id, data, creature, Creature.AnimationType.DIG, null, assets, null);
         control.setTerrainLookup(location -> {
             assertNotNull(location);
             terrainReads++;
