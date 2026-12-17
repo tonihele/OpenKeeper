@@ -72,9 +72,16 @@ public final class RepairWallTileTask extends DigTileTask {
         }
     }
 
+    /**
+     * DK II offers a wall below half of its maximum health as a reinforce job
+     * (0x453E90) and a less damaged one as a repair job (0x453E30).
+     *
+     * @return the reinforce type below half health, else the repair type
+     */
     @Override
     public TaskType getTaskType() {
-        return TaskType.REPAIR_WALL;
+        IMapTileInformation tile = mapController.getMapData().getTile(getTaskLocation());
+        return tile.getHealth() < (tile.getMaxHealth() >> 1) ? TaskType.CLAIM_WALL : TaskType.REPAIR_WALL;
     }
 
 }

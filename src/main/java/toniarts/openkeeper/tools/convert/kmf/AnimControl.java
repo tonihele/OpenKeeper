@@ -51,4 +51,13 @@ public final class AnimControl {
     protected void setControlPointId(int controlPointId) {
         this.controlPointId = controlPointId;
     }
+
+    /**
+     * Get what DK II uses this control point for
+     *
+     * @return the type of the control point id
+     */
+    public ControlPointType getControlPointType() {
+        return ControlPointType.of(controlPointId);
+    }
 }
