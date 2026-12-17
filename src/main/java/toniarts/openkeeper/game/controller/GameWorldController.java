@@ -439,7 +439,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (receiverId == giverId || receiver == null) {
             return 0;
         }
-        int amount = Math.max(0, Math.min(requested, players.get(giverId).getGold()));
+        int amount = Math.max(0, Math.min(requested, playerControllers.get(giverId).getGoldControl().getGold()));
         substractGold(amount, giverId);
         int goldLeft = addGold(receiverId, amount);
         Point heart = receiver.getDungeonHeartLocation();
