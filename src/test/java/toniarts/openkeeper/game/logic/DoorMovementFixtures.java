@@ -9,6 +9,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
@@ -23,6 +24,8 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
@@ -39,6 +42,9 @@ final class DoorMovementFixtures {
     float creatureWidth = .25f;
     boolean canFly, canWalkOnWater, canWalkOnLava, roomAccessible = true;
 
+    RoomInstance adjacentRoom;
+    Point adjacentTile;
+
     DoorMovementFixtures() {
         mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
                 new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
@@ -47,6 +53,7 @@ final class DoorMovementFixtures {
             case "getRoomControllerByCoordinates" -> Proxy.newProxyInstance(IRoomController.class.getClassLoader(),
                     new Class<?>[]{IRoomController.class}, (p, m, a) -> switch (m.getName()) {
                 case "isTileAccessible" -> roomAccessible;
+                case "getRoomInstance" -> args[0].equals(adjacentTile) ? adjacentRoom : new RoomInstance(RoomFixtures.room("Treasury", Room.TileConstruction.NORMAL));
                 default -> throw new AssertionError(m.getName());
             });
             case "isWater" -> map.getTile((Point) args[0]).terrainId == 2;

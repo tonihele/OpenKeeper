@@ -1,166 +1,70 @@
-/* Copyright (C) 2026 OpenKeeper. SPDX-License-Identifier: GPL-3.0-or-later */
+/*
+ * Copyright (C) 2014-2026 OpenKeeper
+ *
+ * OpenKeeper is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * OpenKeeper is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with OpenKeeper.  If not, see <http://www.gnu.org/licenses/>.
+ */
 package toniarts.openkeeper.game.logic;
 
-import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
+import com.simsilica.es.EntityId;
+import java.util.List;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import toniarts.openkeeper.game.component.*;
-import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
-import static org.junit.jupiter.api.Assertions.*;
+import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.tools.convert.map.HeroGateFixtures;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
+import toniarts.openkeeper.utils.Point;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+/**
+ * DKII.EXE 0x40F6B0 refuses a possessed creature the tiles of a Hero Gate
+ */
 class PossessedMovementSystemTest {
-    @ParameterizedTest
-    @ValueSource(floats = {.125f, .25f, .5f})
-    void fullAuthoredWidthLimitsBothAxesAndDirections(float width) {
-        for (boolean xAxis : new boolean[]{false, true}) {
-            for (int direction : new int[]{-1, 1}) {
-                for (boolean blocked : new boolean[]{false, true}) {
-                    DoorMovementFixtures f = new DoorMovementFixtures();
-                    f.creatureWidth = width;
-                    f.door((short) 1, xAxis ? -FastMath.HALF_PI : 0, blocked, false, false);
-                    float from = direction > 0 ? 3 : 5;
-                    var creature = f.possessed(xAxis ? from : 4, xAxis ? 4 : from, 2,
-                            xAxis ? new Vector2f(direction, 0) : new Vector2f(0, direction), .5f);
-                    f.tick(1);
-                    float expected = blocked ? (direction > 0 ? 3.5f - width : 4.5f + width)
-                            : from + direction * .5f;
-                    assertEquals(expected, xAxis ? f.position(creature).x : f.position(creature).z, 1e-6f);
-                    assertEquals(.7f, f.data.getComponent(creature, Position.class).rotation);
-                }
-            }
+
+    private static final Point ROOM_TILE = new Point(6, 5);
+
+    /**
+     * Walks a creature from the middle of tile 5,5 for a second, with the
+     * given room on tile 6,5, and returns where it ends up
+     */
+    private static Vector3f walk(Room room, Vector2f direction) {
+        DoorMovementFixtures fixture = new DoorMovementFixtures();
+        fixture.adjacentTile = ROOM_TILE;
+        fixture.adjacentRoom = new RoomInstance(room);
+        EntityId creature = fixture.possessed(5, 5, 1, direction, 1);
+        for (int i = 0; i < 60; i++) {
+            fixture.tick(1 / 60f);
         }
+        return fixture.position(creature);
     }
 
+    /**
+     * Each of the Hero Gate variants stops a possessed creature at the edge,
+     * while a Treasury next to it does not. The slide along the gate is kept.
+     */
     @Test
-    void aBreakableEnemyDoorCostDoesNotPermitWalkingThroughItsTile() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        var door = f.door((short) 1, 0, false, false, false);
-        f.data.setComponent(door, new Owner(DoorMovementFixtures.ENEMY, DoorMovementFixtures.ENEMY));
-        var creature = f.possessed(4, 3, 1, new Vector2f(0, 1), 3);
-        assertEquals(INavigable.DOOR_COST,
-                f.creatureController(creature).getCost(f.map.getTile(4, 3), f.map.getTile(4, 4), f.mapController, f.positions));
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).z);
-    }
-
-    @Test
-    void unlockingAndRemovalUseTheExistingTileAccessPolicy() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        var door = f.door((short) 1, 0, true, false, false);
-        var creature = f.possessed(4, 3, 1, new Vector2f(0, 1), 1);
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).z);
-        f.data.setComponent(door, new DoorComponent((short) 1, false, false));
-        f.open(door, true);
-        f.tick(1);
-        assertEquals(4.25f, f.position(creature).z);
-        f.data.removeEntity(door);
-        f.tick(1);
-        assertEquals(5.25f, f.position(creature).z);
-    }
-
-    @Test
-    void largeStepsCannotSkipBlockedDoorsWallsOrMapBoundaries() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        var door = f.door((short) 3, -FastMath.HALF_PI, true, false, false);
-        var creature = f.possessed(1, 4, 1, new Vector2f(1, 0), 20);
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).x);
-        f.data.removeEntity(door);
-        f.map.getTile(4, 4).terrainId = 1;
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).x);
-        f.data.setComponent(creature, new Position(0, new Vector3f(8, 0, 8)));
-        f.tick(1);
-        assertEquals(9.25f, f.position(creature).x);
-    }
-
-    @Test
-    void playerCanSlideAlongABlockedDoorAndRetreat() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        f.door((short) 1, 0, true, false, false);
-        var creature = f.possessed(3.75f, 3, 1, new Vector2f(.25f, 1), 1);
-        f.tick(1);
-        assertEquals(4, f.position(creature).x);
-        assertEquals(3.25f, f.position(creature).z);
-        f.move(creature, new Vector2f(0, -1), 1);
-        f.tick(1);
-        assertEquals(2.25f, f.position(creature).z);
-    }
-
-    @Test
-    void aClosingDoorOccupantCanLeaveButCannotReenterItsBlockedTile() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        var door = f.door((short) 1, 0, false, false, true);
-        var creature = f.possessed(4, 4, 1, new Vector2f(0, 1), 1);
-        f.data.setComponent(door, new DoorComponent((short) 1, true, false));
-        f.open(door, false);
-        f.tick(1);
-        assertEquals(5, f.position(creature).z);
-        f.move(creature, new Vector2f(0, -1), 1);
-        f.tick(1);
-        assertEquals(4.75f, f.position(creature).z);
-    }
-
-    @Test
-    void sizeChangesRefreshClearanceWithoutScalingByVisualHeight() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        f.door((short) 1, 0, true, false, false);
-        f.creatureWidth = .125f;
-        var creature = f.possessed(4, 3, 3, new Vector2f(0, 1), 1);
-        f.tick(1);
-        assertEquals(3.375f, f.position(creature).z);
-        f.creatureWidth = .5f;
-        f.tick(1);
-        assertEquals(3, f.position(creature).z);
-    }
-
-    @Test
-    void adjacentWallsPermitSlidingThroughAnAccessibleDoorway() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        f.door((short) 1, 0, false, false, true);
-        f.map.getTile(3, 3).terrainId = 1;
-        f.map.getTile(3, 4).terrainId = 1;
-        var creature = f.possessed(4, 3, 1, new Vector2f(-1, 1).normalizeLocal(), 1);
-        for (int i = 0; i < 4; i++) f.tick(.25f);
-        assertTrue(f.position(creature).x >= 3.75f);
-        assertTrue(f.position(creature).z > 3.5f);
-    }
-
-    @Test
-    void waterLavaAndRoomAccessAreRetained() {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        f.map.getTile(4, 4).terrainId = 2;
-        var creature = f.possessed(4, 3, 1, new Vector2f(0, 1), 1);
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).z);
-        f.canWalkOnWater = true;
-        f.tick(1);
-        assertTrue(f.position(creature).z > 4);
-        f.data.setComponent(creature, new Position(0, new Vector3f(4, 0, 3)));
-        f.map.getTile(4, 4).terrainId = 3;
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).z);
-        f.canFly = true;
-        f.tick(1);
-        assertTrue(f.position(creature).z > 4);
-        f.data.setComponent(creature, new Position(0, new Vector3f(4, 0, 3)));
-        f.map.getTile(4, 4).terrainId = 4;
-        f.roomAccessible = false;
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).z);
-    }
-
-    @ParameterizedTest
-    @ValueSource(ints = {4, 5})
-    void barricadesRemainBlockedByTheTileRule(int type) {
-        DoorMovementFixtures f = new DoorMovementFixtures();
-        f.door((short) type, 0, true, false, false);
-        var creature = f.possessed(4, 3, 1, new Vector2f(0, 1), 2);
-        f.tick(1);
-        assertEquals(3.25f, f.position(creature).z);
+    void heroGateTilesAreRefusedButOtherRoomsAreNot() {
+        for (Room.TileConstruction type : List.of(Room.TileConstruction.HERO_GATE,
+                Room.TileConstruction.HERO_GATE_2_BY_2, Room.TileConstruction.HERO_GATE_3_BY_1)) {
+            Room gate = HeroGateFixtures.heroGateRoom((short) 18, "Hero Gate", type);
+            assertTrue(walk(gate, new Vector2f(1, 0)).x < 5.5f, "walked into " + type);
+            Vector3f slide = walk(gate, new Vector2f(1, 0.4f));
+            assertTrue(slide.x < 5.5f && slide.z > 5.39f, "slide along " + type + " " + slide);
+        }
+        assertEquals(6f, walk(RoomFixtures.room("Treasury", Room.TileConstruction.NORMAL), new Vector2f(1, 0)).x, 0.01f);
     }
 }

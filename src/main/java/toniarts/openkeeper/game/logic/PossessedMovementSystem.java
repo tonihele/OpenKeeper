@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.game.navigation.pathfinding.MapIndexedGraph;
@@ -101,7 +102,8 @@ public final class PossessedMovementSystem implements IGameLogicUpdatable {
             IMapTileInformation ahead = mapController.getMapData().getTile(aheadPoint);
             float face = (isX ? tile.x : tile.y) * WorldUtils.TILE_WIDTH
                     + direction * WorldUtils.TILE_WIDTH / 2f;
-            if (ahead == null || MapIndexedGraph.getMovementCost(navigable, from, ahead, mapController, entityPositionLookup) == null) {
+            if (ahead == null || MapIndexedGraph.getMovementCost(navigable, from, ahead, mapController, entityPositionLookup) == null
+                    || isHeroGate(aheadPoint)) {
                 float limit = face - direction * width;
                 // Only the approached face is clamped. Moving away retains
                 // direct player control, including escape from a closing tile.
@@ -114,6 +116,23 @@ public final class PossessedMovementSystem implements IGameLogicUpdatable {
             tile = aheadPoint;
         }
         return toValue;
+    }
+
+    /**
+     * A possessed creature may not step onto a Hero Gate, whoever owns it
+     * (DKII.EXE 0x40F6B0). Path finding allows it, heroes walk out of the gates.
+     * The Portal centre and the Temple pool are already refused by their room
+     * controllers.
+     */
+    private boolean isHeroGate(Point tile) {
+        IRoomController room = mapController.getRoomControllerByCoordinates(tile);
+        if (room == null) {
+            return false;
+        }
+        return switch (room.getRoomInstance().getRoom().getTileConstruction()) {
+            case HERO_GATE, HERO_GATE_2_BY_2, HERO_GATE_3_BY_1 -> true;
+            default -> false;
+        };
     }
 
     @Override
