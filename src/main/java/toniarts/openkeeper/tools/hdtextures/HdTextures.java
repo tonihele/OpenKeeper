@@ -52,6 +52,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
@@ -108,6 +109,8 @@ public class HdTextures {
     /** How much bigger the HD textures are */
     public static final int SCALE = 4;
     private static final int PAD = 16;
+    /** The most threads the prepare and write steps use */
+    private static final int THREADS = 4;
     /** The record of the textures this tool wrote, kept next to them */
     public static final String MANIFEST_NAME = ".hd-textures.properties";
     private static final String PYTHON_MANIFEST_NAME = ".hd-textures.json";
@@ -359,8 +362,8 @@ public class HdTextures {
             long prepareStart = System.nanoTime();
             System.out.println("Preparing");
 
-            // The textures are independent, so these loops use all the cores
-            IntStream.range(0, todo.size()).parallel().forEach(i -> {
+            // The textures are independent, so these loops run on a few threads
+            forEachTexture(todo.size(), i -> {
                 if (weights.get(todo.get(i)) > 0) {
                     try {
                         Planes[] padded = prepare(read(source.resolve(todo.get(i))));
@@ -388,7 +391,7 @@ public class HdTextures {
             long writeStart = System.nanoTime();
             System.out.println("Writing");
             AtomicInteger written = new AtomicInteger(upscaled);
-            IntStream.range(0, todo.size()).parallel().forEach(i -> {
+            forEachTexture(todo.size(), i -> {
                 progress.accept(written.getAndIncrement(), total);
                 String rel = todo.get(i);
                 double weight = weights.get(rel);
@@ -436,6 +439,22 @@ public class HdTextures {
                 + seconds(started) + " s, written to " + dest);
         if (!failed.isEmpty()) {
             throw new IllegalStateException(failed.size() + " failed:\n  " + String.join("\n  ", failed));
+        }
+    }
+
+    /**
+     * Runs the action for each texture index on at most {@link #THREADS} threads. The tool runs
+     * inside the game, so this leaves the other cores free.
+     *
+     * @param count the number of textures
+     * @param action what to do with one texture index
+     */
+    private static void forEachTexture(int count, IntConsumer action) {
+        ForkJoinPool pool = new ForkJoinPool(Math.min(THREADS, Runtime.getRuntime().availableProcessors()));
+        try {
+            pool.submit(() -> IntStream.range(0, count).parallel().forEach(action)).join();
+        } finally {
+            pool.shutdown();
         }
     }
 
