@@ -216,7 +216,7 @@ class GoldGiftTest {
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
                 levelInfo, entityData, settings,
                 Map.of(GIVER_ID, playerController(keepers.get(GIVER_ID)), RECEIVER_ID, playerController(keepers.get(RECEIVER_ID))),
-                null, proxy(GameEventService.class, (name, args) -> null));
+                null, proxy(GameEventService.class, (name, args) -> null), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }

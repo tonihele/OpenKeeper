@@ -175,7 +175,7 @@ class AlterTerrainActionTest {
                         new PlayerGoldControl(keeper);
                     default ->
                         null;
-                })), null, events);
+                })), null, events, null);
         worldHolder[0] = world;
         world.setEntityPositionLookup(lookup);
         return world;

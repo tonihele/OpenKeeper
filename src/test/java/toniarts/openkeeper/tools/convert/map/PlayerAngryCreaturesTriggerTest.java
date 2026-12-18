@@ -224,7 +224,7 @@ class PlayerAngryCreaturesTriggerTest {
                         return Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                                 new Class<?>[]{IPlayerController.class}, (p2, m2, a2) -> record);
                     });
-            creatures = new CreaturesController(kwd, data, Map.of(), null, game, null, level);
+            creatures = new CreaturesController(kwd, data, Map.of(), null, game, null, level, null);
         }
 
         EntityId creature(short type, short owner, boolean angry) {
