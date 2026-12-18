@@ -18,8 +18,14 @@ package toniarts.openkeeper.game.trigger.creature;
 
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.event.EventBus;
+import com.simsilica.event.EventListener;
 import java.util.HashMap;
 import java.util.Map;
+import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -31,6 +37,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerLogicController;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
@@ -42,6 +49,8 @@ import toniarts.openkeeper.tools.convert.map.Thing;
  */
 public final class CreatureTriggerLogicController extends AbstractThingTriggerLogicController<ICreatureController> {
 
+    private final EventListener<CreatureAnger> angerListener = (type, event) -> onAngerIncreased(event);
+    private final IKwdFile levelData;
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
 
@@ -51,19 +60,38 @@ public final class CreatureTriggerLogicController extends AbstractThingTriggerLo
                 creaturesController, playerService),
                 entityData.getEntities(CreatureComponent.class, Trigger.class),
                 creaturesController);
+        this.levelData = levelInfo.getLevelData();
         this.entityData = entityData;
         this.creaturesController = creaturesController;
+        EventBus.addListener(ServerEvents.CREATURE_ANGER_INCREASED, angerListener);
     }
 
-    /** Runs the event now, independently of the ordinary trigger traversal. */
-    public void onAngry(EntityId entityId) {
+    @Override
+    public void stop() {
+        EventBus.removeListener(ServerEvents.CREATURE_ANGER_INCREASED, angerListener);
+        super.stop();
+    }
+
+    private void onAngerIncreased(CreatureAnger event) {
+        if (event.data() != entityData) {
+            return;
+        }
+        EntityId entityId = event.entityId();
         Trigger binding = entityData.getComponent(entityId, Trigger.class);
-        if (binding == null || entityData.getComponent(entityId, CreatureComponent.class) == null) {
+        CreatureComponent component = entityData.getComponent(entityId, CreatureComponent.class);
+        if (binding == null || component == null) {
             return;
         }
         CreatureTriggerControl control = (CreatureTriggerControl) getTriggerControl(binding.triggerId);
         if (control != null) {
-            control.onAngry(creaturesController.createController(entityId));
+            Creature creature = levelData.getCreature(component.creatureId);
+            if (creature == null || CreatureMoodSystem.isEmotionless(creature)) {
+                return;
+            }
+            int threshold = CreatureMood.toRuntimeThreshold(creature.getAttributes().getUnhappyThreshold());
+            if (event.previous().getState(threshold) != 2 && event.updated().getState(threshold) == 2) {
+                control.onAngry(creaturesController.createController(entityId));
+            }
         }
     }
 
@@ -73,26 +101,26 @@ public final class CreatureTriggerLogicController extends AbstractThingTriggerLo
         for (Thing.GoodCreature creature : kwdFile.getThings(Thing.GoodCreature.class)) {
             if (creature.getTriggerId() != 0) {
                 creatureTriggers.put(creature.getTriggerId(), new CreatureTriggerControl(gameController, levelInfo, gameTimer, mapController,
-                        creaturesController, creature.getTriggerId(), Player.GOOD_PLAYER_ID, playerService));
+                        creaturesController, creature.getTriggerId(), Player.GOOD_PLAYER_ID, playerService, false));
             }
         }
         for (Thing.KeeperCreature creature : kwdFile.getThings(Thing.KeeperCreature.class)) {
             if (creature.getTriggerId() != 0) {
                 creatureTriggers.put(creature.getTriggerId(), new CreatureTriggerControl(gameController, levelInfo, gameTimer, mapController,
-                        creaturesController, creature.getTriggerId(), creature.getPlayerId(), playerService));
+                        creaturesController, creature.getTriggerId(), creature.getPlayerId(), playerService, false));
             }
         }
         for (Thing.NeutralCreature creature : kwdFile.getThings(Thing.NeutralCreature.class)) {
             if (creature.getTriggerId() != 0) {
                 creatureTriggers.put(creature.getTriggerId(), new CreatureTriggerControl(gameController, levelInfo, gameTimer, mapController,
-                        creaturesController, creature.getTriggerId(), Player.NEUTRAL_PLAYER_ID, playerService));
+                        creaturesController, creature.getTriggerId(), Player.NEUTRAL_PLAYER_ID, playerService, false));
             }
         }
         for (Thing.HeroParty heroParty : kwdFile.getThings(Thing.HeroParty.class)) {
             for (Thing.GoodCreature creature : heroParty.getHeroPartyMembers()) {
                 if (creature.getTriggerId() != 0) {
                     creatureTriggers.put(creature.getTriggerId(), new CreatureTriggerControl(gameController, levelInfo, gameTimer, mapController,
-                            creaturesController, creature.getTriggerId(), Player.GOOD_PLAYER_ID, playerService));
+                            creaturesController, creature.getTriggerId(), Player.GOOD_PLAYER_ID, playerService, true));
                 }
             }
         }
