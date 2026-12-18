@@ -154,10 +154,12 @@ public final class DestroyRoomTile extends AbstractTileTask {
         Room room = mapController.getRoomControllerByCoordinates(getTaskLocation()).getRoom();
         RoomAttackMessages messages = isHero() ? gameWorldController.getRoomAttackMessages() : null;
         tile.setHealth(Math.max(0, tile.getHealth() - getBlowDamage()));
+
+        // DK II tells the keeper as the hero starts on the tile (0x466080), so also when one blow takes it
+        if (blows == 1 && messages != null) {
+            messages.roomTileAttacked(ownerId, room, getTaskLocation());
+        }
         if (tile.getHealth() > 0) {
-            if (messages != null) {
-                messages.roomTileAttacked(ownerId, room, getTaskLocation());
-            }
             return;
         }
 
