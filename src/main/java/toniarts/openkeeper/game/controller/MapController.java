@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.KeeperAttacked;
+import toniarts.openkeeper.game.event.RoomTaken;
 import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
@@ -869,6 +870,13 @@ public final class MapController extends Container implements IMapController {
         if (playerId != owner && playerId != 0 && playerId != Player.NEUTRAL_PLAYER_ID) {
             gameEventService.emitToPlayer(GameEventType.ROOM_CAPTURED, ThingFlag.ROOM,
                     room.getRoom().getRoomId(), playerId);
+
+            // A room taken from another keeper is message 0x20 to the new owner and 0x23 to the old one, which the
+            // computer players read from the same list (DKII.EXE 0x4E5650)
+            if (owner != Player.NEUTRAL_PLAYER_ID) {
+                EventBus.publish(ServerEvents.ROOM_TAKEN, new RoomTaken(playerId, room.getRoom().getRoomId()));
+                EventBus.publish(ServerEvents.ROOM_LOST, new RoomTaken(owner, room.getRoom().getRoomId()));
+            }
         }
     }
 
