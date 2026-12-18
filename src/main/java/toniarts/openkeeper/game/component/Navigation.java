@@ -32,12 +32,6 @@ public final class Navigation implements EntityComponent {
     public Point faceTarget;
     public List<Vector2> navigationPath;
 
-    /**
-     * Chasing an attack target. DK II's chase path slows down for a crowd at
-     * its end too (0x471D10).
-     */
-    public boolean pursuingAttackTarget;
-
     /** Allow contact to yield near the final waypoint (native request flags 0x20/0x40). */
     public boolean endInObstacle;
 
@@ -46,14 +40,9 @@ public final class Navigation implements EntityComponent {
     }
 
     public Navigation(Point target, Point faceTarget, List<Vector2> navigationPath) {
-        this(target, faceTarget, navigationPath, false);
-    }
-
-    public Navigation(Point target, Point faceTarget, List<Vector2> navigationPath, boolean pursuingAttackTarget) {
         this.target = target;
         this.faceTarget = faceTarget;
         this.navigationPath = navigationPath;
-        this.pursuingAttackTarget = pursuingAttackTarget;
     }
 
 }

@@ -219,7 +219,7 @@ class FurnitureCollisionTest {
         var mover  =  mover(0, 0);
         var behavior  =  EntitySteeringFactory.navigateToPoint(List.of(new Vector2(), new Vector2(0, 10),
                 new Vector2(1, 10), new Vector2(1, 0)), null, mover,
-                new toniarts.openkeeper.utils.Point(1, 0), waypoint -> 0, false, false);
+                new toniarts.openkeeper.utils.Point(1, 0), waypoint -> 0, false);
         behavior.setUpdateInterval(.25f);
         behavior.calculateSteering(steering());
         mover.getPosition().set(1, 2);

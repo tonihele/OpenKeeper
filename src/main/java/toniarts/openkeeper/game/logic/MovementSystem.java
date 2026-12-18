@@ -451,8 +451,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steerableEntity.setMaxAngularSpeed(creature.getTurnSpeed());
         }
         EntitySteeringBehavior steeringBehavior = EntitySteeringFactory.navigateToPoint(navigation.navigationPath, navigation.faceTarget, steerableEntity, navigation.target,
-                this::getCrowd, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER),
-                navigation.pursuingAttackTarget);
+                this::getCrowd, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
         if (steeringBehavior == null) {
 
             // The fug, can't navigate, are we there already??

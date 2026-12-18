@@ -119,7 +119,7 @@ class PathFollowingTest {
     void headsStraightForTheWaypointFromWhereverItIs() {
         SteerableEntity knight = new SteerableEntity(entityData.createEntity(), 0.5f, KNIGHT_RADIUS, 3, 2.6f, 0);
         FollowWaypoints followWaypoints = new FollowWaypoints(knight,
-                List.of(new Vector2(1, 2), new Vector2(6, 2), new Vector2(6, 6)), waypoint -> 0, false, false);
+                List.of(new Vector2(1, 2), new Vector2(6, 2), new Vector2(6, 6)), waypoint -> 0, false);
         followWaypoints.setUpdateInterval(1 / 4f);
 
         Vector2 steering = followWaypoints.calculateSteering(new SteeringAcceleration<>(new Vector2())).linear;
@@ -135,7 +135,7 @@ class PathFollowingTest {
         SteerableEntity knight = new SteerableEntity(entityData.createEntity(), 0.5f, KNIGHT_RADIUS, 3, 2, 0);
         knight.setMaxAngularSpeed((float) Math.PI * 4 / 3);
         knight.getLinearVelocity().set(0, 0.5f);
-        FollowWaypoints followWaypoints = new FollowWaypoints(knight, List.of(new Vector2(3, 2), new Vector2(6, 2)), waypoint -> 0, false, false);
+        FollowWaypoints followWaypoints = new FollowWaypoints(knight, List.of(new Vector2(3, 2), new Vector2(6, 2)), waypoint -> 0, false);
         followWaypoints.setUpdateInterval(1 / 4f);
 
         Vector2 steering = followWaypoints.calculateSteering(new SteeringAcceleration<>(new Vector2())).linear;
@@ -156,21 +156,22 @@ class PathFollowingTest {
         List<Vector2> waypoints = List.of(new Vector2(1, 2), new Vector2(2, 2), new Vector2(2, 6));
 
         // Wants (1.02 - crowd) of the way to the waypoint in a tick (0x4D3C40, 0x4D15E0)
-        assertEquals(1.02f / 0.02f, steering(waypoints, 0, false).len() / steering(waypoints, 1.5f, false).len(), 0.5f);
+        assertEquals(1.02f / 0.02f, steering(waypoints, 0).len() / steering(waypoints, 1.5f).len(), 0.5f);
     }
 
     @Test
-    void aChaseSlowsDownForACrowdAtItsEndToo() {
+    void arrivesAtItsEndWhateverTheCrowdThere() {
         List<Vector2> waypoints = List.of(new Vector2(1, 2), new Vector2(3, 2));
 
-        assertEquals(steering(waypoints, 0, false), steering(waypoints, 1, false), "A walk arrives at its end");
-        assertTrue(steering(waypoints, 1, true).len() < steering(waypoints, 0, true).len() / 10, "DK II's path flag 2 (0x471D10)");
+        // Wants half the way in a tick, its speed at most, and gets 0.35 of that in the first tick (0x4D3C40)
+        assertEquals(0.5f / 4 * 0.35f * 4 * 4, steering(waypoints, 0).len(), 0.01f);
+        assertEquals(steering(waypoints, 0), steering(waypoints, 1));
     }
 
     @Test
     void walksThroughObstaclesWhenHeldUpInFiveOfFifteenTicks() {
         SteerableEntity knight = new SteerableEntity(entityData.createEntity(), 0.5f, KNIGHT_RADIUS, 1, 2, 0);
-        FollowWaypoints followWaypoints = new FollowWaypoints(knight, List.of(new Vector2(1, 2), new Vector2(9, 2)), waypoint -> 0, false, false);
+        FollowWaypoints followWaypoints = new FollowWaypoints(knight, List.of(new Vector2(1, 2), new Vector2(9, 2)), waypoint -> 0, false);
         followWaypoints.setUpdateInterval(1 / 4f);
         followWaypoints.calculateSteering(new SteeringAcceleration<>(new Vector2()));
 
@@ -193,9 +194,9 @@ class PathFollowingTest {
         assertFalse(followWaypoints.isThroughObstacles());
     }
 
-    private Vector2 steering(List<Vector2> waypoints, float crowd, boolean chase) {
+    private Vector2 steering(List<Vector2> waypoints, float crowd) {
         SteerableEntity knight = new SteerableEntity(entityData.createEntity(), 0.5f, KNIGHT_RADIUS, 1, 2, 0);
-        FollowWaypoints followWaypoints = new FollowWaypoints(knight, waypoints, waypoint -> crowd, false, chase);
+        FollowWaypoints followWaypoints = new FollowWaypoints(knight, waypoints, waypoint -> crowd, false);
         followWaypoints.setUpdateInterval(1 / 4f);
         return new Vector2(followWaypoints.calculateSteering(new SteeringAcceleration<>(new Vector2())).linear);
     }

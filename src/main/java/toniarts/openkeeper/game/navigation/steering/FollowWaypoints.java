@@ -38,8 +38,9 @@ import java.util.function.ToDoubleFunction;
  * A creature slows down for a crowd round its next waypoint: the share of the
  * way it wants to cover in a tick drops by the sum of the radii of the
  * creatures there, up to 1 (0x4D15E0). Most creatures nearly stop for a crowd
- * of 1, workers don't. A chase does it at the last waypoint too, where a walk
- * otherwise arrives (DK II's path flag 2, 0x471D10).
+ * of 1, workers don't. At the last waypoint a walk arrives, a chase too: the
+ * flag 2 of a chase's path is an access rule of the path search, not a way to
+ * walk (0x471D10, 0x4D0F60, 0x4C8BD0).
  * <br>
  * Each tick the creature first turns to its waypoint, by its turn speed at
  * most (0x4B2AE0). Until it faces the waypoint it doesn't head for it, it
@@ -89,7 +90,6 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
     private final List<Vector2> waypoints;
     private final ToDoubleFunction<Vector2> crowd;
     private final boolean worker;
-    private final boolean chase;
     private float tick;
     private int waypoint;
     private boolean finished;
@@ -105,17 +105,14 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
      * @param waypoints the waypoints, the first one is where the walk started
      * @param crowd the sum of the radii of the creatures round a waypoint
      * @param worker whether the creature is a worker
-     * @param chase whether the creature chases an attack target
      */
-    public FollowWaypoints(ISteerableEntity owner, List<Vector2> waypoints, ToDoubleFunction<Vector2> crowd, boolean worker,
-            boolean chase) {
+    public FollowWaypoints(ISteerableEntity owner, List<Vector2> waypoints, ToDoubleFunction<Vector2> crowd, boolean worker) {
         super(owner);
 
         this.walker = owner;
         this.waypoints = waypoints;
         this.crowd = crowd;
         this.worker = worker;
-        this.chase = chase;
 
         // Rebuilt half way, the creature is already past the waypoints it is nearer to the next one than they are
         Vector2 position = owner.getPosition();
@@ -162,7 +159,7 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
             desired.setZero();
         } else if (worker) {
             desired.scl(WORKER_SEEK_SHARE - (float) Math.min(crowd.applyAsDouble(target), 1));
-        } else if (waypoint < last || chase) {
+        } else if (waypoint < last) {
             desired.scl(SEEK_SHARE - (float) Math.min(crowd.applyAsDouble(target), 1));
         } else {
             desired.scl(Math.min(owner.getMaxLinearSpeed() * tick, distance / ARRIVAL_TICKS) / distance);
