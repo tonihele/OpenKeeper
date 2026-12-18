@@ -26,7 +26,6 @@ import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.trigger.TriggerControl;
 import toniarts.openkeeper.game.trigger.TriggerGenericData;
-import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
 /**
@@ -75,12 +74,7 @@ public final class PartyTriggerControl extends TriggerControl {
                 return partyController.isCreated();
 
             case PARTY_MEMBERS_KILLED:
-                return compare(trigger, getDefinedCount() - countMembers(false), trigger.getUserData("value", int.class));
-
-            case PARTY_MEMBERS_CAPTURED:
-
-                // A member that is dead, or that is no more with the good, is captured
-                return compare(trigger, getDefinedCount() - countMembers(true), trigger.getUserData("value", int.class));
+                return compare(trigger, getDefinedCount() - countLivingMembers(), trigger.getUserData("value", int.class));
 
             default:
                 return super.isActive(trigger);
@@ -96,15 +90,13 @@ public final class PartyTriggerControl extends TriggerControl {
     }
 
     /**
-     * Count the members that are alive
-     *
-     * @param onlyGood count only the ones that are still on the good side
+     * Count the members that are alive.
      */
-    private int countMembers(boolean onlyGood) {
+    private int countLivingMembers() {
         int count = 0;
         if (partyController.isCreated()) {
             for (ICreatureController creature : partyController.getActualMembers()) {
-                if (!creature.isDead() && (!onlyGood || creature.getOwnerId() == Player.GOOD_PLAYER_ID)) {
+                if (!creature.isDead()) {
                     count++;
                 }
             }

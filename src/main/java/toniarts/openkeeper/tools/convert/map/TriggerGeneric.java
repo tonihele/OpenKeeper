@@ -122,7 +122,12 @@ public final class TriggerGeneric extends Trigger {
         AP_SLAB_TYPES(42), // Action point
         PARTY_CREATED(43), // Party
         PARTY_MEMBERS_KILLED(44), // Party
-        PARTY_MEMBERS_CAPTURED(45), // Party
+        /**
+         * Defined party size minus the living heroes still carrying its ID.
+         * A follower loses the ID on knockout. Imprisonment alone has no effect.
+         * Overlapping spawns can produce a negative count.
+         */
+        PARTY_MEMBERS_CAPTURED(45),
         LEVEL_PAY_DAY(46), // Event, This level's...
         PLAYER_KILLED(47), // Event, This player's...
         CREATURE_EXPERIENCE_LEVEL(49), // Attribute, This creature's...
