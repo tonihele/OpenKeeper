@@ -206,7 +206,7 @@ class CollectPayTest {
         List<Vector2> path = List.of(new Vector2(6, 3), new Vector2(position.x, position.y));
         SteeringAcceleration<Vector2> steering = new SteeringAcceleration<>(new Vector2());
         EntitySteeringFactory.navigateToPoint(path, task.getTaskLocation(), steerable, task.getTaskLocation(),
-                v -> 0.0, v -> false, false, false).calculateSteering(steering);
+                v -> 0.0, v -> false, false).calculateSteering(steering);
         return steering.angular;
     }
 

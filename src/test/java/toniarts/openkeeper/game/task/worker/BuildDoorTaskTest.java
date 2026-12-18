@@ -34,6 +34,8 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.data.ResearchableType;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
@@ -55,6 +57,7 @@ class BuildDoorTaskTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<EntityId> built = new ArrayList<>();
+    private final List<Object[]> events = new ArrayList<>();
     private final List<Task> queued = new ArrayList<>();
     private EntityId blueprint;
     private EntityId crate;
@@ -103,6 +106,11 @@ class BuildDoorTaskTest {
 
         assertEquals(List.of(blueprint), built);
         assertNull(entityData.getComponent(crate, Crate.class));
+
+        // Like DK II, the worker makes the sound
+        assertEquals(1, events.size());
+        assertEquals(GameEventType.CREATURE_BUILD_DOOR, events.get(0)[0]);
+        assertEquals(BLUEPRINT_TILE, events.get(0)[1]);
         assertTrue(assigned.isRemovable());
         assertTrue(task.isRemovable());
     }
@@ -121,6 +129,19 @@ class BuildDoorTaskTest {
         assertEquals(new Point(9, 7), task.getTaskLocation());
         assertTrue(task.isValid(imp));
         assertFalse(task.isRemovable());
+    }
+
+    @Test
+    void crateWithNoWayToTheBlueprintIsLeft() {
+        INavigationService navigation = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
+                new Class<?>[]{INavigationService.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isReachable" -> !(args[0].equals(CRATE_TILE) && args[1].equals(BLUEPRINT_TILE));
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        task = new BuildDoorTask(taskManager(), navigation, null, entityData, doorsController(), objectsController(), blueprint,
+                BLUEPRINT_TILE, crate, PLAYER);
+
+        assertFalse(task.isReachable(imp));
     }
 
     @Test
@@ -150,6 +171,7 @@ class BuildDoorTaskTest {
                 assigned = (Task) args[0];
                 yield null;
             }
+            case "fireEvent" -> events.add(args);
             case "hashCode" -> System.identityHashCode(proxy);
             case "equals" -> proxy == args[0];
             default -> throw new UnsupportedOperationException(method.getName());

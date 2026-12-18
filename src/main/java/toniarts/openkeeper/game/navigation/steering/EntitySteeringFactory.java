@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.navigation.steering;
 
 import com.badlogic.gdx.ai.steer.behaviors.ReachOrientation;
 import com.badlogic.gdx.math.Vector2;
+import com.jme3.math.FastMath;
 import toniarts.openkeeper.utils.Point;
 import java.util.List;
 import java.util.function.Predicate;
@@ -45,11 +46,10 @@ public final class EntitySteeringFactory {
      * @param crowd the sum of the radii of the creatures round a waypoint
      * @param inObstacle whether a point is inside an obstacle
      * @param worker whether the entity walks like a worker
-     * @param chase whether the entity chases an attack target
      * @return the steering, null if there is nothing to do
      */
     public static EntitySteeringBehavior navigateToPoint(List<Vector2> path, final Point faceTarget, final ISteerableEntity steerable, final Point p,
-            ToDoubleFunction<Vector2> crowd, Predicate<Vector2> inObstacle, boolean worker, boolean chase) {
+            ToDoubleFunction<Vector2> crowd, Predicate<Vector2> inObstacle, boolean worker) {
         if (path.size() > 1 || faceTarget != null) {
 
             EntitySteeringBehavior prioritySteering = new EntitySteeringBehavior(steerable);
@@ -80,7 +80,7 @@ public final class EntitySteeringFactory {
 //                prioritySteering.add(ca);
 
                 // Navigate
-                prioritySteering.add(new FollowWaypoints(steerable, path, crowd, inObstacle, worker, chase));
+                prioritySteering.add(new FollowWaypoints(steerable, path, crowd, inObstacle, worker));
             }
 
             if (faceTarget != null) {
@@ -90,7 +90,9 @@ public final class EntitySteeringFactory {
                 ReachOrientation orient = new ReachOrientation(steerable,
                         new TargetLocation(WorldUtils.pointToVector2(faceTarget),
                                 path.isEmpty() ? WorldUtils.pointToVector2(p) : path.getLast()));
-                orient.setDecelerationRadius(0.2f);
+                // The turn slows down over the whole half turn. With a tiny radius the creature turns at full speed
+                // until the last 0.2 rad, cannot brake in time and swings past the facing and back (#1538)
+                orient.setDecelerationRadius(FastMath.PI);
                 orient.setTimeToTarget(0.001f);
                 orient.setAlignTolerance(0.1f);
                 prioritySteering.add(orient);

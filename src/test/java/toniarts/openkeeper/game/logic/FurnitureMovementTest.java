@@ -79,8 +79,9 @@ class FurnitureMovementTest {
                 navigation.navigationPath = List.of(new Vector2(4.8f, 5), new Vector2(4.8f, 10),
                         new Vector2(5, 10), new Vector2(5, 5));
             }
+            // Facing the destination, so it walks at once
             data.setComponents(id, creature, new Mobile(false, false, false, 1),
-                    new Position(0, new Vector3f(4.8f, 0, 5)), navigation);
+                    new Position((float) Math.PI / 2, new Vector3f(4.8f, 0, 5)), navigation);
             IMapInformation map = (IMapInformation) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[]{IMapInformation.class}, (p, m, args) -> false);
             MovementSystem movement = new MovementSystem(data, map, level);
@@ -327,6 +328,7 @@ class FurnitureMovementTest {
                     case "getMapData" -> mapData;
                     case "isWater", "isLava" -> false;
                     case "getRoomControllerByCoordinates" -> null;
+                    case "isSolid" -> ((Point) args[0]).y < 5;
                     default -> throw new AssertionError(m.getName());
                 });
     }

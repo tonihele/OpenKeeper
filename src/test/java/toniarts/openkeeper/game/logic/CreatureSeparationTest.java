@@ -33,13 +33,16 @@ import java.util.function.IntConsumer;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SeparationPush;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -106,6 +109,45 @@ class CreatureSeparationTest {
 
         // The wall starts at 1.5, the imp is 0.9 wide
         run(40, tick -> assertTrue(position(walker).y - 0.45f > 1.45f, "Pushed into the wall at tick " + tick));
+    }
+
+    @Test
+    void aWalkerKeepsItsEdgeOffTheWallItWalksAlong() {
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = KNIGHT;
+        EntityId walker = entityData.createEntity();
+        entityData.setComponents(walker, creatureComponent, new Position(0, new Vector3f(2, 0, 2.4f)),
+                new Mobile(false, false, false, KNIGHT_SPEED),
+                new Navigation(new Point(6, 2), null, List.of(new Vector2(2, 2.4f), new Vector2(6, 2.4f))));
+
+        // The wall starts at 2.5, the line the knight follows takes its edge 0.065 into it
+        run(32, tick -> {});
+
+        assertTrue(position(walker).y + KNIGHT_WIDTH / 2 < 2.52f, "Its edge is in the wall: " + position(walker));
+    }
+
+    @Test
+    void aWalkerBrakesWhereItsWayTakesItOverACorner() {
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = KNIGHT;
+        EntityId walker = entityData.createEntity();
+        entityData.setComponents(walker, creatureComponent, new Position(0, new Vector3f(0.6f, 0, 1.62f)),
+                new Mobile(false, false, false, KNIGHT_SPEED),
+                new Navigation(new Point(2, 2), null, List.of(new Vector2(0.6f, 1.62f), new Vector2(2.4f, 1.56f))));
+
+        // The wall's corner is at 1.5, 1.5, the knight's way passes it 0.09 away, nearer than its radius
+        Vector2 before = position(walker);
+        float[] steps = new float[2];
+        boolean[] braked = new boolean[1];
+        run(12, tick -> {
+            steps[0] = steps[1];
+            steps[1] = position(walker).dst(before);
+            before.set(position(walker));
+            braked[0] |= steps[1] < steps[0] / 2;
+        });
+
+        assertTrue(braked[0], "Never lost half its speed in a tick");
+        assertTrue(position(walker).x > 1.5f && position(walker).x < 1.9f, "Not past the corner, or at its end: " + position(walker));
     }
 
     @Test
@@ -202,7 +244,7 @@ class CreatureSeparationTest {
         heart();
         EntityId walker = creature(WORKER, new Point(6, 3), new Point(6, 6));
         Navigation navigation = entityData.getComponent(walker, Navigation.class);
-        entityData.setComponent(walker, new Navigation(navigation.target, null, navigation.navigationPath, false, true));
+        entityData.setComponent(walker, new Navigation(navigation.target, null, navigation.navigationPath, true));
 
         // A walk asked with 0x20 / 0x40 isn't held off obstacles near its end and lands on it (0x4D31D0, 0x4D4760)
         run(4 * 7, tick -> {});
@@ -237,6 +279,44 @@ class CreatureSeparationTest {
             case "getRoomInstance" -> heart;
             default -> throw new UnsupportedOperationException(method.getName());
         });
+    }
+
+    @Test
+    void aCarriedCreatureDoesNotPushTheImpCarryingIt() {
+        EntityId imp = creature(IMP, new Point(5, 5), new Point(5, 4));
+        EntityId body = standing(KNIGHT, 5, 5, CreatureState.UNCONSCIOUS);
+        entityData.setComponent(body, new HauledBy(imp));
+
+        new SeparationSystem(entityData, kwdFile(), map(), positionLookup()).processTick(1 / 4f);
+
+        assertNull(entityData.getComponent(imp, SeparationPush.class));
+    }
+
+    /**
+     * DK II plans a walk again when it is held up (0x4D3C40 calls 0x4D5100).
+     * Here the walker gives its walk up for its AI to plan it again from where
+     * it stands, when its next step would take it into a wall
+     */
+    @Test
+    void aWalkerHeldUpByAWallGivesItsWalkUp() {
+        EntityId walker = creature(KNIGHT, new Point(3, 2), new Point(3, 4));
+        entityData.setComponent(walker, new Mobile(false, false, false, 2));
+        ICreatureController controller = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
+                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getOwnerId" -> (short) 3;
+            case "getCost" -> solidTiles.contains(tileLocations.get(args[1])) ? null : 1f;
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
+                new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> controller);
+        MovementSystem movementSystem = new MovementSystem(entityData, map(), kwdFile(), positionLookup(), creaturesController);
+
+        for (int tick = 0; tick < 15 && entityData.getComponent(walker, Navigation.class) != null; tick++) {
+            movementSystem.processTick(1 / 4f);
+        }
+
+        assertNull(entityData.getComponent(walker, Navigation.class), "Still walking into the wall");
+        assertEquals(new Point(3, 2), WorldUtils.vectorToPoint(position(walker)));
     }
 
     private EntityId standing(short creatureId, float x, float y, CreatureState state) {

@@ -94,6 +94,11 @@ public final class MovementSystem implements IGameLogicUpdatable {
      * How far round a waypoint DK II counts the crowd, 0.95 tiles (0x4D15E0)
      */
     private static final float CROWD_SIZE = 0xF333 / 65536f;
+
+    /**
+     * The weight of DK II's avoid_walls steering (0x4D56E0)
+     */
+    private static final float AVOID_WALLS_WEIGHT = 0x9999 / 65536f;
     
     private final SafeArrayList<EntitySteeringBehavior> steeringBehaviors = new SafeArrayList<>(EntitySteeringBehavior.class);
     private final Map<EntityId, ISteerableEntity> steerableEntitiesByEntityId = new HashMap<>();
@@ -101,8 +106,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private final Map<EntitySteeringBehavior, ISteerableEntity> steerableEntitiesBySteeringBehavior = new HashMap<>();
     private final Map<EntitySteeringBehavior, EntityId> entityIdsBySteeringBehavior = new HashMap<>();
 
-    // For tracking the changes in navigation itself, for now it might be enough to just see that if the target has been changed
-    private final Map<EntityId, Point> targetPointsByEntityId = new HashMap<>();
+    // For tracking the changes in navigation itself: the walk being followed, a new one is a new component
+    private final Map<EntityId, Navigation> navigationsByEntityId = new HashMap<>();
 
     /**
      * This is for saving in object creation
@@ -193,7 +198,9 @@ public final class MovementSystem implements IGameLogicUpdatable {
              * faster it moves, the slower it can turn (without going into a skid); it can brake much more quickly than it can
              * accelerate; and it only moves in the direction it is facing (ignoring power slides).
              */
-            if (!steeringOutput.linear.isZero()) {
+            if (!steeringOutput.linear.isZero() || pathFollowing != null && !pathFollowing.isFinished()) {
+                steeringOutput.linear.mulAdd(avoidWalls(steerableEntity.getPosition(),
+                        new Vector2(steerableEntity.getLinearVelocity()).scl(tpf), steerableEntity.getBoundingRadius()), 1 / (tpf * tpf));
                 separate(entityId, steerableEntity, pathFollowing, steeringOutput.linear, tpf);
                 if (pathFollowing != null && !pathFollowing.isThroughObstacles()) {
                     holdOffHeart(steerableEntity, steeringOutput.linear, tpf);
@@ -278,6 +285,10 @@ public final class MovementSystem implements IGameLogicUpdatable {
         if (push != null) {
             force.add(push.push.x, push.push.y);
         }
+        Creature creature = getCreature(entityId);
+        if (creature != null) {
+            force.add(avoidWalls(new Vector2(position.position.x, position.position.z), tickVelocity, CreatureSizing.getBodyRadius(creature)));
+        }
         if (heartNormal != null) {
             FurnitureContactSolver.solve(new Vector2[]{heartNormal}, 1, tickVelocity, force, FollowWaypoints.MAX_FORCE, new Vector2());
         }
@@ -291,6 +302,79 @@ public final class MovementSystem implements IGameLogicUpdatable {
         entityData.setComponent(entityId, new Position(position.rotation, position.position));
         entityData.setComponent(entityId, new StandingVelocity(new Vector2f(velocity.x, velocity.y)));
         return true;
+    }
+
+    /**
+     * DK II's avoid_walls steering (0x4D35C0). Where the creature would be
+     * after a tick at its velocity, its edge has to stay out of a solid tile
+     * next to its own on the side it moves to. Along each such axis it is
+     * pushed back by twice the overlap. When only the tile on the diagonal is
+     * solid, DK II tests its corner instead, see {@link #avoidCorner}.
+     *
+     * @param position where the creature is
+     * @param tickVelocity its velocity of a tick
+     * @param radius its radius
+     * @return the weighted change of the velocity of a tick
+     */
+    private Vector2 avoidWalls(Vector2 position, Vector2 tickVelocity, float radius) {
+        Vector2 force = new Vector2();
+        Point tile = WorldUtils.vectorToPoint(position);
+        int dx = tickVelocity.x < 0 ? -1 : 1;
+        int dy = tickVelocity.y < 0 ? -1 : 1;
+        boolean solidX = mapInformation.isSolid(new Point(tile.x + dx, tile.y));
+        boolean solidY = mapInformation.isSolid(new Point(tile.x, tile.y + dy));
+        if (!solidX && !solidY && mapInformation.isSolid(new Point(tile.x + dx, tile.y + dy))) {
+            return avoidCorner(position, tickVelocity, radius, new Vector2(tile.x + dx * 0.5f, tile.y + dy * 0.5f)).scl(AVOID_WALLS_WEIGHT);
+        }
+        float limitX = tile.x + dx * (0.5f - radius);
+        float aheadX = position.x + tickVelocity.x;
+        if (solidX && (aheadX - limitX) * dx > 0) {
+            force.x = 2 * (limitX - aheadX);
+        }
+        float limitY = tile.y + dy * (0.5f - radius);
+        float aheadY = position.y + tickVelocity.y;
+        if (solidY && (aheadY - limitY) * dy > 0) {
+            force.y = 2 * (limitY - aheadY);
+        }
+        return force.scl(AVOID_WALLS_WEIGHT);
+    }
+
+    /**
+     * The corner case of DK II's avoid_walls steering (0x4D35C0): the tiles
+     * on both sides the creature moves to are free, the tile on the diagonal
+     * is solid. DK II looks for the point on the way of this tick where the
+     * creature comes nearest the corner of that tile (0x4D20F0). It takes the
+     * square root there from the 16.16 value as a whole number, which makes
+     * it 256 times smaller, and it leaves a 4 out of the quadratic, so the
+     * test is wider than the creature's circle. On the tick the creature
+     * gets to that point it is pushed off the corner a little, and its
+     * velocity is taken out of the force, which brakes it.
+     *
+     * @param position where the creature is
+     * @param tickVelocity its velocity of a tick
+     * @param radius its radius
+     * @param corner the corner of the creature's tile at the solid tile
+     * @return the change of the velocity of a tick, before the weight
+     */
+    private static Vector2 avoidCorner(Vector2 position, Vector2 tickVelocity, float radius, Vector2 corner) {
+        Vector2 force = new Vector2();
+        float speed = tickVelocity.len();
+        if (speed == 0) {
+            return force;
+        }
+        Vector2 heading = new Vector2(tickVelocity).scl(1 / speed);
+        Vector2 fromCorner = new Vector2(position).sub(corner);
+        float along = heading.dot(fromCorner);
+        float root = 4 * along * along - fromCorner.len2() + radius * radius;
+        if (root <= 0) {
+            return force;
+        }
+        float reach = -along - (float) Math.sqrt(root) / 256;
+        if (reach <= 0 || reach > speed) {
+            return force;
+        }
+        Vector2 normal = new Vector2(heading).scl(reach).add(fromCorner).scl(1 / radius);
+        return force.set(normal).scl(2 * (reach - speed) * heading.dot(normal)).sub(tickVelocity);
     }
 
     /**
@@ -430,8 +514,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steerableEntity.setMaxAngularSpeed(creature.getTurnSpeed());
         }
         EntitySteeringBehavior steeringBehavior = EntitySteeringFactory.navigateToPoint(navigation.navigationPath, navigation.faceTarget, steerableEntity, navigation.target,
-                this::getCrowd, this::isInHeartObstacle, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER),
-                navigation.pursuingAttackTarget);
+                this::getCrowd, this::isInHeartObstacle, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
         if (steeringBehavior == null) {
 
             // The fug, can't navigate, are we there already??
@@ -448,7 +531,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         steeringBehaviors.add(~index, steeringBehavior);
         steeringOutputsBySteeringBehaviors.put(steeringBehavior, new SteeringAcceleration<>(new Vector2()));
         entityIdsBySteeringBehavior.put(steeringBehavior, entity.getId());
-        targetPointsByEntityId.put(entity.getId(), navigation.target);
+        navigationsByEntityId.put(entity.getId(), navigation);
     }
 
     private Creature getCreature(EntityId entityId) {
@@ -472,25 +555,31 @@ public final class MovementSystem implements IGameLogicUpdatable {
         }
         steeringOutputsBySteeringBehaviors.remove(steeringBehavior);
         entityIdsBySteeringBehavior.remove(steeringBehavior);
-        targetPointsByEntityId.remove(entity.getId());
+        navigationsByEntityId.remove(entity.getId());
     }
 
     private void processChangedEntities(Set<Entity> changedEntities) {
         for (Entity entity : changedEntities) {
 
-            // Dirty trick to try to see if the navigation has changed. A walk
-            // to the tile the creature only turned on needs path following too,
-            // and so does a new walk to the same tile after the last one ended:
-            // the logic tick asks for it before we see the old one removed
+            // Dirty trick to try to see if the navigation has changed. A new
+            // walk to the same tile is followed at once too: a walk to the tile
+            // the creature only turned on, or one asked for while the last walk
+            // still runs or before we see it removed. Kept until the last walk
+            // ends, it would be walked from its start, which the creature has
+            // left by then. The creature keeps its speed. A walker that only
+            // turns at the end of the walk it follows keeps it
             Navigation navigation = entity.get(Navigation.class);
+            Navigation followed = navigationsByEntityId.get(entity.getId());
             ISteerableEntity steerableEntity = steerableEntitiesByEntityId.get(entity.getId());
-            // A walk with nothing to do was dropped without any steering
-            EntitySteeringBehavior steeringBehavior = steeringBehaviorsBySteerableEntity.get(steerableEntity);
-            FollowWaypoints pathFollowing = steeringBehavior != null ? steeringBehavior.getPathFollowing() : null;
-            if (!navigation.target.equals(targetPointsByEntityId.get(entity.getId()))
-                    || navigation.navigationPath.size() > 1 && (pathFollowing == null || pathFollowing.isFinished())) {
+            if (followed == null || !navigation.target.equals(followed.target)
+                    || navigation != followed && navigation.navigationPath.size() > 1) {
+                Vector2 velocity = steerableEntity != null ? steerableEntity.getLinearVelocity() : new Vector2();
                 deleteEntity(entity);
                 addEntity(entity);
+                ISteerableEntity walker = steerableEntitiesByEntityId.get(entity.getId());
+                if (walker != null) {
+                    walker.getLinearVelocity().set(velocity);
+                }
                 continue;
             }
 
@@ -520,8 +609,18 @@ public final class MovementSystem implements IGameLogicUpdatable {
             entityData.removeComponent(id, Navigation.class);
             return false;
         }
-        return destination != null && controller.getCost(
-                map.getMapData().getTile(from), destination, map, positionLookup) != null;
+        if (destination != null && controller.getCost(map.getMapData().getTile(from), destination, map, positionLookup) != null) {
+            return true;
+        }
+
+        // DK II plans a walk again from where the creature is when it is held up (0x4D3C40 calls 0x4D5100). A walker
+        // held up by a step it can't take gives its walk up, for the AI to plan it again. Furniture never stops a
+        // step, so a walker held up by it still walks through (see FollowWaypoints)
+        EntitySteeringBehavior steering = steeringBehaviorsBySteerableEntity.get(steerableEntitiesByEntityId.get(id));
+        if (steering != null && steering.getPathFollowing() != null && steering.getPathFollowing().isThroughObstacles()) {
+            entityData.removeComponent(id, Navigation.class);
+        }
+        return false;
     }
 
     private void applySteering(EntityId entityId, ISteerableEntity steerableEntity, SteeringAcceleration<Vector2> steering, float tpf) {
@@ -554,9 +653,12 @@ public final class MovementSystem implements IGameLogicUpdatable {
                     candidate -> canMoveTo(entityId, position, candidate));
         }
 
-        // Update orientation and angular velocity
-        if (INDEPENDENT_FACING
-                || steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold())) {
+        // Update orientation and angular velocity. DK II's path following has turned a walker to its waypoint
+        // already (0x4D3C40)
+        FollowWaypoints walk = steeringBehaviorsBySteerableEntity.get(steerableEntity).getPathFollowing();
+        boolean walking = walk != null && !walk.isFinished();
+        if (!walking && (INDEPENDENT_FACING
+                || steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold()))) {
             // trim speed if have no forces
             if (steering.angular == 0 && steerableEntity.getAngularVelocity() != 0) {
                 steerableEntity.setAngularVelocity(steerableEntity.getAngularVelocity()
@@ -570,7 +672,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             if (!isZeroAngular(steerableEntity.getAngularVelocity(), steerableEntity.getZeroLinearSpeedThreshold())) {
                 steerableEntity.setOrientation(steerableEntity.getOrientation() + steerableEntity.getAngularVelocity() * tpf);
             }
-        } else {
+        } else if (!walking) {
             float newOrientation = SteeringUtils.calculateVectorToAngle(steerableEntity.getLinearVelocity());
             // DKII bounds body yaw independently of instantaneous movement
             // direction. Convert the steering convention to body yaw for the
@@ -678,7 +780,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         steeringBehaviorsBySteerableEntity.clear();
         steeringOutputsBySteeringBehaviors.clear();
         entityIdsBySteeringBehavior.clear();
-        targetPointsByEntityId.clear();
+        navigationsByEntityId.clear();
     }
 
 }
