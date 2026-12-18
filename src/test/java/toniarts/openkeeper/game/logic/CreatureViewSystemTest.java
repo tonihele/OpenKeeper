@@ -152,6 +152,19 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void heroWreckingARoomTileSwingsItsMeleeAttack() {
+        EntityId hero = entityData.createEntity();
+        entityData.setComponents(hero, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()),
+                new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, null, TaskType.DESTROY_ROOM_TILE, 0, true));
+
+        new CreatureViewSystem(entityData, null).processTick(0.25f);
+
+        assertEquals(Creature.AnimationType.MELEE_ATTACK, entityData.getComponent(hero, CreatureViewState.class).state);
+    }
+
+    @Test
     void bileDemonUsesItsOwnWorkshopAnimation() {
         Creature bileDemon = CreatureFixtures.creatureWithAnimation(Creature.AnimationType.MANUFACTURING,
                 ArtResource.ArtResourceType.ANIMATING_MESH);
