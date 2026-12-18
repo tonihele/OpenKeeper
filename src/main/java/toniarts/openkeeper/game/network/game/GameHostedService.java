@@ -272,11 +272,31 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void goldGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToPoint(Vector3f point, short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
                 gameSession.getValue().onZoomViewToPoint(point);
                 break;
+            }
+        }
+    }
+
+    @Override
+    public void manaGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onManaGiven(giverId, receiverId, amount);
             }
         }
     }
@@ -328,6 +348,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
                 gameSession.getValue().onTilesReveal(points, explore, playerId);
+                break;
+            }
+        }
+    }
+
+    @Override
+    public void revealSightOfEvil(Point centre, int radius, int durationTicks, short playerId) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            if (gameSession.getKey().getKeeper().getId() == playerId) {
+                gameSession.getValue().onSightOfEvil(centre, radius, durationTicks, playerId);
                 break;
             }
         }
@@ -433,11 +463,20 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+        for (GameSessionImpl gameSession : players.values()) {
+            gameSession.onEffect(effectId, entity, controlPointId, position, yaw);
+        }
+    }
+
+    @Override
     public void sendEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId, EntityId entity, Point position, Short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (playerId == null || gameSession.getKey().getKeeper().getId() == playerId) {
                 gameSession.getValue().onEvent(type, subjectKind, subjectId, targetKind, targetId, entity, position);
-                break;
+                if (playerId != null) {
+                    break;
+                }
             }
         }
     }
@@ -607,6 +646,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void giveGold(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveGold(receiverId, amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void cancelCallToArms() {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onCancelCallToArms(clientInfo.getKeeper().getId());
@@ -667,6 +713,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         public void triggerAddManaCheat(int amount) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onAddManaCheatTriggered(amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
+        public void giveMana(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveMana(receiverId, amount, clientInfo.getKeeper().getId());
             }
         }
 
@@ -779,8 +832,18 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            getCallback().onGoldGiven(giverId, receiverId, amount);
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
             getCallback().onZoomViewToPoint(point);
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            getCallback().onManaGiven(giverId, receiverId, amount);
         }
 
         @Override
@@ -791,6 +854,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
             getCallback().onTilesReveal(points, explore, keeperId);
+        }
+
+        @Override
+        public void onSightOfEvil(Point centre, int radius, int durationTicks, short keeperId) {
+            getCallback().onSightOfEvil(centre, radius, durationTicks, keeperId);
         }
 
         @Override
@@ -836,6 +904,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onGameEnded(boolean win) {
             getCallback().onGameEnded(win);
+        }
+
+        @Override
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+            getCallback().onEffect(effectId, entity, controlPointId, position, yaw);
         }
 
         @Override

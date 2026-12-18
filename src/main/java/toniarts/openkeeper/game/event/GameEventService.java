@@ -13,6 +13,15 @@ public interface GameEventService {
      */
     short ALL_PLAYERS = -1;
 
+    /** Emits one finite visual effect at an exact world position, seen by all players. */
+    void emitEffect(int effectId, Vector3f position, float yaw);
+
+    /**
+     * Emits one finite visual effect at a control point of an entity's model, such as the strike point of a melee
+     * hit, seen by all players. Where the model doesn't have the point, the effect is at the position instead.
+     */
+    void emitEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
+
     /**
      * An event about a thing type, seen by everyone
      */
@@ -58,6 +67,20 @@ public interface GameEventService {
      */
     void emitToPlayer(GameEventType type, short playerId);
 
+    /** An event at a tile, delivered only to the specified player. */
+    void emitToPlayer(GameEventType type, Point position, short playerId);
+
     /** An event about a thing type, delivered only to the specified player. */
     void emitToPlayer(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, short playerId);
+
+    /**
+     * An event about an entity at its current position, delivered only to the specified player. Nothing happens
+     * if the entity has no position or is neither a creature, a door, a trap nor an object.
+     */
+    void emitToPlayer(GameEventType type, EntityId entity, short playerId);
+
+    /**
+     * An event only one player gets, with no place, and with a subject id but no subject kind
+     */
+    void emitToPlayer(GameEventType type, int subjectId, short playerId);
 }

@@ -34,20 +34,26 @@ import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
+import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -58,18 +64,20 @@ class SetFightFlagActionTest {
     void onlyOneAllowsOrdinaryTargetSelection(int available) {
         Fixture f = new Fixture();
         f.action(available, true);
-        assertEquals(available != 1, f.stats().fightDisabled);
+        assertEquals(available != 1, f.data.getComponent(f.actor, Peaceful.class) != null);
         assertSame(available == 1 ? f.enemyController : null, f.actorController.getAttackTarget());
     }
 
     @Test
-    void disablingPreservesCachedTargetAndEnablingAllowsItAgain() {
+    void disablingDropsCachedTargetOnNextSelection() {
         Fixture f = new Fixture();
         assertSame(f.enemyController, f.actorController.getAttackTarget());
         AttackTarget target = f.data.getComponent(f.actor, AttackTarget.class);
         f.action(0, true);
-        assertNull(f.actorController.getAttackTarget());
+        assertNotNull(target);
         assertSame(target, f.data.getComponent(f.actor, AttackTarget.class));
+        assertNull(f.actorController.getAttackTarget());
+        assertNull(f.data.getComponent(f.actor, AttackTarget.class));
         f.action(1, true);
         assertSame(f.enemyController, f.actorController.getAttackTarget());
     }
@@ -96,6 +104,7 @@ class SetFightFlagActionTest {
         Fixture f = new Fixture();
         f.action(0, true);
         f.data.removeComponent(f.actor, Fearless.class);
+        f.data.setComponents(f.enemy, new AttackTarget(f.actor), new Threat(200));
         f.actorController.getStateMachine().setInitialState(CreatureState.FLEE);
         assertTrue(f.actorController.shouldFleeOrAttack());
         assertSame(CreatureState.FLEE, f.actorController.getStateMachine().getCurrentState());
@@ -117,7 +126,7 @@ class SetFightFlagActionTest {
         CreatureComponent before = f.stats();
         f.action(0, true);
         CreatureComponent updated = new CreatureComponent(f.stats());
-        assertTrue(updated.fightDisabled);
+        assertNotNull(f.data.getComponent(f.actor, Peaceful.class));
         assertEquals(before.creatureId, updated.creatureId);
         assertEquals(before.speed, updated.speed);
         assertEquals(before.fear, updated.fear);
@@ -127,13 +136,10 @@ class SetFightFlagActionTest {
     }
 
     @Test
-    void unboundScriptAndRemovedCreatureAreSafe() {
+    void unboundScriptDoesNotChangeWillingness() {
         Fixture f = new Fixture();
         assertDoesNotThrow(() -> f.action(0, false));
-        assertFalse(f.stats().fightDisabled);
-        f.data.removeEntity(f.actor);
-        assertDoesNotThrow(() -> f.actorController.setFightEnabled(false));
-        assertNull(f.stats());
+        assertNull(f.data.getComponent(f.actor, Peaceful.class));
     }
 
     private static final class Fixture {
@@ -182,6 +188,12 @@ class SetFightFlagActionTest {
             });
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> {
                 if (method.equals("getSensedEntities")) return Set.of(args[0].equals(actor) ? enemy : actor);
+                if (method.equals("getEntityLocation")) {
+                    return proxy(IMapTileInformation.class, (name, params) -> {
+                        if (name.equals("getLocation")) return new Point(0, 0);
+                        throw new UnsupportedOperationException(name);
+                    });
+                }
                 throw new UnsupportedOperationException(method);
             });
             IMapController map = proxy(IMapController.class, (method, args) -> {
@@ -191,9 +203,13 @@ class SetFightFlagActionTest {
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> settings = Map.of(
                     Variable.MiscVariable.MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
                     CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX, 20));
-            actorController = new CreatureController(actor, data, definition, null, null, () -> 0,
+            INavigationService navigation = proxy(INavigationService.class, (method, args) -> {
+                if (method.equals("isReachable")) return true;
+                throw new UnsupportedOperationException(method);
+            });
+            actorController = new CreatureController(actor, data, definition, navigation, null, () -> 0,
                     settings, creatures, lookup, map, info, null, null, null);
-            enemyController = new CreatureController(enemy, data, definition, null, null, () -> 0,
+            enemyController = new CreatureController(enemy, data, definition, navigation, null, () -> 0,
                     settings, creatures, lookup, map, info, null, null, null);
         }
 
@@ -217,7 +233,7 @@ class SetFightFlagActionTest {
             available = value;
             if (bound) data.setComponent(actor, new toniarts.openkeeper.game.component.Trigger(1));
             CreatureTriggerLogicController scripts = new CreatureTriggerLogicController(
-                    null, info, () -> 0, null, creatures, null, data);
+                    proxy(IGameController.class, (method, args) -> null), info, () -> 0, null, creatures, null, data);
             try {
                 scripts.processTick(0.25f);
             } finally {

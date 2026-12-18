@@ -63,21 +63,26 @@ public final class TriggerAction extends Trigger {
         SHOW_HEALTH_FLOWER(30),
         FOLLOW_CAMERA_PATH(31),
         COLLAPSE_HERO_GATE(32),
+        /**
+         * Changes the bound creature's current movement speed: zero selects
+         * walking and any nonzero available byte selects running. Uses the
+         * runtime creature speeds and the matching navigation animation, with
+         * a walk fallback when no run asset exists. Keeps the current path. For
+         * example, a scripted hero can run toward an action point, then walk.
+         * This does not permanently override later movement commands.
+         */
         ALTER_SPEED(33),
-        SET_MUSIC_LEVEL(34), // text like X
+        SET_MUSIC_LEVEL(34), // Not implemented in the reference DKII executable either.
         REMOVE_FROM_MAP(35),
         /**
-         * Enables ordinary AI fighting for the bound creature only when the
-         * available byte equals 1; other values disable it. Existing targets
-         * and actions are not cancelled immediately, and fear and explicitly
-         * directed attacks remain separate. For example, a scripted hero can
-         * travel without engaging enemies until its arrival action enables it.
-         * Initial Thing WILL_FIGHT flags and the complete native forced-command
-         * exceptions are separate from this switch in OpenKeeper.
+         * Only 1 enables autonomous combat. Disabling it leaves the creature
+         * targetable by enemies and still allows attacks during possession.
          */
         SET_FIGHT_FLAG(36),
         SET_PORTAL_STATUS(37),
         SET_WIDESCREEN_MODE(38),
+        CREATE_DOOR(39), // Not in any shipped level, the tile is 0-based
+        CREATE_TRAP(40), // Not in any shipped level, the tile is 0-based
         MAKE_OBJECTIVE(42),
         ZOOM_TO(43),
         SET_CREATURE_MOODS(44),

@@ -243,7 +243,17 @@ public final class MapLoaderAppState extends AbstractAppState {
         }
 
         @Override
+        public void goldGiven(short giverId, short receiverId, int amount) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
         public void zoomViewToPoint(Vector3f point, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void manaGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
@@ -270,6 +280,11 @@ public final class MapLoaderAppState extends AbstractAppState {
         @Override
         public void endGame(boolean win, short playerId) {
             throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+            // The static map viewer does not run effect generators.
         }
 
         @Override
