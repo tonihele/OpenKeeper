@@ -24,6 +24,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.data.Keeper;
@@ -139,6 +141,7 @@ class AlterTerrainActionTest {
                 null;
         });
         Keeper keeper = new Keeper(false, KEEPER_ID);
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(KEEPER_ID), new Gold(0, 0));
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> switch (name) {
             case "getLevelData" ->
                 kwdFile;
@@ -172,7 +175,7 @@ class AlterTerrainActionTest {
                     case "getRoomControl" ->
                         new PlayerRoomControl(keeper, List.of(room));
                     case "getGoldControl" ->
-                        new PlayerGoldControl(keeper);
+                        new PlayerGoldControl(keeper, entityData);
                     default ->
                         null;
                 })), null, events);
