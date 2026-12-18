@@ -391,6 +391,9 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
             entity.unassingCurrentTask();
+
+            // A fight is run, not walked (DK II 0x45EB20 sets movement mode 1, the run speed: 0x4887D0)
+            entity.setMovementSpeed(true);
         }
 
         @Override
@@ -398,6 +401,9 @@ public enum CreatureState implements State<ICreatureController> {
             boolean chasing = entity.isChasing();
             IEntityController attackTarget = entity.getAttackTarget();
             if (attackTarget == null) {
+
+                // Back to a walk once the fight is over (DK II 0x47A980)
+                entity.setMovementSpeed(false);
                 entity.getStateMachine().changeState(entity.isCombatPitFighter() ? COMBAT_PIT : IDLE); // Nothing to do
                 return;
             }

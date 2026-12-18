@@ -189,6 +189,25 @@ class CreatureStateTest {
     }
 
     @Test
+    void fighterRunsUntilItsFightIsOver() {
+        StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(new AtomicReference<>(CreatureState.FIGHT));
+        List<Object> running = new ArrayList<>();
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "setMovementSpeed" -> running.add(args[0]);
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(true), running);
+
+        // Nobody left to fight
+        CreatureState.FIGHT.update(creature);
+        assertEquals(List.of(true, false), running);
+    }
+
+    @Test
     void knockedOutCreatureDropsItsGoldInOneToThreePiles() {
         assertEquals(List.of(800), dropGoldOnKnockout(800));
         assertEquals(List.of(1250, 1250), dropGoldOnKnockout(2500));
