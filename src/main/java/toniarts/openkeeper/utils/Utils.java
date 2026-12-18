@@ -167,9 +167,12 @@ public final class Utils {
      *
      * @param <T> item type
      * @param collection list
-     * @return random item from the collection or {@code null} if the list is empty
+     * @return random item from the collection or an empty optional if the collection is empty
      */
     public static <T> Optional<T> getRandomItem(Collection<T> collection) {
+        if (collection.isEmpty()) {
+            return Optional.empty();
+        }
         return collection.stream().skip(RANDOM.nextInt(collection.size())).findFirst();
     }
 
@@ -266,12 +269,12 @@ public final class Utils {
         int days = time / 86400;
         if (days != 0) {
             time -= days * 86400;
-            result += days;
+            result += days + " ";
         }
         int hours = time / 3600;
         if (hours != 0) {
             time -= hours * 3600;
-            result += String.format(" %02d:", hours);
+            result += String.format("%02d:", hours);
         }
         int minutes = time / 60;
         time -= minutes * 60;
