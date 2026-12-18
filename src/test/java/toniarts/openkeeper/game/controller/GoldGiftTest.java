@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
@@ -73,7 +74,9 @@ class GoldGiftTest {
     private final Room treasury = RoomFixtures.room("Treasury", (short) 5, TREASURY_TERRAIN_ID, Room.TileConstruction.NORMAL,
             Room.RoomFlag.PLACEABLE_ON_LAND);
     private final Map<Short, Keeper> keepers = Map.of(GIVER_ID, new Keeper(false, GIVER_ID), RECEIVER_ID, new Keeper(false, RECEIVER_ID));
-    private final DefaultEntityData entityData = new DefaultEntityData();
+    private final DefaultEntityData entityData = entityData();
+    private final Map<Short, PlayerGoldControl> goldControls = Map.of(GIVER_ID, new PlayerGoldControl(keepers.get(GIVER_ID), entityData),
+            RECEIVER_ID, new PlayerGoldControl(keepers.get(RECEIVER_ID), entityData));
     private final GameWorldController world = world();
 
     @Test
@@ -83,9 +86,9 @@ class GoldGiftTest {
 
         assertEquals(1000, world.giveGold(GIVER_ID, RECEIVER_ID, 5000));
 
-        assertEquals(0, keepers.get(GIVER_ID).getGold());
+        assertEquals(0, goldControls.get(GIVER_ID).getGold());
         assertEquals(0, stored(GIVER_TREASURY));
-        assertEquals(1200, keepers.get(RECEIVER_ID).getGold());
+        assertEquals(1200, goldControls.get(RECEIVER_ID).getGold());
         assertEquals(1200, stored(RECEIVER_TREASURY));
     }
 
@@ -96,8 +99,8 @@ class GoldGiftTest {
 
         assertEquals(0, world.giveGold(GIVER_ID, RECEIVER_ID, -300));
 
-        assertEquals(1000, keepers.get(GIVER_ID).getGold());
-        assertEquals(200, keepers.get(RECEIVER_ID).getGold());
+        assertEquals(1000, goldControls.get(GIVER_ID).getGold());
+        assertEquals(200, goldControls.get(RECEIVER_ID).getGold());
     }
 
     @Test
@@ -107,7 +110,7 @@ class GoldGiftTest {
         assertEquals(0, world.giveGold(GIVER_ID, GIVER_ID, 300));
         assertEquals(0, world.giveGold(GIVER_ID, (short) 5, 300));
 
-        assertEquals(1000, keepers.get(GIVER_ID).getGold());
+        assertEquals(1000, goldControls.get(GIVER_ID).getGold());
     }
 
     @Test
@@ -144,11 +147,18 @@ class GoldGiftTest {
 
         assertEquals(1000, world.giveGold(GIVER_ID, RECEIVER_ID, 1000));
 
-        assertEquals(0, keepers.get(GIVER_ID).getGold());
-        assertEquals(GOLD_PER_TILE, keepers.get(RECEIVER_ID).getGold());
+        assertEquals(0, goldControls.get(GIVER_ID).getGold());
+        assertEquals(GOLD_PER_TILE, goldControls.get(RECEIVER_ID).getGold());
         List<Integer> looseGold = entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", Player.NEUTRAL_PLAYER_ID), Owner.class, Gold.class).stream()
                 .map(id -> entityData.getComponent(id, Gold.class).gold).toList();
         assertEquals(List.of(600), looseGold);
+    }
+
+    private static DefaultEntityData entityData() {
+        DefaultEntityData data = new DefaultEntityData();
+        data.setComponents(data.createEntity(), new KeeperComponent(GIVER_ID), new Gold(0, 0));
+        data.setComponents(data.createEntity(), new KeeperComponent(RECEIVER_ID), new Gold(0, 0));
+        return data;
     }
 
     private int stored(Point tile) {
@@ -222,7 +232,7 @@ class GoldGiftTest {
     }
 
     private IPlayerController playerController(Keeper keeper) {
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        PlayerGoldControl goldControl = goldControls.get(keeper.getId());
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(treasury));
         return proxy(IPlayerController.class, (name, args) -> switch (name) {
             case "getRoomControl" ->
