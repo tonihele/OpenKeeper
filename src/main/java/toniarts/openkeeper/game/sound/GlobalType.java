@@ -105,7 +105,7 @@ public enum GlobalType implements IIndexable {
     ROOM_DUNGEON_HEART_HEART_3(768),
     ROOM_CASINO_DISCO_INFERNO(790),
     ROOM_CASINO_NEEDLE_ON_RECOR(830),
-    ROOM_DUNGEON_HEART_DAMAGE(809), // when dungeon heart damage?
+    ROOM_DUNGEON_HEART_DAMAGE(809),
     ROOM_PORTAL_UNIQUE(843), // ???
 
     SPELL_LOOP(242),
@@ -116,6 +116,7 @@ public enum GlobalType implements IIndexable {
     SPELL_SKELETON_ARMY(298),
     SPELL_GRENADE_BOUNCE(340),
     SPELL_HIT_2(443), // ???
+    SPELL_HIT_CORPSE(794),
 
     TERRAIN_DESTROY(244), // terrain and object // Global\TerrainHD\keep70.mp2
     TERRAIN_REINFORCE(268), // Global\GuiHD\dk1reinf.mp2

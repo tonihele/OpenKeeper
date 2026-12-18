@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+    OpenKeeper logging: the console as before, plus a log file per game start
+    in the user's OpenKeeper folder (the current one and the last 5 starts).
+    Both go through an asynchronous appender so the game never waits on them.
+-->
+<Configuration>
+    <Properties>
+        <Property name="logFolder">${sys:user.home}/.OpenKeeper/logs</Property>
+        <Property name="pattern">%d{yyyy-MM-dd HH:mm:ss} %level %logger - %msg%n</Property>
+    </Properties>
+    <Appenders>
+        <Console name="Console" target="SYSTEM_ERR">
+            <PatternLayout pattern="${pattern}"/>
+        </Console>
+        <RollingFile name="File" fileName="${logFolder}/openkeeper.log" filePattern="${logFolder}/openkeeper-%i.log" immediateFlush="false">
+            <PatternLayout pattern="${pattern}"/>
+            <Policies>
+                <OnStartupTriggeringPolicy/>
+                <SizeBasedTriggeringPolicy size="10 MB"/>
+            </Policies>
+            <DefaultRolloverStrategy max="5" fileIndex="min"/>
+        </RollingFile>
+        <Async name="Async">
+            <AppenderRef ref="Console"/>
+            <AppenderRef ref="File"/>
+        </Async>
+    </Appenders>
+    <Loggers>
+        <!-- Missing optional assets are normal, keep them out of the log -->
+        <Logger name="com.jme3.asset.AssetManager">
+            <RegexFilter regex="Cannot locate resource: .*" onMatch="DENY" onMismatch="NEUTRAL"/>
+        </Logger>
+        <Root level="info">
+            <AppenderRef ref="Async"/>
+        </Root>
+    </Loggers>
+</Configuration>

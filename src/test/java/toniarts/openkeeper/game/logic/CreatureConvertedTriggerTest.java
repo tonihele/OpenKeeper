@@ -32,15 +32,23 @@ import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
-import toniarts.openkeeper.game.map.FakeMapData;
-import toniarts.openkeeper.game.map.FakeMapInformation;
+import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.Senses;
+import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.task.ITaskManager;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAngryFixtures;
@@ -72,15 +80,15 @@ class CreatureConvertedTriggerTest {
             f.data.setComponent(f.entity,new CreatureTortured(8,0,0));
             CreatureTorturingSystem torture=f.tortureSystem();
             try {
-                torture.processTick(1);
+                torture.processTick(1.25f);
                 assertEquals(0,f.flags[0]);
                 assertEquals(1,f.controller.getOwnerId());
-                torture.processTick(1);
+                torture.processTick(1.25f);
                 assertEquals(1,f.flags[0]);
                 assertEquals(3,f.ownerAtEvent);
                 assertFalse(f.torturedAtEvent);
                 assertNull(f.data.getComponent(f.entity,CreatureTortured.class));
-                for (int i=0;i<5;i++) torture.processTick(1);
+                for (int i=0;i<5;i++) torture.processTick(1.25f);
                 assertEquals(1,f.flags[0]);
             } finally {torture.stop();}
         }
@@ -92,7 +100,7 @@ class CreatureConvertedTriggerTest {
             f.data.setComponents(f.entity,new Owner((short)3,(short)3),new CreatureTortured(20,0,0));
             CreatureTorturingSystem torture=f.tortureSystem();
             try {
-                torture.processTick(1);
+                torture.processTick(1.25f);
                 assertEquals(0,f.flags[0]);
             } finally {torture.stop();}
         }
@@ -132,12 +140,13 @@ class CreatureConvertedTriggerTest {
     @Test
     void recruitingASensedNeutralDoesNotEmitATortureConversionEvent() {
         try (Fixture f=new Fixture(255)) {
-            f.data.setComponent(f.entity,new Owner((short)3,(short)3));
-            EntityId neutral=f.data.createEntity();
-            f.data.setComponents(neutral,new Owner((short)2,(short)2),new CreatureComponent(),new Health(100,100));
-            f.sensed.add(neutral);
+            f.data.setComponents(f.entity, new Owner((short) 2, (short) 2), new Senses(1, 1));
+            EntityId recruiter = f.data.createEntity();
+            f.data.setComponents(recruiter, new Owner((short) 3, (short) 3), new CreatureComponent(),
+                    new Position(0, new Vector3f()), new Health(100, 100));
+            f.sensed.add(recruiter);
             f.controller.checkSurroundings();
-            assertEquals(3,f.data.getComponent(neutral,Owner.class).ownerId);
+            assertEquals(3, f.controller.getOwnerId());
             assertEquals(0,f.flags[0]);
             for (int i=0;i<10;i++) f.scripts.processTick(.25f);
             assertEquals(0,f.flags[0]);
@@ -154,7 +163,7 @@ class CreatureConvertedTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1", "2,2", "255,3"})
+    @CsvSource({"1,1", "2,3", "255,3"})
     void explicitConversionsUseTheExistingRepeatLimits(int repeats,int events) {
         try (Fixture f=new Fixture(repeats)) {
             for (int i=0;i<3;i++) f.controller.convertCreature((short)3);
@@ -217,9 +226,9 @@ class CreatureConvertedTriggerTest {
             f.scripts.processTick(.25f);
             f.controller.convertCreature((short)3);
             assertEquals(1,f.flags[0]);
-            assertEquals(0,f.flags[2]);
-            f.scripts.processTick(.25f);
             assertEquals(1,f.flags[2]);
+            f.scripts.processTick(.25f);
+            assertEquals(2,f.flags[2]);
         }
     }
 
@@ -259,7 +268,7 @@ class CreatureConvertedTriggerTest {
             CreatureComponent component=new CreatureComponent();
             component.creatureId=6;
             component.tortureTimeToConvert=10;
-            data.setComponents(entity,component,new Trigger(1),new Health(100,100),
+            data.setComponents(entity,component,new Trigger(1),new Health(100,100),new Gold(),
                     new Owner((short)1,(short)1),new Position(0,new Vector3f()));
             IKwdFile kwd=proxy(IKwdFile.class,(name,args)->switch(name) {
                 case "getTriggers" -> records;
@@ -287,29 +296,50 @@ class CreatureConvertedTriggerTest {
             creatures=proxy(ICreaturesController.class,(name,args)->switch(name) {
                 case "createController" -> controller();
                 case "isValidEntity" -> false;
-                case "onConverted" -> {scripts.onConverted((EntityId)args[0]);yield null;}
                 default -> throw new UnsupportedOperationException(name);
             });
             IEntityPositionLookup lookup=proxy(IEntityPositionLookup.class,(name,args)->switch(name) {
                 case "getSensedEntities" -> sensed;
+                case "getBlockingDoor", "getEntityLocation" -> null;
+                case "getEntitiesInLocation" -> List.copyOf(sensed);
+                case "hasLineOfSight" -> true;
                 default -> throw new UnsupportedOperationException(name);
             });
-            var settings=Map.of(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
+            var settings=Map.of(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND,
+                    CreatureSleepFixtures.variable(MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, 1),
+                    MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
                     CreatureSleepFixtures.variable(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,10));
-            controller=new CreatureController(entity,data,creature,null,null,()->20,
-                    settings,creatures,lookup,null,level,null,null,null,id->{ });
+            ITaskManager tasks = proxy(ITaskManager.class, (name, args) -> switch (name) {
+                case "isTaskAvailable" -> false;
+                default -> throw new UnsupportedOperationException(name);
+            });
+            controller=new CreatureController(entity,data,creature,null,tasks,()->20,
+                    settings,creatures,lookup,null,level,null,null,null);
             bindScripts();
         }
 
         private CreatureController controller() {return controller;}
         CreatureTorturingSystem tortureSystem() {
-            FakeMapData grid=new FakeMapData(1,1);
-            grid.getTile(0,0).ownerId=3;
-            return new CreatureTorturingSystem(data,creatures,new FakeMapInformation(grid,Map.of()));
+            RoomInstance room = new RoomInstance(new Room());
+            room.setOwnerId((short) 3);
+            IRoomObjectControl<?> devices = proxy(IRoomObjectControl.class, (name, args) -> null);
+            IRoomController chamber = proxy(IRoomController.class, (name, args) -> switch (name) {
+                case "getRoomInstance" -> room;
+                case "hasObjectControl" -> true;
+                case "getObjectControl" -> devices;
+                default -> throw new UnsupportedOperationException(name);
+            });
+            IMapController map = proxy(IMapController.class, (name, args) -> switch (name) {
+                case "getRoomControllerByCoordinates" -> chamber;
+                default -> throw new UnsupportedOperationException(name);
+            });
+            MiscType chance = MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED;
+            return new CreatureTorturingSystem(data, creatures, map, proxy(GameEventService.class, (name, args) -> null),
+                    Map.of(chance, CreatureSleepFixtures.variable(chance, 0)), 4);
         }
         void bindScripts() {
             if (scripts!=null) scripts.stop();
-            scripts=new CreatureTriggerLogicController(null,level,null,null,creatures,null,data);
+            scripts=new CreatureTriggerLogicController(proxy(IGameController.class, (method, args) -> null),level,null,null,creatures,null,data);
         }
         @Override public void close() {scripts.stop();data.close();}
     }

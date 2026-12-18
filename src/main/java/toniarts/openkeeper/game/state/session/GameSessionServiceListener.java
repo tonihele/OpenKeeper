@@ -107,6 +107,24 @@ public interface GameSessionServiceListener {
     public void onGetGold(int amount, short playerId);
 
     /**
+     * Player wants to give gold to another keeper
+     *
+     * @param receiverId the keeper to give the gold to
+     * @param amount the amount requested
+     * @param playerId the player who gives
+     */
+    @Asynchronous
+    public void onGiveGold(short receiverId, int amount, short playerId);
+
+    /**
+     * Player wants to take down the Call to Arms banner
+     *
+     * @param playerId who wants it
+     */
+    @Asynchronous
+    public void onCancelCallToArms(short playerId);
+
+    /**
      * Player UI transition has ended
      *
      * @param playerId the player whose transition ended
@@ -177,6 +195,16 @@ public interface GameSessionServiceListener {
     public void onAddManaCheatTriggered(int amount, short playerId);
 
     /**
+     * Player wants to give mana to another keeper
+     *
+     * @param receiverId the keeper to give the mana to
+     * @param amount the amount requested
+     * @param playerId the player who gives
+     */
+    @Asynchronous
+    public void onGiveMana(short receiverId, int amount, short playerId);
+
+    /**
      * Player wants to steer the possessed creature
      *
      * @param direction normalized movement direction on the map plane
@@ -186,6 +214,15 @@ public interface GameSessionServiceListener {
      */
     @Asynchronous
     public void onSetPossessedMovement(Vector2f direction, float rotation, byte speedMode, short playerId);
+
+    /**
+     * Player starts or stops attacking with the possessed creature
+     *
+     * @param attacking whether the attack button is held down
+     * @param playerId the player who is possessing
+     */
+    @Asynchronous
+    public void onSetPossessedAttack(boolean attacking, short playerId);
 
     /**
      * Player wants to stop possessing
