@@ -21,8 +21,8 @@ package toniarts.openkeeper.game.listener;
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
-public interface PlayerListener extends PlayerSpellListener, PlayerGoldListener,
-        PlayerManaListener, PlayerActionListener, PlayerRoomListener,
+public interface PlayerListener extends PlayerSpellListener,
+        PlayerActionListener, PlayerRoomListener,
         PlayerDoorListener, PlayerTrapListener, PlayerResearchableEntityListener {
 
 }

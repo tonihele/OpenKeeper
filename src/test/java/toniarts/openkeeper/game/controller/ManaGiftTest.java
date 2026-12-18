@@ -23,6 +23,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -51,38 +52,40 @@ class ManaGiftTest {
 
     private final Keeper giverKeeper = new Keeper(false, GIVER_ID);
     private final Keeper receiverKeeper = new Keeper(false, RECEIVER_ID);
+    private PlayerManaControl giver;
+    private PlayerManaControl receiver;
     private final GameWorldController world = world();
 
     @Test
     void askingForMoreThanTheKeeperHasGivesAllItsMana() {
-        giverKeeper.setMana(1000);
-        receiverKeeper.setMana(200);
+        giver.addMana(1000);
+        receiver.addMana(200);
 
         assertEquals(1000, world.giveMana(GIVER_ID, RECEIVER_ID, 5000));
 
-        assertEquals(0, giverKeeper.getMana());
-        assertEquals(1200, receiverKeeper.getMana());
+        assertEquals(0, giver.getMana());
+        assertEquals(1200, receiver.getMana());
     }
 
     @Test
     void negativeRequestMovesNothing() {
-        giverKeeper.setMana(1000);
-        receiverKeeper.setMana(200);
+        giver.addMana(1000);
+        receiver.addMana(200);
 
         assertEquals(0, world.giveMana(GIVER_ID, RECEIVER_ID, -300));
 
-        assertEquals(1000, giverKeeper.getMana());
-        assertEquals(200, receiverKeeper.getMana());
+        assertEquals(1000, giver.getMana());
+        assertEquals(200, receiver.getMana());
     }
 
     @Test
     void givingToItselfOrToNoKeeperMovesNothing() {
-        giverKeeper.setMana(1000);
+        giver.addMana(1000);
 
         assertEquals(0, world.giveMana(GIVER_ID, GIVER_ID, 300));
         assertEquals(0, world.giveMana(GIVER_ID, (short) 5, 300));
 
-        assertEquals(1000, giverKeeper.getMana());
+        assertEquals(1000, giver.getMana());
     }
 
     @Test
@@ -138,11 +141,14 @@ class ManaGiftTest {
         Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> settings = Map.of(
                 Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 100000));
-        PlayerManaControl giver = new PlayerManaControl(giverKeeper, settings);
-        PlayerManaControl receiver = new PlayerManaControl(receiverKeeper, settings);
+        DefaultEntityData data = new DefaultEntityData();
+        data.setComponents(data.createEntity(), new KeeperComponent(GIVER_ID));
+        data.setComponents(data.createEntity(), new KeeperComponent(RECEIVER_ID));
+        giver = new PlayerManaControl(giverKeeper, data, settings);
+        receiver = new PlayerManaControl(receiverKeeper, data, settings);
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
-                levelInfo, new DefaultEntityData(), settings,
+                levelInfo, data, settings,
                 Map.of(GIVER_ID, proxy(IPlayerController.class, (name, args) -> giver),
                         RECEIVER_ID, proxy(IPlayerController.class, (name, args) -> receiver)),
                 null, proxy(GameEventService.class, (name, args) -> null));
