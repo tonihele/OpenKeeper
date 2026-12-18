@@ -57,7 +57,7 @@ class ChickenDeathSoundTest {
             Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS),
                     MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND),
                     MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND)),
-            null, proxy(ILevelInfo.class, (name, args) -> name.equals("getLevelData") ? level : null),
+            null, null, proxy(ILevelInfo.class, (name, args) -> name.equals("getLevelData") ? level : null),
             List.of(), null, () -> 0, events);
 
     @AfterEach
