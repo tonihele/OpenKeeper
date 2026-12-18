@@ -21,8 +21,6 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.component.Gold;
-import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -63,8 +61,6 @@ class GoldGivenToKeeperTest {
     private final Room treasury = RoomFixtures.room("Treasury", (short) 5, TREASURY_TERRAIN_ID, Room.TileConstruction.NORMAL,
             Room.RoomFlag.PLACEABLE_ON_LAND);
     private final Keeper keeper = new Keeper(false, KEEPER_ID);
-    private final DefaultEntityData entityData = entityData();
-    private final PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
     private final GameWorldController world = world();
 
     @Test
@@ -72,7 +68,7 @@ class GoldGivenToKeeperTest {
         assertEquals(0, world.addGold(KEEPER_ID, 900));
 
         assertEquals(List.of(300, 300, 300), stored());
-        assertEquals(900, goldControl.getGold());
+        assertEquals(900, keeper.getGold());
     }
 
     @Test
@@ -85,7 +81,7 @@ class GoldGivenToKeeperTest {
         assertEquals(GOLD_PER_TILE, stored.get(0));
         assertEquals(5900, stored.stream().mapToInt(Integer::intValue).sum());
         assertEquals(stored.get(1), stored.get(2), 5);
-        assertEquals(5900, goldControl.getGold());
+        assertEquals(5900, keeper.getGold());
     }
 
     @Test
@@ -95,7 +91,7 @@ class GoldGivenToKeeperTest {
         assertEquals(500, world.addGold(KEEPER_ID, 500));
 
         assertEquals(List.of(GOLD_PER_TILE, GOLD_PER_TILE, GOLD_PER_TILE), stored());
-        assertEquals(9000, goldControl.getGold());
+        assertEquals(9000, keeper.getGold());
     }
 
     @Test
@@ -110,12 +106,6 @@ class GoldGivenToKeeperTest {
                 .map(tile -> world.getMapController().getRoomControllerByCoordinates(tile))
                 .map(room -> (Integer) room.getObjectControl(ObjectType.GOLD).getCurrentCapacity())
                 .toList();
-    }
-
-    private DefaultEntityData entityData() {
-        DefaultEntityData data = new DefaultEntityData();
-        data.setComponents(data.createEntity(), new KeeperComponent(KEEPER_ID), new Gold(0, 0));
-        return data;
     }
 
     /**
@@ -167,9 +157,10 @@ class GoldGivenToKeeperTest {
                 keeper;
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
-                levelInfo, entityData,
+                levelInfo, new DefaultEntityData(),
                 Map.of(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE,
                         VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE, GOLD_PER_TILE)),
                 Map.of(KEEPER_ID, proxy(IPlayerController.class, (name, args) -> switch (name) {

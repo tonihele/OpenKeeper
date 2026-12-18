@@ -16,29 +16,25 @@
  */
 package toniarts.openkeeper.game.controller.player;
 
-import com.simsilica.es.EntityData;
-import com.simsilica.es.EntityId;
-import com.simsilica.es.filter.FieldFilter;
-import toniarts.openkeeper.game.component.Gold;
-import toniarts.openkeeper.game.component.KeeperComponent;
+import com.jme3.util.SafeArrayList;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.listener.PlayerGoldListener;
 import toniarts.openkeeper.game.listener.RoomListener;
 
 /**
- * The player's gold, kept in the {@link Gold} component on the player's entity
  *
  * @author ArchDemon
  */
 public final class PlayerGoldControl implements RoomListener {
 
+    private int goldMax = 0;
     private final Keeper keeper;
-    private final EntityData entityData;
+    private final SafeArrayList<PlayerGoldListener> listeners = new SafeArrayList<>(PlayerGoldListener.class);
 
-    public PlayerGoldControl(Keeper keeper, EntityData entityData) {
+    public PlayerGoldControl(Keeper keeper) {
         this.keeper = keeper;
-        this.entityData = entityData;
     }
 
     public void addGold(int value) {
@@ -46,52 +42,44 @@ public final class PlayerGoldControl implements RoomListener {
             return;
         }
 
-        Gold gold = getGoldComponent();
-        setGold(Math.min(gold.gold + value, gold.maxGold), gold.maxGold);
+        keeper.setGold(Math.min(keeper.getGold() + value, goldMax));
         keeper.setGoldMined(keeper.getGoldMined() + value); // Nope, need to get this some other way
+        updateListeners();
     }
 
     public boolean subGold(int value) {
-        Gold gold = getGoldComponent();
-        if (gold.gold >= value && value > 0) {
-            setGold(gold.gold - value, gold.maxGold);
+        if (keeper.getGold() >= value && value > 0) {
+            keeper.setGold(keeper.getGold() - value);
+            updateListeners();
             return true;
         }
         return false;
     }
 
-    /**
-     * Get the player's gold
-     *
-     * @return the amount of gold the player has
-     */
-    public int getGold() {
-        return getGoldComponent().gold;
+    public void addListener(PlayerGoldListener listener) {
+        listeners.add(listener);
+    }
+
+    public void removeListener(PlayerGoldListener listener) {
+        listeners.remove(listener);
+    }
+
+    private void updateListeners() {
+        for (PlayerGoldListener listener : listeners.getArray()) {
+            listener.onGoldChange(keeper.getId(), keeper.getGold());
+        }
     }
 
     public void setGoldMax(int goldMax) {
-        setGold(getGold(), goldMax);
+        this.goldMax = goldMax;
     }
 
     public int getGoldMax() {
-        return getGoldComponent().maxGold;
+        return goldMax;
     }
 
     public boolean isFullCapacity() {
-        Gold gold = getGoldComponent();
-        return gold.gold >= gold.maxGold;
-    }
-
-    private Gold getGoldComponent() {
-        return entityData.getComponent(getEntityId(), Gold.class);
-    }
-
-    private void setGold(int gold, int maxGold) {
-        entityData.setComponent(getEntityId(), new Gold(gold, maxGold));
-    }
-
-    private EntityId getEntityId() {
-        return entityData.findEntity(new FieldFilter(KeeperComponent.class, "playerId", keeper.getId()), KeeperComponent.class);
+        return keeper.getGold() >= goldMax;
     }
 
     @Override
@@ -108,8 +96,9 @@ public final class PlayerGoldControl implements RoomListener {
     @Override
     public void onCaptured(IRoomController room) {
         if (room.canStoreGold()) {
-            int goldMax = getGoldMax() + room.getMaxCapacity(ObjectType.GOLD);
-            setGold(Math.min(getGold() + room.getUsedCapacity(ObjectType.GOLD), goldMax), goldMax);
+            goldMax += room.getMaxCapacity(ObjectType.GOLD);
+            keeper.setGold(Math.min(keeper.getGold() + room.getUsedCapacity(ObjectType.GOLD), goldMax));
+            updateListeners();
         }
     }
 
@@ -122,7 +111,9 @@ public final class PlayerGoldControl implements RoomListener {
     @Override
     public void onCapturedByEnemy(IRoomController room) {
         if (room.canStoreGold()) {
-            setGold(Math.max(getGold() - room.getUsedCapacity(ObjectType.GOLD), 0), getGoldMax() - room.getMaxCapacity(ObjectType.GOLD));
+            goldMax -= room.getMaxCapacity(ObjectType.GOLD);
+            keeper.setGold(Math.max(keeper.getGold() - room.getUsedCapacity(ObjectType.GOLD), 0));
+            updateListeners();
         }
     }
 

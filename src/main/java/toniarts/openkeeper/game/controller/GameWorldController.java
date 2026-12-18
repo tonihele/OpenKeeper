@@ -147,7 +147,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     private final Map<Short, Keeper> players;
     private final RoomActionQueue roomActions = new RoomActionQueue();
     private final IGameTimer gameTimer;
-    private RoomAttackMessages roomAttackMessages;
     private final GameEventService gameEventService;
 
     private IMapController mapController;
@@ -380,7 +379,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     public int substractGold(int amount, short playerId) {
 
         // See if the player has any gold even
-        if (playerControllers.get(playerId).getGoldControl().getGold() == 0) {
+        Keeper keeper = players.get(playerId);
+        if (keeper.getGold() == 0) {
             return amount;
         }
 
@@ -440,7 +440,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (receiverId == giverId || receiver == null) {
             return 0;
         }
-        int amount = Math.max(0, Math.min(requested, playerControllers.get(giverId).getGoldControl().getGold()));
+        int amount = Math.max(0, Math.min(requested, players.get(giverId).getGold()));
         substractGold(amount, giverId);
         int goldLeft = addGold(receiverId, amount);
         Point heart = receiver.getDungeonHeartLocation();
@@ -495,7 +495,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
         RoomPlacementValidator.Result placement = RoomPlacementValidator.validate(
                 kwdFile, mapController, this::isConstructionBlocked, start, end,
-                playerId, roomId, playerControllers.get(playerId).getGoldControl().getGold());
+                playerId, roomId, player.getGold());
         if (!placement.isValid()) {
             return null;
         }
@@ -629,7 +629,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private boolean payForRoom(int plotCount, Room room, short playerId) {
         int cost = plotCount * room.getCost();
-        if (cost > playerControllers.get(playerId).getGoldControl().getGold()) {
+        if (cost > players.get(playerId).getGold()) {
             return false;
         }
         substractGold(cost, playerId);
@@ -646,7 +646,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             IMapTileController tile = mapController.getMapData().getTile(p);
             tile.setOwnerId(playerId);
             tile.setTerrainId(room.getTerrainId());
-            setHealthFromTerrain(tile, kwdFile.getTerrain(room.getTerrainId()));
             if (!room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND)) {
 
                 // A bridge tile gives its owner mana, a room keeps what the land under it gives (DKII.EXE 0x455B90)
@@ -659,19 +658,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
             buildTiles.add(tile.getLocation());
         }
-    }
-
-    /**
-     * Give the tile the health of its terrain, a room tile has the health of
-     * the room terrain (10000 for a Lair), not of the claimed path it was built
-     * on
-     *
-     * @param tile the tile
-     * @param terrain its new terrain
-     */
-    private void setHealthFromTerrain(IMapTileController tile, Terrain terrain) {
-        tile.setMaxHealth(terrain.getMaxHealth());
-        tile.setHealth(terrain.getStartingHealth());
     }
 
     private Set<EntityId> findAdjacentRoomInstances(Set<Point> buildPlots, Room room, short playerId) {
@@ -819,11 +805,17 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (tile == null) {
             return;
         }
+        entityData.removeComponent(tile.getEntityId(), WoodenBridgeDecay.class);
         sale.soldTiles.add(tile.getLocation());
 
+        Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
         Room room = kwdFile.getRoomByTerrain(tile.getTerrainId());
         gameEventService.emit(GameEventType.ROOM_SOLD, ThingFlag.ROOM, room.getRoomId(), p);
-        removeRoomFromTile(tile, room);
+        if (room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND)) {
+            tile.setTerrainId(terrain.getDestroyedTypeTerrainId());
+        } else {
+            removeBridge(tile);
+        }
 
         int saleValue = (int) (room.getCost()
                 * (gameSettings.get(Variable.MiscVariable.MiscType.ROOM_SELL_VALUE_PERCENTAGE_OF_COST).getValue() / 100));
@@ -954,26 +946,15 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
         destroyedTilesByOwner.computeIfAbsent(tile.getOwnerId(), ignored -> new ArrayList<>()).add(tile.getLocation());
         destroyedInstances.add(tile.getRoomId());
-        removeRoomFromTile(tile, room);
-        updatableTiles.addAll(Arrays.asList(
-                WorldUtils.getSurroundingTiles(mapController.getMapData(), point, true)));
-    }
-
-    /**
-     * Turn a sold or destroyed room tile into the terrain it becomes, with the
-     * health of that terrain
-     *
-     * @param tile the tile
-     * @param room the room the tile belongs to
-     */
-    private void removeRoomFromTile(IMapTileController tile, Room room) {
         entityData.removeComponent(tile.getEntityId(), WoodenBridgeDecay.class);
+
         if (room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND)) {
-            tile.setTerrainId(kwdFile.getTerrain(tile.getTerrainId()).getDestroyedTypeTerrainId());
+            tile.setTerrainId(terrain.getDestroyedTypeTerrainId());
         } else {
             removeBridge(tile);
         }
-        setHealthFromTerrain(tile, kwdFile.getTerrain(tile.getTerrainId()));
+        updatableTiles.addAll(Arrays.asList(
+                WorldUtils.getSurroundingTiles(mapController.getMapData(), point, true)));
     }
 
     /**
@@ -1276,11 +1257,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 logger.log(Level.WARNING, "Unknown special, objectId: {0}", objectId);
                 return false;
             }
-        }
-
-        // Every special tells the keeper what it did (DKII.EXE 0x4A3FC0, message 0x31)
-        if (roomAttackMessages != null) {
-            roomAttackMessages.specialUsed(playerId, objectId);
         }
         return true;
     }
@@ -1630,12 +1606,6 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         CreatureState targetState = null;
         boolean leavingDungeon = false;
-
-        // A worker dropped onto the middle tile of a Dungeon Heart is turned back into mana
-        KeeperSpell createImp = kwdFile.getKeeperSpellById(SacrificeController.CREATE_IMP_SPELL_ID);
-        if (createImp != null && sacrificeController.returnWorkerToHeart(roomController, entity, tile, createImp.getManaCost())) {
-            return;
-        }
 
         // Creatures dropped into a temple's pool are sacrificed
         if (roomController instanceof TempleController temple && temple.isSacrificePool(tile)) {
@@ -2017,7 +1987,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         // Deduct the mana
-        playerControllers.get(playerId).getManaControl().spendMana(manaCost);
+        playerControllers.get(playerId).getManaControl().addMana(-manaCost);
 
         // Start the recharge
         EntityId lastCast = KeeperSpellCastValidator.findLastCast(entityData, playerId, keeperSpellId);
@@ -2064,7 +2034,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // Validate. Like DK II (0x4C33B0), a keeper without the gold for it is told so
         DoorPlacementValidator.Failure failure = DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
-                playerId, door, playerControllers.get(playerId).getGoldControl().getGold());
+                playerId, door, player.getGold());
         if (failure == DoorPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
             gameEventService.emitToPlayer(GameEventType.NOT_ENOUGH_GOLD, playerId);
         }
@@ -2082,7 +2052,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private boolean payForDoor(Door door, short playerId) {
         int cost = door.getGoldCost();
-        if (cost > playerControllers.get(playerId).getGoldControl().getGold()) {
+        if (cost > players.get(playerId).getGold()) {
             return false;
         }
         substractGold(cost, playerId);
@@ -2120,7 +2090,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         boolean hasWorkshop = playerControllers.get(playerId).getRoomControl()
                 .getTypeCount(kwdFile.getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0;
         TrapPlacementValidator.Failure failure = TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
-                playerId, trap, hasWorkshop, playerControllers.get(playerId).getGoldControl().getGold());
+                playerId, trap, hasWorkshop, player.getGold());
 
         // Like DK II (0x4C3860), a keeper without the gold for it is told so
         if (failure == TrapPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
@@ -2140,7 +2110,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
     private boolean payForTrap(Trap trap, short playerId) {
         int cost = trap.getGoldCost();
-        if (cost > playerControllers.get(playerId).getGoldControl().getGold()) {
+        if (cost > players.get(playerId).getGold()) {
             return false;
         }
         substractGold(cost, playerId);
@@ -2198,20 +2168,5 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
         this.entityPositionLookup = entityPositionLookup;
         mapController.setEntityPositionLookup(entityPositionLookup);
-    }
-
-    @Override
-    public RoomAttackMessages getRoomAttackMessages() {
-        return roomAttackMessages;
-    }
-
-    /**
-     * Set the messages that tell the keepers of their rooms under attack and
-     * lost
-     *
-     * @param roomAttackMessages the room attack messages
-     */
-    public void setRoomAttackMessages(RoomAttackMessages roomAttackMessages) {
-        this.roomAttackMessages = roomAttackMessages;
     }
 }

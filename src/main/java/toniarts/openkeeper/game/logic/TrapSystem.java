@@ -524,7 +524,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
         if (playerController.getKeeper().getMana() < manaCost) {
             return false;
         }
-        playerController.getManaControl().spendMana(manaCost);
+        playerController.getManaControl().addMana(-manaCost);
 
         return true;
     }

@@ -57,14 +57,12 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.Gold;
-import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
 import toniarts.openkeeper.game.component.KeeperAiEnemy;
 import toniarts.openkeeper.game.component.KeeperAiMood;
 import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
-import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -86,9 +84,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
-import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerDoorControl;
-import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
@@ -273,8 +269,6 @@ class KeeperAiSystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final IMapController mapController = createMapController();
     private Keeper keeper;
-    private PlayerGoldControl goldControl;
-    private EntityId goldEntity;
     private PlayerRoomControl roomControl;
     private PlayerCreatureControl creatureControl;
     private double gameTime;
@@ -562,7 +556,7 @@ class KeeperAiSystemTest {
         createNeutralPortal(new Point(9, 7));
         map[7][7] = 'W';
         chargeGoldForBuild = true;
-        setGold(ROOM_COST - 1);
+        keeper.setGold(ROOM_COST - 1);
 
         for (int tick = 0; tick < 20; tick++) {
             system.processTick(0.25f);
@@ -578,7 +572,7 @@ class KeeperAiSystemTest {
         assertEquals(new Point(7, 7), getKeeperAi().current);
         assertEquals(0, getKeeperAi().failedTargetTicks[0]);
 
-        setGold(ROOM_COST);
+        keeper.setGold(ROOM_COST);
         for (int tick = 0; tick < 5 && built.isEmpty(); tick++) {
             system.processTick(0.25f);
         }
@@ -594,13 +588,13 @@ class KeeperAiSystemTest {
         createNeutralPortal(new Point(9, 7));
         map[7][7] = 'W';
         chargeGoldForBuild = true;
-        setGold(ROOM_COST);
+        keeper.setGold(ROOM_COST);
 
         digPath(system);
 
         assertEquals(List.of(new Point(7, 7)), built);
         assertEquals(List.of(WOODEN_BRIDGE), builtRoomIds);
-        assertEquals(0, getGold());
+        assertEquals(0, keeper.getGold());
         assertEquals(KeeperAi.Task.FINISH, getKeeperAi().task);
     }
 
@@ -1782,7 +1776,7 @@ class KeeperAiSystemTest {
 
         system.processTick(0.25f);
 
-        assertEquals(850, getGold());
+        assertEquals(850, keeper.getGold());
         assertEquals(1, droppedOn.size());
         EntityId gold = droppedOn.keySet().iterator().next();
         assertEquals(150, entityData.getComponent(gold, Gold.class).gold);
@@ -1791,7 +1785,7 @@ class KeeperAiSystemTest {
 
         // DK II's computer player hears of it once, when the mood turns
         system.processTick(0.25f);
-        assertEquals(850, getGold());
+        assertEquals(850, keeper.getGold());
 
         // Happy and then unhappy again is news again
         entityData.setComponent(creature, new CreatureMood());
@@ -1800,7 +1794,7 @@ class KeeperAiSystemTest {
         entityData.setComponent(creature, new CreatureMood().add(CreatureMood.REASON_GENERAL, 1000));
         tellMood(creature, 1);
         system.processTick(0.25f);
-        assertEquals(700, getGold());
+        assertEquals(700, keeper.getGold());
     }
 
     @Test
@@ -1865,9 +1859,12 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
         assertTrue(dropped.isEmpty());
 
-        // Once the first is content again, the second is news
+        // The second one's news was turned away and is not posted again when the first is content again
         tellMood(justDropped, 0);
         system.processTick(0.25f);
+        assertTrue(dropped.isEmpty());
+
+        // Only once its own mood changes again is it news
         tellMood(creature, 0);
         tellMood(creature, 1);
         system.processTick(0.25f);
@@ -2570,6 +2567,26 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void keepsTheRoomItMinesGoldForPlannedSoOnlyAnAskForThatRoomIsLetGo() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 9 * ROOM_COST - 1);
+        roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
+        roomControl.setTypeAvailable(rooms.get(LAIR), true, true);
+        for (int tick = 0; tick < 3; tick++) {
+            system.processTick(0.25f);
+        }
+        assertEquals(KeeperAi.Task.GO_TO_GOLD, getKeeperAi().task);
+        assertEquals(TREASURY, getKeeperAi().roomId);
+
+        // On the gold trip an ask for the Treasury is seen to without being held, so the Lair asked for next is
+        EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.GOLD));
+        EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(PLAYER_ID, ObjectType.LAIR));
+        system.processTick(0.25f);
+
+        assertEquals(LAIR, getKeeperAi().wantedRoomId);
+        assertEquals(List.of(), getWaitingRoomAsks());
+    }
+
+    @Test
     void headsForTheSeamOfItsLastLookAndKeepsTheNearestSeamsForTheNextTime() {
         map[2][13] = 'G';
         KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 1000, List.of()), 0);
@@ -2756,7 +2773,7 @@ class KeeperAiSystemTest {
 
         assertFalse(built.isEmpty());
         int buildsBeforeGoldWasSpent = built.size();
-        setGold(0);
+        keeper.setGold(0);
 
         for (int tick = 0; tick < 20; tick++) {
             system.processTick(0.25f);
@@ -2772,7 +2789,7 @@ class KeeperAiSystemTest {
         assertTrue(rejectedBuildAttempts > 1);
         assertEquals(1, new HashSet<>(buildAttempts.subList(buildsBeforeGoldWasSpent, buildAttempts.size())).size());
 
-        setGold(1000);
+        keeper.setGold(1000);
         for (int tick = 0; tick < 100 && getKeeperAi().task == KeeperAi.Task.BUILD_ROOM; tick++) {
             system.processTick(0.25f);
         }
@@ -2943,6 +2960,20 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void growsAFullGraveyard() {
+        KeeperAiSystem system = createSystem(withMoreSpace(ai(0, 0, 9, 1, 50, 0, List.of(GRAVEYARD)), AI.RoomExpandPolicy.EXPAND_EXISTING, false), 1000);
+        roomControl.setTypeAvailable(rooms.get(GRAVEYARD), true, true);
+        roomControl.onBuild(createRoom(GRAVEYARD, new Point(9, 2), new Point(11, 4)));
+        gameTime = 5;
+        EventBus.publish(ServerEvents.ROOM_TOO_SMALL, new RoomWanted(PLAYER_ID, ObjectType.CORPSE));
+
+        system.processTick(0.25f);
+
+        assertEquals(KeeperAi.Task.TAG_ROOM, getKeeperAi().task);
+        assertEquals(GRAVEYARD, getKeeperAi().roomId);
+    }
+
+    @Test
     void growsAFullTrainingRoomOnceItWorksAndHasHeldItsSizeForFourSeconds() {
         KeeperAiSystem system = createSystem(withMoreSpace(ai(0, 0, 9, 1, 50, 0, List.of(TRAINING_ROOM)), AI.RoomExpandPolicy.EXPAND_EXISTING, false), 1000);
         roomControl.setTypeAvailable(rooms.get(TRAINING_ROOM), true, true);
@@ -3075,6 +3106,7 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertTrue(getRoomAsks().contains(COMBAT_PIT));
+        assertFalse(getRoomAsks().contains(TRAINING_ROOM));
         assertEquals(KeeperAi.Task.FIND_ROOM_SITE, getKeeperAi().task);
         assertEquals(COMBAT_PIT, getKeeperAi().roomId);
     }
@@ -3088,6 +3120,7 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertFalse(getRoomAsks().contains(COMBAT_PIT));
+        assertTrue(getRoomAsks().contains(TRAINING_ROOM));
     }
 
     @Test
@@ -3213,14 +3246,6 @@ class KeeperAiSystemTest {
         return entityData.getComponent(entityData.findEntity(null, KeeperAi.class), KeeperAi.class);
     }
 
-    private void setGold(int gold) {
-        entityData.setComponent(goldEntity, new Gold(gold, Integer.MAX_VALUE));
-    }
-
-    private int getGold() {
-        return goldControl.getGold();
-    }
-
     private KeeperAiSystem createSystem(AI ai, int gold) {
         return createSystem(ai, gold, ENEMY_ID);
     }
@@ -3236,8 +3261,7 @@ class KeeperAiSystemTest {
                 MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, variable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 4),
                 MiscType.CREATURES_SUPPORTED_BY_FIRST_PORTAL, variable(MiscType.CREATURES_SUPPORTED_BY_FIRST_PORTAL, 2),
                 MiscType.CREATURES_SUPPORTED_PER_ADDITIONAL_PORTAL, variable(MiscType.CREATURES_SUPPORTED_PER_ADDITIONAL_PORTAL, 1),
-                MiscType.MAXIMUM_MANA_THRESHOLD, variable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000),
-                MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, variable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 1000));
+                MiscType.MAXIMUM_MANA_THRESHOLD, variable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
         PlayerManaControl manaControl = new PlayerManaControl(keeper, variables);
         handControl = new PlayerHandControl(keeper, 8, entityData);
         trapControl = new PlayerTrapControl(keeper, List.of(sentry));
@@ -3261,10 +3285,7 @@ class KeeperAiSystemTest {
                     callToArmsCancels++;
                     return null;
                 });
-        goldEntity = entityData.createEntity();
-        entityData.setComponents(goldEntity, new KeeperComponent(PLAYER_ID), new Gold(0, Integer.MAX_VALUE));
-        goldControl = new PlayerGoldControl(keeper, entityData);
-        setGold(gold);
+        keeper.setGold(gold);
         keeper.setMana(1000);
         roomControl = new PlayerRoomControl(keeper, new ArrayList<>(rooms.values()));
         roomControl.onBuild(createRoom(DUNGEON_HEART, HEART));
@@ -3272,7 +3293,6 @@ class KeeperAiSystemTest {
         IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getKeeper" -> keeper;
-            case "getGoldControl" -> goldControl;
             case "getRoomControl" -> roomControl;
             case "getCreatureControl" -> creatureControl;
             case "getManaControl" -> manaControl;
@@ -3354,13 +3374,13 @@ class KeeperAiSystemTest {
                         case "getGold" -> {
                             EntityId pay = createObject((short) 1, new Point(0, 0));
                             entityData.setComponent(pay, new Gold((int) args[0], (int) args[0]));
-                            setGold(getGold() - (int) args[0]);
+                            keeper.setGold(keeper.getGold() - (int) args[0]);
                             handControl.push(pay, 0.0);
                         }
                         case "placeTrap", "placeDoor" -> {
                             Point tile = (Point) args[1];
                             placed.put(tile, method.getName());
-                            setGold(getGold() - 100);
+                            keeper.setGold(keeper.getGold() - 100);
                             entityData.setComponents(entityData.createEntity(), "placeTrap".equals(method.getName())
                                     ? new TrapComponent((short) args[0]) : new DoorComponent((short) args[0], false, true),
                                     new Owner(PLAYER_ID, PLAYER_ID), new Position(0, WorldUtils.pointToVector3f(tile.x, tile.y)));
@@ -3385,13 +3405,13 @@ class KeeperAiSystemTest {
                             buildAttempts.add(p);
                             Room room = rooms.getOrDefault(roomId, bridges.get(roomId));
                             Runnable place = () -> {
-                                if (roomId == rejectedRoomBuildId || chargeGoldForBuild && getGold() < room.getCost()) {
+                                if (roomId == rejectedRoomBuildId || chargeGoldForBuild && keeper.getGold() < room.getCost()) {
                                     rejectedBuildAttempts++;
                                 } else {
                                     built.add(p);
                                     builtRoomIds.add(roomId);
                                     if (chargeGoldForBuild) {
-                                        setGold(getGold() - room.getCost());
+                                        keeper.setGold(keeper.getGold() - room.getCost());
                                     }
                                     map[p.y][p.x] = 'H';
                                 }
@@ -3562,7 +3582,7 @@ class KeeperAiSystemTest {
                             return neutralRooms;
                         }
                         case "getRoomsByFunction" -> {
-                            short roomId = args[0] == ObjectType.LAIR ? LAIR : TRAINING_ROOM;
+                            short roomId = args[0] == ObjectType.LAIR ? LAIR : args[0] == ObjectType.CORPSE ? GRAVEYARD : TRAINING_ROOM;
                             return roomControl.getRoomControllers().values().stream().flatMap(Set::stream)
                                     .filter(room -> room.getRoom().getRoomId() == roomId).toList();
                         }

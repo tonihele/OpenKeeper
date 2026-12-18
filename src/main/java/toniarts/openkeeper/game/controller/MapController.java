@@ -867,17 +867,15 @@ public final class MapController extends Container implements IMapController {
         room.setHealth(room.getMaxHealth());
         notifyOnCapturedByEnemy(owner, room);
         notifyOnCaptured(playerId, room);
-        // The new owner hears that he claimed a neutral room or took over an enemy one, and the old owner
-        // that the enemy took it (DKII.EXE 0x4E5650, messages 0x21, 0x20 and 0x23)
         if (playerId != owner && playerId != 0 && playerId != Player.NEUTRAL_PLAYER_ID) {
-            short roomId = room.getRoom().getRoomId();
-            if (owner == Player.NEUTRAL_PLAYER_ID) {
-                gameEventService.emitToPlayer(GameEventType.ROOM_CAPTURED, ThingFlag.ROOM, roomId, playerId);
-            } else {
-                gameEventService.emitToPlayer(GameEventType.ROOM_TAKEN_OVER, ThingFlag.ROOM, roomId, playerId);
-                gameEventService.emitToPlayer(GameEventType.ROOM_LOST, ThingFlag.ROOM, roomId, owner);
-                EventBus.publish(ServerEvents.ROOM_TAKEN, new RoomTaken(playerId, roomId));
-                EventBus.publish(ServerEvents.ROOM_LOST, new RoomTaken(owner, roomId));
+            gameEventService.emitToPlayer(GameEventType.ROOM_CAPTURED, ThingFlag.ROOM,
+                    room.getRoom().getRoomId(), playerId);
+
+            // A room taken from another keeper is message 0x20 to the new owner and 0x23 to the old one, which the
+            // computer players read from the same list (DKII.EXE 0x4E5650)
+            if (owner != Player.NEUTRAL_PLAYER_ID) {
+                EventBus.publish(ServerEvents.ROOM_TAKEN, new RoomTaken(playerId, room.getRoom().getRoomId()));
+                EventBus.publish(ServerEvents.ROOM_LOST, new RoomTaken(owner, room.getRoom().getRoomId()));
             }
         }
     }

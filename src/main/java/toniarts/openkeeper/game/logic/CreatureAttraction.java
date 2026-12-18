@@ -60,7 +60,7 @@ public final class CreatureAttraction {
                     }
                 }
                 case GOLD -> {
-                    if (player.getGoldControl().getGold() < attraction.getAmount()) {
+                    if (player.getKeeper().getGold() < attraction.getAmount()) {
                         return false;
                     }
                 }

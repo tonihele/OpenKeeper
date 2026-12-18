@@ -901,11 +901,6 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
-        public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic) {
-            throw new UnsupportedOperationException("Not supported yet.");
-        }
-
-        @Override
         public void goldGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }

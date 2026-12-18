@@ -132,9 +132,7 @@ public final class KeeperSpellCastValidator {
     }
 
     private static boolean checkPlayerMana(int manaCost, Keeper player) {
-
-        // Only the mana itself counts, the loss already holds the mana spent this second (as DK II)
-        return manaCost <= player.getMana();
+        return manaCost <= player.getMana() - player.getManaLoose();
     }
 
     private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {

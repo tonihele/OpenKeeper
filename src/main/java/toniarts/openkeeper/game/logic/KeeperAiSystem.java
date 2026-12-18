@@ -297,8 +297,11 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
     private final List<News> news = new ArrayList<>();
     private final EventListener<RoomWanted> roomListener = (type, event) -> {
         if (type == ServerEvents.ROOM_WANTED || isTooSmall(event)) {
+
+            // A full Graveyard is grown like the other rooms, though DK II asks for one only once a game
+            short roomId = event.roomId() != 0 ? event.roomId() : ROOMS_WANTED.getOrDefault(event.objectType(), (short) 0);
             addNews(event.playerId(), type == ServerEvents.ROOM_WANTED ? KeeperAi.Message.ROOM_WANTED : KeeperAi.Message.ROOM_TOO_SMALL,
-                    event.roomId() != 0 ? event.roomId() : ROOMS_WANTED.getOrDefault(event.objectType(), (short) 0), null);
+                    roomId, null);
         }
     };
     private final EventListener<RoomTaken> roomTakenListener = (type, event) -> addNews(event.playerId(),
@@ -521,7 +524,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
                     if (keeperAi.task == KeeperAi.Task.PLAN && nothingPlanned != null
                             && keeperAi.taskTicks % (NOTHING_TO_DO_LOG_SECONDS * ticksPerSecond) == 1) {
                         log(keeperAi, "nothing to do", null, (allRoomsPlaced ? "no room left to build, " : "") + nothingPlanned
-                                + ", " + playerController.getGoldControl().getGold() + " gold, "
+                                + ", " + playerController.getKeeper().getGold() + " gold, "
                                 + (keeperAi.callToArms ? "its Call to Arms is up"
                                         : keeperAi.cannotAttackTicks > 0 ? keeperAi.cannotAttackTicks / ticksPerSecond + " s before it may attack again"
                                         : "not ready to invade"));
@@ -739,7 +742,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
     }
 
     private void mineGoldIfLow(KeeperAi keeperAi, IPlayerController playerController, AI ai) {
-        if (playerController.getGoldControl().getGold() < ai.getMineGoldUntilGoldHeldIsGreaterThan()
+        if (playerController.getKeeper().getGold() < ai.getMineGoldUntilGoldHeldIsGreaterThan()
                 && !mineGold(keeperAi, playerController) && getTaggedGold(keeperAi.playerId).isEmpty()) {
 
             // No seam it knows of, it makes its own gold by the Dungeon Heart when it has the spell
@@ -751,7 +754,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
                 int mana = keeper.getMana();
                 gameWorldController.castKeeperSpell(SPELL_CREATE_GOLD, null, tile, WorldUtils.pointToVector2f(tile), keeper.getId());
                 if (keeper.getMana() < mana) {
-                    log(keeperAi, "cast Create Gold", tile, "low on gold with " + playerController.getGoldControl().getGold() + " and no seam to mine");
+                    log(keeperAi, "cast Create Gold", tile, "low on gold with " + keeper.getGold() + " and no seam to mine");
                 }
             }
         }
@@ -784,7 +787,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
                 keeperAi.goldAttemptLooked = false;
             }
             keeperAi.target = gold;
-            setTask(keeperAi, KeeperAi.Task.GO_TO_GOLD, "low on gold with " + playerController.getGoldControl().getGold()
+            setTask(keeperAi, KeeperAi.Task.GO_TO_GOLD, "low on gold with " + playerController.getKeeper().getGold()
                     + ", the nearest seam of its last look, the next look has "
                     + (keeperAi.goldDeposits[0] != null ? keeperAi.goldDeposits[0].x + "," + keeperAi.goldDeposits[0].y : "none"));
             keeperAi.goldTiles = 0;
@@ -988,13 +991,13 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
             return roomId == ROOM_PORTAL ? "no neutral Portal to dig to" : "can't build room " + roomId;
         }
 
-        // The room at its default size has to be affordable, otherwise mine gold first
-        if (room != null && room.getCost() * ai.getDefaultSize() > playerController.getGoldControl().getGold()) {
+        // The room at its default size has to be affordable, otherwise mine gold first. The room stays planned through
+        // the gold trip, so an ask for it is let go (0x4FC690)
+        keeperAi.roomId = roomId;
+        if (room != null && room.getCost() * ai.getDefaultSize() > playerController.getKeeper().getGold()) {
             mineGold(keeperAi, playerController);
             return "room " + roomId + " costs more than its gold and there is no gold to mine";
         }
-
-        keeperAi.roomId = roomId;
 
         // Its first room of the kind grows where it can, without a path to dig. If it can't, another one is built
         if (expand) {
@@ -1891,7 +1894,7 @@ public final class KeeperAiSystem implements IGameLogicUpdatable {
             if (mapController.isBuildable(keeperAi.current, keeperAi.playerId, keeperAi.roomId)) {
 
                 // DK II's gold check is inside the build call (0x4FD2B0, 0x4C5B40): short of gold the tile isn't built and is tried again next tick
-                boolean paid = playerController.getGoldControl().getGold() >= kwdFile.getRoomById(keeperAi.roomId).getCost();
+                boolean paid = playerController.getKeeper().getGold() >= kwdFile.getRoomById(keeperAi.roomId).getCost();
                 if (!keeperAi.roomTileSent || !paid) {
                     Vector2f position = new Vector2f(keeperAi.current.x, keeperAi.current.y);
                     gameWorldController.build(position, position, keeperAi.playerId, keeperAi.roomId);
