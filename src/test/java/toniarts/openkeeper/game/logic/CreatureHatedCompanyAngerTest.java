@@ -144,7 +144,7 @@ class CreatureHatedCompanyAngerTest {
                         VariableFixtures.miscVariable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
                         MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
                         VariableFixtures.miscVariable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)),
-                mapController);
+                mapController, null);
     }
 
 }
