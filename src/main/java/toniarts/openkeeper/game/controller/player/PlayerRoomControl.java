@@ -39,7 +39,6 @@ import toniarts.openkeeper.tools.convert.map.Room;
 public final class PlayerRoomControl extends AbstractResearchablePlayerControl<Room, ResearchableEntity, PlayerRoomListener> implements RoomListener {
 
     private int roomCount = 0;
-    private boolean portalsOpen = true;
     private final Map<Room, Set<IRoomController>> roomControllers = new HashMap<>();
     private IRoomController dungeonHeart;
     private final Set<Room> availableWhenOwned = new HashSet<>();
@@ -159,11 +158,11 @@ public final class PlayerRoomControl extends AbstractResearchablePlayerControl<R
     }
 
     public boolean isPortalsOpen() {
-        return portalsOpen;
+        return keeper.isPortalsOpen();
     }
 
     public void setPortalsOpen(boolean portalsOpen) {
-        this.portalsOpen = portalsOpen;
+        keeper.setPortalsOpen(portalsOpen);
     }
 
     /** Sums current owned room script counters; type zero selects every room type. */

@@ -30,6 +30,13 @@ public final class CreatureSleepFixtures {
         return level;
     }
 
+    public static GameLevel level(String name, int ticksPerSecond) {
+        GameLevel level = level(ticksPerSecond);
+        level.setName(name);
+        level.setLvlFlags(EnumSet.noneOf(GameLevel.LevFlag.class));
+        return level;
+    }
+
     public static Creature sleeper(int timeSleep) {
         Creature creature = new Creature();
         creature.setCreatureId((short) 6);

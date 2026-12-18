@@ -46,7 +46,7 @@ class IncreaseLevelSpecialTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Creature imp = CreatureGoldFixtures.goldCreature(IMP_ID, 0, (short) 0);
     private final CreaturesController controller = new CreaturesController(kwdFile(), entityData,
-            Collections.emptyMap(), stub(IGameTimer.class), gameController(), stub(IMapController.class), null);
+            Collections.emptyMap(), stub(IGameTimer.class), gameController(), stub(IMapController.class), null, null);
 
     @Test
     void creaturesAreHealedToFullHealth() {

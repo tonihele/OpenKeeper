@@ -19,10 +19,11 @@ package toniarts.openkeeper.game.controller.room;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
+import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
-import java.util.Set;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.Casino.PayOut;
@@ -46,7 +47,6 @@ public final class CasinoController extends NormalRoomController {
 
     private static final short OBJECT_PAY_OUT_ADJUSTER_ID = 95;
 
-    private EntityId payOutAdjuster;
     public static final short ROULETTE_TABLE_OBJECT_ID = 87;
     public static final short ROULETTE_WHEEL_OBJECT_ID = 30;
     public static final short ALCOVE_BARRELS_OBJECT_ID = 68;
@@ -57,7 +57,6 @@ public final class CasinoController extends NormalRoomController {
     private static final float ROULETTE_WHEEL_OFFSET = 2000f / 4096;
 
     private final IGameTimer gameTimer;
-    private final Set<EntityId> rouletteWheels = new HashSet<>();
 
     public CasinoController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
             RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
@@ -77,11 +76,29 @@ public final class CasinoController extends NormalRoomController {
         addObjectControl(new RoomGamblerControl(kwdFile, this, entityData, gameTimer));
     }
 
-    private void removeRouletteWheels() {
-        for (EntityId wheel : rouletteWheels) {
-            entityData.removeEntity(wheel);
+    /**
+     * Finds the objects of a kind on the casino's tiles. The pay out adjuster
+     * and the roulette wheels aren't in the furniture lists, and a controller
+     * built on a loaded game's entities has only their entities to go by
+     *
+     * @param objectId the kind of object
+     * @return the objects on the casino's tiles
+     */
+    private List<EntityId> findObjects(short objectId) {
+        List<EntityId> objects = new ArrayList<>();
+        for (EntityId object : entityData.findEntities(new FieldFilter<>(ObjectComponent.class, "objectId", objectId),
+                ObjectComponent.class, Position.class)) {
+            if (roomInstance.hasCoordinate(WorldUtils.vectorToPoint(entityData.getComponent(object, Position.class).position))) {
+                objects.add(object);
+            }
         }
-        rouletteWheels.clear();
+        return objects;
+    }
+
+    private void removeObjects(short objectId) {
+        for (EntityId object : findObjects(objectId)) {
+            entityData.removeEntity(object);
+        }
     }
 
     @Override
@@ -114,11 +131,13 @@ public final class CasinoController extends NormalRoomController {
      * one when it takes money (DK II 0x4D6890)
      */
     private void showPayOut() {
-        ObjectViewState viewState = payOutAdjuster != null ? entityData.getComponent(payOutAdjuster, ObjectViewState.class) : null;
-        if (viewState != null) {
-            entityData.setComponent(payOutAdjuster, new ObjectViewState(viewState.objectId, viewState.state,
-                    getPayOut() == PayOut.SMILES ? GameObjectAnimState.ADDITIONAL_RESOURCE_1 : GameObjectAnimState.ADDITIONAL_RESOURCE_2,
-                    viewState.visible));
+        for (EntityId payOutAdjuster : findObjects(OBJECT_PAY_OUT_ADJUSTER_ID)) {
+            ObjectViewState viewState = entityData.getComponent(payOutAdjuster, ObjectViewState.class);
+            if (viewState != null) {
+                entityData.setComponent(payOutAdjuster, new ObjectViewState(viewState.objectId, viewState.state,
+                        getPayOut() == PayOut.SMILES ? GameObjectAnimState.ADDITIONAL_RESOURCE_1 : GameObjectAnimState.ADDITIONAL_RESOURCE_2,
+                        viewState.visible));
+            }
         }
     }
 
@@ -129,17 +148,15 @@ public final class CasinoController extends NormalRoomController {
             return false;
         }
 
-        // The pay out adjuster switches how the casino pays out, like in DK II. A controller built again on the
-        // room's entities took the furniture over without placing it, so this is the adjuster to show it on
-        payOutAdjuster = furniture;
+        // The pay out adjuster switches how the casino pays out, like in DK II
         setPayOut(getPayOut() == PayOut.SMILES ? PayOut.MONEY : PayOut.SMILES);
         return true;
     }
 
     @Override
     protected void constructObjects() {
-        removeRouletteWheels();
-        removePayOutAdjuster();
+        removeObjects(ROULETTE_WHEEL_OBJECT_ID);
+        removeObjects(OBJECT_PAY_OUT_ADJUSTER_ID);
         super.constructObjects();
 
         // Like in DK II, the pay out adjuster takes the place of the first piece of furniture that has no
@@ -159,7 +176,7 @@ public final class CasinoController extends NormalRoomController {
                     && !furnitureByTile.containsKey(new Point(p.x + 1, p.y - 1))) {
                 floorFurniture.remove(piece);
                 entityData.removeEntity(piece);
-                payOutAdjuster = objectsController.loadObject(OBJECT_PAY_OUT_ADJUSTER_ID, roomInstance.getOwnerId(), p.x, p.y);
+                objectsController.loadObject(OBJECT_PAY_OUT_ADJUSTER_ID, roomInstance.getOwnerId(), p.x, p.y);
                 showPayOut();
                 break;
             }
@@ -172,27 +189,19 @@ public final class CasinoController extends NormalRoomController {
             ObjectComponent object = entityData.getComponent(furniture, ObjectComponent.class);
             if (object != null && object.objectId == ROULETTE_TABLE_OBJECT_ID) {
                 Vector3f table = entityData.getComponent(furniture, Position.class).position;
-                rouletteWheels.add(objectsController.loadObject(ROULETTE_WHEEL_OBJECT_ID, (short) 0,
-                        table.add(0, 0, ROULETTE_WHEEL_OFFSET), 0));
-                rouletteWheels.add(objectsController.loadObject(ROULETTE_WHEEL_OBJECT_ID, (short) 0,
-                        table.add(0, 0, -ROULETTE_WHEEL_OFFSET), 0));
+                objectsController.loadObject(ROULETTE_WHEEL_OBJECT_ID, (short) 0,
+                        table.add(0, 0, ROULETTE_WHEEL_OFFSET), 0);
+                objectsController.loadObject(ROULETTE_WHEEL_OBJECT_ID, (short) 0,
+                        table.add(0, 0, -ROULETTE_WHEEL_OFFSET), 0);
             }
         }
     }
 
     @Override
     public void remove() {
-        removeRouletteWheels();
+        removeObjects(ROULETTE_WHEEL_OBJECT_ID);
+        removeObjects(OBJECT_PAY_OUT_ADJUSTER_ID);
         super.remove();
-
-        removePayOutAdjuster();
-    }
-
-    private void removePayOutAdjuster() {
-        if (payOutAdjuster != null) {
-            entityData.removeEntity(payOutAdjuster);
-            payOutAdjuster = null;
-        }
     }
 
 }

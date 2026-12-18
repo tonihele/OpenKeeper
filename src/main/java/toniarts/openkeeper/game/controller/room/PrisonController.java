@@ -153,23 +153,31 @@ public final class PrisonController extends DoubleQuadController {
     }
 
     @Override
+    protected void setupCoordinates() {
+        super.setupCoordinates();
+
+        // The door is found from the tiles, a Prison of a loaded game takes its furniture over without placing it
+        door = null;
+        for (Point p : roomInstance.getCoordinates()) {
+            if (insideCoordinates.contains(new Point(p.x, p.y + 1))) {
+                door = p;
+                break;
+            }
+        }
+    }
+
+    @Override
     protected void constructObjects() {
         super.constructObjects();
 
-        door = null;
-        for (Point p : roomInstance.getCoordinates()) {
-            if (door == null && insideCoordinates.contains(new Point(p.x, p.y + 1))) {
-                floorFurniture.add(objectsController.loadObject(OBJECT_DOOR_ID, roomInstance.getOwnerId(), p.x, p.y));
-                EntityId doorBar = objectsController.loadObject(OBJECT_DOORBAR_ID, roomInstance.getOwnerId(), p.x, p.y);
-                floorFurniture.add(doorBar);
+        if (door != null) {
+            floorFurniture.add(objectsController.loadObject(OBJECT_DOOR_ID, roomInstance.getOwnerId(), door.x, door.y));
+            EntityId doorBar = objectsController.loadObject(OBJECT_DOORBAR_ID, roomInstance.getOwnerId(), door.x, door.y);
+            floorFurniture.add(doorBar);
 
-                // A Prison that was closed before it was rebuilt keeps its bar down
-                if (getEntityComponent(PrisonStatus.class) != null && !isPrisonOpen()) {
-                    showDoorBar(doorBar);
-                }
-
-                door = p;
-                break;
+            // A Prison that was closed before it was rebuilt keeps its bar down
+            if (getEntityComponent(PrisonStatus.class) != null && !isPrisonOpen()) {
+                showDoorBar(doorBar);
             }
         }
     }

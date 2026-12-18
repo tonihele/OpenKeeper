@@ -47,7 +47,11 @@ public final class HatcheryController extends NormalRoomController implements IC
 
         this.gameTimer = gameTimer;
         this.entityPositionLookup = entityPositionLookup;
-        entityData.setComponent(entityId, new ChickenGenerator(gameTimer.getGameTime()));
+
+        // A loaded Hatchery carries on with its spawn time
+        if (entityData.getComponent(entityId, ChickenGenerator.class) == null) {
+            entityData.setComponent(entityId, new ChickenGenerator(gameTimer.getGameTime()));
+        }
     }
 
     @Override
