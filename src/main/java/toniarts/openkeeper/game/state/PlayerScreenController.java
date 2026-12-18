@@ -875,6 +875,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     @Override
+    public Vector3f getEntityPosition(EntityId entityId) {
+        return state.getEntityPosition(entityId);
+    }
+
+    @Override
     public void pickUpEntity(EntityId entityId) {
         state.pickUpEntity(entityId);
     }
@@ -1246,10 +1251,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         hud.findNiftyControl("manaGet", Label.class).setText(Integer.toString(state.getPlayer().getManaGain()));
         hud.findNiftyControl("manaLose", Label.class).setText(Integer.toString(state.getPlayer().getManaLoose()));
 
-        if (state.getGoldControl() != null) {
-            // state.getGoldControl().addListener(hud.findNiftyControl("gold", Label.class));
-        }
-        hud.findNiftyControl("gold", Label.class).setText(Integer.toString(state.getPlayer().getGold()));
+        hud.findNiftyControl("gold", Label.class).setText(Integer.toString(state.getGold()));
 
         // Player creatures
         Element creatureTab = hud.findElementById("tab-creature");
@@ -1388,7 +1390,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 showMana(manaScreen, mana, manaLoose, manaGain);
             }
         }
-        updateSpellAffordability(mana - manaLoose);
+        updateSpellAffordability(mana);
     }
 
     private static void showMana(Screen manaScreen, int mana, int manaLoose, int manaGain) {
@@ -1568,7 +1570,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void updateWorkshopAvailability() {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
         boolean hasWorkshop = state.hasWorkshop();
-        int gold = state.getPlayer().getGold();
+        int gold = state.getGold();
         CustomTabGroupControl tabs = hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class);
         CustomTabControl workshop = hud.findNiftyControl("tab-workshop", CustomTabControl.class);
         if (tabs != null && workshop != null) {
@@ -1664,7 +1666,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }
         unaffordableSpells.clear();
-        updateSpellAffordability(state.getPlayer().getMana() - state.getPlayer().getManaLoose());
+        updateSpellAffordability(state.getPlayer().getMana());
     }
 
     /**
@@ -1679,7 +1681,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             setResearchEffect(room, element);
         }
         unaffordableRooms.clear();
-        updateRoomAffordability(state.getPlayer().getGold());
+        updateRoomAffordability(state.getGold());
     }
 
     /**
