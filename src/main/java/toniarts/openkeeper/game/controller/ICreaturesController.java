@@ -32,6 +32,11 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     public enum SpawnType {
         PLACE,
+        /**
+         * Placed as if dropped by a hand (the level editor's "act as
+         * dropped"), an enemy prison or torture chamber takes it in
+         */
+        DROP,
         ENTRANCE,
         CONJURE
     }
@@ -56,6 +61,14 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @return the actual spawned creature
      */
     EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position, SpawnType spawnType);
+
+    /**
+     * Count live creatures across all owners, including unconscious and imprisoned creatures.
+     *
+     * @param creatureId creature type to count, or zero for all types
+     * @return number of live creature entities
+     */
+    int getCreatureCount(short creatureId);
 
     /**
      * Spawn a hero party
@@ -119,8 +132,16 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
     void levelUpCreatures(short playerId, int level);
 
     /**
+     * Sets the level of the Hero Toolbox creatures ("I am a tool") that are
+     * still standing in the toolbox, on the Hero Lair
+     *
+     * @param level the level to set to the tools
+     */
+    void levelUpTools(int level);
+
+    /**
      * Increases the experience level of all of the player's creatures by the given amount, capped at the
-     * maximum creature level
+     * maximum creature level, and heals them to full health
      *
      * @param playerId whose creatures to level up
      * @param levelIncrease how many levels to add to each creature's current level
@@ -137,6 +158,13 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
     public void turnCreatureIntoAnother(EntityId entityId, short playerId, short creatureId);
 
     /**
+     * The creature leaves the dungeon through a portal and is gone for good
+     *
+     * @param entityId the leaving creature
+     */
+    void leaveDungeon(EntityId entityId);
+
+    /**
      * Gets the creature currently possessed by the given player
      *
      * @param playerId the possessing player
@@ -146,6 +174,15 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /** Reports that this player released a creature from the hand or a carrier. */
     void onCreatureDropped(short playerId);
+
+    /**
+     * Counts living, fully angry non-worker creatures belonging to a player.
+     *
+     * @param playerId owning player, rather than a captor
+     * @param creatureId creature type, or zero for all types
+     * @return matching creature count
+     */
+    int getAngryCreatureCount(short playerId, short creatureId);
 
     /**
      * Spawns creatures at the given player's dungeon heart entrance. Does nothing if the player has no
@@ -174,19 +211,27 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /**
      * Maxes out every anger reason of every creature not owned by the given player, the "Make Unhappy"
-     * special
+     * special. After 100 game ticks all their anger is wiped. Skeletons and Jack are left alone
      *
      * @param playerId the player whose enemies' creatures should be angered
      */
     void angerEnemyCreatures(short playerId);
 
     /**
-     * Stuns all of the given player's imps, the "Stun enemy imps" special. Stunned creatures are simply
-     * knocked unconscious, same as being knocked out in a fight - they get back up when rescued, or die if
-     * left too long
+     * Stuns all of the given player's workers, the "Stun Imps" special. A stunned creature lies down for its
+     * stun time and then gets up again
      *
-     * @param playerId whose imps to stun
+     * @param playerId whose workers to stun
      */
     void stunImps(short playerId);
+
+    /**
+     * Counts the creatures in the group of the creature the player possesses
+     *
+     * @param playerId the player
+     * @return the number of creatures following the possessed creature, or -1
+     * when the player doesn't possess a creature
+     */
+    int getPossessedGroupSize(short playerId);
 
 }

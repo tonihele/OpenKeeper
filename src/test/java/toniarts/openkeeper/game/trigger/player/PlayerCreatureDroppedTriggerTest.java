@@ -22,6 +22,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -55,8 +56,8 @@ class PlayerCreatureDroppedTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1", "2,2", "255,3"})
-    void eachActualEventUsesTheExistingRepeatLimit(int repeat, int expected) {
+    @CsvSource({"1,1", "2,3", "255,3"})
+    void onlyRepeatOneDisablesTheActionAfterTheFirstDrop(int repeat, int expected) {
         Fixture f = new Fixture(repeat);
         for (int i = 0; i < 3; i++) {
             f.scripts.onCreatureDropped((short) 3);
@@ -115,17 +116,18 @@ class PlayerCreatureDroppedTriggerTest {
     }
 
     @Test
-    void dispatchPreservesAPendingOrdinaryBranch() {
+    void dispatchLeavesTheOrdinaryBranchAlone() {
         Fixture f = new Fixture(255);
         f.records.put(1, PlayerDropFixtures.condition(1, FLAG, -2, 2, 255));
         f.records.put(-2, PlayerDropFixtures.action(-2, 1, 0));
         f.records.put(2, PlayerDropFixtures.condition(2, PLAYER_CREATURE_DROPPED, -1, 0, 255));
         f.bind();
         f.flags[1] = 1;
-        f.ticks(1); // Select the ordinary branch, leaving its action pending.
+        f.ticks(1);
+        assertEquals(2, f.flags[1]);
         f.scripts.onCreatureDropped((short) 3);
         assertEquals(1, f.flags[0]);
-        assertEquals(1, f.flags[1]);
+        assertEquals(2, f.flags[1]);
         f.ticks(1);
         assertEquals(2, f.flags[1]);
         assertEquals(1, f.flags[0]);
@@ -171,7 +173,8 @@ class PlayerCreatureDroppedTriggerTest {
         }
 
         void bind() {
-            scripts = new PlayerTriggerLogicController(null, level, null, null, null, null);
+            IGameController game = proxy(IGameController.class, (method, args) -> null);
+            scripts = new PlayerTriggerLogicController(game, level, null, null, null, null);
         }
 
         void ticks(int count) {

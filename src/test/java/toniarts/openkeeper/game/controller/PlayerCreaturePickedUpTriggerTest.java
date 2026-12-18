@@ -56,6 +56,7 @@ class PlayerCreaturePickedUpTriggerTest {
             assertEquals(f.entity,f.hands.get((short)3).peek());
             assertEquals(1,f.data.getComponent(f.entity,Owner.class).ownerId);
             assertEquals(3,f.data.getComponent(f.entity,InHand.class).playerId);
+            assertEquals(12.5, f.data.getComponent(f.entity, InHand.class).startTime);
             assertNull(f.data.getComponent(f.entity,Position.class));
             assertNull(f.data.getComponent(f.entity,CreatureAi.class));
             assertEquals(0,f.flags[0]);f.tick();
@@ -110,14 +111,14 @@ class PlayerCreaturePickedUpTriggerTest {
     @Test
     void aFullHandRejectsPickupWithoutAnEventOrCleanup() {
         try(Fixture f=new Fixture(255,true,1)) {
-            EntityId fill=f.creature();f.hands.get((short)3).push(fill);
+            EntityId fill=f.creature();f.hands.get((short)3).push(fill, 0);
             assertFalse(f.pick(f.entity,(short)3));f.tick();
             assertNotNull(f.data.getComponent(f.entity,Position.class));assertEquals(0,f.flags[0]);
         }
     }
 
     @ParameterizedTest
-    @ValueSource(strings={"wrong-controller","not-interactable","not-pickable","dead","unconscious"})
+    @ValueSource(strings={"wrong-controller","not-interactable","not-pickable","dead","unconscious","turncoat"})
     void rejectedCreatureRequestsDoNotNotify(String kind) {
         try(Fixture f=new Fixture(255,true,4)) {
             switch(kind) {
@@ -126,6 +127,7 @@ class PlayerCreaturePickedUpTriggerTest {
                 case "not-pickable" -> f.data.setComponent(f.entity,new Interaction(true,false,false,false,false));
                 case "dead" -> f.data.removeComponent(f.entity,Health.class);
                 case "unconscious" -> f.data.setComponent(f.entity,new Unconscious());
+                case "turncoat" -> f.data.setComponent(f.entity, new Turncoat((short) 4, 20));
                 default -> throw new AssertionError(kind);
             }
             assertFalse(f.pick(f.entity,(short)3));f.tick();
@@ -172,7 +174,7 @@ class PlayerCreaturePickedUpTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1","2,2","255,3"})
+    @CsvSource({"1,1","2,3","255,3"})
     void successfulRepickupsUseExistingRepeatLimits(int repeat,int expected) {
         try(Fixture f=new Fixture(repeat,true,4)) {
             for(int i=0;i<3;i++) {
@@ -245,12 +247,14 @@ class PlayerCreaturePickedUpTriggerTest {
     }
 
     @Test
-    void eventDeliveryDoesNotMoveTheOrdinaryCursor() {
+    void eventDeliveryLeavesOrdinaryTraversalAlone() {
         try(Fixture f=new Fixture(255,false,4)) {
             f.records.put(1,PlayerDropFixtures.condition(1,FLAG,-3,3,255));
             f.records.put(3,PlayerDropFixtures.pickupCondition(3,-1,0,255,255,255));
             f.records.put(-3,PlayerDropFixtures.action(-3,3,0));f.bind();
-            f.flags[1]=1;f.tick();f.pick(f.entity,(short)3);f.tick();
+            f.flags[1]=1;f.tick();
+            assertEquals(1,f.flags[3]);
+            f.pick(f.entity,(short)3);f.queue.drain(f.scripts::onCreatureEvent);
             assertEquals(1,f.flags[0]);assertEquals(1,f.flags[3]);
         }
     }
@@ -327,7 +331,7 @@ class PlayerCreaturePickedUpTriggerTest {
             });
             map=proxy(IMapController.class,(name,args)->switch(name) {
                 case "getMapData" -> null;
-                case "getRoomControllerByCoordinates" -> storageRoom;
+                case "getRoomController" -> storageRoom;
                 default -> throw new UnsupportedOperationException(name);
             });
             if(bind) bind();
@@ -347,7 +351,7 @@ class PlayerCreaturePickedUpTriggerTest {
                         assertNull(data.getComponent(held,CreatureImprisoned.class));assertNull(data.getComponent(held,CreatureTortured.class));
                         assertNull(data.getComponent(held,Stored.class));assertNull(data.getComponent(held,Navigation.class));
                         notifications++;queue.enqueuePickedUp(pickingPlayer);
-                    },id,player);
+                    },id,player, 12.5);
         }
         void replaceOnMap(EntityId id,short player) {
             assertEquals(id,hands.get(player).pop());
