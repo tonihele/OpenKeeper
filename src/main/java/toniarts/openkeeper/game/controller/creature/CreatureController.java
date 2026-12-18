@@ -1403,6 +1403,13 @@ public final class CreatureController extends EntityController implements ICreat
                 : creaturesController.createController(target);
     }
 
+    @Override
+    public boolean isChasing() {
+        AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
+        return attackTarget != null && entityData.getComponent(attackTarget.entityId, CreatureComponent.class) != null
+                && !isWithinAttackDistance(attackTarget.entityId);
+    }
+
     private boolean isTargetToKeep(EntityId target) {
 
         // One that has left the map, picked up or gone, is no target any more

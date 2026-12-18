@@ -576,7 +576,7 @@ class CreatureBackOffTest {
             case "canStepBack" -> stepsBack.get();
             case "isStateTimeExceeded" -> false;
             case "releaseCastShot" -> null;
-            case "castSupportSpell", "hasPendingMeleeHit" -> false;
+            case "castSupportSpell", "hasPendingMeleeHit", "isChasing" -> false;
             case "releaseMeleeHit", "cancelMeleeHit" -> null;
             default -> throw new UnsupportedOperationException(method);
         }));
