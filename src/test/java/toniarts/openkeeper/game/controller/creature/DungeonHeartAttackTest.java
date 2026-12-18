@@ -426,7 +426,23 @@ class DungeonHeartAttackTest {
 
         createController(hero).navigateToAttackTarget(heart);
 
-        assertEquals(new Point(8, 11), entityData.getComponent(hero, Navigation.class).target);
+        // It walks at the pillar there, at (8.9, 10.6)
+        Navigation navigation = entityData.getComponent(hero, Navigation.class);
+        assertEquals(new Point(8, 11), navigation.target);
+        assertEquals(8.9f, navigation.navigationPath.getLast().x, 0.001f);
+        assertEquals(10.6f, navigation.navigationPath.getLast().y, 0.001f);
+    }
+
+    @Test
+    void creatureChasesToWhereItsTargetStandsOnItsOwnTileToo() {
+        EntityId hero = createCreature(HERO, FIGHTER, new Vector3f(10.2f, 0, 20.3f));
+        EntityId target = createCreature(KEEPER, FIGHTER, new Vector3f(10.4f, 0, 19.7f));
+
+        createController(hero).navigateToAttackTarget(target);
+
+        Navigation navigation = entityData.getComponent(hero, Navigation.class);
+        assertEquals(10.4f, navigation.navigationPath.getLast().x);
+        assertEquals(19.7f, navigation.navigationPath.getLast().y);
     }
 
     @Test

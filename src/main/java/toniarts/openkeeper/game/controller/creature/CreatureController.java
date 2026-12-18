@@ -2402,11 +2402,8 @@ public final class CreatureController extends EntityController implements ICreat
                 return;
             }
 
-            // Just now simply go where the target currently is
-            Point ourPosition = getCreatureCoordinates();
-            if (destination != null && !destination.equals(ourPosition)) {
-                createNavigation(ourPosition, destination, null);
-            }
+            // The original's chase walks to the spot the target stands on, also on our own tile (0x471D10)
+            createNavigation(getCreatureCoordinates(), destination, null, new Vector2f(targetPosition.x, targetPosition.z));
         }
     }
 
@@ -2423,8 +2420,11 @@ public final class CreatureController extends EntityController implements ICreat
 
             // Walled off, pick something else to do
             setAttackTarget(null);
-        } else if (!attackTile.equals(getCreatureCoordinates())) {
-            createNavigation(getCreatureCoordinates(), attackTile, heartTile);
+        } else {
+
+            // The original walks at the pillar itself until it is in reach (0x471D10, 0x470E30)
+            createNavigation(getCreatureCoordinates(), attackTile, heartTile,
+                    DungeonHeartTarget.getNearestPillar(WorldUtils.pointToVector2f(attackTile), heartTile));
         }
     }
 
