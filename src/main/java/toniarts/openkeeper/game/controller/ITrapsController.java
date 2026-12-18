@@ -28,6 +28,17 @@ import toniarts.openkeeper.utils.Point;
 public interface ITrapsController extends IEntityWrapper<ITrapController> {
 
     /**
+     * Places an armed trap, as a level script does (DKII.EXE script action
+     * 0x518AD0, case 0x28)
+     *
+     * @param trapId the trap
+     * @param tile the tile to place it on
+     * @param ownerId the owning keeper
+     * @return the trap entity
+     */
+    public EntityId addTrap(short trapId, Point tile, short ownerId);
+
+    /**
      * Places a trap blueprint. The trap isn't armed, it waits for its crate
      * from the workshop
      *
@@ -37,5 +48,13 @@ public interface ITrapsController extends IEntityWrapper<ITrapController> {
      * @return the trap entity
      */
     public EntityId addTrapBlueprint(short trapId, Point tile, short ownerId);
+
+    /**
+     * Arms a blueprint when its crate is delivered, it becomes a working trap
+     *
+     * @param blueprint the blueprint, nothing happens if it is not a blueprint
+     * (anymore)
+     */
+    public void armTrap(EntityId blueprint);
 
 }

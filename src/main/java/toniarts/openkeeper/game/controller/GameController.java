@@ -20,13 +20,11 @@ import com.badlogic.gdx.ai.GdxAI;
 import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
-import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.ServerGameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -44,16 +42,18 @@ import toniarts.openkeeper.game.trigger.door.DoorTriggerLogicController;
 import toniarts.openkeeper.game.trigger.object.ObjectTriggerLogicController;
 import toniarts.openkeeper.game.trigger.party.PartyTriggerLogicController;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Variable;
 
-import java.io.IOException;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -70,15 +70,15 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private static final Logger logger = System.getLogger(GameController.class.getName());
 
     private final LevelInfo levelInfo;
-    private final toniarts.openkeeper.game.data.CampaignLevel levelObject;
 
     private final Map<Short, IPlayerController> playerControllers = HashMap.newHashMap(6);
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private final EntityData entityData;
     private final PlayerService playerService;
 
+    private EffectGeneratorsController effectGenerators;
     private TriggerControl triggerControl = null;
-    private CreatureTriggerLogicController creatureTriggers;
+    private PlayerTriggerLogicController playerTriggers;
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
     private GameWorldController gameWorldController;
@@ -104,7 +104,6 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             PlayerService playerService) {
 
         levelInfo = new LevelInfo(level);
-        levelObject = null;
         this.entityData = entityData;
         this.gameSettings = gameSettings;
         this.playerService = playerService;
@@ -117,18 +116,17 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     }
 
     @Override
-    public void onCreatureAngry(EntityId entityId) {
-        creatureTriggers.onAngry(entityId);
+    public void onEnemyBreached(short playerId) {
+        if (playerTriggers != null) {
+            playerTriggers.onEnemyBreached(playerId);
+        }
     }
 
     @Override
-    public void onCreatureHungerSated(EntityId entityId) {
-        creatureTriggers.onHungerSated(entityId);
-    }
-
-    @Override
-    public void onCreatureAfraid(EntityId entityId) {
-        creatureTriggers.onAfraid(entityId);
+    public void onDungeonBreached(short playerId) {
+        if (playerTriggers != null) {
+            playerTriggers.onDungeonBreached(playerId);
+        }
     }
 
     public void createNewGame() {
@@ -143,7 +141,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         positionSystem = new PositionSystem(gameWorldController.getMapController(), entityData,
                 gameWorldController.getCreaturesController(), gameWorldController.getDoorsController(),
-                gameWorldController.getObjectsController());
+                gameWorldController.getObjectsController(), levelInfo);
         gameWorldController.setEntityPositionLookup(positionSystem);
 
         // Navigation
@@ -152,15 +150,14 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // Initialize tasks
         taskManager = new TaskManager(entityData, gameWorldController, gameWorldController.getMapController(),
                 gameWorldController.getObjectsController(), gameWorldController.getCreaturesController(),
-                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings);
+                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings, gameTimer);
 
         // The triggers
         controllers.add(new PartyTriggerLogicController(this, levelInfo, gameTimer,
-                gameWorldController.getMapController(), gameWorldController.getCreaturesController()));
-        creatureTriggers = new CreatureTriggerLogicController(this, levelInfo, gameTimer,
+                gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService));
+        controllers.add(new CreatureTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData);
-        controllers.add(creatureTriggers);
+                playerService, entityData));
         controllers.add(new ObjectTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService, entityData, gameWorldController.getObjectsController()));
@@ -169,16 +166,21 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 playerService, entityData, gameWorldController.getDoorsController()));
         controllers.add(new ActionPointTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                positionSystem));
-        controllers.add(new PlayerTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, positionSystem));
+        playerTriggers = new PlayerTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService));
+                playerService);
+        controllers.add(playerTriggers);
         controllers.add(gameTimer);
+        effectGenerators = new EffectGeneratorsController(levelInfo.kwdFile.getThings(Thing.EffectGenerator.class),
+                gameWorldController.getMapController(), gameTimer, gameEventService);
+        controllers.add(effectGenerators);
         controllers.add(positionSystem);
+        controllers.add((IGameLogicUpdatable) navigationService);
 
         int triggerId = levelInfo.kwdFile.getGameLevel().getTriggerId();
         if (triggerId != 0) {
-            triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), triggerId);
+            triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService, triggerId);
         }
 
     }
@@ -215,6 +217,10 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             short player1 = (short) playerAlliance.getPlayerIdOne();
             short player2 = (short) playerAlliance.getPlayerIdTwo();
             createAlliance(player1, player2);
+        }
+        EnumSet<GameLevel.LevFlag> levelFlags = levelInfo.kwdFile.getGameLevel().getLvlFlags();
+        if (levelFlags.contains(GameLevel.LevFlag.IS_SKIRMISH_LEVEL) || levelFlags.contains(GameLevel.LevFlag.IS_MULTIPLAYER_LEVEL)) {
+            applyStartingAlliances(levelInfo.players);
         }
 
         // Set player availabilities
@@ -255,7 +261,12 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 break;
             }
             case ROOM: {
-                playerController.getRoomControl().setTypeAvailable(levelInfo.kwdFile.getRoomById((short) availability.getTypeId()), available, discovered);
+                Room room = levelInfo.kwdFile.getRoomById((short) availability.getTypeId());
+                if (availability.getValue() == Variable.Availability.AvailabilityValue.UNAVAILABLE_ROOM) {
+                    playerController.getRoomControl().setTypeAvailableWhenOwned(room);
+                } else {
+                    playerController.getRoomControl().setTypeAvailable(room, available, discovered);
+                }
                 break;
             }
             case SPELL: {
@@ -286,18 +297,13 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     @Override
     public void processTick(float tpf) {
 
+        gameWorldController.processRoomActions();
+
         // Update time for AI
         GdxAI.getTimepiece().update(tpf);
 
         // Time limit is a special timer, it just ticks towards 0 if it is set
-        if (levelInfo.timeLimit != null) {
-            levelInfo.timeLimit -= tpf;
-
-            // We rest on zero
-            if (levelInfo.timeLimit < 0) {
-                levelInfo.timeLimit = 0f;
-            }
-        }
+        updateTimeLimit(tpf);
 
         // Advance game timers
         for (GameTimer timer : levelInfo.timers.getArray()) {
@@ -309,33 +315,87 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
 
         controllers.stream().forEach(controller -> controller.processTick(tpf));
+    }
 
-        if (levelInfo.timeLimit != null && levelInfo.timeLimit <= 0) {
-            //TODO:
-            throw new RuntimeException("Level time limit exceeded!");
+    private void updateTimeLimit(float tpf) {
+        Float previous = levelInfo.timeLimit;
+        if (previous == null) {
+            return;
         }
+
+        levelInfo.timeLimit = advanceTimeLimit(previous, tpf);
+
+        // The game itself does nothing more than note that the time is up,
+        // the level script is what loses or wins the level
+        if (isTimeLimitReached(previous, levelInfo.timeLimit)) {
+            logger.log(Level.INFO, "Level time limit reached");
+        }
+    }
+
+    /**
+     * Makes the alliances set before a skirmish or multiplayer game mutual, and
+     * allies every keeper with the neutral player
+     *
+     * @param players the participating players by id
+     */
+    static void applyStartingAlliances(Map<Short, Keeper> players) {
+        Keeper neutral = players.get(Player.NEUTRAL_PLAYER_ID);
+        for (Keeper keeper : players.values()) {
+            if (keeper.getId() < Player.KEEPER1_ID) {
+                continue;
+            }
+            for (Keeper other : players.values()) {
+                if (other.getId() >= Player.KEEPER1_ID && other != keeper && other.isAlly(keeper.getId())) {
+                    keeper.createAlliance(other.getId());
+                }
+            }
+            if (neutral != null) {
+                keeper.createAlliance(Player.NEUTRAL_PLAYER_ID);
+                neutral.createAlliance(keeper.getId());
+            }
+        }
+    }
+
+    /**
+     * Counts the level time limit down. It rests on zero
+     *
+     * @param timeLimit the time left
+     * @param tpf the time passed
+     * @return the time left now
+     */
+    static float advanceTimeLimit(float timeLimit, float tpf) {
+        return Math.max(timeLimit - tpf, 0f);
+    }
+
+    /**
+     * Tells if the level time limit ran out just now
+     *
+     * @param previous the time left before
+     * @param current the time left now
+     * @return true on the tick the time ran out, false before and after
+     */
+    static boolean isTimeLimitReached(float previous, float current) {
+        return previous > 0f && current <= 0f;
+    }
+
+    @Override
+    public void setEffectGeneratorEnabled(short generatorId, boolean enabled) {
+        effectGenerators.setEnabled(generatorId, enabled);
     }
 
     @Override
     public void endGame(short playerId, boolean win) {
 
+        // A player's game ends only once, the first result stands
+        Keeper keeper = levelInfo.getPlayer(playerId);
+        if (keeper != null && !keeper.claimResult()) {
+            return;
+        }
+
         // Determine what happens to the game & players
         gameResult = new GameResult();
         gameResult.setData(GameResult.ResultType.LEVEL_WON, win);
         gameResult.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
-
-        // Mark the achievement if campaign level
-        if (levelObject != null) {
-            Main.getUserSettings().increaseLevelAttempts(levelObject);
-            if (win) {
-                Main.getUserSettings().setLevelStatus(levelObject, Settings.LevelStatus.COMPLETED);
-            }
-            try {
-                Main.getUserSettings().save();
-            } catch (IOException ex) {
-                logger.log(Level.ERROR, "Failed to save the level progress!", ex);
-            }
-        }
 
         // Enable the end game state on the player (client)
         playerService.endGame(win, playerId);
@@ -420,13 +480,22 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void start() {
+
+        // The records of the players' creatures are read from the entities once, from here on the events keep them
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().start(entityData);
+        }
         controllers.stream().forEach(IGameLogicUpdatable::start);
     }
 
     @Override
     public void stop() {
+        gameWorldController.clearRoomActions();
         controllers.stream().forEach(IGameLogicUpdatable::stop);
         controllers.clear();
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().stop();
+        }
     }
 
     @Override
@@ -463,6 +532,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private final SafeArrayList<GameTimer> timers = new SafeArrayList<>(GameTimer.class, LEVEL_TIMER_MAX_COUNT);
         private final Map<Integer, ActionPoint> actionPointsById = new HashMap<>();
         private final List<ActionPoint> actionPoints = new ArrayList<>();
+        private boolean creatureMoodsEnabled = false;
+        private boolean systemMessagesEnabled = false;
+        private boolean timerSpeechEnabled = false;
 
         public LevelInfo(IKwdFile kwdFile) {
             this.kwdFile = kwdFile;
@@ -542,6 +614,36 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         @Override
         public List<ActionPoint> getActionPoints() {
             return actionPoints;
+        }
+
+        @Override
+        public boolean isCreatureMoodsEnabled() {
+            return creatureMoodsEnabled;
+        }
+
+        @Override
+        public void setCreatureMoodsEnabled(boolean enabled) {
+            this.creatureMoodsEnabled = enabled;
+        }
+
+        @Override
+        public boolean isSystemMessagesEnabled() {
+            return systemMessagesEnabled;
+        }
+
+        @Override
+        public void setSystemMessagesEnabled(boolean enabled) {
+            this.systemMessagesEnabled = enabled;
+        }
+
+        @Override
+        public boolean isTimerSpeechEnabled() {
+            return timerSpeechEnabled;
+        }
+
+        @Override
+        public void setTimerSpeechEnabled(boolean enabled) {
+            this.timerSpeechEnabled = enabled;
         }
 
         @Override

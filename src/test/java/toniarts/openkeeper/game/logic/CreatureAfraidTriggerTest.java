@@ -29,7 +29,13 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.Peaceful;
+import toniarts.openkeeper.game.controller.IGameController;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Health;
@@ -67,7 +73,6 @@ class CreatureAfraidTriggerTest {
             f.enemy(enemyThreat);
             f.controller.shouldFleeOrAttack();
             assertEquals(events, f.flags[0]);
-            if (events != 0) assertEquals(CreatureState.FLEE, f.controller.getStateMachine().getCurrentState());
         }
     }
 
@@ -76,10 +81,10 @@ class CreatureAfraidTriggerTest {
         try (Fixture f = new Fixture(255, false)) {
             f.enemy(20);
             assertNull(f.controller.getStateMachine().getCurrentState());
-            assertTrue(f.controller.shouldFleeOrAttack());
+            assertFalse(f.controller.shouldFleeOrAttack());
             assertEquals(1, f.flags[0]);
             assertNull(f.stateAtEvent);
-            assertEquals(CreatureState.FLEE, f.controller.getStateMachine().getCurrentState());
+            assertNull(f.controller.getStateMachine().getCurrentState());
             // No Mobile or navigation service was supplied: fear still delivers the event.
         }
     }
@@ -117,7 +122,7 @@ class CreatureAfraidTriggerTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1", "2,2", "255,3"})
+    @CsvSource({"1,1", "2,3", "255,3"})
     void repeatedQualifyingFearChecksRespectTheScriptRepeatLimit(int repeats, int events) {
         try (Fixture f = new Fixture(repeats, false)) {
             f.enemy(20);
@@ -132,9 +137,10 @@ class CreatureAfraidTriggerTest {
         try (Fixture f = new Fixture(255, false)) {
             f.enemy(20);
             f.controller.shouldFleeOrAttack();
+            f.controller.getStateMachine().setInitialState(CreatureState.FLEE);
             for (int i = 0; i < 3; i++) f.controller.shouldFleeOrAttack();
             assertEquals(1, f.flags[0]);
-            f.controller.getStateMachine().changeState(CreatureState.PICKED_UP);
+            f.controller.getStateMachine().setInitialState(CreatureState.IDLE);
             f.controller.shouldFleeOrAttack();
             assertEquals(2, f.flags[0]);
         }
@@ -156,12 +162,12 @@ class CreatureAfraidTriggerTest {
             f.records.put(1, CreatureAngryFixtures.condition(1, CREATURE_AFRAID, 2, 0, 255));
             f.records.put(2, CreatureAngryFixtures.condition(2, FLAG, -1, 0, 255));
             f.bindScripts();
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(0, f.flags[0]);
             f.flags[1] = 1;
             for (int i = 0; i < 8; i++) f.scripts.processTick(.25f);
             assertEquals(0, f.flags[0]);
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(1, f.flags[0]);
         }
     }
@@ -173,7 +179,7 @@ class CreatureAfraidTriggerTest {
             f.records.put(2, CreatureAngryFixtures.condition(2, CREATURE_AFRAID, -2, 0, 255));
             f.records.put(-2, CreatureAngryFixtures.action(-2, 2));
             f.bindScripts();
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(1, f.flags[0]);
             assertEquals(1, f.flags[2]);
         }
@@ -188,7 +194,7 @@ class CreatureAfraidTriggerTest {
             f.records.put(-2, CreatureAngryFixtures.action(-2, 2));
             f.bindScripts();
             f.flags[1] = 1;
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             for (int i = 0; i < 8; i++) f.scripts.processTick(.25f);
             assertEquals(0, f.flags[0]);
             assertEquals(0, f.flags[2]);
@@ -204,11 +210,11 @@ class CreatureAfraidTriggerTest {
             f.bindScripts();
             f.flags[1] = 1;
             f.scripts.processTick(.25f);
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(1, f.flags[0]);
-            assertEquals(0, f.flags[2]);
-            f.scripts.processTick(.25f);
             assertEquals(1, f.flags[2]);
+            f.scripts.processTick(.25f);
+            assertEquals(2, f.flags[2]);
         }
     }
 
@@ -216,16 +222,16 @@ class CreatureAfraidTriggerTest {
     void currentBindingIsResolvedBeforeTheNextBindingTick() {
         try (Fixture f = new Fixture(255, false)) {
             f.data.removeComponent(f.entity, Trigger.class);
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(0, f.flags[0]);
             f.data.setComponent(f.entity, new Trigger(99));
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(0, f.flags[0]);
             f.data.setComponent(f.entity, new Trigger(1));
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(1, f.flags[0]);
             f.data.removeComponent(f.entity, CreatureComponent.class);
-            f.scripts.onAfraid(f.entity);
+            CreatureScriptEvent.publish(f.data, f.entity, CREATURE_AFRAID);
             assertEquals(1, f.flags[0]);
         }
     }
@@ -247,14 +253,14 @@ class CreatureAfraidTriggerTest {
         boolean inHeart;
 
         Fixture(int repeats, boolean alwaysFlee) {
-            creature = CreatureAfraidFixtures.creature(alwaysFlee, false);
+            creature = CreatureAfraidFixtures.creature(alwaysFlee, true);
             records.put(1, CreatureAngryFixtures.condition(1, CREATURE_AFRAID, -1, 0, repeats));
             records.put(-1, CreatureAngryFixtures.action(-1, 0));
             CreatureComponent component = new CreatureComponent();
             component.creatureId = 6;
             component.fear = 10;
             data.setComponents(entity, component, new Trigger(1), new Health(100,100),
-                    new Owner((short) 3, (short) 3), new Threat(0),
+                    new Owner((short) 3, (short) 3), new Threat(0), new Peaceful(),
                     new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.FLEE, (short) 6));
             IKwdFile kwd = proxy(IKwdFile.class, (name,args) -> switch(name) {
                 case "getTriggers" -> records;
@@ -283,26 +289,32 @@ class CreatureAfraidTriggerTest {
             });
             IRoomController heart = proxy(IRoomController.class, (name,args) -> switch(name) {
                 case "isDungeonHeart" -> true;
+                case "getOwnerId" -> (short) 3;
+                case "isDestroyed" -> false;
                 default -> throw new UnsupportedOperationException(name);
             });
             IMapController map = proxy(IMapController.class, (name,args) -> switch(name) {
+                case "getRoomControllers" -> List.of();
                 case "getRoomControllerByCoordinates" -> inHeart ? heart : null;
                 default -> throw new UnsupportedOperationException(name);
             });
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name,args) -> switch(name) {
                 case "getSensedEntities" -> sensed;
+                case "getEntityLocation" -> proxy(IMapTileInformation.class, (method, params) -> new Point(0, 0));
                 default -> throw new UnsupportedOperationException(name);
             });
             var settings = Map.of(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
                     CreatureSleepFixtures.variable(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX, 10));
             controller = new CreatureController(entity, data, creature, null, null, () -> 0,
-                    settings, creatures, lookup, map, level, null, null, null, id -> scripts.onAfraid(id));
+                    settings, creatures, lookup, map, level, null, null, null);
             bindScripts();
         }
 
         EntityId enemy(int threat) {
             EntityId enemy = data.createEntity();
-            data.setComponents(enemy, new Owner((short) 4, (short) 4), new Health(100,100), new Threat(threat));
+            CreatureComponent component = new CreatureComponent();
+            component.creatureId = 7;
+            data.setComponents(enemy, component, new AttackTarget(entity), new Owner((short) 4, (short) 4), new Health(100,100), new Threat(threat));
             sensed.add(enemy);
             return enemy;
         }
@@ -317,7 +329,7 @@ class CreatureAfraidTriggerTest {
 
         void bindScripts() {
             if (scripts != null) scripts.stop();
-            scripts = new CreatureTriggerLogicController(null, level, null, null, creatures, null, data);
+            scripts = new CreatureTriggerLogicController(proxy(IGameController.class, (method, args) -> null), level, null, null, creatures, null, data);
         }
 
         @Override

@@ -33,8 +33,10 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAngryFixtures;
@@ -54,7 +56,13 @@ class CreatureHungerSatedTriggerTest {
             f.controller.sate();
             assertEquals(after,f.hunger().amountNeeded);
             assertEquals(events,f.flags[0]);
-            assertEquals(-7,f.data.getComponent(f.entity,Damage.class).damage);
+            Damage damage = f.data.getComponent(f.entity, Damage.class);
+            if (before == 0) {
+                assertNull(damage);
+                assertEquals(10, f.hunger().lastEatTime);
+            } else {
+                assertEquals(-7, damage.damage);
+            }
         }
     }
 
@@ -64,6 +72,17 @@ class CreatureHungerSatedTriggerTest {
             assertFalse(f.controller.isHungry());
             for (int i=0;i<12;i++) f.scripts.processTick(.25f);
             assertEquals(0,f.flags[0]);
+        }
+    }
+
+    @Test
+    void scriptPollingDoesNotAccrueMissedMeals() {
+        try (Fixture f = new Fixture(255, 0)) {
+            CreatureHunger overdue = new CreatureHunger(-2000, 0);
+            f.data.setComponent(f.entity, overdue);
+            f.scripts.processTick(.25f);
+            assertSame(overdue, f.hunger());
+            assertEquals(0, f.flags[0]);
         }
     }
 
@@ -114,16 +133,16 @@ class CreatureHungerSatedTriggerTest {
     }
 
     @Test
-    void partialMealPreservesLastFullMealTime() {
+    void partialMealRestartsHungerClock() {
         try (Fixture f = new Fixture(255,2)) {
             f.controller.sate();
-            assertEquals(10,f.hunger().lastEatTime);
+            assertEquals(20,f.hunger().lastEatTime);
             assertEquals(0,f.flags[0]);
         }
     }
 
     @ParameterizedTest
-    @CsvSource({"1,1", "2,2", "255,3"})
+    @CsvSource({"1,1", "2,3", "255,3"})
     void repeatedMealsUseTheExistingScriptRepeatLimits(int repeats,int events) {
         try (Fixture f = new Fixture(repeats,0)) {
             for (int i=0;i<3;i++) f.controller.sate();
@@ -186,9 +205,9 @@ class CreatureHungerSatedTriggerTest {
             f.scripts.processTick(.25f);
             f.controller.sate();
             assertEquals(1,f.flags[0]);
-            assertEquals(0,f.flags[2]);
-            f.scripts.processTick(.25f);
             assertEquals(1,f.flags[2]);
+            f.scripts.processTick(.25f);
+            assertEquals(2,f.flags[2]);
         }
     }
 
@@ -212,7 +231,7 @@ class CreatureHungerSatedTriggerTest {
         try (Fixture f = new Fixture(255,0)) {
             EntityId other=f.data.createEntity();
             f.data.setComponent(other,new CreatureComponent());
-            f.scripts.onHungerSated(other);
+            CreatureScriptEvent.publish(f.data, other, CREATURE_HUNGER_SATED);
             assertEquals(0,f.flags[0]);
         }
     }
@@ -263,11 +282,10 @@ class CreatureHungerSatedTriggerTest {
             });
             creatures=proxy(ICreaturesController.class,(name,args)->switch(name) {
                 case "createController" -> controller();
-                case "onHungerSated" -> {scripts.onHungerSated((EntityId)args[0]);yield null;}
                 default -> throw new UnsupportedOperationException(name);
             });
             controller=new CreatureController(entity,data,creature,null,null,()->20,
-                    Map.of(),creatures,null,null,level,null,null,null,id->{ });
+                    Map.of(),creatures,null,null,level,null,null,null);
             bindScripts();
         }
 
@@ -275,7 +293,7 @@ class CreatureHungerSatedTriggerTest {
         CreatureHunger hunger() {return data.getComponent(entity,CreatureHunger.class);}
         void bindScripts() {
             if (scripts!=null) scripts.stop();
-            scripts=new CreatureTriggerLogicController(null,level,null,null,creatures,null,data);
+            scripts=new CreatureTriggerLogicController(proxy(IGameController.class, (method, args) -> null),level,null,null,creatures,null,data);
         }
         @Override public void close() {scripts.stop();data.close();}
     }

@@ -49,14 +49,11 @@ public interface IGameController {
      */
     void createAlliance(short playerOneId, short playerTwoId);
 
-    /** Delivers a transition into full anger to the creature's script immediately. */
-    void onCreatureAngry(EntityId entityId);
+    /** Delivers a tile-work breach on the simulation thread, before terrain replacement. */
+    void onEnemyBreached(short playerId);
 
-    /** Delivers a qualifying fear evaluation to the creature's script immediately. */
-    void onCreatureAfraid(EntityId entityId);
-
-    /** A meal's hunger reduction finished at zero; called by server simulation only. */
-    void onCreatureHungerSated(EntityId entityId);
+    /** Delivers the breached wall owner event on the simulation thread. */
+    void onDungeonBreached(short playerId);
 
     GameResult getGameResult();
 
@@ -87,6 +84,9 @@ public interface IGameController {
     public IGameWorldController getGameWorldController();
 
     GameEventService getGameEventService();
+
+    /** Enables or disables a map effect generator, leaving unknown IDs unchanged. */
+    void setEffectGeneratorEnabled(short generatorId, boolean enabled);
 
     /**
      * Set player possession mode on/off
