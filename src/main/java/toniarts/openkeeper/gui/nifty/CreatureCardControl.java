@@ -49,6 +49,7 @@ public final class CreatureCardControl extends AbstractCreatureCardControl {
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
+        super.bind(element);
         this.nifty = nifty;
         this.screen = screen;
         this.element = element;
@@ -64,13 +65,6 @@ public final class CreatureCardControl extends AbstractCreatureCardControl {
         happy = this.element.findNiftyControl("#happy", Label.class);
         unhappy = this.element.findNiftyControl("#unhappy", Label.class);
         angry = this.element.findNiftyControl("#angry", Label.class);
-    }
-
-    @Override
-    public Element getElement() {
-
-        // Hmm somewhere along the line we do something funny, the element is not bind in the super..
-        return element;
     }
 
     @Override

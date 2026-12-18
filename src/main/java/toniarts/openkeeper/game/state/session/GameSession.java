@@ -123,6 +123,21 @@ public interface GameSession {
     public void getGold(int amount);
 
     /**
+     * Give gold to another keeper
+     *
+     * @param receiverId the keeper to give the gold to
+     * @param amount the amount of gold to give
+     */
+    @Asynchronous
+    public void giveGold(short receiverId, int amount);
+
+    /**
+     * Take down the player's Call to Arms banner
+     */
+    @Asynchronous
+    public void cancelCallToArms();
+
+    /**
      * Signals that any UI transition has ended
      */
     @Asynchronous
@@ -180,6 +195,15 @@ public interface GameSession {
     public void triggerAddManaCheat(int amount);
 
     /**
+     * Give mana to another keeper
+     *
+     * @param receiverId the keeper to give the mana to
+     * @param amount the amount of mana to give
+     */
+    @Asynchronous
+    public void giveMana(short receiverId, int amount);
+
+    /**
      * Steer the currently possessed creature
      *
      * @param direction normalized movement direction on the map plane, zero
@@ -189,6 +213,15 @@ public interface GameSession {
      */
     @Asynchronous
     public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode);
+
+    /**
+     * Start or stop attacking with the currently possessed creature. While the
+     * attack is held, the creature swings whenever its attack has recharged.
+     *
+     * @param attacking whether the attack button is held down
+     */
+    @Asynchronous
+    public void setPossessedAttack(boolean attacking);
 
     /**
      * Stop possessing the currently possessed creature

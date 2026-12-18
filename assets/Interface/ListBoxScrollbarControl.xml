@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<nifty-controls xmlns="http://nifty-gui.lessvoid.com/nifty-gui">
+    <controlDefinition name="verticalScrollbar" style="nifty-vertical-scrollbar"
+                       controller="toniarts.openkeeper.gui.nifty.ListBoxScrollbarControl"
+                       inputMapping="de.lessvoid.nifty.controls.scrollbar.ScrollbarInputMapping">
+        <panel style="#panel" focusable="true">
+            <interact onMouseWheel="mouseWheel()"/>
+            <image style="#up">
+                <interact onPrimaryClickRepeat="upClick()" onMultiClick="upClick()" onRelease="consumeRelease()"/>
+            </image>
+            <image id="#background" style="#background">
+                <interact onPrimaryClick="click()" onRelease="consumeRelease()"/>
+                <image id="#position" style="#position">
+                    <interact onPrimaryClick="mouseMoveStart()" onPrimaryClickMouseMove="mouseMove()"
+                              onRelease="consumeRelease()"/>
+                </image>
+            </image>
+            <image style="#down">
+                <interact onPrimaryClickRepeat="downClick()" onMultiClick="downClick()" onRelease="consumeRelease()"/>
+            </image>
+        </panel>
+    </controlDefinition>
+
+</nifty-controls>

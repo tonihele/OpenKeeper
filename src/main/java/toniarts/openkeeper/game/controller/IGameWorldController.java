@@ -19,7 +19,9 @@ package toniarts.openkeeper.game.controller;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
+import toniarts.openkeeper.game.listener.SpecialListener;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -50,6 +52,16 @@ public interface IGameWorldController {
      */
     int addGold(short playerId, Point p, int sum);
 
+    /**
+     * A keeper gives mana to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the mana
+     * @param receiverId the keeper receiving the mana
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    int giveMana(short giverId, short receiverId, int requested);
+
     //    public Collection<IPlayerController> getPlayerControllers() {
     //        return playerControllers.values();
     //    }
@@ -72,6 +84,20 @@ public interface IGameWorldController {
     void removeListener(PlayerActionListener listener);
 
     /**
+     * If you want to get notified when a player activates a special
+     *
+     * @param listener the listener
+     */
+    void addSpecialListener(SpecialListener listener);
+
+    /**
+     * Stop listening to special activations
+     *
+     * @param listener the listener
+     */
+    void removeSpecialListener(SpecialListener listener);
+
+    /**
      * Substract gold from player
      *
      * @param amount the amount to try to substract
@@ -79,6 +105,27 @@ public interface IGameWorldController {
      * @return amount of money that could not be substracted from the player
      */
     int substractGold(int amount, short playerId);
+
+    /**
+     * Substract gold from the player's treasury at the given point, a thief
+     * stealing from it for example
+     *
+     * @param amount the amount to try to substract
+     * @param playerId the player id
+     * @param p a tile of the treasury
+     * @return amount of money that could not be substracted from the player
+     */
+    int substractGold(int amount, short playerId, Point p);
+
+    /**
+     * A keeper gives gold to another keeper, never more than the giver has
+     *
+     * @param giverId the keeper giving the gold
+     * @param receiverId the keeper receiving the gold
+     * @param requested the wanted amount, a negative one moves nothing
+     * @return the amount that was moved, 0 when there is no such other keeper
+     */
+    int giveGold(short giverId, short receiverId, int requested);
 
     /**
      * Get a map controller
@@ -105,6 +152,17 @@ public interface IGameWorldController {
      * @param playerId the player who is selling the room
      */
     public void sell(Vector2f start, Vector2f end, short playerId);
+
+    /**
+     * Level script terrain change. Does nothing when the tile already has the
+     * terrain. Otherwise the tile leaves its room, a room terrain builds a room
+     * tile for the player, and the alter terrain effect plays.
+     *
+     * @param p the tile
+     * @param terrainId the new terrain
+     * @param playerId the player the tile is given to
+     */
+    void alterTerrain(Point p, short terrainId, short playerId);
 
     /**
      * Removes room tiles without treating the removal as a player sale.
@@ -161,6 +219,27 @@ public interface IGameWorldController {
      * @return objects controller
      */
     public IObjectsController getObjectsController();
+
+    /**
+     * Get the doors controller
+     *
+     * @return doors controller
+     */
+    public IDoorsController getDoorsController();
+
+    /**
+     * Get the game event service
+     *
+     * @return the game event service
+     */
+    public GameEventService getGameEventService();
+
+    /**
+     * Get the traps controller
+     *
+     * @return traps controller
+     */
+    public ITrapsController getTrapsController();
 
     /**
      * Get the shots controller

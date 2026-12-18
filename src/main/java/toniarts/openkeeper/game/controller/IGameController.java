@@ -49,8 +49,11 @@ public interface IGameController {
      */
     void createAlliance(short playerOneId, short playerTwoId);
 
-    /** Queues a player's creature-drop event for delivery on the simulation thread. */
-    void onCreatureDropped(short playerId);
+    /** Delivers a tile-work breach on the simulation thread, before terrain replacement. */
+    void onEnemyBreached(short playerId);
+
+    /** Delivers the breached wall owner event on the simulation thread. */
+    void onDungeonBreached(short playerId);
 
     GameResult getGameResult();
 
@@ -82,6 +85,9 @@ public interface IGameController {
 
     GameEventService getGameEventService();
 
+    /** Enables or disables a map effect generator, leaving unknown IDs unchanged. */
+    void setEffectGeneratorEnabled(short generatorId, boolean enabled);
+
     /**
      * Set player possession mode on/off
      *
@@ -90,4 +96,6 @@ public interface IGameController {
      */
     public void setPossession(EntityId target, short playerId);
 
+    /** Queues a creature release for delivery on the simulation thread. */
+    void onCreatureDropped(short playerId);
 }
