@@ -196,7 +196,7 @@ class WorkerTaskOrderTest {
                 new Class<?>[]{IMapDataInformation.class}, (proxy, method, args) -> tile);
         IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
                 new Class<?>[]{IMapController.class}, (proxy, method, args) -> mapData);
-        return new ClaimTileTask(null, mapController, new Point(5, 5), (short) 3, true);
+        return new ClaimTileTask(null, mapController, new Point(5, 5), (short) 3, 4, true);
     }
 
     @Test
