@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Placeable;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.Slapped;
@@ -180,6 +181,25 @@ public final class ObjectsController implements IObjectsController {
     @Override
     public EntityId loadObject(short objectId, short ownerId, Vector3f pos, float rotation) {
         return loadObject(objectId, ownerId, pos, rotation, null, null, null, null, null);
+    }
+
+    @Override
+    public EntityId dropPortalGem(EntityId carrier) {
+        PortalGem portalGem = entityData.getComponent(carrier, PortalGem.class);
+        Position position = entityData.getComponent(carrier, Position.class);
+        if (position == null) {
+            return null;
+        }
+        entityData.removeComponent(carrier, PortalGem.class);
+
+        // On the floor in the middle of the carrier's tile, and still owned by whoever owned it (DKII.EXE 0x48B3A0)
+        for (GameObject object : kwdFile.getObjectList()) {
+            if (object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)) {
+                return loadObject(object.getObjectId(), portalGem != null ? portalGem.ownerId : 0,
+                        WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(position.position)), 0);
+            }
+        }
+        return null;
     }
 
     @Override
