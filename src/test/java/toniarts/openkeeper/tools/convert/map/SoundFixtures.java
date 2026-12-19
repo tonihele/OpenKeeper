@@ -27,6 +27,12 @@ public final class SoundFixtures {
         return room;
     }
 
+    public static KeeperSpell keeperSpell(String soundCategory) {
+        KeeperSpell spell = new KeeperSpell();
+        spell.setSoundCategory(soundCategory);
+        return spell;
+    }
+
     public static Terrain terrain(String soundCategory) {
         Terrain terrain = new Terrain();
         terrain.setSoundCategory(soundCategory);

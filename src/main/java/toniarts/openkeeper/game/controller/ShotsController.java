@@ -115,6 +115,9 @@ public final class ShotsController implements IShotsController {
      */
     private static final int RAISE_DEAD_EFFECT_ID = 324;
 
+    /** Keeper-spell definition selected by DK II when a tremor starts. */
+    private static final short TREMOR_KEEPER_SPELL_ID = 8;
+
     /**
      * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
      * (0x4B02E0)
@@ -234,6 +237,7 @@ public final class ShotsController implements IShotsController {
             // Shot data 1 is the duration in seconds, shot data 2 the radius in tiles
             double now = gameTimer.getGameTime();
             entityData.setComponent(entityData.createEntity(), new Tremor(WorldUtils.vectorToPoint(request.position()), request.shotData2(), now, now + request.shotData1()));
+            gameEventService.emit(GameEventType.TREMOR_STARTED, ThingFlag.KEEPER_SPELL, TREMOR_KEEPER_SPELL_ID, request.position());
         });
         result.put(TURNCOAT, request -> {
             if (request.target() != null && creaturesController.isValidEntity(request.target())) {

@@ -227,5 +227,8 @@ public enum GameEventType {
     CREATURE_REACTED_TO_GAS,
 
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
-    RAISE_DEAD_HIT
+    RAISE_DEAD_HIT,
+
+    /** A Tremor was initialized; the subject is its keeper-spell definition, at the cast centre. */
+    TREMOR_STARTED
 }
