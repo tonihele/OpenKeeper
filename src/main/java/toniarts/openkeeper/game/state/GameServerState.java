@@ -422,6 +422,16 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
+        public void onGiveGold(short receiverId, int amount, short playerId) {
+            game.runPlayerAction(() -> {
+                int given = gameWorldController.giveGold(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.goldGiven(playerId, receiverId, given);
+                }
+            });
+        }
+
+        @Override
         public void onCancelCallToArms(short playerId) {
             gameWorldController.getObjectsController().cancelCallToArms(playerId);
         }
