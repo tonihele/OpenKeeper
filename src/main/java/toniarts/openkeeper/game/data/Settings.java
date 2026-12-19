@@ -180,6 +180,8 @@ public final class Settings {
         // Computer players
         COMPUTER_PLAYER(Boolean.class, true, SettingCategory.MISCELLANEOUS),
         COMPUTER_PLAYER_LOG(Boolean.class, false, SettingCategory.MISCELLANEOUS),
+        // Skirmish and multiplayer game options
+        GOLD_DENSITY(Integer.class, 1, SettingCategory.MISCELLANEOUS), // 0 is low, 1 normal and 2 high
         // Sound settings
         AUDIO_OUTPUT_MODE(String.class, "AUTO", SettingCategory.SOUND),
         MASTER_VOLUME(Float.class, 1.0f, SettingCategory.SOUND),

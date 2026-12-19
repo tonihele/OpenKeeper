@@ -22,6 +22,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
@@ -70,6 +71,8 @@ import java.util.function.Consumer;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class MapController extends Container implements IMapController {
+
+    private static final short GOLD_TERRAIN_ID = 6;
 
     private final IMapData mapData;
     private final IKwdFile kwdFile;
@@ -552,7 +555,7 @@ public final class MapController extends Container implements IMapController {
                 tileDestroyed = false;
                 returnedGold = (int) getLevelVariable(Variable.MiscVariable.MiscType.GOLD_MINED_FROM_GEMS);
             } else {
-                TileWork.Mining mining = TileWork.mine(terrain.getGoldValue(), tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
+                TileWork.Mining mining = TileWork.mine(entityData.getComponent(tile.getEntityId(), Gold.class).maxGold, tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
                 tile.setHealth(mining.health());
                 tile.setGold(mining.gold());
                 returnedGold = mining.released();
@@ -1023,6 +1026,22 @@ public final class MapController extends Container implements IMapController {
     public void resetFogOfWar(short playerId) {
         for (MapListener mapListener : mapListeners.getArray()) {
             mapListener.onFogOfWarReset(playerId);
+        }
+    }
+
+    @Override
+    public void setGoldDensity(int goldDensity) {
+
+        // DK II (0x50C800) changes the gold of the Gold terrain alone, the gems stay as they are
+        for (IMapTileController tile : mapData) {
+            if (tile.getTerrainId() == GOLD_TERRAIN_ID) {
+                int gold = switch (goldDensity) {
+                    case 0 -> tile.getGold() / 2;
+                    case 2 -> tile.getGold() * 2;
+                    default -> tile.getGold();
+                };
+                entityData.setComponent(tile.getEntityId(), new Gold(gold, gold));
+            }
         }
     }
 
