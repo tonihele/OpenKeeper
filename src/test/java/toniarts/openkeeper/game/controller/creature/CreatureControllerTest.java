@@ -1469,7 +1469,7 @@ class CreatureControllerTest {
         }
 
         Fixture(Creature definition) {
-            fall = new CreatureFallSystem(data, () -> time, eventService, null);
+            fall = new CreatureFallSystem(data, () -> time, eventService, null, null, 4, 0f);
             this.definition = definition;
             CreatureComponent component = new CreatureComponent();
             component.creatureId = 6;
