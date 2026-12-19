@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InfernoArea;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -67,12 +68,13 @@ public final class InfernoSystem implements IGameLogicUpdatable {
                 continue;
             }
             InfernoArea area = fire.get(InfernoArea.class);
-            burn(area, position.position);
+            Owner owner = entityData.getComponent(fire.getId(), Owner.class);
+            burn(area, position.position, owner == null ? null : owner.ownerId);
             entityData.setComponent(fire.getId(), new InfernoArea(area.damage, area.radius, area.burns + 1));
         }
     }
 
-    private void burn(InfernoArea area, Vector3f centre) {
+    private void burn(InfernoArea area, Vector3f centre, Short playerId) {
 
         // The creatures on the tiles in reach that are closer than the radius. The first burn reaches only half the
         // area, as in the original
@@ -95,7 +97,7 @@ public final class InfernoSystem implements IGameLogicUpdatable {
                     float dz = position.position.z - centre.z;
                     if (dx * dx + dz * dz < reachSquared) {
                         entityData.setComponent(entityId, new OnFire(gameTimer.getGameTime() + 1.0 / kwdFile.getGameLevel().getTicksPerSec()));
-                        EntityController.setDamage(entityData, entityId, area.damage);
+                        EntityController.setDamage(entityData, entityId, area.damage, playerId);
                     }
                 }
             }

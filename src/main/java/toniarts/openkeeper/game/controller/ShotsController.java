@@ -205,7 +205,7 @@ public final class ShotsController implements IShotsController {
 
             // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
             if (request.target() != null && !isHornedReaper(request.target())) {
-                EntityController.setDamage(entityData, request.target(), -request.shotData1());
+                EntityController.setDamage(entityData, request.target(), -request.shotData1(), request.playerId());
             }
         });
         // Cast Armour: the first value is how long the armour lasts, in game ticks

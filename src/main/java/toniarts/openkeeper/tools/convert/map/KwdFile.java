@@ -2608,8 +2608,15 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 trigger.setUserData("value", reader.readUnsignedInteger());
                 break;
 
-            case PLAYER_CREATURES_KILLED:
             case PLAYER_KILLS_CREATURES:
+                trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
+                reader.skipBytes(1);
+                trigger.setUserData("playerId", reader.readUnsignedByte()); // Victim, zero for all opponents
+                reader.skipBytes(1);
+                trigger.setUserData("value", reader.readUnsignedInteger());
+                break;
+
+            case PLAYER_CREATURES_KILLED:
                 trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
                 trigger.setUserData("targetId", reader.readUnsignedByte()); // playerId
                 trigger.setUserData("flag", reader.readUnsignedByte()); // 0x1 = Value, !0x1 = Player
