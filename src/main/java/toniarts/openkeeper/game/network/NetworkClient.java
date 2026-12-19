@@ -142,7 +142,7 @@ public final class NetworkClient implements ChatSession {
             long gt = getGameTime();
             //System.out.println( "game time:" + gt );
             long ping = Math.round((gt - msg.getSentTime()) / 1000000.0);
-            System.out.println(String.format("PING: %s ms"));
+            System.out.println(String.format("PING: %s ms", ping));
         }
         long time = msg.getTime();
         long now = System.nanoTime();
