@@ -894,7 +894,8 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void enter(ICreatureController entity) {
-
+            // A hand-fed creature can still be walking; stop so the eating animation can play.
+            entity.stopCreature();
         }
 
         @Override
