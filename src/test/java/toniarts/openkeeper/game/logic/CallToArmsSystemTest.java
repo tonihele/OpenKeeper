@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.ObjectsController;
@@ -51,6 +52,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ChickenSpawnFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
@@ -145,6 +147,21 @@ class CallToArmsSystemTest {
         EntityId fighter = creature(PLAYER_ID, false, CreatureState.IDLE);
         creature(PLAYER_ID, false, REAPER_ID, CreatureState.IDLE);
         creature(PLAYER_ID, false, REAPER_ID, CreatureState.WANDER);
+        banner();
+
+        system.processTick(0.25f);
+
+        assertEquals(List.of(fighter), answered);
+    }
+
+    @Test
+    void aCreatureLeavingTheDungeonDoesNotAnswer() {
+
+        // The call can't interrupt the leaving job (0x476D30), as with the creatures of a defeated keeper
+        EntityId fighter = creature(PLAYER_ID, false, CreatureState.WORK);
+        EntityId leaving = creature(PLAYER_ID, false, CreatureState.WORK);
+        entityData.setComponent(fighter, new TaskComponent(1, null, null, TaskType.GO_TO_EAT, 0, true));
+        entityData.setComponent(leaving, new TaskComponent(2, null, null, TaskType.LEAVE, 0, true));
         banner();
 
         system.processTick(0.25f);
