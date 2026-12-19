@@ -297,7 +297,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
         notifyShotLaunch(trap, trapPosition);
         gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), trapPosition);
 
-        // A trap that turns into its shot, like the Jack in the Box, is gone
+        // A trap that turns into its shot, like the Boulder Trap or the Jack in the Box, is gone
         if (entityData.getComponent(trapEntity.getId(), TrapComponent.class) == null) {
             return true;
         }
