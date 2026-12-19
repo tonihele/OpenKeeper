@@ -170,7 +170,7 @@ public interface PlayerService {
      * that control point of the entity's model, and at the position when the model doesn't have the point.
      */
     @Asynchronous(reliable = false)
-    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
+    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, boolean briefShotGeneralEffect);
 
     @Asynchronous(reliable = false)
     void sendEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId,

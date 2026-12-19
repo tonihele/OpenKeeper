@@ -29,7 +29,7 @@ class GeneratedCubeEffectTest {
         Effect definition = new Effect();
         definition.setGenerationType(Effect.GenerationType.CUBE_GEN);
         definition.setFlags(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS));
-        definition.setGenerateIds(List.of());
+        definition.setGenerateIds(List.of(1));
         definition.setElementsPerTurn((short) 3);
         definition.setMinHp(5);
         definition.setMaxHp(5);
@@ -41,19 +41,23 @@ class GeneratedCubeEffectTest {
                 });
         var fog = (IFogOfWarInformation) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IFogOfWarInformation.class}, (p, m, a) -> true);
-        var emitter = new ParticleEmitter("synthetic stars", ParticleMesh.Type.Triangle, 3);
+        var emitter = new ParticleEmitter("synthetic stars", ParticleMesh.Type.Triangle, 15);
+        emitter.setParticlesPerSec(0);
         emitter.setLowLife(1);
         emitter.setHighLife(1);
         VisualEffect[] loaded = {null};
         var effects = new EffectManagerState(data, null) {
-            @Override public VisualEffect load(Node parent, Vector3f position, int id, boolean infinite) {
-                var visual = super.load(parent, position, id, infinite);
+            @Override public VisualEffect loadSustained(Node parent, Vector3f position, int id) {
+                var visual = super.loadSustained(parent, position, id);
                 try {
                     var field = VisualEffect.class.getDeclaredField("effectElements");
                     field.setAccessible(true);
                     var element = new EffectElement();
                     element.setMaxHp(20);
                     ((Map<Spatial, EffectElement>) field.get(visual)).put(emitter, element);
+                    var slots = VisualEffect.class.getDeclaredField("cubeEmitters");
+                    slots.setAccessible(true);
+                    ((Map<Integer, Spatial>) slots.get(visual)).put(1, emitter);
                     visual.getEffectNode().attachChild(emitter);
                 } catch (ReflectiveOperationException e) { throw new AssertionError(e); }
                 loaded[0] = visual;

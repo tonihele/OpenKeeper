@@ -20,10 +20,12 @@ import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightRules;
 
@@ -46,6 +48,8 @@ public class EffectManagerState extends AbstractAppState {
     private final IKwdFile kwdFile;
     private final AssetManager assetManager;
     private final List<VisualEffect> activeEffects = new ArrayList<>();
+    private final List<VisualEffect> particleEffects = new ArrayList<>();
+    private double bridgeStepRemainder;
     private AppStateManager stateManager;
     private Supplier<LightRules> lightRulesSupplier;
 
@@ -62,12 +66,18 @@ public class EffectManagerState extends AbstractAppState {
 
     @Override
     public void update(float tpf) {
+        activeEffects.addAll(particleEffects);
+        particleEffects.clear();
+        // Existing and newly initialized generators use the same bridge clock.
+        bridgeStepRemainder += tpf;
+        int bridgeSteps = (int) ((bridgeStepRemainder + 1e-7) / 0.05);
+        bridgeStepRemainder -= bridgeSteps * 0.05;
 
         Iterator<VisualEffect> iterator = activeEffects.iterator();
         // Maintain the effects (on every frame?)
         while (iterator.hasNext()) {
             VisualEffect visualEffect = iterator.next();
-            if (!visualEffect.update(tpf)) {
+            if (!visualEffect.update(tpf, bridgeSteps)) {
                 iterator.remove();
             }
         }
@@ -90,13 +100,17 @@ public class EffectManagerState extends AbstractAppState {
     }
 
     public void clearActiveEffects() {
-        Iterator<VisualEffect> iterator = activeEffects.iterator();
-        while (iterator.hasNext()) {
-            VisualEffect visualEffect = iterator.next();
-            visualEffect.removeEffect();
-            visualEffect.update(-1);
-        }
+        activeEffects.forEach(VisualEffect::removeEffect);
         activeEffects.clear();
+        particleEffects.forEach(VisualEffect::removeEffect);
+        particleEffects.clear();
+    }
+
+    @Override
+    public void cleanup() {
+        clearActiveEffects();
+        stateManager = null;
+        super.cleanup();
     }
 
     /**
@@ -150,6 +164,39 @@ public class EffectManagerState extends AbstractAppState {
         return visualEffect;
     }
 
+    public VisualEffect loadSustained(Node node, Vector3f location, int effectId) {
+        return loadSustained(node, location, effectId, false);
+    }
+
+    public VisualEffect loadSustained(Node node, Vector3f location, int effectId, boolean infinite) {
+        if (effectId == 0) {
+            return null;
+        }
+        VisualEffect effect = new VisualEffect(this, node, location, kwdFile.getEffect(effectId), infinite,
+                Player.NEUTRAL_PLAYER_ID, false, true);
+        activeEffects.add(effect);
+        return effect;
+    }
+
+    void spawnParticleEffect(Node parent, Vector3f worldPosition, int id, short ownerId,
+            float yaw, VisualEffect origin) {
+        var definition = kwdFile.getEffect(id);
+        if (definition == null || isSolidEffectPosition(worldPosition)) {
+            return;
+        }
+        Vector3f localPosition = parent.worldToLocal(worldPosition, null);
+        VisualEffect effect = new VisualEffect(this, parent, localPosition, definition, false, ownerId,
+                false, true);
+        var worldRotation = new Quaternion().fromAngleAxis(yaw, Vector3f.UNIT_Y);
+        effect.getEffectNode().setLocalRotation(parent.getWorldRotation().inverse().mult(worldRotation));
+        effect.trackScene(parent);
+        if (origin != null) {
+            origin.ownParticleEffect(effect);
+        }
+        // A generator born during traversal first advances on the next pass.
+        particleEffects.add(effect);
+    }
+
     /** Spawns the value-dependent digit animation used by DK II for sale proceeds. */
     public void loadGoldValue(Node parent, Vector3f location, int value, com.jme3.renderer.Camera camera) {
         Node digits = GoldValueEffect.create(value, kwdFile, assetManager, camera);
@@ -183,6 +230,21 @@ public class EffectManagerState extends AbstractAppState {
     public PlayerMapViewState getPlayerMapViewState() {
         // Effects may be loaded before this state has been initialized (or after cleanup)
         return stateManager != null ? stateManager.getState(PlayerMapViewState.class) : null;
+    }
+
+    boolean isSolidEffectPosition(Vector3f position) {
+        var tile = WorldUtils.vectorToPoint(position);
+        return isSolidEffectTile(tile.x, tile.y);
+    }
+
+    boolean isSolidEffectTile(int x, int z) {
+        PlayerMapViewState map = getPlayerMapViewState();
+        if (map == null || !map.isMapLoaded()) {
+            return false;
+        }
+        var information = map.getMapInformation();
+        var tile = new toniarts.openkeeper.utils.Point(x, z);
+        return information.getMapData().getTile(tile) == null || information.isSolid(tile);
     }
 
     public AssetManager getAssetManger() {

@@ -29,6 +29,9 @@ public final class ShotViewState implements EntityComponent {
     public short shotId;
     public Vector3f velocity; // Tiles per second, null when the shot doesn't fly
 
+    /** The server has already dispatched the independent general effect. */
+    public boolean generalEffectDispatched;
+
     public ShotViewState() {
         // For serialization
     }
@@ -38,8 +41,13 @@ public final class ShotViewState implements EntityComponent {
     }
 
     public ShotViewState(short shotId, Vector3f velocity) {
-        this.shotId = shotId;
-        this.velocity = velocity;
+        this(shotId, velocity, false);
     }
 
+    public ShotViewState(short shotId, Vector3f velocity,
+            boolean generalEffectDispatched) {
+        this.shotId = shotId;
+        this.velocity = velocity;
+        this.generalEffectDispatched = generalEffectDispatched;
+    }
 }

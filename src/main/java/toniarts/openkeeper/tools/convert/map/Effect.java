@@ -165,6 +165,7 @@ public final class Effect implements Comparable<Effect>, IEffect {
     private int hitWaterEffectId; // c6
     private int hitLavaEffectId; // c8
     // This is all generation data
+    private List<Integer> generationSlots;
     private List<Integer> generateIds; // ca elements or effects, depending on flags
     private int outerOriginRange; // da
     private int lowerHeightLimit; // dc
@@ -382,6 +383,15 @@ public final class Effect implements Comparable<Effect>, IEffect {
 
     public List<Integer> getGenerateIds() {
         return generateIds;
+    }
+
+    /** Authored slots, including gaps, for random CUBE_GEN selection. */
+    public List<Integer> getGenerationSlots() {
+        return generationSlots == null ? generateIds : generationSlots;
+    }
+
+    protected void setGenerationSlots(List<Integer> slots) {
+        generationSlots = List.copyOf(slots);
     }
 
     protected void setGenerateIds(List<Integer> generateIds) {

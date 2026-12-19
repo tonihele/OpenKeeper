@@ -696,8 +696,8 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
-            EventBus.publish(ClientEvents.GENERATED_EFFECT, new GeneratedEffect(effectId, position, yaw, entity, controlPointId));
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
+            EventBus.publish(ClientEvents.GENERATED_EFFECT, new GeneratedEffect(effectId, position, yaw, entity, controlPointId, briefShotGeneralEffect));
         }
 
         @Override

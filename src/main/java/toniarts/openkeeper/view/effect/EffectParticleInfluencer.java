@@ -42,6 +42,8 @@ import java.io.IOException;
 public class EffectParticleInfluencer implements ParticleInfluencer {
 
     private EffectElement element;
+    private Vector3f preparedPosition;
+    private Vector3f generationOrigin = new Vector3f();
 
     /**
      * For serialization only. Do not use.
@@ -53,12 +55,30 @@ public class EffectParticleInfluencer implements ParticleInfluencer {
         this.element = element;
     }
 
+    public EffectParticleInfluencer(EffectElement element, Vector3f generationOrigin) {
+        this.element = element;
+        this.generationOrigin = generationOrigin;
+    }
+
     @Override
     public void influenceParticle(Particle particle, EmitterShape emitterShape) {
-        emitterShape.getRandomPoint(particle.position);
+        if (preparedPosition == null) {
+            samplePosition(emitterShape, particle.position);
+        } else {
+            particle.position.set(preparedPosition);
+        }
 
         Vector3f velocity = EffectControl.calculateVelocity(element);
         particle.velocity.set(velocity);
+    }
+
+    void samplePosition(EmitterShape shape, Vector3f store) {
+        shape.getRandomPoint(store);
+        store.addLocal(generationOrigin);
+    }
+
+    void setPreparedPosition(Vector3f position) {
+        preparedPosition = position;
     }
 
     /**
