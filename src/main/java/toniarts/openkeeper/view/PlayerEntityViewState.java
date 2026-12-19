@@ -990,6 +990,9 @@ public class PlayerEntityViewState extends AbstractAppState {
 
             // The events come from the game loop's thread
             stateManager.getApplication().enqueue(() -> showLevelUpEffect(event.entity));
+        } else if (event.type == GameEventType.SLAPPED && event.subjectKind == GameEvent.ThingFlag.CREATURE
+                && event.entity != null && getEntityViewControl(event.entity) instanceof CreatureViewControl creature) {
+            creature.playSlapRecoil();
         } else if (event.type == GameEventType.SACRIFICE_REWARD && event.position != null) {
             stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
