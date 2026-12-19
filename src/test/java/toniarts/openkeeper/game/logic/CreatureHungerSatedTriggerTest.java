@@ -28,6 +28,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureHunger;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
@@ -36,6 +37,8 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.event.CreatureScriptEvent;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -50,12 +53,29 @@ import static org.junit.jupiter.api.Assertions.*;
 class CreatureHungerSatedTriggerTest {
 
     @ParameterizedTest
-    @CsvSource({"3,2,0", "2,1,0", "1,0,1", "0,0,1"})
-    void realMealCompletionEmitsExactlyWhenRemainingHungerIsZero(int before, int after, int events) {
+    @CsvSource({"3,2,0", "2,1,0", "1,0,1", "0,0,0"})
+    void onlyTheLastRequiredChickenFiresTheEvent(int before, int after, int events) {
         try (Fixture f = new Fixture(255,before)) {
-            f.controller.sate();
+            f.data.setComponent(f.entity, new CreatureMood(3, 42, 0, 0, 0, 0));
+            f.controller.getStateMachine().setInitialState(CreatureState.IMPRISONED);
+            EntityId chicken = f.data.createEntity();
+            f.data.setComponent(chicken, new Health(1, 1));
+            f.controller.eat(proxy(IEntityController.class, (method, args) -> switch (method) {
+                case "getEntityId" -> chicken;
+                case "remove" -> {
+                    f.data.removeEntity(chicken);
+                    yield null;
+                }
+                default -> throw new UnsupportedOperationException(method);
+            }));
+
+            assertNull(f.data.getComponent(chicken, Health.class));
+            assertEquals(CreatureState.IMPRISONED, f.controller.getStateMachine().getCurrentState());
             assertEquals(after,f.hunger().amountNeeded);
             assertEquals(events,f.flags[0]);
+            CreatureMood mood = f.data.getComponent(f.entity, CreatureMood.class);
+            assertEquals(0, mood.noFood);
+            assertEquals(3, mood.general);
             Damage damage = f.data.getComponent(f.entity, Damage.class);
             if (before == 0) {
                 assertNull(damage);
@@ -100,11 +120,11 @@ class CreatureHungerSatedTriggerTest {
     }
 
     @Test
-    void anotherFeedingWhileFullEmitsAgainWithoutANewHungerTransition() {
+    void anotherFeedingWhileFullDoesNotRepeatTheEvent() {
         try (Fixture f = new Fixture(255,1)) {
             f.controller.sate();
             f.controller.sate();
-            assertEquals(2,f.flags[0]);
+            assertEquals(1,f.flags[0]);
             assertEquals(0,f.hunger().amountNeeded);
         }
     }
@@ -145,7 +165,9 @@ class CreatureHungerSatedTriggerTest {
     @CsvSource({"1,1", "2,3", "255,3"})
     void repeatedMealsUseTheExistingScriptRepeatLimits(int repeats,int events) {
         try (Fixture f = new Fixture(repeats,0)) {
-            for (int i=0;i<3;i++) f.controller.sate();
+            for (int i = 0; i < 3; i++) {
+                f.finishNewMeal();
+            }
             assertEquals(events,f.flags[0]);
         }
     }
@@ -169,11 +191,11 @@ class CreatureHungerSatedTriggerTest {
             f.records.put(1,CreatureAngryFixtures.condition(1,CREATURE_HUNGER_SATED,2,0,255));
             f.records.put(2,CreatureAngryFixtures.condition(2,FLAG,-1,0,255));
             f.bindScripts();
-            f.controller.sate();
+            f.finishNewMeal();
             f.flags[1]=1;
             for (int i=0;i<8;i++) f.scripts.processTick(.25f);
             assertEquals(0,f.flags[0]);
-            f.controller.sate();
+            f.finishNewMeal();
             assertEquals(1,f.flags[0]);
         }
     }
@@ -215,13 +237,13 @@ class CreatureHungerSatedTriggerTest {
     void scriptBindingIsResolvedAtTheMealEvenBeforeAnOrdinaryTick() {
         try (Fixture f = new Fixture(255,0)) {
             f.data.removeComponent(f.entity,Trigger.class);
-            f.controller.sate();
+            f.finishNewMeal();
             assertEquals(0,f.flags[0]);
             f.data.setComponent(f.entity,new Trigger(99));
-            f.controller.sate();
+            f.finishNewMeal();
             assertEquals(0,f.flags[0]);
             f.data.setComponent(f.entity,new Trigger(1));
-            f.controller.sate();
+            f.finishNewMeal();
             assertEquals(1,f.flags[0]);
         }
     }
@@ -255,6 +277,7 @@ class CreatureHungerSatedTriggerTest {
             records.put(-1,CreatureAngryFixtures.action(-1,0));
             CreatureComponent component=new CreatureComponent();
             component.creatureId=6;
+            component.hungerFill=1;
             data.setComponents(entity,component,new Trigger(1),new Health(60,100),
                     new Owner((short)3,(short)3),new CreatureHunger(10,hunger));
             IKwdFile kwd=proxy(IKwdFile.class,(name,args)->switch(name) {
@@ -287,6 +310,11 @@ class CreatureHungerSatedTriggerTest {
             controller=new CreatureController(entity,data,creature,null,null,()->20,
                     Map.of(),creatures,null,null,level,null,null,null);
             bindScripts();
+        }
+
+        void finishNewMeal() {
+            data.setComponent(entity, new CreatureHunger(10, 1));
+            controller.sate();
         }
 
         private CreatureController controller() {return controller;}

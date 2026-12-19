@@ -158,22 +158,10 @@ public final class TriggerGeneric extends Trigger {
         PLAYER_CREATURES_AT_LEVEL(52), // Player
         GUI_BUTTON_PRESSED(53), // GUI
         /**
-         * Event: a feeding reduces this creature's remaining hunger to zero.
-         * Partial meals do not emit it. DK II also emits when its hunger-reduction
-         * routine is called while already at zero; a fresh positive-to-zero
-         * transition is not required. Being full at spawn, resting, or simply
-         * polling a creature that is not hungry does not emit this event.
-         * <p>
-         * Matching creature-root branches run at event time, after hunger is
-         * stored, and their nested conditions observe that state. The event is
-         * not latched for later polling or delivered to events nested below
-         * another condition. OpenKeeper delivers it from server-side completed
-         * meals and uses the existing script repeat counters.
-         * <p>
-         * Example: a scripted creature needs three chickens. The first two meals
-         * leave hunger outstanding; completing the third can advance an objective
-         * or play a message. Feeding the full creature again can emit again if
-         * the script branch permits repeats.
+         * Fires when the last required chicken brings hunger to zero. A creature
+         * needing three chickens fires on the third meal. Feeding it again while
+         * full leaves the script alone. DK II checks hunger before calling its
+         * reducer (0x463A1C), and ordinary script polling always returns false.
          */
         CREATURE_HUNGER_SATED(54),
         CREATURE_PICKS_UP_PORTAL_GEM(55), // Event, This creature is

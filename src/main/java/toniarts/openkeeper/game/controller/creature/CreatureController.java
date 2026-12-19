@@ -3827,22 +3827,20 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public void sate() {
 
-        // Refresh missed meals before reading the counter. Feeding a full creature
-        // still signals the script, but gives no healing and leaves the clock alone.
-        boolean hungry = isHungry();
-        CreatureHunger creatureHunger = entityData.getComponent(entityId, CreatureHunger.class);
-        if (creatureHunger == null) {
+        // DK II's chicken handler (0x463A10) skips both hunger reduction and
+        // healing when already full. The reducer itself (0x477AD0) lacks this guard.
+        isHungry(); // Accrue missed meals before reading the current counter.
+        CreatureHunger hunger = entityData.getComponent(entityId, CreatureHunger.class);
+        if (hunger == null) {
             return;
         }
-        if (creatureHunger.amountNeeded > 0) {
-            // Every chicken starts the hunger clock again
-            entityData.setComponent(entityId, new CreatureHunger(gameTimer.getGameTime(), creatureHunger.amountNeeded - 1));
-        }
-        if (creatureHunger.amountNeeded == 1 || creatureHunger.amountNeeded == 0) {
-            CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_HUNGER_SATED);
-        }
-        if (!hungry) {
-            return;
+        if (hunger.amountNeeded > 0) {
+            int remaining = hunger.amountNeeded - 1;
+            entityData.setComponent(entityId, new CreatureHunger(gameTimer.getGameTime(), remaining));
+            if (remaining == 0) {
+                CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_HUNGER_SATED);
+            }
+            setDamage(-creature.getAttributes().getHpFromChicken());
         }
 
         // Every chicken eaten clears the no-food anger
@@ -3850,9 +3848,6 @@ public final class CreatureController extends EntityController implements ICreat
         if (mood != null && mood.noFood != 0) {
             entityData.setComponent(entityId, mood.clear(CreatureMood.REASON_NO_FOOD));
         }
-
-        // Increase health
-        setDamage(-creature.getAttributes().getHpFromChicken());
     }
 
     @Override
