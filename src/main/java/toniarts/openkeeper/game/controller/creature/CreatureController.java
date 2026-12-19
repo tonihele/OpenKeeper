@@ -114,6 +114,9 @@ import toniarts.openkeeper.game.controller.room.storage.RoomPrisonerControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ObjectiveType;
+import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -385,6 +388,11 @@ public final class CreatureController extends EntityController implements ICreat
         // its target, wherever it is (0x45EC80)
         if (!isFearless() && !isCombatPitFighter()
                 && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
+
+            // Fear precedes the escape attempt, even if the heart or a missing route prevents it.
+            if (!stateMachine.isInState(CreatureState.FLEE)) {
+                CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_AFRAID);
+            }
 
             // Fighters no longer flee from DHeart, our own one that still stands
             IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;
@@ -1011,7 +1019,7 @@ public final class CreatureController extends EntityController implements ICreat
     private void addNoWorkAnger() {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_NO_WORK,
+            CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_NO_WORK,
                     CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoWork())));
         }
     }
@@ -1400,7 +1408,7 @@ public final class CreatureController extends EntityController implements ICreat
         CombatPitFighter beaten = attackTarget != null ? entityData.getComponent(attackTarget.entityId, CombatPitFighter.class) : null;
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (beaten != null && pit.equals(beaten.pit) && isIncapacitated(attackTarget.entityId) && mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_OTHER,
+            CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_OTHER,
                     (int) gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR).getValue()));
         }
 
@@ -3819,15 +3827,20 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public void sate() {
 
-        // Like in DK II, a creature that isn't hungry gets nothing from a chicken
-        if (!isHungry()) {
+        // DK II's chicken handler (0x463A10) skips both hunger reduction and
+        // healing when already full. The reducer itself (0x477AD0) lacks this guard.
+        isHungry(); // Accrue missed meals before reading the current counter.
+        CreatureHunger hunger = entityData.getComponent(entityId, CreatureHunger.class);
+        if (hunger == null) {
             return;
         }
-        CreatureHunger creatureHunger = entityData.getComponent(entityId, CreatureHunger.class);
-        if (creatureHunger.amountNeeded > 0) {
-
-            // Every chicken starts the hunger clock again
-            entityData.setComponent(entityId, new CreatureHunger(gameTimer.getGameTime(), creatureHunger.amountNeeded - 1));
+        if (hunger.amountNeeded > 0) {
+            int remaining = hunger.amountNeeded - 1;
+            entityData.setComponent(entityId, new CreatureHunger(gameTimer.getGameTime(), remaining));
+            if (remaining == 0) {
+                CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_HUNGER_SATED);
+            }
+            setDamage(-creature.getAttributes().getHpFromChicken());
         }
 
         // Every chicken eaten clears the no-food anger
@@ -3835,9 +3848,6 @@ public final class CreatureController extends EntityController implements ICreat
         if (mood != null && mood.noFood != 0) {
             entityData.setComponent(entityId, mood.clear(CreatureMood.REASON_NO_FOOD));
         }
-
-        // Increase health
-        setDamage(-creature.getAttributes().getHpFromChicken());
     }
 
     @Override

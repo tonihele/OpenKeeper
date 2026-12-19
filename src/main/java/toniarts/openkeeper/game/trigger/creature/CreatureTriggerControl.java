@@ -48,11 +48,12 @@ import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 public final class CreatureTriggerControl extends AbstractThingTriggerControl<ICreatureController> {
 
     /**
-     * The creature events, they are raised by {@link #pollEvents()} and never
+     * Creature events are dispatched directly or by {@link #pollEvents()} and never
      * hold when walked.
      */
     private static final Set<TriggerGeneric.TargetType> EVENT_CONDITIONS = EnumSet.of(
             TriggerGeneric.TargetType.CREATURE_CREATED, TriggerGeneric.TargetType.CREATURE_KILLED,
+            TriggerGeneric.TargetType.CREATURE_ANGRY, TriggerGeneric.TargetType.CREATURE_AFRAID,
             TriggerGeneric.TargetType.CREATURE_SLAPPED, TriggerGeneric.TargetType.CREATURE_ATTACKED,
             TriggerGeneric.TargetType.CREATURE_IMPRISONED, TriggerGeneric.TargetType.CREATURE_TORTURED,
             TriggerGeneric.TargetType.CREATURE_CONVERTED, TriggerGeneric.TargetType.CREATURE_CLAIMED,
@@ -91,7 +92,6 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         eventStates.put(TriggerGeneric.TargetType.CREATURE_CLAIMED, ICreatureController::isClaimed);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_STUNNED, ICreatureController::isStunned);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_DYING, ICreatureController::isUnconscious);
-        eventStates.put(TriggerGeneric.TargetType.CREATURE_HUNGER_SATED, creature -> !creature.isHungry());
         eventStates.put(TriggerGeneric.TargetType.CREATURE_PICKS_UP_PORTAL_GEM, ICreatureController::isPortalGemInPosession);
         eventStates.put(TriggerGeneric.TargetType.CREATURE_PICKED_UP, ICreatureController::isPickedUp);
 
@@ -184,6 +184,17 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         }
     }
 
+    void onEvent(TriggerGeneric.TargetType type, ICreatureController creature) {
+        // A new spawn may fire before the next binding tick. Preserve the regular binding.
+        ICreatureController previous = instanceControl;
+        instanceControl = creature;
+        try {
+            fire(type);
+        } finally {
+            instanceControl = previous;
+        }
+    }
+
     @Override
     protected boolean isActive(TriggerGenericData trigger) {
         TriggerGeneric.TargetType targetType = trigger.getType();
@@ -226,11 +237,6 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
      */
     private static String getStubReason(TriggerGeneric.TargetType targetType) {
         return switch (targetType) {
-            // STUB, events: the creature became angry / afraid. The state changes can not be told
-            // from the outside: the anger is a set of counters (CreatureMood) with no "became
-            // angry" threshold, and the fear of the creature is a state of its AI
-            case CREATURE_ANGRY, CREATURE_AFRAID ->
-                "The state changes can not be told from the outside: the anger is a set of counters (CreatureMood) with no 'became angry' threshold, and the fear of the creature is a state of its AI";
             // STUB, event: the creature stole gold / a spell / a crate. The stealing job does not
             // report to anybody
             case CREATURE_STEALS ->

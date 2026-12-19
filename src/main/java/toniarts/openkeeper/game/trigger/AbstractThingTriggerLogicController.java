@@ -96,6 +96,10 @@ public abstract class AbstractThingTriggerLogicController<T extends IEntityContr
 
     }
 
+    protected final AbstractThingTriggerControl<T> getTriggerControl(int triggerId) {
+        return thingTriggers.get(triggerId);
+    }
+
     /**
      * Set a thing instance controller to a thing trigger
      *

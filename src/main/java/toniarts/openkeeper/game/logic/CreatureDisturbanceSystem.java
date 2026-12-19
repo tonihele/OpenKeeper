@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -161,7 +162,7 @@ public final class CreatureDisturbanceSystem implements IGameLogicUpdatable {
         CreatureMood mood = entityData.getComponent(entity.getId(), CreatureMood.class);
         Creature creature = kwdFile.getCreature(entity.get(CreatureComponent.class).creatureId);
         if (mood != null && creature != null) {
-            entityData.setComponent(entity.getId(), mood.add(CreatureMood.REASON_NO_WORK,
+            CreatureAnger.set(entityData, entity.getId(), mood, mood.add(CreatureMood.REASON_NO_WORK,
                     times * CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoWork())));
         }
     }
