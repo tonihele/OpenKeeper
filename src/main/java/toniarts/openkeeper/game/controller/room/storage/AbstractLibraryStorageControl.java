@@ -23,6 +23,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
+import java.util.random.RandomGenerator;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -112,6 +113,31 @@ public abstract class AbstractLibraryStorageControl extends AbstractRoomObjectCo
                 target.addLocal(offset, 0, offset);
             }
             entityData.setComponent(item, new Position(old.rotation, target));
+        }
+        return null;
+    }
+
+    /**
+     * Picks the slot for a newly made book. DK II draws a random tile of the
+     * whole room, walks forward from it to the first bookcase with room, and
+     * wraps round to the start of the room if none is found (0x4E1AC0).
+     *
+     * @param random the random source
+     * @return the slot, or null if every bookcase is full
+     */
+    public Point findRandomStartSlot(RandomGenerator random) {
+        List<Point> tiles = new ArrayList<>(parent.getRoomInstance().getCoordinates());
+        if (tiles.isEmpty()) {
+            return null;
+        }
+        tiles.sort(Comparator.comparingInt((Point p) -> p.y).thenComparingInt(p -> p.x));
+        Collection<Point> available = getAvailableCoordinates();
+        int start = random.nextInt(tiles.size());
+        for (int i = 0; i < tiles.size(); i++) {
+            Point p = tiles.get((start + i) % tiles.size());
+            if (available.contains(p)) {
+                return p;
+            }
         }
         return null;
     }

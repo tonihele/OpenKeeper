@@ -39,6 +39,11 @@ public final class GuardRoomController extends NormalRoomController {
     }
 
     @Override
+    protected RoomObjectLayout getRoomObjectLayout() {
+        return RoomObjectLayout.CHESSBOARD_INSIDE;
+    }
+
+    @Override
     public void construct() {
         super.construct();
 
