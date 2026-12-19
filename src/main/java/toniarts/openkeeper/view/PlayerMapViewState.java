@@ -156,26 +156,36 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
                 // Build the map on its own thread, we might be on the render
                 // thread, and the client carries on setting up its other states
-                Thread mapLoaderThread = new Thread(() -> {
+                Thread mapLoaderThread = new Thread(new MapLoadTask(kwdFile.getGameLevel().getName(),
+                        () -> mapLoader.load(assetManager, kwdFile), app::enqueue,
+                        map -> {
 
-                    Spatial map = mapLoader.load(assetManager, kwdFile);
+                            // Cleaned up while we were loading, nobody wants the map anymore
+                            if (worldNode == null) {
+                                return;
+                            }
 
-                    // The loader is done with the map (and its light rules), from
-                    // here on they are only touched on the render thread
-                    app.enqueue(() -> {
-                        worldNode.attachChild(map);
+                            // The loader is done with the map (and its light rules), from
+                            // here on they are only touched on the render thread
+                            worldNode.attachChild(map);
 
-                        // Start updating, and refresh the tiles that changed while
-                        // we were loading
-                        setEnabled(true);
-                        if (!pendingTileUpdates.isEmpty()) {
-                            updateTiles(pendingTileUpdates.toArray(new Point[0]));
-                            pendingTileUpdates.clear();
-                        }
+                            // Start updating, and refresh the tiles that changed while
+                            // we were loading
+                            setEnabled(true);
+                            if (!pendingTileUpdates.isEmpty()) {
+                                updateTiles(pendingTileUpdates.toArray(new Point[0]));
+                                pendingTileUpdates.clear();
+                            }
 
-                        loadCompleteNotifier.onLoadComplete();
-                    });
-                }, "GameClientMapLoader");
+                            loadCompleteNotifier.onLoadComplete();
+                        },
+                        cause -> {
+
+                            // Cleaned up while we were loading, nobody is waiting for the result
+                            if (worldNode != null) {
+                                loadCompleteNotifier.onLoadFailed(cause);
+                            }
+                        }), "GameClientMapLoader");
                 mapLoaderThread.start();
             }
 
@@ -485,6 +495,16 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     public interface ILoadCompleteNotifier {
 
         void onLoadComplete();
+
+        /**
+         * Called on the render thread when the map could not be built. The map
+         * is not attached and this state is not enabled, the owner should
+         * release this state and leave the loading.
+         *
+         * @param cause the reason of the failure
+         */
+        default void onLoadFailed(Throwable cause) {
+        }
 
     }
 
