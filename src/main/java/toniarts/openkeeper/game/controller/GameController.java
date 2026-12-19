@@ -103,7 +103,14 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             PlayerService playerService) {
 
-        levelInfo = new LevelInfo(level);
+        this(level, players, entityData, gameSettings, playerService, 0);
+    }
+
+    public GameController(IKwdFile level, List<Keeper> players, EntityData entityData,
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
+            PlayerService playerService, int levelPlayed) {
+
+        levelInfo = new LevelInfo(level, levelPlayed);
         this.entityData = entityData;
         this.gameSettings = gameSettings;
         this.playerService = playerService;
@@ -524,6 +531,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private static final int LEVEL_FLAG_MAX_COUNT = 128;
 
         private final IKwdFile kwdFile;
+        private final int levelPlayed;
         private int levelScore = 0;
         private Float timeLimit = null;
 
@@ -536,8 +544,14 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private boolean systemMessagesEnabled = false;
         private boolean timerSpeechEnabled = false;
 
-        public LevelInfo(IKwdFile kwdFile) {
+        public LevelInfo(IKwdFile kwdFile, int levelPlayed) {
             this.kwdFile = kwdFile;
+            this.levelPlayed = levelPlayed;
+        }
+
+        @Override
+        public int getLevelPlayed() {
+            return levelPlayed;
         }
 
         public void load() {

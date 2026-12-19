@@ -298,11 +298,7 @@ public class TriggerControl extends Control {
                         trigger.getUserData("value", int.class));
 
             case LEVEL_PLAYED:
-                // STUB: the number of attempts at this level. The game does not keep any attempt
-                // statistics (nothing persists between sessions), so there is nothing to compare to.
-                logStub(trigger, "no level attempt statistics");
-                return false;
-
+                return compare(trigger, levelInfo.getLevelPlayed(), trigger.getUserData("value", int.class));
             default:
                 reportUnhandled("condition", trigger);
                 return false;
