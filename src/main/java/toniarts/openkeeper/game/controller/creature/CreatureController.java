@@ -87,8 +87,11 @@ import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
+import toniarts.openkeeper.game.component.SpeedBlur;
+import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.Teleport;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.component.TrapComponent;
@@ -257,6 +260,19 @@ public final class CreatureController extends EntityController implements ICreat
     private static final int STRIKE_POINT = ControlPointType.ATTACK_TRAIL.getFirstId();
 
     /**
+     * An Imp teleports to a job more than this many tiles away on either axis
+     */
+    private static final int IMP_TELEPORT_DISTANCE = 2;
+    private static final int IMP_TELEPORT_OUT_EFFECT = 321;
+    private static final int IMP_TELEPORT_IN_EFFECT = 322;
+    private static final int TELEPORT_OUT_TICKS = 4;
+    private static final int TELEPORT_IN_TICKS = 2;
+    /**
+     * The jobs that take something somewhere, an Imp walks these (0x4651A0)
+     */
+    private static final Set<TaskType> CARRY_TASKS = EnumSet.of(TaskType.CARRY_CREATURE_TO_LAIR, TaskType.CARRY_CREATURE_TO_JAIL,
+            TaskType.CARRY_OBJECT_TO_STORAGE, TaskType.CARRY_CORPSE_TO_GRAVEYARD, TaskType.DELIVER_TRAP_CRATE, TaskType.DELIVER_DOOR_CRATE);
+    /**
      * Every creature's work modifier, which the attack recharges are divided
      * by. DK II starts it at 0.8 (0x4872A0) and the creature data of the
      * original creatures never raises it.
@@ -299,6 +315,12 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final Set<CreatureState> FIGHT_STATES = EnumSet.of(CreatureState.FIGHT,
             CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.BACK_OFF);
+
+    /**
+     * A possessed creature's spell aims at creatures closer than this, 91
+     * square tiles (0x5B000 in DK II's fixed point)
+     */
+    private static final float POSSESSED_SPELL_REACH_SQUARED = 91;
 
     private final INavigationService navigationService;
     private final ITaskManager taskManager;
@@ -1120,6 +1142,8 @@ public final class CreatureController extends EntityController implements ICreat
         }
         Task assignedTask = getAssignedTask();
         if (assignedTask != null) {
+            castImpHaste();
+
             Vector2f loc = assignedTask.getTarget(this);
             Vector2f workPosition = assignedTask.getWorkPosition(this);
             if (workPosition != null && workPosition.equals(loc)) {
@@ -1132,9 +1156,106 @@ public final class CreatureController extends EntityController implements ICreat
                 //workNavigationRequired = false;
 
                 Point destination = WorldUtils.vectorToPoint(loc);
-                createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition);
+                if (!teleport(assignedTask.getTaskType(), destination, workPosition != null ? workPosition : loc)) {
+                    createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition);
+                }
             }
         }
+    }
+
+    /**
+     * An Imp setting off to a job speeds itself up with its own speed spell
+     * whenever the spell is recharged, without a cast (0x4651A0). The spell
+     * does what its shot does, so a speed change that is still running is left
+     * as it is, but the spell recharges all the same. A speed-up shows the
+     * speed blur for as many game ticks as the spell's first value, the
+     * percentage
+     */
+    private void castImpHaste() {
+        EntityId spellEntity = getRechargedSpell(CreatureSpellFlag.IMP_HASTE);
+        if (spellEntity != null) {
+            CreatureSpell spell = entityData.getComponent(spellEntity, CreatureSpell.class);
+            toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(spell.creatureSpellId);
+            entityData.setComponent(spellEntity, new CreatureSpell(spell, gameTimer.getGameTime()));
+            shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(),
+                    getPosition(), entityId, entityId);
+            if (creatureSpell.getShotData1() > 100) {
+                entityData.setComponent(entityId, new SpeedBlur(gameTimer.getGameTime()
+                        + creatureSpell.getShotData1() / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+            }
+        }
+    }
+
+    /**
+     * An Imp with its teleport spell recharged jumps to a job more than 2 tiles
+     * away on either axis instead of walking there, if it can walk there. Not
+     * when it takes something somewhere, but gold to the Treasury is no such
+     * trip (0x4651A0). The spell has no shot and costs no mana
+     *
+     * @param taskType the job
+     * @param destination the tile the Imp would walk to
+     * @param target the spot it lands on, the one it would walk to
+     * @return true if the Imp teleports
+     */
+    private boolean teleport(TaskType taskType, Point destination, Vector2f target) {
+        Point location = getCreatureCoordinates();
+        if (CARRY_TASKS.contains(taskType)
+                || (Math.abs(destination.x - location.x) <= IMP_TELEPORT_DISTANCE && Math.abs(destination.y - location.y) <= IMP_TELEPORT_DISTANCE)) {
+            return false;
+        }
+        EntityId spellEntity = getRechargedSpell(CreatureSpellFlag.IMP_TELEPORT);
+        if (spellEntity == null || navigationService.findPath(location, destination, this) == null) {
+            return false;
+        }
+
+        double now = gameTimer.getGameTime();
+        Position position = entityData.getComponent(entityId, Position.class);
+        entityData.setComponent(spellEntity, new CreatureSpell(entityData.getComponent(spellEntity, CreatureSpell.class), now));
+        entityData.removeComponent(entityId, Navigation.class);
+        entityData.setComponent(entityId, new Teleport(now, new Vector3f(target.x, position.position.y, target.y)));
+        gameEventService.emitEffect(IMP_TELEPORT_OUT_EFFECT, position.position, position.rotation);
+        gameEventService.emit(GameEventType.CREATURE_TELEPORT_OUT, ThingFlag.CREATURE, creature.getCreatureId(), position.position);
+        return true;
+    }
+
+    /**
+     * The Imp jumps out, then lands on the job and jumps in. Each half lasts as
+     * long as the jump animation, but at least 4 ticks out and 2 ticks in
+     * (0x499B80 and 0x499BE0)
+     */
+    private void continueTeleport(Teleport teleport) {
+        double now = gameTimer.getGameTime();
+        int ticks = teleport.destination != null ? TELEPORT_OUT_TICKS : TELEPORT_IN_TICKS;
+        if (now - teleport.startTime < Math.max(ticks / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
+                getAnimationTime(creature, Creature.AnimationType.SPECIAL_1))) {
+            return;
+        }
+        if (teleport.destination == null) {
+            entityData.removeComponent(entityId, Teleport.class);
+            return;
+        }
+
+        Position position = entityData.getComponent(entityId, Position.class);
+        entityData.setComponents(entityId, new Position(position.rotation, teleport.destination), new Teleport(now, null));
+        gameEventService.emitEffect(IMP_TELEPORT_IN_EFFECT, teleport.destination, position.rotation);
+        gameEventService.emit(GameEventType.CREATURE_TELEPORT_IN, ThingFlag.CREATURE, creature.getCreatureId(), teleport.destination);
+    }
+
+    /**
+     * @param flag the flag of the spell
+     * @return our spell with the flag if it is recharged, null if there is none
+     */
+    private EntityId getRechargedSpell(CreatureSpellFlag flag) {
+        CreatureSpells creatureSpells = entityData.getComponent(entityId, CreatureSpells.class);
+        if (creatureSpells != null) {
+            for (EntityId spellEntity : creatureSpells.creatureSpells) {
+                CreatureSpell spell = entityData.getComponent(spellEntity, CreatureSpell.class);
+                if (levelInfo.getLevelData().getCreatureSpellById(spell.creatureSpellId).getFlags().contains(flag) && isAttackRecharged(spell)) {
+                    return spellEntity;
+                }
+            }
+        }
+        return null;
     }
 
     private boolean createNavigation(Point currentLocation, Point destination, Point faceTarget) {
@@ -1984,8 +2105,10 @@ public final class CreatureController extends EntityController implements ICreat
                 isFighting(entity) && entityData.getComponent(entity, Invulnerable.class) == null;
             case INVISIBLE ->
                 isFighting(entity) && !isInvisible(entity);
+            case HASTE ->
+                entityData.getComponent(entity, SpeedChange.class) == null;
             default ->
-                false; // TODO: haste has no effect yet
+                false;
         };
     }
 
@@ -2021,7 +2144,7 @@ public final class CreatureController extends EntityController implements ICreat
         // shot hits (0x451570). An instant shot, like Heal, is fired like any other
         boolean flyingOnCaster = entityId.equals(castShot.target)
                 && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getSpeed() > 0;
-        Vector3f shotPosition = flyingOnCaster ? getPosition() : getShotPosition(castShot.creatureSpellId, castShot.target);
+        Vector3f shotPosition = flyingOnCaster ? getPosition() : getShotPosition(castShot.creatureSpellId, getPosition(entityData, castShot.target));
         if (flyingOnCaster || !shotsController.fireShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(),
                 getOwnerId(), shotPosition, castShot.target, entityId, castShot.range)) {
             shotPosition = getPosition();
@@ -2031,7 +2154,8 @@ public final class CreatureController extends EntityController implements ICreat
             // Set the damage, a spell for our own creatures does them none, a shot that makes things has the thing in
             // its value
             if (!creatureSpell.getFlags().contains(CreatureSpellFlag.CREATURE)
-                    && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getAttackCategory() != Shot.AttackCategory.GENERATION) {
+                    && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getAttackCategory() != Shot.AttackCategory.GENERATION
+                    && creatureSpell.getFlags().contains(CreatureSpellFlag.IS_ATTACKING)) {
                 setDamage(castShot.target, creatureSpell.getShotData1());
             }
         }
@@ -2057,12 +2181,17 @@ public final class CreatureController extends EntityController implements ICreat
 
     /**
      * How long into the cast the shot leaves. It leaves at the end of the cast
-     * at the latest, so that a cast always fires.
+     * at the latest, so that a cast always fires. A possessed creature's shot
+     * leaves at once (0x4984D0).
      *
      * @param creatureSpellId the spell cast
      * @return the time from the start of the cast
      */
     private double getShotDelay(short creatureSpellId) {
+        if (entityData.getComponent(entityId, Possessed.class) != null) {
+            return 0;
+        }
+
         double castTime = getAnimationTime(creature, Creature.AnimationType.CAST_SPELL);
         for (Creature.Spell spell : creature.getSpells()) {
             if (spell.getCreatureSpellId() == creatureSpellId) {
@@ -2187,10 +2316,10 @@ public final class CreatureController extends EntityController implements ICreat
      * target when it fires.
      *
      * @param creatureSpellId the spell fired
-     * @param attackTarget the target
+     * @param targetPosition where the shot is aimed at
      * @return the start of the shot
      */
-    private Vector3f getShotPosition(short creatureSpellId, EntityId attackTarget) {
+    private Vector3f getShotPosition(short creatureSpellId, Vector3f targetPosition) {
         Vector3f position = getPosition();
         Vector3f result = new Vector3f(position);
         for (Creature.Spell spell : creature.getSpells()) {
@@ -2198,7 +2327,6 @@ public final class CreatureController extends EntityController implements ICreat
                 continue;
             }
 
-            Vector3f targetPosition = getPosition(entityData, attackTarget);
             Vector3f forward = targetPosition != null ? targetPosition.subtract(position).setY(0) : Vector3f.ZERO;
             if (forward.lengthSquared() > 0) {
                 result.addLocal(forward.normalizeLocal().multLocal(-spell.getShotOffset().y));
@@ -2769,10 +2897,24 @@ public final class CreatureController extends EntityController implements ICreat
         if (invisible != null && invisible.endTime <= gameTimer.getGameTime()) {
             entityData.removeComponent(entityId, Invisible.class);
         }
+        SpeedBlur speedBlur = entityData.getComponent(entityId, SpeedBlur.class);
+        if (speedBlur != null && speedBlur.endTime <= gameTimer.getGameTime()) {
+            entityData.removeComponent(entityId, SpeedBlur.class);
+        }
 
         // A manual drop can already carry its target in AI, but no state may
         // enter or advance until the fall system has finished landing.
         if (entityData.getComponent(entityId, CreatureFall.class) != null) {
+            return;
+        }
+
+        // A teleporting Imp does nothing else until it has landed (states 51 and 52). One knocked out on the way doesn't
+        // land on the job
+        Teleport teleport = entityData.getComponent(entityId, Teleport.class);
+        if (teleport != null && isUnconscious()) {
+            entityData.removeComponent(entityId, Teleport.class);
+        } else if (teleport != null) {
+            continueTeleport(teleport);
             return;
         }
 
@@ -3992,7 +4134,7 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
+    public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
         // Use the level scaled speeds, same as the AI movement does
         Creature.Attributes attributes = creature.getAttributes();
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
@@ -4013,11 +4155,11 @@ public final class CreatureController extends EntityController implements ICreat
             speed *= new Vector2f(forward * (forward < 0 ? POSSESSED_BACKWARD_SPEED_FACTOR : 1f),
                     sideways * POSSESSED_STRAFE_SPEED_FACTOR).length();
         }
-        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, speed * SPEED_MULTIPLIER));
+        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, pitch, speed * SPEED_MULTIPLIER));
     }
 
     @Override
-    public void setPossessedAttack(boolean attacking) {
+    public void setPossessedAttack(boolean attacking, int spell) {
         Possessed possessed = entityData.getComponent(entityId, Possessed.class);
         if (possessed == null) {
             return;
@@ -4031,22 +4173,34 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
         if (attacking) {
-            entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, true, gameTimer.getGameTime()));
+            entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, true, gameTimer.getGameTime(), spell));
         } else if (possessed.isAttackPending()) {
 
             // A click shorter than a logic tick still gets its one swing
-            double pressTime = hasSwungSince(possessed.attackPressTime) ? Double.NaN : possessed.attackPressTime;
-            entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, false, pressTime));
+            double pressTime = hasSwungSince(possessed) ? Double.NaN : possessed.attackPressTime;
+            entityData.setComponent(entityId, new Possessed(possessed.manaDrain, possessed.manaCheckTime, false, pressTime, possessed.attackSpell));
         }
     }
 
-    private boolean hasSwungSince(double time) {
-        CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        return meleeAttack == null || (meleeAttack.attactStartTime != null && meleeAttack.attactStartTime >= time);
+    private boolean hasSwungSince(Possessed possessed) {
+        Attack attack;
+        if (possessed.attackSpell > 0) {
+            EntityId spellEntity = getPossessedSpell(possessed.attackSpell);
+            attack = spellEntity != null ? entityData.getComponent(spellEntity, CreatureSpell.class) : null;
+        } else {
+            attack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
+        }
+        return attack == null || (attack.attactStartTime != null && attack.attactStartTime >= possessed.attackPressTime);
     }
 
     @Override
     public void executePossessedAttack() {
+        Possessed possessed = entityData.getComponent(entityId, Possessed.class);
+        if (possessed != null && possessed.attackSpell > 0) {
+            castPossessedSpell(possessed.attackSpell);
+            return;
+        }
+
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Position position = entityData.getComponent(entityId, Position.class);
         if (meleeAttack == null || position == null) {
@@ -4077,6 +4231,210 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
+    }
+
+    /**
+     * Casts a spell of the possessed creature, if it has recharged
+     * (0x514830). It is aimed at the creature closest to where the possessed
+     * creature looks, or straight ahead if there is none.
+     *
+     * @param spell 1 to 3, the creature's spell in the order the creature has
+     * them
+     */
+    private void castPossessedSpell(int spell) {
+        EntityId spellEntity = getPossessedSpell(spell);
+        Position position = entityData.getComponent(entityId, Position.class);
+        if (spellEntity == null || position == null) {
+            return;
+        }
+
+        // In first person the recharge time is scaled as the melee attack's is (0x4F7AB0)
+        CreatureSpell attack = entityData.getComponent(spellEntity, CreatureSpell.class);
+        CreatureSpell firstPersonAttack = new CreatureSpell(attack.creatureSpellId, entityId, attack.rechargeTime
+                * getFirstPersonPercentage(Variable.CreatureStats.StatType.MELEE_RECHARGE_TIME_SECONDS) / 100
+                * getFirstPersonRechargeModifyPercentage() / 100, attack.range);
+        firstPersonAttack.attactStartTime = attack.attactStartTime;
+        toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(attack.creatureSpellId);
+        Set<CreatureSpellFlag> flags = creatureSpell.getFlags();
+        if (!isAttackRecharged(firstPersonAttack)) {
+            return;
+        }
+
+        // The Imp's teleport is no cast, and it recharges even with no heart to go to
+        if (flags.contains(CreatureSpellFlag.IMP_TELEPORT)) {
+            teleportToDungeonHeart(position);
+            entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
+            return;
+        }
+
+        // Nor is the Imp's haste. It changes the speed with the spell's values and the same speed timer as a slap,
+        // so a speed change that is still running is left as it is, but the spell recharges all the same (0x48CAD0).
+        // A speed-up shows the speed blur for as many game ticks as the percentage (0x514830)
+        if (flags.contains(CreatureSpellFlag.IMP_HASTE)) {
+            shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(),
+                    getPosition(), entityId, entityId);
+            entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
+            if (creatureSpell.getShotData1() > 100) {
+                entityData.setComponent(entityId, new SpeedBlur(gameTimer.getGameTime()
+                        + creatureSpell.getShotData1() / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+            }
+            return;
+        }
+
+        EntityId target = flags.contains(CreatureSpellFlag.CAST_ON_SELF) ? entityId
+                : getPossessedSpellTarget(position, flags.contains(CreatureSpellFlag.CREATURE));
+        if (target != null) {
+            entityData.setComponent(entityId, new CastShot(attack.creatureSpellId, target, attack.range,
+                    gameTimer.getGameTime() + getShotDelay(attack.creatureSpellId)));
+            releaseCastShot();
+        } else {
+            PossessedMovement movement = entityData.getComponent(entityId, PossessedMovement.class);
+            float pitch = movement != null ? movement.pitch : 0;
+            Vector3f ahead = getViewDirection(position.rotation, pitch).multLocal(attack.range);
+            Vector3f start = getShotPosition(attack.creatureSpellId, position.position.add(ahead));
+            if (!shotsController.fireShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(),
+                    getOwnerId(), start, start.add(ahead), entityId, attack.range)) {
+                return;
+            }
+        }
+        entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
+        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.CAST_SPELL));
+    }
+
+    /**
+     * Teleports the possessed Imp to the middle of its keeper's dungeon heart,
+     * the one closest to it in DK II (0x514830, 0x4C61C0). Where it looks
+     * doesn't matter.
+     *
+     * @param position the position of the Imp
+     */
+    private void teleportToDungeonHeart(Position position) {
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
+        Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
+        if (heart != null) {
+            Vector3f destination = WorldUtils.pointToVector3f(heart);
+            gameEventService.emitEffect(IMP_TELEPORT_OUT_EFFECT, position.position, 0);
+            gameEventService.emitEffect(IMP_TELEPORT_IN_EFFECT, destination, 0);
+            entityData.setComponent(entityId, new Position(position.rotation, destination));
+        }
+    }
+
+    /**
+     * The direction a possessed creature looks in
+     *
+     * @param rotation the facing of the creature
+     * @param pitch the pitch of the view, positive looking up, in radians
+     * @return the unit vector of the view
+     */
+    private static Vector3f getViewDirection(float rotation, float pitch) {
+        return new Vector3f(FastMath.sin(rotation) * FastMath.cos(pitch), FastMath.sin(pitch),
+                FastMath.cos(rotation) * FastMath.cos(pitch));
+    }
+
+    /**
+     * Finds the possessed creature's spell, the creature only has the spells
+     * of its level
+     *
+     * @param spell 1 to 3, the creature's spell in the order the creature has
+     * them
+     * @return the creature spell entity, {@code null} if the creature doesn't
+     * have the spell
+     */
+    private EntityId getPossessedSpell(int spell) {
+        if (spell < 1 || spell > creature.getSpells().size()) {
+            return null;
+        }
+
+        short creatureSpellId = creature.getSpells().get(spell - 1).getCreatureSpellId();
+        CreatureSpells creatureSpells = entityData.getComponent(entityId, CreatureSpells.class);
+        if (creatureSpells == null) {
+            return null;
+        }
+        for (EntityId spellEntity : creatureSpells.creatureSpells) {
+            if (entityData.getComponent(spellEntity, CreatureSpell.class).creatureSpellId == creatureSpellId) {
+                return spellEntity;
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Finds what a possessed creature's spell aims at (0x515520): the creature
+     * closest to where the possessed creature looks. It has to be within the
+     * first person accuracy, which DK II compares to one minus the cosine of
+     * the angle off the view as FIRST_PERSON_ACCURACY_ANGLE_DEGREES / 720. So
+     * the 45 of the levels lets through about 20 degrees. The view includes
+     * its pitch, and DK II also wants a line of sight to the creature
+     * (0x4512F0), here that is no solid tile in between. Doors are not
+     * checked.
+     *
+     * @param position the position of the possessed creature
+     * @param ownCreatures whether the spell is for our own creatures rather
+     * than the enemy's
+     * @return the target, {@code null} if there is nothing to aim at
+     */
+    private EntityId getPossessedSpellTarget(Position position, boolean ownCreatures) {
+        Variable.MiscVariable accuracy = gameSettings.get(Variable.MiscVariable.MiscType.FIRST_PERSON_ACCURACY_ANGLE_DEGREES);
+        float bestOffView = (accuracy != null ? accuracy.getValue() : 45) / 720f;
+        EntityId bestTarget = null;
+        PossessedMovement movement = entityData.getComponent(entityId, PossessedMovement.class);
+        Vector3f view = getViewDirection(position.rotation, movement != null ? movement.pitch : 0);
+        Point center = WorldUtils.vectorToPoint(position.position);
+        int reach = (int) FastMath.ceil(FastMath.sqrt(POSSESSED_SPELL_REACH_SQUARED));
+        for (int x = center.x - reach; x <= center.x + reach; x++) {
+            for (int y = center.y - reach; y <= center.y + reach; y++) {
+                IMapTileInformation tile = mapController.getMapData().getTile(x, y);
+                if (tile == null) {
+                    continue;
+                }
+
+                for (EntityId entity : entityPositionLookup.getEntitiesInLocation(tile)) {
+                    Owner owner = entityData.getComponent(entity, Owner.class);
+                    Vector3f targetPosition = getPosition(entityData, entity);
+                    if (owner == null || targetPosition == null || entityId.equals(entity) || !creaturesController.isValidEntity(entity)
+                            || isIncapacitated(entity) || (owner.ownerId == getOwnerId()) != ownCreatures) {
+                        continue;
+                    }
+
+                    float dx = targetPosition.x - position.position.x;
+                    float dz = targetPosition.z - position.position.z;
+                    float distanceSquared = dx * dx + dz * dz;
+                    if (distanceSquared >= POSSESSED_SPELL_REACH_SQUARED || distanceSquared == 0) {
+                        continue;
+                    }
+
+                    float dy = targetPosition.y - position.position.y;
+                    float offView = 1 - (view.x * dx + view.y * dy + view.z * dz) / FastMath.sqrt(distanceSquared + dy * dy);
+                    if (offView < bestOffView && hasLineOfSight(position.position, targetPosition)) {
+                        bestOffView = offView;
+                        bestTarget = entity;
+                    }
+                }
+            }
+        }
+
+        return bestTarget;
+    }
+
+    /**
+     * Whether there are no solid tiles between two points on the map. The
+     * tiles the points are on don't count.
+     */
+    private boolean hasLineOfSight(Vector3f from, Vector3f to) {
+        Point startTile = WorldUtils.vectorToPoint(from);
+        Point endTile = WorldUtils.vectorToPoint(to);
+        float dx = to.x - from.x;
+        float dz = to.z - from.z;
+        int steps = (int) FastMath.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / 0.25f);
+        for (int i = 1; i < steps; i++) {
+            Point tile = WorldUtils.vectorToPoint(from.x + dx * i / steps, from.z + dz * i / steps);
+            if (!tile.equals(startTile) && !tile.equals(endTile) && mapController.isSolid(tile)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -4179,6 +4537,9 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.setComponent(entityId, new Possessed(manaDrain, gameTimer.getGameTime()));
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, Navigation.class);
+
+        // Without its AI a teleporting Imp would never land, it stays where it is
+        entityData.removeComponent(entityId, Teleport.class);
         unassingCurrentTask();
     }
 

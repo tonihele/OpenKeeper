@@ -27,6 +27,7 @@ import java.util.Set;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.SpeedBlur;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -78,6 +79,12 @@ public final class PossessedSystem extends GameTimeCounter {
 
         for (Entity entity : possessedEntities) {
 
+            // The creature's AI ends its speed blur, and a possessed creature has no AI
+            SpeedBlur speedBlur = entityData.getComponent(entity.getId(), SpeedBlur.class);
+            if (speedBlur != null && speedBlur.endTime <= gameController.getGameTimer().getGameTime()) {
+                entityData.removeComponent(entity.getId(), SpeedBlur.class);
+            }
+
             // See if the player is running out of mana
             Possessed possessed = entity.get(Possessed.class);
             Owner owner = entity.get(Owner.class);
@@ -93,7 +100,7 @@ public final class PossessedSystem extends GameTimeCounter {
                 // Keep the attack that the session thread may have written meanwhile
                 Possessed live = entityData.getComponent(entity.getId(), Possessed.class);
                 if (live != null) {
-                    entityData.setComponent(entity.getId(), new Possessed(possessed.manaDrain, timeElapsed, live.attackHeld, live.attackPressTime));
+                    entityData.setComponent(entity.getId(), new Possessed(possessed.manaDrain, timeElapsed, live.attackHeld, live.attackPressTime, live.attackSpell));
                 }
             }
         }

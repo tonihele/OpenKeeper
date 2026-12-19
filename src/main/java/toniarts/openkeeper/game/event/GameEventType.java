@@ -25,6 +25,8 @@ public enum GameEventType {
     // Creatures, the subject is the creature type
     CREATURE_LEVEL_UP,
     CREATURE_LAND,
+    CREATURE_TELEPORT_OUT,
+    CREATURE_TELEPORT_IN,
     /**
      * A new creature appeared, only its keeper gets this. The Horned Reaper's goes to everyone.
      */

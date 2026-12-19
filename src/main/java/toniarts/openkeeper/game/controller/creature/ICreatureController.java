@@ -650,9 +650,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      *
      * @param direction movement direction on the map plane, may be a zero vector
      * @param rotation the wanted rotation
+     * @param pitch the pitch of the view, positive looking up, in radians
      * @param speedMode one of {@link toniarts.openkeeper.game.component.PossessedMovement}'s speed constants
      */
-    public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode);
+    public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode);
 
     /**
      * Sets the attack intent for a possessed creature, as given by its keeper.
@@ -660,13 +661,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * {@link #executePossessedAttack()}.
      *
      * @param attacking whether the attack button is held down
+     * @param spell 0 for the melee attack, 1 to 3 for the creature's spells
      */
-    public void setPossessedAttack(boolean attacking);
+    public void setPossessedAttack(boolean attacking, int spell);
 
     /**
      * Swings the melee attack of a possessed creature, if it has recharged.
      * Hits the nearest creature in front of it on the tiles around it, or if
-     * there is none, a worker digs the tile it is facing.
+     * there is none, a worker digs the tile it is facing. Or casts the chosen
+     * spell, if the creature has it at its level and it has recharged.
      */
     public void executePossessedAttack();
 
