@@ -158,6 +158,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.random.RandomGenerator;
 
 /**
  * Controls an entity with {@link CreatureAi} component. Basically supports the
@@ -711,6 +712,25 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void navigateToDungeonHeart() {
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
+        Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
+        IRoomController room = heart != null ? mapController.getRoomControllerByCoordinates(heart) : null;
+        if (room == null || room.isDestroyed() || entityData.getComponent(entityId, Position.class) == null) {
+            return;
+        }
+
+        // DK II measures from the heart's reference tile, the one right of and below its middle (0x4E4590), and
+        // goes two tiles off it on each axis, either way at random
+        RandomGenerator random = Utils.getRandom();
+        Point corner = new Point(heart.x + (random.nextBoolean() ? -1 : 3), heart.y + (random.nextBoolean() ? -1 : 3));
+        IMapTileInformation tile = mapController.getMapData().getTile(corner);
+        if (tile != null && navigationService.isAccessible(tile, tile, this)) {
+            createNavigation(getCreatureCoordinates(), corner, null);
+        }
+    }
+
+    @Override
     public void navigateAsChicken() {
         if (entityData.getComponent(entityId, Position.class) == null) {
             return;
@@ -937,10 +957,23 @@ public final class CreatureController extends EntityController implements ICreat
             addNoWorkAnger();
         }
 
-        // With none of its own jobs to start, the creature trains, like in DK II. The Casino comes after this
+        // With none of its own jobs to start, the creature trains, like in DK II (0x478680)
         if (!creature.getFlags().contains(Creature.CreatureFlag.NOT_TRAIN_WHEN_IDLE)
                 && taskManager.isTaskAvailable(this, Creature.JobType.TRAIN)
                 && taskManager.assignTask(this, Creature.JobType.TRAIN)) {
+            workResult.accept(true);
+            return;
+        }
+
+        // Then it watches a fight in the Combat Pit
+        if (taskManager.isTaskAvailable(this, Creature.JobType.COMBAT_PIT_SPECTATE)
+                && taskManager.assignTask(this, Creature.JobType.COMBAT_PIT_SPECTATE)) {
+            workResult.accept(true);
+            return;
+        }
+
+        // Then it gambles in the Casino (job 9)
+        if (taskManager.isTaskAvailable(this, Creature.JobType.DRINK) && taskManager.assignTask(this, Creature.JobType.DRINK)) {
             workResult.accept(true);
             return;
         }
