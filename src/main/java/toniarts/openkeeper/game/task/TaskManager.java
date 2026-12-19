@@ -712,11 +712,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * make their lair: the original sends those back too, a mistake Flame's
      * creatures_setup_lair_fix corrects. Creatures already in the room of
      * their job carry on too, as the original only resets the walk to a room.
+     * Only the living creatures are looked at: the original goes through the
+     * keeper's creature list, and a creature that dies leaves it. A dead body
+     * keeps its owner, but it has no health and nothing to choose.
      *
      * @param playerId the keeper whose rooms changed
      */
     private void resetCreatures(short playerId) {
-        for (EntityId entityId : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", playerId), Owner.class, CreatureComponent.class)) {
+        for (EntityId entityId : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", playerId), Owner.class, CreatureComponent.class, Health.class)) {
             ICreatureController creature = creaturesController.createController(entityId);
             boolean reset;
             if (creature.getStateMachine().isInState(CreatureState.IDLE)) {
