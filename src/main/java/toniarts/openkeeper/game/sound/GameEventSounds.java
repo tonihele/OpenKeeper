@@ -73,7 +73,8 @@ public final class GameEventSounds {
      */
     public static boolean isExclusive(GameEventType type) {
         return type == GameEventType.CREATURE_HURT || type == GameEventType.TORTURE_WHEEL
-                || type == GameEventType.POSSESSED_DIG_BLOCKED || type == GameEventType.CREATURE_REACTED_TO_GAS;
+                || type == GameEventType.POSSESSED_DIG_BLOCKED || type == GameEventType.CREATURE_REACTED_TO_GAS
+                || type == GameEventType.CREATURE_FLED;
     }
 
     /**
@@ -98,6 +99,8 @@ public final class GameEventSounds {
             }
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
+            case CREATURE_FLED ->
+                add(sounds, subject, GlobalType.CREATURE_FLEE.getId(), event.position);
             case POSSESSED_DIG_BLOCKED ->
                 add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
             case CREATURE_REACTED_TO_GAS ->
