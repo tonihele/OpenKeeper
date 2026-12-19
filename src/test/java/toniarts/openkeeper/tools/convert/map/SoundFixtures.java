@@ -21,6 +21,13 @@ public final class SoundFixtures {
         return creature;
     }
 
+    public static Creature animatedCreature(String soundCategory, Creature.AnimationType animation, ArtResource art) {
+        Creature creature = creature(soundCategory);
+        creature.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.setAnimation(animation, art);
+        return creature;
+    }
+
     public static Room room(String soundCategory) {
         Room room = new Room();
         room.setSoundCategory(soundCategory);
