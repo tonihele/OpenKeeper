@@ -15,6 +15,12 @@ public final class SoundFixtures {
         return object;
     }
 
+    public static Shot shot(String soundCategory) {
+        Shot shot = new Shot();
+        shot.setSoundCategory(soundCategory);
+        return shot;
+    }
+
     public static Creature creature(String soundCategory) {
         Creature creature = new Creature();
         creature.setSoundCategory(soundCategory);
