@@ -21,6 +21,12 @@ public final class SoundFixtures {
         return creature;
     }
 
+    public static Creature creature(String soundCategory, short unhappyThreshold) {
+        Creature creature = creature(soundCategory);
+        creature.getAttributes().setUnhappyThreshold(unhappyThreshold);
+        return creature;
+    }
+
     public static Room room(String soundCategory) {
         Room room = new Room();
         room.setSoundCategory(soundCategory);

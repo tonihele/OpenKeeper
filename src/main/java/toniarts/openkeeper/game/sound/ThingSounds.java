@@ -41,6 +41,7 @@ public final class ThingSounds {
 
     // Creatures
     public static final int CREATURE_HAPPY = 0xCA;
+    public static final int CREATURE_UNHAPPY = 0xCB;
     public static final int CREATURE_ANGRY = 0xCC;
     public static final int CREATURE_EAT = 0xCD;
     public static final int CREATURE_SLEEP = 0xCE;
