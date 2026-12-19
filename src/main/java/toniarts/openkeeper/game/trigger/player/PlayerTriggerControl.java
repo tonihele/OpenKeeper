@@ -202,6 +202,10 @@ public class PlayerTriggerControl extends TriggerControl {
                 return getPlayerController(playerId).getSpellControl().isAvailable(keeperSpell);
             }
 
+            case PLAYER_HAPPY_CREATURES:
+                return compare(trigger, creaturesController.getHappyCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
+                        trigger.getUserData("value", int.class));
+
             case PLAYER_ANGRY_CREATURES:
                 // Always compared to the value, the original has no other player here
                 return compare(trigger, creaturesController.getAngryCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
@@ -277,7 +281,6 @@ public class PlayerTriggerControl extends TriggerControl {
                 TriggerGeneric.TargetType.PLAYER_CREATURE_SACKED, TriggerGeneric.TargetType.LEVEL_PAY_DAY);
 
         // STUB: non-worker creatures that are happy
-        result.put(TriggerGeneric.TargetType.PLAYER_HAPPY_CREATURES, "Creatures only have anger counters per complaint (CreatureMood), the happy (0) mood value of the original and the thresholds that turn the counters into it are not known");
 
         // STUB: creatures lost / killed, optionally by a certain opponent
         putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
