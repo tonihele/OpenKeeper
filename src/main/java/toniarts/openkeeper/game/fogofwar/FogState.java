@@ -27,7 +27,9 @@ import java.util.Set;
  * The fog-of-war knowledge of a single viewer: which tiles have been
  * explored (sticky) and which have merely been perceived (sticky, only
  * matters for terrain that reveals through fog). This is local, per-viewer
- * view state - it is never part of the deterministic simulation.
+ * view state - it is never part of the deterministic simulation. Methods that
+ * touch the dirty tiles are synchronized, as the state is written from game
+ * threads (e.g. magic box reveal) and drained on the render thread.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
@@ -80,7 +82,7 @@ public final class FogState {
     /**
      * @return {@code true} if this call actually flipped the bit
      */
-    boolean setExplored(int x, int y, boolean value) {
+    synchronized boolean setExplored(int x, int y, boolean value) {
         if (!inBounds(x, y)) {
             return false;
         }
@@ -96,7 +98,7 @@ public final class FogState {
     /**
      * @return {@code true} if this call actually flipped the bit
      */
-    boolean setPerceived(int x, int y, boolean value) {
+    synchronized boolean setPerceived(int x, int y, boolean value) {
         if (!inBounds(x, y)) {
             return false;
         }
@@ -117,14 +119,14 @@ public final class FogState {
         this.fogEnabled = fogEnabled;
     }
 
-    public void clearAll() {
+    public synchronized void clearAll() {
         markAllSetBitsDirty(explored);
         markAllSetBitsDirty(perceived);
         explored.clear();
         perceived.clear();
     }
 
-    public void revealAll() {
+    public synchronized void revealAll() {
         for (int i = 0; i < width * height; i++) {
             if (!explored.get(i)) {
                 dirtyTiles.add(new Point(i % width, i / width));
@@ -133,7 +135,7 @@ public final class FogState {
         explored.set(0, width * height);
     }
 
-    private void markAllSetBitsDirty(BitSet bits) {
+    private synchronized void markAllSetBitsDirty(BitSet bits) {
         for (int i = bits.nextSetBit(0); i >= 0; i = bits.nextSetBit(i + 1)) {
             dirtyTiles.add(new Point(i % width, i / width));
         }
@@ -144,14 +146,14 @@ public final class FogState {
      * without clearing them. Useful for logic that needs to react within the
      * same pass that produced the changes (e.g. "enemy sighted" detection).
      */
-    public Set<Point> peekDirtyTiles() {
-        return Collections.unmodifiableSet(dirtyTiles);
+    public synchronized Set<Point> peekDirtyTiles() {
+        return Collections.unmodifiableSet(new HashSet<>(dirtyTiles));
     }
 
     /**
      * @return the tiles that changed since the last call, coalesced; empties the set
      */
-    public Set<Point> drainDirtyTiles() {
+    public synchronized Set<Point> drainDirtyTiles() {
         if (dirtyTiles.isEmpty()) {
             return Set.of();
         }

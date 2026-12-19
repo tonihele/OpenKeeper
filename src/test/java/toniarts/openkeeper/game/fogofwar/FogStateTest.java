@@ -20,6 +20,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.utils.Point;
 
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicReference;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -86,5 +87,45 @@ class FogStateTest {
         assertTrue(state.isFogEnabled());
         state.setFogEnabled(false);
         assertFalse(state.isFogEnabled());
+    }
+
+    /**
+     * Regression test for #1566: revealing the map (magic box, cheats) on one
+     * thread while the render thread drains the dirty tiles must not throw.
+     */
+    @Test
+    void dirtyTilesSurviveConcurrentRevealAndDrain() throws Exception {
+        FogState state = new FogState((short) 1, 128, 128);
+        AtomicReference<Throwable> failure = new AtomicReference<>();
+        long end = System.nanoTime() + 2_000_000_000L;
+
+        Thread writer = new Thread(() -> {
+            try {
+                while (System.nanoTime() < end && failure.get() == null) {
+                    state.revealAll();
+                    state.clearAll();
+                }
+            } catch (Throwable t) {
+                failure.compareAndSet(null, t);
+            }
+        });
+        Thread drainer = new Thread(() -> {
+            try {
+                while (System.nanoTime() < end && failure.get() == null) {
+                    state.drainDirtyTiles();
+                    state.peekDirtyTiles().size();
+                }
+            } catch (Throwable t) {
+                failure.compareAndSet(null, t);
+            }
+        });
+        writer.start();
+        drainer.start();
+        writer.join();
+        drainer.join();
+
+        if (failure.get() != null) {
+            throw new AssertionError("Concurrent fog access failed", failure.get());
+        }
     }
 }
