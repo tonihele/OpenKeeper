@@ -50,6 +50,7 @@ import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -106,6 +107,7 @@ public final class HealthSystem extends GameTimeCounter {
     private final int healthRegeneratePerSecond;
     private final int healthRegeneratePerSecondImprisoned;
     private final int stunTimeIncreaseWhenHit;
+    private final int healthWhilePrayingPerSecond;
     private final ILevelInfo levelInfo;
     private final Map<Short, IPlayerController> playerControllersById;
     private final IMapController mapController;
@@ -119,6 +121,7 @@ public final class HealthSystem extends GameTimeCounter {
     private final EntitySet healthGainEntities;
     private final EntitySet recuperatingEntities;
     private final EntitySet poisonedEntities;
+    private final EntitySet prayingEntities;
 
     public HealthSystem(EntityData entityData, IEntityPositionLookup entityPositionLookup,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
@@ -145,6 +148,8 @@ public final class HealthSystem extends GameTimeCounter {
         healthRegeneratePerSecond = (int) gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND).getValue();
         Variable.MiscVariable stunTimeIncrease = gameSettings.get(Variable.MiscVariable.MiscType.STUN_TIME_PERCENTAGE_INCREASE_WHEN_HIT);
         stunTimeIncreaseWhenHit = stunTimeIncrease != null ? (int) stunTimeIncrease.getValue() : 0;
+        Variable.MiscVariable healthWhilePraying = gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_CREATURE_HEALTH_WHILE_PRAYING_PER_SECOND);
+        healthWhilePrayingPerSecond = healthWhilePraying != null ? (int) healthWhilePraying.getValue() : 0;
 
         healthEntities = entityData.getEntities(Health.class);
         processAddedEntities(healthEntities);
@@ -162,6 +167,7 @@ public final class HealthSystem extends GameTimeCounter {
         healthGainEntities = entityData.getEntities(Health.class, HealthGain.class);
         recuperatingEntities = entityData.getEntities(CreatureRecuperating.class, Health.class, CreatureComponent.class);
         poisonedEntities = entityData.getEntities(Poisoned.class, Health.class);
+        prayingEntities = entityData.getEntities(PossessedAbility.class, Health.class);
     }
 
     @Override
@@ -182,6 +188,7 @@ public final class HealthSystem extends GameTimeCounter {
         regeneratedEntities.applyChanges();
         healthGainEntities.applyChanges();
         recuperatingEntities.applyChanges();
+        prayingEntities.applyChanges();
 
         // Process special recuperating... event
         for (Entity entity : recuperatingEntities.getAddedEntities()) {
@@ -563,6 +570,18 @@ public final class HealthSystem extends GameTimeCounter {
             }
         }
 
+        // A possessed creature heals as it prays. DK II heals the health per second divided by the ticks per
+        // second on every tick, rounded down (0x499840), so 32 a second for the 33 of the levels at 4 ticks
+        entity = prayingEntities.getEntity(entityId);
+        if (entity != null) {
+            PossessedAbility praying = entity.get(PossessedAbility.class);
+            if (praying.ability == Creature.SpecialAbility.PRAY && gameTime - praying.checkTime >= 1) {
+                entityData.setComponent(entityId, new PossessedAbility(praying.ability, praying.checkTime + 1));
+                int ticksPerSecond = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+                delta += healthWhilePrayingPerSecond / ticksPerSecond * ticksPerSecond;
+            }
+        }
+
         return delta;
     }
 
@@ -698,6 +717,7 @@ public final class HealthSystem extends GameTimeCounter {
         healthGainEntities.release();
         recuperatingEntities.release();
         poisonedEntities.release();
+        prayingEntities.release();
         entityIds.clear();
     }
 
