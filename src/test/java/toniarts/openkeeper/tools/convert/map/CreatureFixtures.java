@@ -28,6 +28,12 @@ public final class CreatureFixtures {
     private CreatureFixtures() {
     }
 
+    public static Creature creatureWithShotDelay(float delay) {
+        Creature creature = new Creature();
+        creature.setShotDelay(delay);
+        return creature;
+    }
+
     public static Creature creature(short creatureId, short tortureMoodChange, Creature.JobClass jobClass, boolean emotionless) {
         Creature creature = new Creature();
         creature.setCreatureId(creatureId);
