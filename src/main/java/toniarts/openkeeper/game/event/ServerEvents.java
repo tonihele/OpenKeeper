@@ -40,6 +40,8 @@ public final class ServerEvents {
      */
     public static final EventType<PlayerCreature> PLAYER_CREATURE_REMOVED = EventType.create("PlayerCreatureRemoved", PlayerCreature.class);
 
+    public static final EventType<CreatureAnger> CREATURE_ANGER_INCREASED = EventType.create("CreatureAngerIncreased", CreatureAnger.class);
+
     private ServerEvents() {
         // Just collection of events we can use with our event bus
     }

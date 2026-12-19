@@ -17,8 +17,15 @@
 package toniarts.openkeeper.game.trigger.creature;
 
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.event.EventBus;
+import com.simsilica.event.EventListener;
 import java.util.HashMap;
 import java.util.Map;
+import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -30,6 +37,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerLogicController;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
@@ -41,12 +49,50 @@ import toniarts.openkeeper.tools.convert.map.Thing;
  */
 public final class CreatureTriggerLogicController extends AbstractThingTriggerLogicController<ICreatureController> {
 
+    private final EventListener<CreatureAnger> angerListener = (type, event) -> onAngerIncreased(event);
+    private final IKwdFile levelData;
+    private final EntityData entityData;
+    private final ICreaturesController creaturesController;
+
     public CreatureTriggerLogicController(final IGameController gameController, final ILevelInfo levelInfo, final IGameTimer gameTimer, final IMapController mapController,
             final ICreaturesController creaturesController, final PlayerService playerService, final EntityData entityData) {
         super(initTriggers(levelInfo.getLevelData(), gameController, levelInfo, gameTimer, mapController,
                 creaturesController, playerService),
                 entityData.getEntities(CreatureComponent.class, Trigger.class),
                 creaturesController);
+        this.levelData = levelInfo.getLevelData();
+        this.entityData = entityData;
+        this.creaturesController = creaturesController;
+        EventBus.addListener(ServerEvents.CREATURE_ANGER_INCREASED, angerListener);
+    }
+
+    @Override
+    public void stop() {
+        EventBus.removeListener(ServerEvents.CREATURE_ANGER_INCREASED, angerListener);
+        super.stop();
+    }
+
+    private void onAngerIncreased(CreatureAnger event) {
+        if (event.data() != entityData) {
+            return;
+        }
+        EntityId entityId = event.entityId();
+        Trigger binding = entityData.getComponent(entityId, Trigger.class);
+        CreatureComponent component = entityData.getComponent(entityId, CreatureComponent.class);
+        if (binding == null || component == null) {
+            return;
+        }
+        CreatureTriggerControl control = (CreatureTriggerControl) getTriggerControl(binding.triggerId);
+        if (control != null) {
+            Creature creature = levelData.getCreature(component.creatureId);
+            if (creature == null || CreatureMoodSystem.isEmotionless(creature)) {
+                return;
+            }
+            int threshold = CreatureMood.toRuntimeThreshold(creature.getAttributes().getUnhappyThreshold());
+            if (event.previous().getState(threshold) != 2 && event.updated().getState(threshold) == 2) {
+                control.onAngry(creaturesController.createController(entityId));
+            }
+        }
     }
 
     private static Map<Integer, AbstractThingTriggerControl<ICreatureController>> initTriggers(IKwdFile kwdFile, final IGameController gameController, final ILevelInfo levelInfo, final IGameTimer gameTimer, final IMapController mapController,
