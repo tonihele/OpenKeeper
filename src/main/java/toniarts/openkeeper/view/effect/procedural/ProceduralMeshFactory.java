@@ -19,14 +19,29 @@ package toniarts.openkeeper.view.effect.procedural;
 import com.jme3.asset.AssetManager;
 import com.jme3.material.Material;
 import com.jme3.material.RenderState;
+import com.jme3.math.FastMath;
+import com.jme3.math.Quaternion;
+import com.jme3.math.Vector3f;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
 import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.control.AbstractControl;
+import com.jme3.scene.control.Control;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Map;
 import java.util.Random;
+import java.util.function.Supplier;
+import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.animation.AnimationLoader;
 
 /**
  * Creates the procedural meshes, the art resources that the original
@@ -48,6 +63,20 @@ public final class ProceduralMeshFactory {
     private static final int THUNDERBOLT_SEGMENTS = 12;
     private static final float THUNDERBOLT_HEIGHT = 3 * WorldUtils.TILE_HEIGHT;
     private static final float THUNDERBOLT_JITTER = 0.2f * WorldUtils.TILE_WIDTH;
+
+    private static final int CHAIR_ARC_SEGMENTS = 8;
+    // The native arc displaces each midpoint by up to one eighth of the segment length (0x59FA1F).
+    private static final float ARC_JITTER = 1f / 8;
+    private static final int BODY_ARC_CONTROL_LIMIT = 2000;
+    private static final int CHAIR_ARC_CONTROL_START = 4000;
+    private static final int CHAIR_ARC_CONTROL_LIMIT = 5000;
+    private static final String LIGHTNING_STRUCK_ARCS = "Lightning struck arcs";
+
+    private record ArcContact(int id, Vector3f position) {
+    }
+
+    private record ArcSpan(Vector3f start, Vector3f end, int rollBound) {
+    }
 
     private ProceduralMeshFactory() {
         // Nope
@@ -74,11 +103,214 @@ public final class ProceduralMeshFactory {
 
     private static Geometry createThunderbolt(AssetManager assetManager) {
         LightningBoltMesh mesh = new LightningBoltMesh(THUNDERBOLT_SEGMENTS, THUNDERBOLT_HEIGHT, THUNDERBOLT_JITTER);
-        Geometry geometry = new Geometry("Thunderbolt", mesh);
-        geometry.setMaterial(createGlowMaterial(assetManager));
+        return createBoltGeometry("Thunderbolt", mesh, createGlowMaterial(assetManager), new LightningBoltControl(mesh, new Random()));
+    }
+
+    /** Creates the arcs between the terminals and seat contacts of the Electric Chair. */
+    public static Node createElectricChairArcs(Node chairMesh, AssetManager assetManager) {
+        Node arcs = new Node("Electric Chair arcs");
+        // DK II makes three passes over these contacts (0x5A4126).
+        addArcControl(arcs, chairMesh, CHAIR_ARC_CONTROL_START, CHAIR_ARC_CONTROL_LIMIT, 3, assetManager);
+        return arcs;
+    }
+
+    /**
+     * Creates the arcs between the horn tips and the base corners of the
+     * Lightning Trap. They use the same points and passes as the Electric
+     * Chair's.
+     *
+     * @param trapMesh the trap mesh with the arc points
+     * @param assetManager the asset manager
+     * @return the arcs, to attach to the trap mesh
+     */
+    public static Node createLightningTrapArcs(Node trapMesh, AssetManager assetManager) {
+        Node arcs = new Node("Lightning Trap arcs");
+        addArcControl(arcs, trapMesh, CHAIR_ARC_CONTROL_START, CHAIR_ARC_CONTROL_LIMIT, 3, assetManager);
+        return arcs;
+    }
+
+    /** Attaches the smaller arcs to a seated creature mesh that supplies body contacts. */
+    public static void attachElectricChairBodyArc(Node creatureMesh, AssetManager assetManager) {
+        Node arcs = new Node("Electric Chair body arcs");
+        // The native body pass uses only control points below 2000 (0x5A3B2D).
+        if (addArcControl(arcs, creatureMesh, 0, BODY_ARC_CONTROL_LIMIT, 1, assetManager)) {
+            creatureMesh.attachChild(arcs);
+        }
+    }
+
+    /**
+     * Shows the arcs that jump between the body points of a creature struck by
+     * lightning. DK II draws them on the game tick the struck creature's
+     * animation changes (0x48BE50), between the points below 2000 of the
+     * animation, as on the Electric Chair (0x5A3B2D).
+     *
+     * @param creature the creature root, the arcs follow its animation
+     * @param duration how long to show the arcs, in seconds
+     * @param assetManager the asset manager
+     */
+    public static void showLightningStruckArcs(Node creature, float duration, AssetManager assetManager) {
+        Spatial arcs = creature.getChild(LIGHTNING_STRUCK_ARCS);
+        if (arcs == null) {
+            arcs = new Node(LIGHTNING_STRUCK_ARCS);
+
+            // Kept when the animation changes, which is when the arcs show
+            arcs.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            arcs.addControl(new ArcFlickerControl(() -> findArcSpans(getBodyContacts(creature)), 1, createArcMaterial(assetManager)));
+            creature.attachChild(arcs);
+        }
+        arcs.getControl(ArcFlickerControl.class).showFor(duration);
+    }
+
+    private static List<ArcContact> getBodyContacts(Node creature) {
+        return AnimationLoader.getControlPoints(creature, 0, BODY_ARC_CONTROL_LIMIT - 1).entrySet().stream()
+                .map(point -> new ArcContact(point.getKey(), point.getValue()))
+                .toList();
+    }
+
+    private static boolean addArcControl(Node arcs, Node model, int minId, int maxId, int passes, AssetManager assetManager) {
+        Map<Integer, List<Vector3f>> points = model.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
+        if (points == null) {
+            return false;
+        }
+        List<ArcContact> contacts = points.entrySet().stream()
+                .filter(entry -> entry.getKey() >= minId && entry.getKey() < maxId)
+                .sorted(Map.Entry.comparingByKey())
+                .flatMap(entry -> entry.getValue().stream().map(point -> new ArcContact(entry.getKey(), point)))
+                .toList();
+        List<ArcSpan> spans = findArcSpans(contacts);
+        if (spans.isEmpty()) {
+            return false;
+        }
+        arcs.addControl(new ArcFlickerControl(() -> spans, passes, createArcMaterial(assetManager)));
+        return true;
+    }
+
+    private static List<ArcSpan> findArcSpans(List<ArcContact> contacts) {
+
+        // The native renderer jumps across gaps in the IDs, skipping successive points in a run
+        // (0x5A13A3). Each eligible pair gets one chance in eight times the later point's index.
+        List<ArcSpan> spans = new ArrayList<>();
+        for (int i = 1; i < contacts.size(); i++) {
+            ArcContact end = contacts.get(i);
+            int previousId = end.id();
+            for (int j = i - 1; j >= 0; j--) {
+                ArcContact start = contacts.get(j);
+                if (previousId - start.id() <= 1) {
+                    previousId = start.id();
+                } else if (!start.position().equals(end.position())) {
+                    spans.add(new ArcSpan(start.position(), end.position(), 8 * i));
+                }
+            }
+        }
+        return spans;
+    }
+
+    private static Material createArcMaterial(AssetManager assetManager) {
+        Material material = createGlowMaterial(assetManager);
+        // The native renderer binds the Lightning texture for its chair and body arcs (0x5984E2, 0x5A1340).
+        material.setTexture("ColorMap", assetManager.loadTexture("Textures/Lightning.png"));
+        return material;
+    }
+
+    private static final class ArcFlickerControl extends AbstractControl {
+
+        private final Supplier<List<ArcSpan>> spans;
+        private final int passes;
+        private final Material material;
+        private final Random random = new Random();
+        private float timeLeft = Float.POSITIVE_INFINITY;
+
+        ArcFlickerControl(Supplier<List<ArcSpan>> spans, int passes, Material material) {
+            this.spans = spans;
+            this.passes = passes;
+            this.material = material;
+        }
+
+        void showFor(float duration) {
+            timeLeft = duration;
+        }
+
+        @Override
+        protected void controlUpdate(float tpf) {
+            Node arcs = (Node) spatial;
+            int visible = 0;
+            List<ArcSpan> shown = timeLeft > 0 ? spans.get() : List.of();
+            timeLeft -= tpf;
+            for (int pass = 0; pass < passes; pass++) {
+                for (ArcSpan span : shown) {
+                    if (random.nextInt(span.rollBound()) == 1) {
+                        showArc(arcs, visible++, span);
+                    }
+                }
+            }
+            for (int i = visible; i < arcs.getQuantity(); i++) {
+                arcs.getChild(i).setCullHint(Spatial.CullHint.Always);
+            }
+        }
+
+        private void showArc(Node arcs, int index, ArcSpan span) {
+            if (index == arcs.getQuantity()) {
+                Node arc = new Node("Arc contacts");
+                LightningBoltMesh mesh = new LightningBoltMesh(CHAIR_ARC_SEGMENTS, 1, ARC_JITTER, 0.65f, true);
+                arc.attachChild(createBoltGeometry("Electric arc", mesh, material, new ArcBillboardControl()));
+                arcs.attachChild(arc);
+            }
+
+            Node arc = (Node) arcs.getChild(index);
+            arc.setLocalScale(orientArc(arc, span.start(), span.end()));
+            arc.setCullHint(Spatial.CullHint.Inherit);
+            LightningBoltMesh mesh = (LightningBoltMesh) ((Geometry) arc.getChild(0)).getMesh();
+            mesh.randomizePath(random);
+        }
+
+        @Override
+        protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
+        }
+    }
+
+    private static final class ArcBillboardControl extends AbstractControl {
+
+        private final Vector3f cameraInArcSpace = new Vector3f();
+        private final Quaternion rotation = new Quaternion();
+
+        @Override
+        protected void controlUpdate(float tpf) {
+        }
+
+        @Override
+        protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
+            // The parent aligns local Y with the contacts. Find the camera in that frame
+            // so the ribbon turns toward it without moving either endpoint.
+            spatial.getParent().worldToLocal(viewPort.getCamera().getLocation(), cameraInArcSpace);
+            float angle = FastMath.atan2(cameraInArcSpace.x, cameraInArcSpace.z);
+            spatial.setLocalRotation(rotation.fromAngleNormalAxis(angle, Vector3f.UNIT_Y));
+            spatial.updateGeometricState();
+
+            Spatial root = spatial;
+            while (root.getParent() != null) {
+                root = root.getParent();
+            }
+            root.getWorldBound();
+        }
+    }
+
+    private static float orientArc(Node arc, Vector3f start, Vector3f end) {
+        Vector3f direction = end.subtract(start);
+        float length = direction.length();
+        // The arc runs along local Y. The billboard rotates around that axis, keeping both contacts fixed.
+        Vector3f up = direction.divideLocal(length);
+        Vector3f right = up.cross(Math.abs(up.z) > 0.9f ? Vector3f.UNIT_X : Vector3f.UNIT_Z).normalizeLocal();
+        arc.setLocalTranslation(start);
+        arc.setLocalRotation(new Quaternion().fromAxes(right, up, right.cross(up)));
+        return length;
+    }
+
+    private static Geometry createBoltGeometry(String name, LightningBoltMesh mesh, Material material, Control control) {
+        Geometry geometry = new Geometry(name, mesh);
+        geometry.setMaterial(material);
         geometry.setQueueBucket(RenderQueue.Bucket.Transparent);
         geometry.setShadowMode(RenderQueue.ShadowMode.Off);
-        geometry.addControl(new LightningBoltControl(mesh, new Random()));
+        geometry.addControl(control);
 
         return geometry;
     }
