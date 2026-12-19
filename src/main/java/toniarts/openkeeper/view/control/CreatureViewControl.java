@@ -230,6 +230,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public boolean isStopAnimation() {
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
+                && currentState != Creature.AnimationType.HAUL
                 && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
     }
 
@@ -461,7 +462,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * The digging sound is restarted when it ends so that it lasts as long as the work
      */
     private void playDigSound() {
-        if (currentState != Creature.AnimationType.DIG || spatial == null
+        if ((currentState != Creature.AnimationType.DIG && currentState != Creature.AnimationType.DIGGING) || spatial == null
                 || spatial.getCullHint() == Spatial.CullHint.Always) {
             digSound = SoundEngine.NO_HANDLE;
             return;
@@ -524,7 +525,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     private AnimComposer getAnimComposer() {
-        ArtResource animation = getDataObject().getAnimation(currentState);
+        ArtResource animation = getDataObject().getAnimationForAction(currentState);
         if (animation == null || !(spatial instanceof Node node)) {
             return null;
         }
@@ -566,7 +567,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                         ? ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
                                 spatial.getWorldTranslation())
                         : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
-                digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
+                digSound = (state == Creature.AnimationType.DIG || state == Creature.AnimationType.DIGGING) ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
                 playResearchSound(state);
             }
@@ -610,7 +611,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (animation == null && state == Creature.AnimationType.TORTURED_CHAIR_SKELETON) {
             return ELECTROCUTE_SKELETONS[ThreadLocalRandom.current().nextInt(ELECTROCUTE_SKELETONS.length)];
         }
-        return animation;
+        return getDataObject().getAnimationForAction(state);
     }
 
     /**
