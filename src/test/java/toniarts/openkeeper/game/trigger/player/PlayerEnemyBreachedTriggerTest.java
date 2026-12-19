@@ -200,7 +200,7 @@ class PlayerEnemyBreachedTriggerTest {
         void bind() {
             // No player controllers, the tree has no creature statistics to poll
             IGameController game = proxy(IGameController.class, (method, args) -> null);
-            scripts = new PlayerTriggerLogicController(game, level, null, null, null, null);
+            scripts = new PlayerTriggerLogicController(game, level, null, null, null, null, null);
         }
 
         void dispatch(short playerId) {
