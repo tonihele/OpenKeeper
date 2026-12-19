@@ -93,6 +93,7 @@ import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Turncoat;
+import toniarts.openkeeper.game.component.Unattackable;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
 import toniarts.openkeeper.game.controller.GameWorldController;
@@ -1353,6 +1354,7 @@ public final class CreatureController extends EntityController implements ICreat
         // A Horned Reaper picks his prey over the whole map and hunts it down even when it runs (DKII.EXE 0x45E1B0)
         // One that has left the map, picked up or gone, is no target any more
         if (attackTarget == null || entityData.getComponent(attackTarget.entityId, Position.class) == null
+                || entityData.getComponent(attackTarget.entityId, Unattackable.class) != null
                 || isIncapacitated(attackTarget.entityId)
                 || isFleeing(attackTarget.entityId) && !creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
                 || isCaptive(attackTarget.entityId) || isInvisible(attackTarget.entityId)
@@ -1485,6 +1487,7 @@ public final class CreatureController extends EntityController implements ICreat
         for (EntityId entity : getEntitiesInNoticeRange()) {
             if (creaturesController.isValidEntity(entity)
                     && isEnemy(entity)
+                    && entityData.getComponent(entity, Unattackable.class) == null
                     && !(isIncapacitated(entity) || isFleeing(entity) || isCaptive(entity) || isInvisible(entity))
                     && !(fightersOnly && creaturesController.createController(entity).isWorker())
                     && isNoticed(entity)
