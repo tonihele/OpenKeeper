@@ -121,8 +121,11 @@ import toniarts.openkeeper.game.event.PlayerCreature;
 import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.logic.MovementSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.navigation.steering.CreatureSizing;
+import toniarts.openkeeper.game.navigation.steering.FollowWaypoints;
 import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
@@ -1132,7 +1135,13 @@ public final class CreatureController extends EntityController implements ICreat
                 //workNavigationRequired = false;
 
                 Point destination = WorldUtils.vectorToPoint(loc);
-                createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition);
+                boolean noPath = createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, true);
+
+                // A worker with no way to its job lets go of it, and of what it carries, and looks for work again.
+                // In DK II a walk that finds no path ends where the creature stands, and the job ends with it
+                if (noPath && isWorker()) {
+                    unassingCurrentTask();
+                }
             }
         }
     }
@@ -1142,6 +1151,11 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     private boolean createNavigation(Point currentLocation, Point destination, Point faceTarget, Vector2f workPosition) {
+        return createNavigation(currentLocation, destination, faceTarget, workPosition, false);
+    }
+
+    private boolean createNavigation(Point currentLocation, Point destination, Point faceTarget, Vector2f workPosition,
+            boolean endInObstacle) {
         GraphPath<IMapTileInformation> path = navigationService.findPath(currentLocation, destination, this);
         if (path == null) {
             entityData.setComponent(entityId, new PathRetry(destination, gameTimer.getGameTime()));
@@ -1161,14 +1175,24 @@ public final class CreatureController extends EntityController implements ICreat
             destination = tiles.get(doorIndex - 1);
             faceTarget = tiles.get(doorIndex);
             workPosition = null;
+            endInObstacle = false;
         }
 
         List<Vector2> navigationPath = SteeringUtils.pathToList(path);
+        Vector3f position = getPosition();
         if (workPosition != null) {
-            Vector3f position = getPosition();
             SteeringUtils.pathToPosition(navigationPath, new Vector2(position.x, position.z), new Vector2(workPosition.x, workPosition.y));
+        } else if (navigationPath.size() > 1) {
+            navigationPath.addFirst(new Vector2(position.x, position.z));
         }
-        entityData.setComponent(entityId, new Navigation(destination, faceTarget, navigationPath));
+        if (navigationPath.size() > 1) {
+            navigationPath = navigationService.smoothPath(navigationPath, CreatureSizing.getBodyRadius(creature), this);
+        }
+        Navigation navigation = new Navigation(destination, faceTarget, navigationPath);
+        // Task destinations, including beds, can lie inside furniture. Ordinary walks
+        // keep contact through their final leg; native job flags remain to be mapped.
+        navigation.endInObstacle = endInObstacle;
+        entityData.setComponent(entityId, navigation);
         return false;
     }
 
@@ -1293,8 +1317,9 @@ public final class CreatureController extends EntityController implements ICreat
         }
         Vector3f currentPos = getPosition();
 
-        // Within the arrival tolerance the path following uses (EntitySteeringFactory)
-        return navigation.navigationPath.getLast().dst2(currentPos.x, currentPos.z) < 0.1f * 0.1f;
+        // Within the distance the path following finishes at, a tenth of a tile at least
+        float tolerance = Math.max(0.1f, FollowWaypoints.getFinishDistance(isWorker(), CreatureSizing.getBodyRadius(creature)));
+        return navigation.navigationPath.getLast().dst2(currentPos.x, currentPos.z) < tolerance * tolerance;
     }
 
     private boolean isNear(Vector2f target) {
@@ -1305,11 +1330,12 @@ public final class CreatureController extends EntityController implements ICreat
     /**
      * Standing on the spot, not just on the tile. Well above the arrival
      * tolerance of the steering (0.1), or the creature keeps stepping around
-     * the spot
+     * the spot. A walk pushed off a spot another creature stands on ends as
+     * near as {@link MovementSystem#END_TOLERANCE}, that is on the spot too
      */
     private boolean isAt(Vector2f target) {
         Vector3f currentPos = getPosition();
-        return (target.distanceSquared(currentPos.x, currentPos.z) < 0.25f * 0.25f);
+        return target.distanceSquared(currentPos.x, currentPos.z) <= MovementSystem.END_TOLERANCE * MovementSystem.END_TOLERANCE;
     }
 
     @Override

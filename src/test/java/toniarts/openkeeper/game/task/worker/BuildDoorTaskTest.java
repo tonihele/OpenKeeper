@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
@@ -128,6 +129,19 @@ class BuildDoorTaskTest {
         assertEquals(new Point(9, 7), task.getTaskLocation());
         assertTrue(task.isValid(imp));
         assertFalse(task.isRemovable());
+    }
+
+    @Test
+    void crateWithNoWayToTheBlueprintIsLeft() {
+        INavigationService navigation = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
+                new Class<?>[]{INavigationService.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isReachable" -> !(args[0].equals(CRATE_TILE) && args[1].equals(BLUEPRINT_TILE));
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        task = new BuildDoorTask(taskManager(), navigation, null, entityData, doorsController(), objectsController(), blueprint,
+                BLUEPRINT_TILE, crate, PLAYER);
+
+        assertFalse(task.isReachable(imp));
     }
 
     @Test
