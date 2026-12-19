@@ -31,8 +31,14 @@ import toniarts.openkeeper.tools.convert.map.Shot;
  * @param target the targeted entity, may be {@code null}
  * @param shooter the creature that fired the shot, {@code null} when a
  * keeper cast it
+ * @param parentShotId the shot type that created this shot, or zero for a direct shot
  */
-public record ShotRequest(Shot shot, int shotData1, int shotData2, short playerId, Vector3f position, EntityId target, EntityId shooter) {
+public record ShotRequest(Shot shot, int shotData1, int shotData2, short playerId, Vector3f position, EntityId target,
+        EntityId shooter, short parentShotId) {
+
+    public ShotRequest(Shot shot, int shotData1, int shotData2, short playerId, Vector3f position, EntityId target, EntityId shooter) {
+        this(shot, shotData1, shotData2, playerId, position, target, shooter, (short) 0);
+    }
 
     /**
      * A shot that no creature fired

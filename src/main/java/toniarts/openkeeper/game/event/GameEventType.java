@@ -227,5 +227,8 @@ public enum GameEventType {
     CREATURE_REACTED_TO_GAS,
 
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
-    RAISE_DEAD_HIT
+    RAISE_DEAD_HIT,
+
+    /** A Dark Angel's Skeleton Army produced skeletons, the subject is the parent shot type. */
+    SKELETON_ARMY_CREATED
 }

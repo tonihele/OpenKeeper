@@ -26,6 +26,7 @@ import com.simsilica.es.EntityId;
 public final class ShotFlight implements EntityComponent {
 
     public short shotId;
+    public short parentShotId;
     public short ownerId;
     public EntityId shooter;
     public EntityId target; // What the shot was fired at, null for nothing
@@ -42,7 +43,13 @@ public final class ShotFlight implements EntityComponent {
 
     public ShotFlight(short shotId, short ownerId, EntityId shooter, EntityId target, int shotData1, int shotData2,
             Vector3f velocity, Vector3f start, float maxRange, int health) {
+        this(shotId, ownerId, shooter, target, shotData1, shotData2, velocity, start, maxRange, health, (short) 0);
+    }
+
+    public ShotFlight(short shotId, short ownerId, EntityId shooter, EntityId target, int shotData1, int shotData2,
+            Vector3f velocity, Vector3f start, float maxRange, int health, short parentShotId) {
         this.shotId = shotId;
+        this.parentShotId = parentShotId;
         this.ownerId = ownerId;
         this.shooter = shooter;
         this.target = target;
@@ -56,7 +63,7 @@ public final class ShotFlight implements EntityComponent {
 
     public ShotFlight(ShotFlight flight, int health) {
         this(flight.shotId, flight.ownerId, flight.shooter, flight.target, flight.shotData1, flight.shotData2,
-                flight.velocity, flight.start, flight.maxRange, health);
+                flight.velocity, flight.start, flight.maxRange, health, flight.parentShotId);
     }
 
 }
