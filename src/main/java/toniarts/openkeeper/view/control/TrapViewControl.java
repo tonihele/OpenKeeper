@@ -22,13 +22,16 @@ import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Objects;
+import java.util.Collection;
+import java.util.List;
+import com.simsilica.es.EntityComponent;
+import toniarts.openkeeper.game.component.BlueprintWarning;
 import java.util.ResourceBundle;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Trap;
-import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.TextParameter;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
@@ -85,7 +88,9 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
 
     private void playAnimation() {
         ArtResource resource = getAnimationData(currentState);
-        AnimationLoader.playAnimation(spatial, resource, assetManager);
+        if (resource != null) {
+            AnimationLoader.playAnimation(spatial, resource, assetManager);
+        }
         isAnimationPlaying = resource != null && resource.getType() == ArtResource.ArtResourceType.ANIMATING_MESH;
         if (isAnimationPlaying) {
             Number fps = resource.getData(ArtResource.KEY_FPS);
@@ -113,8 +118,8 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
                 }
             });
             isAnimationPlaying = false;
-            AssetUtils.setBlueprint(assetManager, spatial);
         }
+        setBlueprint(currentState.blueprint);
     }
 
     @Override
@@ -157,12 +162,8 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
     }
 
     @Override
-    public void onHoverEnd(short playerId) {
-        super.onHoverEnd(playerId);
-
-        // Restore blueprint state
-        if (currentState.blueprint) {
-            AssetUtils.setBlueprint(assetManager, spatial);
-        }
+    protected Collection<Class<? extends EntityComponent>> getWatchedComponents() {
+        return List.of(BlueprintWarning.class);
     }
+
 }
