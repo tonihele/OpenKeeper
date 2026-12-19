@@ -234,14 +234,22 @@ public class EntityController implements IEntityController {
 
         // Our hits and shots do an invulnerable creature no harm
         if (damageAmount <= 0 || entityData.getComponent(entityId, Invulnerable.class) == null) {
-            setDamage(entityData, entityId, damageAmount);
+            Owner owner = entityData.getComponent(this.entityId, Owner.class);
+            setDamage(entityData, entityId, damageAmount, owner == null ? null : owner.ownerId);
         }
     }
 
     public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount) {
+        setDamage(entityData, entityId, damageAmount, null);
+    }
+
+    /** Damage carries the firing player's identity even if its source later disappears. */
+    public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount, Short playerId) {
         Damage damage = entityData.getComponent(entityId, Damage.class);
         int damageTotal = damage != null ? damage.damage : 0;
-        entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount)));
+        // Native health adjustments update the source before checking whether the
+        // adjustment can take effect, including healing and unconscious targets.
+        entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount), playerId));
     }
 
     /**
