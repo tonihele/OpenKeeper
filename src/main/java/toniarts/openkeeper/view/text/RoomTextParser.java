@@ -93,17 +93,18 @@ public class RoomTextParser {
                 return Integer.toString(room.getUsedCapacity(ObjectType.RESEARCHER));
             case LIBRARY_MAX_RESEARCHER_COUNT:
                 return Integer.toString(room.getMaxCapacity(ObjectType.RESEARCHER));
+            case WORKSHOP_USED_CAPACITY:
+                return Integer.toString(room.getUsedCapacity(ObjectType.CRATE));
+            case WORKSHOP_MAX_CAPACITY:
+                return Integer.toString(room.getMaxCapacity(ObjectType.CRATE));
             case GUARD_ROOM_GUARD_COUNT:
             case PRISONER_COUNT:
-            case WORKSHOP_USED_CAPACITY:
-                // DK II fills the guards and the captives from the room's capacity. The
-                // Workshop's crates aren't counted yet, so they show its capacity too
+                // DK II fills the guards and the captives from the room's capacity
                 return Integer.toString(room.getUsedCapacity());
             case GUARD_ROOM_MAX_GUARD_COUNT:
             case MAX_PRISONER_COUNT:
             case MAX_SKELETON_COUNT:
             case GRAVEYARD_MAX_VAMPIRE_COUNT:
-            case WORKSHOP_MAX_CAPACITY:
                 return Integer.toString(room.getMaxCapacity());
             case PRISON_STATUS:
                 return Utils.getMainTextResourceBundle().getString(room.isPrisonOpen() ? "2454" : "2455"); // Open. / Closed.
