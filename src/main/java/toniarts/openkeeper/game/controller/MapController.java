@@ -180,7 +180,7 @@ public final class MapController extends Container implements IMapController {
         roomInstance.setMaxHealth(maxHealth);
 
         // Create a controller for it
-        IRoomController roomController = RoomControllerFactory.constructRoom(entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, entityPositionLookup);
+        IRoomController roomController = RoomControllerFactory.constructRoom(entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, entityPositionLookup, gameEventService);
         roomController.construct();
         roomControllers.put(roomController.getEntityId(), roomController);
 

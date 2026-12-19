@@ -80,7 +80,7 @@ class HeroGateControllerTest {
         roomInstance.addCoordinate(new Point(49, 9));
 
         IRoomController controller = RoomControllerFactory.constructRoom(entityData, null, roomInstance,
-                objectsController(), Collections.emptyMap(), null, null);
+                objectsController(), Collections.emptyMap(), null, null, null);
         controller.construct();
 
         return controller;

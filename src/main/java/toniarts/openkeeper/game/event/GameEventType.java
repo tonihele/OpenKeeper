@@ -227,5 +227,10 @@ public enum GameEventType {
     CREATURE_REACTED_TO_GAS,
 
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
-    RAISE_DEAD_HIT
+    RAISE_DEAD_HIT,
+
+    /** The keeper opened Prison intake using its bar; the subject is the room, at the bar's tile. */
+    PRISON_INTAKE_OPENED,
+    /** The keeper closed Prison intake using its bar; the subject is the room, at the bar's tile. */
+    PRISON_INTAKE_CLOSED
 }
