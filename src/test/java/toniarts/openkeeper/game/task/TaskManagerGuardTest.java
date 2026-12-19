@@ -177,7 +177,9 @@ class TaskManagerGuardTest {
                 mapController, stub(IObjectsController.class, (proxy, method, args) -> null), stub(ICreaturesController.class, (proxy, method, args) -> null),
                 navigation, List.of(player), levelInfo, stub(IEntityPositionLookup.class, (proxy, method, args) -> null),
                 Map.of(MiscType.MAX_TIME_IN_GUARD_ROOM_BEFORE_WANDERING_TO_GUARD_POST_SECONDS,
-                        CreatureSleepFixtures.variable(MiscType.MAX_TIME_IN_GUARD_ROOM_BEFORE_WANDERING_TO_GUARD_POST_SECONDS, 5)));
+                        CreatureSleepFixtures.variable(MiscType.MAX_TIME_IN_GUARD_ROOM_BEFORE_WANDERING_TO_GUARD_POST_SECONDS, 5),
+                MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS,
+                        CreatureSleepFixtures.variable(MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS, 5)));
     }
 
     /**
