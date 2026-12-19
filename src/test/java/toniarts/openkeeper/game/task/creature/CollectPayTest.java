@@ -29,6 +29,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreaturePay;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
@@ -70,6 +71,19 @@ class CollectPayTest {
 
     CollectPayTest() {
         entityData.setComponents(goblin, new Gold(0, 1000), new CreaturePay(WAGE, 0, 0, false));
+    }
+
+    @Test
+    void paymentContinuesWhileMoodsAreFrozenAndDoesNotClearAnger() {
+        goldInRoom = 1000;
+        entityData.setComponent(goblin, new CreatureMood(0, 0, 0, 0, 100, 0).withFrozen(true));
+
+        task().executeTask(creature(), 0);
+
+        assertEquals(500, goldInRoom);
+        assertEquals(WAGE / 2, entityData.getComponent(goblin, Gold.class).gold);
+        assertNull(entityData.getComponent(goblin, CreaturePay.class));
+        assertEquals(100, entityData.getComponent(goblin, CreatureMood.class).noPay);
     }
 
     @Test

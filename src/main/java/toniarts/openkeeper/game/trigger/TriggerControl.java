@@ -469,7 +469,7 @@ public class TriggerControl extends Control {
                 return true;
 
             case SET_CREATURE_MOODS:
-                levelInfo.setCreatureMoodsEnabled(trigger.getUserData("available", short.class) == 1);
+                creaturesController.setCreatureMoodsEnabled(trigger.getUserData("available", short.class) == 1);
                 return true;
 
             case SET_SYSTEM_MESSAGES:
