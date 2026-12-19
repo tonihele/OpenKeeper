@@ -29,6 +29,11 @@ import toniarts.openkeeper.utils.Point;
  */
 public interface IDoorsController extends IEntityWrapper<IDoorController> {
 
+    enum DoorCountMode { ALL, BLUEPRINTS, BUILT }
+
+    /** Counts placed owned doors in the roster; type zero selects all types. */
+    int getDoorCount(short playerId, short doorId, DoorCountMode mode);
+
     /**
      * Places a built, unlocked door, as a level script does (DKII.EXE script
      * action 0x518AD0, case 0x27). A door that can't stand on the tile falls
