@@ -62,11 +62,11 @@ public final class PlayerController implements IPlayerController {
         this.keeper = keeper;
 
         // Create the actual controllers
-        goldControl = new PlayerGoldControl(keeper);
+        statsControl = new PlayerStatsControl();
+        goldControl = new PlayerGoldControl(keeper, statsControl);
         creatureControl = new PlayerCreatureControl(keeper, imp, kwdFile.getCreatureList());
         roomControl = new PlayerRoomControl(keeper, kwdFile.getRooms());
         spellControl = new PlayerSpellControl(keeper, kwdFile.getKeeperSpells());
-        statsControl = new PlayerStatsControl();
         doorControl = new PlayerDoorControl(keeper, kwdFile.getDoors());
         trapControl = new PlayerTrapControl(keeper, kwdFile.getTraps());
 
