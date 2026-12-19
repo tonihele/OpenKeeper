@@ -682,7 +682,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         // Disable us to get rid of all interaction
         setEnabled(false);
-        stateManager.attach(new EndGameState(this, win));
+        stateManager.attach(new EndGameState(this));
     }
 
     String getTooltipText(String text) {

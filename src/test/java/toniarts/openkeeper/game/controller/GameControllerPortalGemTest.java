@@ -31,7 +31,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sun.reflect.ReflectionFactory;
-import toniarts.openkeeper.game.component.LevelWon;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
@@ -48,13 +47,11 @@ import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Winning a campaign level sends the Horned Reaper for the Portal Gem, once,
- * on the logic loop. The game is not loaded here, the controller is made
+ * when the game ends. The game is not loaded here, the controller is made
  * without its constructor and gets only what the end of a level uses.
  */
 class GameControllerPortalGemTest {
@@ -103,10 +100,18 @@ class GameControllerPortalGemTest {
         set(controller, "campaign", true);
         controller.endGame(WINNER_ID, true);
 
-        controller.processTick(0.25f);
-
         // The Reaper is the winner's
         assertReaperSent();
+    }
+
+    @Test
+    void reaperIsSentBeforeThePlayerIsTold() throws Exception {
+        set(controller, "campaign", true);
+        controller.endGame(WINNER_ID, true);
+
+        // So the end of the level can tell whether a Reaper is coming
+        assertEquals(1, endedGames.size());
+        assertEquals(1, endedGames.get(0)[2]);
     }
 
     @Test
@@ -135,8 +140,6 @@ class GameControllerPortalGemTest {
         set(controller, "campaign", true);
         controller.endGame(LOSER_ID, false);
 
-        controller.processTick(0.25f);
-
         assertTrue(spawns.isEmpty());
     }
 
@@ -144,8 +147,6 @@ class GameControllerPortalGemTest {
     void noReaperComesOutsideTheCampaign() throws Exception {
         set(controller, "campaign", false);
         controller.endGame(WINNER_ID, true);
-
-        controller.processTick(0.25f);
 
         assertTrue(spawns.isEmpty());
     }
@@ -168,8 +169,6 @@ class GameControllerPortalGemTest {
         controller.endGame(WINNER_ID, true);
         controller.endGame(WINNER_ID, false);
 
-        controller.processTick(0.25f);
-
         assertEquals(1, endedGames.size());
         assertEquals(true, endedGames.get(0)[0]);
         assertReaperSent();
@@ -181,58 +180,8 @@ class GameControllerPortalGemTest {
         controller.endGame(WINNER_ID, true);
         controller.endGame(LOSER_ID, false);
 
-        controller.processTick(0.25f);
-
+        assertTrue(controller.getGameResult().isLevelWon());
         assertReaperSent();
-    }
-
-    @Test
-    void theWinIsMarkedOnTheTickTheReaperIsSent() throws Exception {
-        set(controller, "campaign", true);
-        controller.endGame(WINNER_ID, true);
-
-        // The player is told about the win at once, the Reaper and the mark come on the logic loop
-        assertEquals(1, endedGames.size());
-        assertNull(entityData.findEntity(null, LevelWon.class));
-
-        controller.processTick(0.25f);
-
-        assertReaperSent();
-        EntityId levelWon = entityData.findEntity(null, LevelWon.class);
-        assertNotNull(levelWon);
-        assertEquals(WINNER_ID, entityData.getComponent(levelWon, LevelWon.class).playerId);
-    }
-
-    @Test
-    void theWinIsMarkedOnce() throws Exception {
-        set(controller, "campaign", true);
-        controller.endGame(WINNER_ID, true);
-
-        controller.processTick(0.25f);
-        controller.processTick(0.25f);
-
-        assertEquals(1, entityData.findEntities(null, LevelWon.class).size());
-    }
-
-    @Test
-    void aWinOutsideTheCampaignIsMarkedWithoutAReaper() throws Exception {
-        set(controller, "campaign", false);
-        controller.endGame(WINNER_ID, true);
-
-        controller.processTick(0.25f);
-
-        assertTrue(spawns.isEmpty());
-        assertNotNull(entityData.findEntity(null, LevelWon.class));
-    }
-
-    @Test
-    void aLostLevelIsNotMarkedAsWon() throws Exception {
-        set(controller, "campaign", true);
-        controller.endGame(LOSER_ID, false);
-
-        controller.processTick(0.25f);
-
-        assertNull(entityData.findEntity(null, LevelWon.class));
     }
 
     /**
@@ -271,7 +220,9 @@ class GameControllerPortalGemTest {
                     if (!method.getName().equals("endGame")) {
                         throw new UnsupportedOperationException(method.getName());
                     }
-                    endedGames.add(args);
+
+                    // With the number of Reapers sent for the gem by then
+                    endedGames.add(new Object[]{args[0], args[1], entityData.findEntities(null, SummonedReaper.class).size()});
                     return null;
                 });
     }

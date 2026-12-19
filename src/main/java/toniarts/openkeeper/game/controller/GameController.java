@@ -20,7 +20,6 @@ import com.badlogic.gdx.ai.GdxAI;
 import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import toniarts.openkeeper.game.component.LevelWon;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameResult;
@@ -90,7 +89,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private PositionSystem positionSystem;
     private GameEventService gameEventService;
 
-    private volatile GameResult gameResult = null;
+    private GameResult gameResult = null;
     private TaskManager taskManager;
 
     /**
@@ -320,23 +319,6 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
 
         controllers.stream().forEach(controller -> controller.processTick(tpf));
-
-        // A win is dealt with once, on the logic loop: the Horned Reaper comes for the Portal Gem of a campaign level,
-        // and the win is marked in the same step, so the players can tell whether a Reaper is coming
-        GameResult result = gameResult;
-        if (isWon(result) && entityData.findEntity(null, LevelWon.class) == null) {
-            short winner = result.getData(GameResult.ResultType.WINNER);
-            if (campaign) {
-                new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
-                        .sendForPortalGem(winner, gameWorldController.getObjectsController(),
-                                navigationService, gameWorldController.getMapController(), ThreadLocalRandom.current());
-            }
-            entityData.setComponent(entityData.createEntity(), new LevelWon(winner));
-        }
-    }
-
-    private static boolean isWon(GameResult result) {
-        return result != null && Boolean.TRUE.equals(result.getData(GameResult.ResultType.LEVEL_WON));
     }
 
     private void updateTimeLimit(float tpf) {
@@ -418,14 +400,19 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         GameResult result = new GameResult();
         result.setData(GameResult.ResultType.LEVEL_WON, win);
         result.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
-        if (win) {
-            result.setData(GameResult.ResultType.WINNER, playerId);
-        }
 
         // In DK II each keeper's result is kept apart (DKII.EXE 0x4BE630), so a keeper who loses after the win
         // doesn't take the win away
-        if (!isWon(gameResult)) {
+        if (gameResult == null || !gameResult.isLevelWon()) {
             gameResult = result;
+
+            // The Horned Reaper comes for the Portal Gem of a won campaign level, before the player is told, so
+            // the end of the level can wait for him
+            if (win && campaign) {
+                new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
+                        .sendForPortalGem(playerId, gameWorldController.getObjectsController(),
+                                navigationService, gameWorldController.getMapController(), ThreadLocalRandom.current());
+            }
         }
 
         // Enable the end game state on the player (client)
