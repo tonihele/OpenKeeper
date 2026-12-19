@@ -33,8 +33,8 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
 
 /**
- * The sounds rooms make on their own: the steam and air blasts of the workshop and the beating of the dungeon
- * heart. They are heard from the centre of the room.
+ * The sounds rooms make on their own: the air blasts of the workshop and the beating of the dungeon heart. They
+ * are heard from the centre of the room. The steam of the workshop comes with its effect, as a game event.
  */
 public final class RoomSoundState extends AbstractPauseAwareState {
 
@@ -109,8 +109,7 @@ public final class RoomSoundState extends AbstractPauseAwareState {
         if (roomTimers.handle != SoundEngine.NO_HANDLE && SoundManager.isPlaying(roomTimers.handle)) {
             return;
         }
-        roomTimers.handle = ThingSounds.play(category,
-                random.nextBoolean() ? ThingSounds.ROOM_WORKSHOP_STEAM : ThingSounds.ROOM_WORKSHOP_AIR, room.location);
+        roomTimers.handle = ThingSounds.play(category, ThingSounds.ROOM_WORKSHOP_AIR, room.location);
     }
 
     private void tickHeart(EntityId roomId, RoomComponent room, String category) {
