@@ -130,6 +130,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
+    private Element battleButton;
+    private final BattleAlarm battleAlarm = new BattleAlarm();
     private int battleIndex = -1;
     private CreatureCardManager creatureCardManager;
     private EntitySet payDayClocks;
@@ -194,6 +196,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             lastUpdate = 0;
         }
+        battleAlarm.update(tpf, battleButton != null && battleButton.isVisible()
+                && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId()) && !state.isPaused());
     }
 
     /**
@@ -306,6 +310,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             payDayClocks = null;
         }
         payDayRing = null;
+        battleAlarm.stop();
+        battleButton = null;
         if (battles != null) {
             battles.release();
             battles = null;
@@ -474,10 +480,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onPaused(boolean paused) {
-
         // Set the menuButton
         Element menuButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("menuButton");
         if (paused) {
+            battleAlarm.stop();
             menuButton.startEffect(EffectEventId.onCustom, null, "select");
         } else {
             menuButton.stopEffect(EffectEventId.onCustom);
@@ -809,7 +815,6 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * our creatures joins a battle, we just play the sounds.
      */
     private void showBattleButton() {
-        Element battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         boolean visible = !getPlayerBattles().isEmpty();
         if (battleButton != null && battleButton.isVisible() != visible) {
             battleButton.setVisible(visible);
@@ -1062,6 +1067,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onEndScreen() {
+        battleAlarm.stop();
     }
 
     @NiftyEventSubscriber(id = "tabs-hud")
@@ -1282,6 +1288,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         payDayClocks = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
                 PayDayClock.class, Owner.class);
+        battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         battles = entityData.getEntities(Battle.class);
         showBattleButton();
         callToArmsBanners = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
