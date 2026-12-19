@@ -118,6 +118,13 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // The keeper dropped us into a room, do its job
+            if (entity.doDroppedJob(true)) {
+                entity.getStateMachine().changeState(CreatureState.WORK);
+                workResult.accept(true);
+                return;
+            }
+
             // See lair need
             if (entity.needsLair() && !entity.hasLair() && entity.findLair()) {
                 entity.getStateMachine().changeState(CreatureState.WORK);
@@ -137,6 +144,13 @@ public enum CreatureState implements State<ICreatureController> {
                 entity.getStateMachine().changeState(CreatureState.WORK);
                 workResult.accept(true);
                 return; // Found work
+            }
+
+            // A need that can't be seen to, an empty Hatchery say, doesn't keep us from the room we were dropped into
+            if (entity.doDroppedJob(false)) {
+                entity.getStateMachine().changeState(CreatureState.WORK);
+                workResult.accept(true);
+                return;
             }
 
             // See if we are owed pay
