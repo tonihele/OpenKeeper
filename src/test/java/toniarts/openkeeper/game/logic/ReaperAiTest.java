@@ -368,16 +368,6 @@ class ReaperAiTest {
     }
 
     @Test
-    void portalGemKeepsItsOwnerWhenThePortalGemIsPickedUp() {
-        EntityId gem = addGem(REAPER_TILE);
-        entityData.setComponent(gem, new Owner(ENEMY_ID, ENEMY_ID));
-
-        ai().fetchPortalGem(reaper, gem);
-
-        assertEquals(ENEMY_ID, entityData.getComponent(reaper, PortalGem.class).ownerId);
-    }
-
-    @Test
     void unlocksHisKeepersLockedDoorNextToHimOnHisWayToTheGem() {
         EntityId gem = addGem(new Point(20, 14));
         EntityId own = addThing(new DoorComponent((short) 1, true, false), PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);

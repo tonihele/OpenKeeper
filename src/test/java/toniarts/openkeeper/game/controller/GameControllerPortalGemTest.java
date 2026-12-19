@@ -32,6 +32,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import sun.reflect.ReflectionFactory;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.data.Keeper;
@@ -40,8 +41,6 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.map.GameObject;
-import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -72,6 +71,7 @@ class GameControllerPortalGemTest {
     void setUp() throws Exception {
         gem = entityData.createEntity();
         entityData.setComponent(gem, new ObjectComponent(GEM_ID, null));
+        entityData.setComponent(gem, new PortalGem());
         entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(20, 20)));
 
         controller = allocate(GameController.class);
@@ -200,7 +200,6 @@ class GameControllerPortalGemTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getCreatureList" -> List.of(SummonReaperFixtures.creature(REAPER_ID, Creature.CreatureFlag.IS_HORNY));
-                    case "getObjectList" -> List.of(GameObjectFixtures.gameObject("Portal Gem", GEM_ID, 0, GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM));
                     case "getGameLevel" -> SummonReaperFixtures.gameLevel((short) 6);
                     default -> throw new UnsupportedOperationException(method.getName());
                 });

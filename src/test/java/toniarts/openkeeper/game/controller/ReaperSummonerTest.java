@@ -48,8 +48,6 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.map.GameObject;
-import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Shot;
@@ -79,8 +77,6 @@ class ReaperSummonerTest {
     private final List<Point> searchedTiles = new ArrayList<>();
     private final Deque<Integer> rolls = new ArrayDeque<>();
     private INavigable navigable;
-    private final List<GameObject> objects = new ArrayList<>(List.of(GameObjectFixtures.gameObject("Object", (short) 1, 0),
-            GameObjectFixtures.gameObject("Portal Gem", GEM_ID, 0, GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)));
     private final List<Object[]> spawns = new ArrayList<>();
     private final List<Creature> creatures = new ArrayList<>(List.of(
             SummonReaperFixtures.creature((short) 1, Creature.CreatureFlag.IS_WORKER),
@@ -275,14 +271,6 @@ class ReaperSummonerTest {
     }
 
     @Test
-    void nothingHappensWhenTheLevelHasNoPortalGemObject() {
-        objects.remove(1);
-
-        assertNull(sendForGem());
-        assertTrue(spawns.isEmpty());
-    }
-
-    @Test
     void otherObjectsOnTheFloorAreNotTheGem() {
         EntityId other = entityData.createEntity();
         entityData.setComponent(other, new ObjectComponent((short) 1, null));
@@ -382,6 +370,7 @@ class ReaperSummonerTest {
     private EntityId addGem(Point tile) {
         EntityId gem = entityData.createEntity();
         entityData.setComponent(gem, new ObjectComponent(GEM_ID, null));
+        entityData.setComponent(gem, new PortalGem());
         entityData.setComponent(gem, new Owner(HERO_ID, HERO_ID));
         entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(tile)));
         return gem;
@@ -446,7 +435,6 @@ class ReaperSummonerTest {
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getCreatureList" -> creatures;
                     case "getCreature" -> creatures.stream().filter(c -> c.getCreatureId() == (short) args[0]).findFirst().orElse(null);
-                    case "getObjectList" -> objects;
                     case "getKeeperSpells" -> keeperSpells;
                     case "getShotById" -> SummonReaperFixtures.shot((short) args[0], Shot.ProcessType.SUMMON_REAPER);
                     case "getGameLevel" -> SummonReaperFixtures.gameLevel((short) 6);

@@ -185,21 +185,21 @@ public final class ObjectsController implements IObjectsController {
 
     @Override
     public EntityId dropPortalGem(EntityId carrier) {
-        PortalGem portalGem = entityData.getComponent(carrier, PortalGem.class);
         Position position = entityData.getComponent(carrier, Position.class);
         if (position == null) {
             return null;
         }
         entityData.removeComponent(carrier, PortalGem.class);
-
-        // On the floor in the middle of the carrier's tile, and still owned by whoever owned it (DKII.EXE 0x48B3A0)
-        for (GameObject object : kwdFile.getObjectList()) {
-            if (object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)) {
-                return loadObject(object.getObjectId(), portalGem != null ? portalGem.ownerId : 0,
-                        WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(position.position)), 0);
-            }
+        GameObject gem = kwdFile.getLevelGem();
+        if (gem == null) {
+            return null;
         }
-        return null;
+
+        // On the floor in the middle of the carrier's tile, owned by the carrier's keeper: in DK II the gem is made
+        // with the owner of the creature it is attached to (DKII.EXE 0x49AC80) and dropping it keeps that owner (0x48B3A0)
+        Owner owner = entityData.getComponent(carrier, Owner.class);
+        return loadObject(gem.getObjectId(), owner != null ? owner.ownerId : 0,
+                WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(position.position)), 0);
     }
 
     @Override
@@ -245,6 +245,9 @@ public final class ObjectsController implements IObjectsController {
         }
         if (obj.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_FOOD)) {
             entityData.setComponent(entity, new Food());
+        }
+        if (obj.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)) {
+            entityData.setComponent(entity, new PortalGem());
         }
         if (obj.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_CRATE) && researchableType != null) {
             entityData.setComponent(entity, new Crate(researchableType, researchTypeId));

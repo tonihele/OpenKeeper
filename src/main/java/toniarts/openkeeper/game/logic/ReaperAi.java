@@ -185,13 +185,11 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
     }
 
     /**
-     * The gem is gone from the floor, the Reaper holds it and stands still. The
-     * gem keeps its owner
+     * The gem is gone from the floor, the Reaper holds it and stands still
      */
     private void pickUpPortalGem(EntityId reaper, ICreatureController reaperController, EntityId gem) {
-        Owner gemOwner = entityData.getComponent(gem, Owner.class);
         entityData.removeEntity(gem);
-        entityData.setComponent(reaper, new PortalGem(gemOwner != null ? gemOwner.ownerId : 0));
+        entityData.setComponent(reaper, new PortalGem());
         reaperController.unassingCurrentTask();
         entityData.removeComponent(reaper, AttackTarget.class);
         entityData.removeComponent(reaper, CreatureAi.class);

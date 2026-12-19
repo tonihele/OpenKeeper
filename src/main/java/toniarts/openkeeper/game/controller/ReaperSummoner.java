@@ -43,7 +43,6 @@ import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.utils.Point;
@@ -180,26 +179,12 @@ public final class ReaperSummoner {
      * dropped where the creature is
      */
     private EntityId findGem(IObjectsController objectsController) {
-        Short gemObjectId = null;
-        for (GameObject object : kwdFile.getObjectList()) {
-            if (object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)) {
-                gemObjectId = object.getObjectId();
-                break;
-            }
+        EntityId gem = entityData.findEntity(null, PortalGem.class, ObjectComponent.class, Position.class);
+        if (gem != null) {
+            return gem;
         }
-        if (gemObjectId == null) {
-            return null;
-        }
-
-        for (EntityId entityId : entityData.findEntities(null, ObjectComponent.class, Position.class)) {
-            if (entityData.getComponent(entityId, ObjectComponent.class).objectId == gemObjectId) {
-                return entityId;
-            }
-        }
-        for (EntityId carrier : entityData.findEntities(null, PortalGem.class, Position.class)) {
-            return objectsController.dropPortalGem(carrier);
-        }
-        return null;
+        EntityId carrier = entityData.findEntity(null, PortalGem.class, CreatureComponent.class, Position.class);
+        return carrier != null ? objectsController.dropPortalGem(carrier) : null;
     }
 
     private EntityId findOwnReaper(short playerId, Point gemTile, INavigable navigable, INavigationService navigationService) {
