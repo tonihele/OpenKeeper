@@ -67,7 +67,7 @@ class PossessedMovementSystemTest {
         IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> tile);
         IMapController map = stub(IMapController.class, (name, args) -> "getMapData".equals(name) ? mapData
                 : "getRoomControllerByCoordinates".equals(name) && ROOM_TILE.equals(args[0]) ? roomController : null);
-        ICreatureController navigable = stub(ICreatureController.class, (name, args) -> "getCost".equals(name) ? (Object) 1f : null);
+        ICreatureController navigable = stub(ICreatureController.class, (name, args) -> "getMovementCost".equals(name) ? (Object) 1f : null);
         ICreaturesController creatures = stub(ICreaturesController.class, (name, args) -> navigable);
 
         EntityId creature = entityData.createEntity();
