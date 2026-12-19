@@ -96,6 +96,10 @@ public enum GameEventType {
      */
     SHOT_HIT,
     /**
+     * A shot bounced off the floor, the subject is the shot type
+     */
+    SHOT_BOUNCE,
+    /**
      * A trap or a Magic Door fired its shot, the subject is the trap type
      */
     TRAP_FIRED,
