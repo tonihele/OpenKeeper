@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -110,6 +111,17 @@ class PossessedAttackTest {
 
         assertEquals(DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
         assertEquals(Creature.AnimationType.MELEE_ATTACK, entityData.getComponent(us, CreatureViewState.class).state);
+    }
+
+    @Test
+    void batCannotAttack() {
+        EntityId enemy = createCreature(HERO, new Vector3f(5, 0, 5.8f));
+        entityData.setComponent(us, new PossessedAbility(Creature.SpecialAbility.TURN_TO_BAT, 0));
+
+        createController().executePossessedAttack();
+
+        assertNull(entityData.getComponent(enemy, Damage.class));
+        assertNull(entityData.getComponent(us, CreatureViewState.class));
     }
 
     @Test
@@ -237,16 +249,16 @@ class PossessedAttackTest {
         createCreature(HERO, new Vector3f(5, 0, 5.8f));
         CreatureController controller = createController();
 
-        controller.setPossessedAttack(true);
-        controller.setPossessedAttack(false);
+        controller.setPossessedAttack(true, 0);
+        controller.setPossessedAttack(false, 0);
         assertFalse(entityData.getComponent(us, Possessed.class).attackHeld);
         assertTrue(entityData.getComponent(us, Possessed.class).isAttackPending());
 
         controller.executePossessedAttack();
         gameTime += 2 * RECHARGE;
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
         controller.executePossessedAttack();
-        controller.setPossessedAttack(false);
+        controller.setPossessedAttack(false, 0);
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }
 
@@ -339,8 +351,8 @@ class PossessedAttackTest {
         entityData.setComponent(us, new Frozen(gameTime, 5));
         CreatureController controller = createController();
 
-        controller.setPossessedAttack(true);
-        controller.setPossessedAttack(false);
+        controller.setPossessedAttack(true, 0);
+        controller.setPossessedAttack(false, 0);
 
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }
@@ -348,10 +360,10 @@ class PossessedAttackTest {
     @Test
     void attackPendingBeforeFreezingIsDroppedOnceFrozen() {
         CreatureController controller = createController();
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
         entityData.setComponent(us, new Frozen(gameTime, 5));
 
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
 
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }
