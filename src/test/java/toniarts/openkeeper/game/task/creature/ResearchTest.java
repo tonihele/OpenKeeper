@@ -118,6 +118,13 @@ class ResearchTest {
             if (method.getName().equals(methodName)) {
                 return value;
             }
+            if (type == IRoomController.class || type == ICreatureController.class) {
+                switch (method.getName()) {
+                    case "getOwnerId": return (short) 3;
+                    case "isRemoved", "isDestroyed": return false;
+                    case "getFloorFurniture", "getWallFurniture": return Set.of();
+                }
+            }
             throw new UnsupportedOperationException(method.getName());
         }));
     }

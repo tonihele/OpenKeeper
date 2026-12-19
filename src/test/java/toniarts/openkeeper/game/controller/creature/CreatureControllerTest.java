@@ -1608,6 +1608,7 @@ class CreatureControllerTest {
                 case "createController" -> proxy(IObjectController.class, (method2, args2) -> switch (method2) {
                     case "getType" -> ObjectType.GOLD;
                     case "getEntityId" -> args[0];
+                    case "beginUse", "endUse" -> null;
                     case "remove" -> {
                         data.removeEntity((EntityId) args[0]);
                         yield null;
