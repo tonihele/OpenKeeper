@@ -94,6 +94,9 @@ public final class CollectPay extends AbstractRoomTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+        if (executed) {
+            return;
+        }
         CreaturePay pay = entityData.getComponent(creature.getEntityId(), CreaturePay.class);
         if (pay != null) {
             int unpaid = gameWorldController.substractGold(pay.unpaid, playerId, getTaskLocation());
@@ -116,6 +119,7 @@ public final class CollectPay extends AbstractRoomTask {
             // As in DKII.EXE (0x472740) it may go gambling with its pay straight away
             if (collected > 0) {
                 entityData.setComponent(creature.getEntityId(), new GamblingAfterPay());
+                gameWorldController.onCreatureGoldCollected(creature.getEntityId(), true);
             }
         }
 

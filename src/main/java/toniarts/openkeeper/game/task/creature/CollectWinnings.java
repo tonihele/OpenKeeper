@@ -68,6 +68,9 @@ public final class CollectWinnings extends AbstractRoomTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+        if (executed) {
+            return;
+        }
         CasinoBigWinner bigWinner = entityData.getComponent(creature.getEntityId(), CasinoBigWinner.class);
         int paid = bigWinner.winnings - gameWorldController.substractGold(bigWinner.winnings, playerId);
         int kept = Math.min(paid, creature.getMaxGold() - creature.getGold());
@@ -80,6 +83,10 @@ public final class CollectWinnings extends AbstractRoomTask {
             entityData.removeComponent(creature.getEntityId(), CasinoBigWinner.class);
         } else {
             entityData.setComponent(creature.getEntityId(), new CasinoBigWinner(bigWinner.timeLeft, bigWinner.winnings - paid, bigWinner.slapCount));
+        }
+
+        if (paid > 0) {
+            gameWorldController.onCreatureGoldCollected(creature.getEntityId(), false);
         }
 
         // This is a one timer

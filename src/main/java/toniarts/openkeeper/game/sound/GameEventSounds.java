@@ -87,6 +87,15 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_LEVEL_UP, event.position);
             case PORTAL_UNIQUE_ARRIVED ->
                 add(sounds, subject, ThingSounds.ROOM_PORTAL_UNIQUE_ARRIVAL, null);
+            case CREATURE_COLLECTED_PAY -> {
+                var gold = kwdFile.getObject(toniarts.openkeeper.game.controller.ObjectsController.OBJECT_GOLD_ID);
+                if (gold != null) {
+                    add(sounds, gold.getSoundCategory(), ThingSounds.PICK_UP, event.position);
+                }
+                add(sounds, subject, ThingSounds.CREATURE_HAPPY, event.position);
+            }
+            case CREATURE_COLLECTED_WINNINGS ->
+                add(sounds, subject, ThingSounds.CREATURE_HAPPY, event.position);
             case CREATURE_REBELLED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MOODS004.getId(), null);
             case CREATURE_ARRIVED -> { // The Horned Reaper has a sound of its own (0x4872A0)
