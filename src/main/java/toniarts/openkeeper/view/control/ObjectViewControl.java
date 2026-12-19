@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.data.FurnitureAnimationPolicy;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.EntityPickupValidator;
@@ -364,6 +365,11 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         AnimationLoader.playAnimation(getSpatial(), getAnimationData(viewState), assetManager);
         if (uniqueCreatureBed) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
+        }
+        // The native workbench is stationary at frame zero unless manufacturing activates it.
+        if (FurnitureAnimationPolicy.pausesWhenIdle(getDataObject().getObjectId())
+                && viewState.state != GameObject.State.ACTIVATE_ANIM) {
+            AnimationLoader.resetAndPauseAnimations(getSpatial());
         }
         isAnimationPlaying = true;
     }
