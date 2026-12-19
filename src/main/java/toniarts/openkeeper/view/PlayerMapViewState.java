@@ -85,6 +85,9 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     private final AssetManager assetManager;
     private final MapTileContainer mapTileContainer;
     private Node worldNode;
+
+    // The map build in progress, cancelled on cleanup so a late result is ignored
+    private volatile MapLoadSession mapLoadSession;
     private final EffectManagerState effectManager;
     private final FlashTileViewState flashTileControl;
     private final MapRoomContainer mapRoomContainer;
@@ -156,26 +159,26 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
                 // Build the map on its own thread, we might be on the render
                 // thread, and the client carries on setting up its other states
-                Thread mapLoaderThread = new Thread(() -> {
+                MapLoadSession session = new MapLoadSession(() -> mapLoader.load(assetManager, kwdFile),
+                        task -> PlayerMapViewState.this.app.enqueue(task),
+                        map -> {
 
-                    Spatial map = mapLoader.load(assetManager, kwdFile);
+                            // The loader is done with the map (and its light rules), from
+                            // here on they are only touched on the render thread
+                            worldNode.attachChild(map);
 
-                    // The loader is done with the map (and its light rules), from
-                    // here on they are only touched on the render thread
-                    app.enqueue(() -> {
-                        worldNode.attachChild(map);
+                            // Start updating, and refresh the tiles that changed while
+                            // we were loading
+                            setEnabled(true);
+                            if (!pendingTileUpdates.isEmpty()) {
+                                updateTiles(pendingTileUpdates.toArray(new Point[0]));
+                                pendingTileUpdates.clear();
+                            }
 
-                        // Start updating, and refresh the tiles that changed while
-                        // we were loading
-                        setEnabled(true);
-                        if (!pendingTileUpdates.isEmpty()) {
-                            updateTiles(pendingTileUpdates.toArray(new Point[0]));
-                            pendingTileUpdates.clear();
-                        }
-
-                        loadCompleteNotifier.onLoadComplete();
-                    });
-                }, "GameClientMapLoader");
+                            loadCompleteNotifier.onLoadComplete();
+                        });
+                mapLoadSession = session;
+                Thread mapLoaderThread = new Thread(session, "GameClientMapLoader");
                 mapLoaderThread.start();
             }
 
@@ -258,6 +261,13 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     @Override
     public void cleanup() {
         EventBus.removeListener(ClientEvents.GAME_EVENT, this);
+
+        // A map still building must not complete into a cleaned up state
+        MapLoadSession session = mapLoadSession;
+        if (session != null) {
+            session.cancel();
+            mapLoadSession = null;
+        }
 
         // Lighting
         mapLoader.getLightRules().destroyCursorLight();
