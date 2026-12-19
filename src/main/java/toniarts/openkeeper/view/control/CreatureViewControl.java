@@ -230,11 +230,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public boolean isStopAnimation() {
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
+                && currentState != Creature.AnimationType.DRAG
                 && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
     }
 
     private void playAnimation(Creature.AnimationType animation) {
-        AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
+        AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager,
+                false, animation == Creature.AnimationType.DRAG);
         if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
@@ -606,7 +608,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (drawnAsChicken && state != Creature.AnimationType.DIE && state != Creature.AnimationType.DEATH_POSE) {
             return state == Creature.AnimationType.IN_HAND ? chickenObject.getInHandMeshResource() : chickenObject.getMeshResource();
         }
-        ArtResource animation = getDataObject().getAnimation(state);
+        ArtResource animation = getDataObject().getAnimationForState(state);
         if (animation == null && state == Creature.AnimationType.TORTURED_CHAIR_SKELETON) {
             return ELECTROCUTE_SKELETONS[ThreadLocalRandom.current().nextInt(ELECTROCUTE_SKELETONS.length)];
         }
