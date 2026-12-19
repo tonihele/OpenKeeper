@@ -86,7 +86,7 @@ class WorkstationOrientingTest {
         Point workTile = new Point(Math.round(work.x), Math.round(work.y));
         entityData.setComponents(creature, new Position(0, new Vector3f(start.x, 0, start.y)), new Mobile(false, false, false, 1.5f),
                 new Navigation(workTile, FURNITURE, new ArrayList<>(List.of(new Vector2(start), new Vector2(work)))));
-        MovementSystem movementSystem = new MovementSystem(entityData, dryLand());
+        MovementSystem movementSystem = new MovementSystem(entityData, dryLand(), null);
 
         float previous = 0;
         float heading = 0;

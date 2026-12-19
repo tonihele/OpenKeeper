@@ -81,7 +81,7 @@ class AlterSpeedActionTest {
                 List.of(new Vector2(0, 0), new Vector2(0, 100)));
         f.data.setComponents(f.actor, new Position(0, new Vector3f()), navigation);
         var map = new FakeMapInformation(new FakeMapData(1, 1), Map.of());
-        MovementSystem movement = new MovementSystem(f.data, map);
+        MovementSystem movement = new MovementSystem(f.data, map, null);
         try {
             advance(movement, 180);
             assertEquals(1 / 60f, frameDistance(f, movement), 0.001f);
