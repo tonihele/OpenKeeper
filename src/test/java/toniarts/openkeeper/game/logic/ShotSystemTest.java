@@ -32,15 +32,18 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
@@ -89,6 +92,7 @@ class ShotSystemTest {
             case "getShotById" -> (Short) args[0] == ShotFixtures.GUIDED_BOLT_ID ? guidedBolt : shotsById.get((Short) args[0]);
             case "getGameLevel" -> ShotFixtures.gameLevel(4);
             case "getCreature" -> imp;
+            case "getObject" -> GameObjectFixtures.furniture(((Number) args[0]).shortValue(), 0.5f);
             default -> throw new UnsupportedOperationException(method.getName());
         });
         IShotsController shotsController = (IShotsController) Proxy.newProxyInstance(IShotsController.class.getClassLoader(),
@@ -168,6 +172,41 @@ class ShotSystemTest {
 
         assertEquals(1, hits.size());
         assertEquals(trap, hits.get(0)[1]);
+    }
+
+    /**
+     * Shots hit a rolling Boulder, whoever it belongs to (0x4B5800, 0x4B58E0)
+     */
+    @Test
+    void shotHitsItsOwnersBoulder() {
+        EntityId boulder = createBoulder(PLAYER_ID, new Vector3f(2, 1, 1));
+        createShot(new Vector3f(1.6f, 1.1f, 1), new Vector3f(0.9f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(1, hits.size());
+        assertEquals(boulder, hits.get(0)[1]);
+    }
+
+    @Test
+    void shotHitsAnEnemyBoulder() {
+        EntityId boulder = createBoulder(ENEMY_ID, new Vector3f(2, 1, 1));
+        createShot(new Vector3f(1.6f, 1.1f, 1), new Vector3f(0.9f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(1, hits.size());
+        assertEquals(boulder, hits.get(0)[1]);
+    }
+
+    @Test
+    void raiseDeadFliesThroughABoulder() {
+        createBoulder(ENEMY_ID, new Vector3f(2, 1, 1));
+        createShot(ShotFixtures.RAISE_DEAD_ID, new Vector3f(1.6f, 1.1f, 1), new Vector3f(0.9f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertTrue(hits.isEmpty());
     }
 
     @Test
@@ -544,6 +583,17 @@ class ShotSystemTest {
                 new Owner(ownerId, ownerId));
         creatures.add(creature);
         return creature;
+    }
+
+    private EntityId createBoulder(short ownerId, Vector3f position) {
+        EntityId boulder = entityData.createEntity();
+        entityData.setComponents(boulder,
+                new Position(0, position),
+                new ObjectComponent(ObjectsController.OBJECT_BOULDER_ID, null),
+                new Health(100, 100),
+                new Owner(ownerId, ownerId));
+        creatures.add(boulder);
+        return boulder;
     }
 
     private EntityId createTrap(short ownerId, Vector3f position, boolean hidden) {
