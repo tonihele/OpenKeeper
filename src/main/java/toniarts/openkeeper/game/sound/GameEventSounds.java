@@ -98,6 +98,8 @@ public final class GameEventSounds {
             }
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
+            case CREATURE_STUNNED_BY_DROP ->
+                add(sounds, subject, GlobalType.CREATURE_STUNNED_DROPPED.getId(), event.position);
             case POSSESSED_DIG_BLOCKED ->
                 add(sounds, subject, ThingSounds.CREATURE_DIG_BLOCKED, event.position);
             case CREATURE_REACTED_TO_GAS ->
