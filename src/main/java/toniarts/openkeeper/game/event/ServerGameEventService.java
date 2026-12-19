@@ -129,6 +129,11 @@ public final class ServerGameEventService implements GameEventService {
     }
 
     @Override
+    public void emitToPlayer(GameEventType type, int subjectId, int targetId, short playerId) {
+        create(type, null, subjectId, null, targetId, null, null, playerId);
+    }
+
+    @Override
     public void emitToPlayer(GameEventType type, ThingFlag subjectKind, int subjectId, short playerId) {
         create(type, subjectKind, subjectId, null, 0, null, null, playerId);
     }
