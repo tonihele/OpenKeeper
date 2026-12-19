@@ -135,6 +135,7 @@ public final class KmfModelLoader implements AssetLoader {
      * follows.
      */
     public static final String ANIM_CONTROL_POINT = "AnimControlPoint";
+    public static final String MESH_CONTROL_POINTS = "MeshControlPoints";
     /**
      * User data key on an animation node, "geometry index, vertex index" of
      * the vertex furthest to the front in the animation's last frame. After a
@@ -276,6 +277,20 @@ public final class KmfModelLoader implements AssetLoader {
         }
 
         KmfModelMarkers.addStatic(node, sourceMesh);
+
+        Map<Integer, List<Vector3f>> controlPoints = new HashMap<>();
+        for (var control : sourceMesh.getControls()) {
+            int vertex = control.getGeometryIndex();
+            if (vertex >= 0 && vertex < sourceMesh.getGeometries().size()) {
+                var point = sourceMesh.getGeometries().get(vertex);
+                controlPoints.computeIfAbsent(control.getControlPointId(), id -> new ArrayList<>())
+                        .add(new Vector3f(point.x, -point.z, point.y));
+            }
+        }
+        if (!controlPoints.isEmpty()) {
+            node.setUserData(MESH_CONTROL_POINTS, controlPoints);
+        }
+
         TransparentSurfaces.prepare(node);
         return node;
     }
