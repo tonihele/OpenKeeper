@@ -215,7 +215,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                                         String.format("${speech.%d}", speech - 1));
                             }
                         }));
-        discoViewState = new DiscoViewState(kwdFile, fogOfWarController::isExplored);
+        discoViewState = new DiscoViewState(entityData, kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is
         // there already and start() loads it, over the network see initialize()
