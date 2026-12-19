@@ -224,9 +224,10 @@ final class KeeperAiCreatures {
             return;
         }
 
+        // The weakest is the one with the lowest power rating, not threat (0x4FA8D0), on a tie the last one
         int researchers = 0;
         Entity weakest = null;
-        int weakestThreat = Integer.MAX_VALUE;
+        int weakestRating = Integer.MAX_VALUE;
         for (Entity creature : battles.getCreatures(keeperAi.playerId)) {
             if (creature.get(CreatureComponent.class).worker) {
                 continue;
@@ -234,9 +235,9 @@ final class KeeperAiCreatures {
             Creature type = kwdFile.getCreature(creature.get(CreatureComponent.class).creatureId);
             if (likesJob(type, Creature.JobType.RESEARCH)) {
                 researchers++;
-            } else if (type.getAttributes().getThreat() <= weakestThreat) {
+            } else if (type.getPowerRating() <= weakestRating) {
                 weakest = creature;
-                weakestThreat = type.getAttributes().getThreat();
+                weakestRating = type.getPowerRating();
             }
         }
         IRoomController portal = getRoom(playerController, ROOM_PORTAL);
