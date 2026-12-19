@@ -121,16 +121,18 @@ public class PlayerTriggerControl extends TriggerControl {
         fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
     }
 
+    void onCreatureEvent(TriggerGeneric.TargetType type) {
+        fire(type);
+    }
+
     @Override
     protected void pollEvents() {
         super.pollEvents();
 
-        // The player events about the creatures are noticed from the statistics. Fire for each
+        // Slaps are noticed from the statistics. Fire for each
         // creature type that has got more than on the previous poll
         IPlayerController playerController = getPlayerController(playerId);
         if (isPlayerScope() && playerController != null) {
-            pollStatEvent(TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, playerController.getStatsControl().getPickUps());
-            pollStatEvent(TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED, playerController.getStatsControl().getDrops());
             pollStatEvent(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, playerController.getStatsControl().getSlaps());
         }
     }
@@ -159,9 +161,7 @@ public class PlayerTriggerControl extends TriggerControl {
     @Override
     protected boolean eventMatches(TriggerGenericData condition, int arg1, int arg2) {
         TriggerGeneric.TargetType type = condition.getType();
-        if (type == TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP
-                || type == TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED
-                || type == TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED) {
+        if (type == TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED) {
 
             // The creature type filter, 0 = any. The shipped maps all use 0 here
             int creatureId = condition.hasUserDataKey("creatureId") ? condition.getUserData("creatureId", short.class) : 0;

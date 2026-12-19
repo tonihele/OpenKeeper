@@ -60,6 +60,7 @@ import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.GuardedRoom;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Invisible;
@@ -3969,6 +3970,16 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isChicken(EntityId entity) {
         CreatureAi creatureAi = entityData.getComponent(entity, CreatureAi.class);
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+    }
+
+    @Override
+    public void setHaulable(ICreatureController carrier) {
+        HauledBy previous = entityData.getComponent(entityId, HauledBy.class);
+        Owner carrierOwner = previous != null ? entityData.getComponent(previous.entityId, Owner.class) : null;
+        super.setHaulable(carrier);
+        if (carrier == null && previous != null && carrierOwner != null) {
+            creaturesController.onCreatureDropped(carrierOwner.ownerId);
+        }
     }
 
     @Override
