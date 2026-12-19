@@ -339,6 +339,11 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
 
     @Override
     public EntityId getBlockingDoor(int x, int y, short playerId) {
+
+        // A creature by the edge of the map looks for doors on the tiles around it, some of them off the map
+        if (x < 0 || y < 0 || x >= obstaclesByMapTile.length || y >= obstaclesByMapTile[x].length) {
+            return null;
+        }
         Set<EntityId> entityIds = obstaclesByMapTile[x][y];
         if (entityIds.isEmpty()) {
             return null;
