@@ -98,7 +98,7 @@ class GraveyardSystemTest {
         assertEquals(PLAYER, spawned.get(0)[1]);
         assertEquals(1, spawned.get(0)[2]);
         assertEquals(WorldUtils.pointToVector2f(CRYPT_LOCATION), spawned.get(0)[3]);
-        assertEquals(ICreaturesController.SpawnType.PLACE, spawned.get(0)[4]);
+        assertEquals(ICreaturesController.SpawnType.RISE, spawned.get(0)[4]);
 
         assertEquals(0, gathered());
         // The decomposition count starts again from zero
