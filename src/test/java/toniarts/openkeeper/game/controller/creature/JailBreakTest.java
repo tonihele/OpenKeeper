@@ -245,9 +245,11 @@ class JailBreakTest {
         EntityId prisoner = imprison(GOOD, new Point(4, 4));
         CreatureController controller = controllers.get(prisoner);
 
-        // Not before it is let out
+        // Not before it is let out. An idle prisoner may step about in its cage, it just does not head for the door
         CreatureState.IMPRISONED.update(controller);
-        assertNull(entityData.getComponent(prisoner, Navigation.class));
+        Navigation wander = entityData.getComponent(prisoner, Navigation.class);
+        assertTrue(wander == null || !BELOW_DOOR.equals(wander.target));
+        entityData.removeComponent(prisoner, Navigation.class);
 
         entityData.setComponent(prisoner, new PrisonEscape());
         CreatureState.IMPRISONED.update(controller);

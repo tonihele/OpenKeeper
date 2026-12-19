@@ -162,6 +162,15 @@ class PositionSystemTest {
     }
 
     @Test
+    void noDoorBlocksTilesOffTheMap() {
+        assertNull(positionSystem.getBlockingDoor(-1, 2, ENEMY));
+        assertNull(positionSystem.getBlockingDoor(2, -1, ENEMY));
+        assertNull(positionSystem.getBlockingDoor(5, 2, ENEMY));
+        assertNull(positionSystem.getBlockingDoor(2, 5, ENEMY));
+        assertFalse(positionSystem.isTileBlocked(new Point(2, -1), ENEMY));
+    }
+
+    @Test
     void findsTheRouletteWheelOnItsTile() {
         List<IObjectController> objects = positionSystem.getEntityTypesInLocation(TILE, IObjectController.class);
 
