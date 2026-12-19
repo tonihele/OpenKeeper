@@ -2688,10 +2688,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
         return true;
     }
 
-    private boolean readLevelCondition(TriggerGeneric trigger, IResourceChunkReader reader) throws IOException {
+    static boolean readLevelCondition(TriggerGeneric trigger, IResourceChunkReader reader) throws IOException {
         switch (trigger.getType()) {
             case LEVEL_PLAYED:
-            case PARTY_MEMBERS_CAPTURED:
             case CREATURE_EXPERIENCE_LEVEL:
             case CREATURE_GOLD_HELD:
             case CREATURE_HEALTH:
@@ -2705,6 +2704,13 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
                 trigger.setUserData("creatureId", reader.readUnsignedByte());
                 reader.readAndCheckNull(2);
+                trigger.setUserData("value", reader.readUnsignedInteger());
+                break;
+
+            case PARTY_MEMBERS_CAPTURED:
+                trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
+                trigger.setUserData("partyId", reader.readUnsignedByte());
+                reader.skipBytes(2);
                 trigger.setUserData("value", reader.readUnsignedInteger());
                 break;
 

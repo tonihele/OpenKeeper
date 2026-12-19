@@ -91,6 +91,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
@@ -814,6 +815,11 @@ public final class CreaturesController implements ICreaturesController {
     @Override
     public IPartyController getPartyById(long id) {
         return creaturePartiesById.get(id);
+    }
+
+    @Override
+    public Collection<IPartyController> getPartyInstances() {
+        return Collections.unmodifiableCollection(creaturePartiesById.values());
     }
 
     @Override

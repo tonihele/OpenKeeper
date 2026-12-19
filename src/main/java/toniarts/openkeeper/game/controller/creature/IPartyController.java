@@ -57,6 +57,13 @@ public interface IPartyController extends INavigable {
      */
     short getPartyId();
 
+    /** Count living heroes that still carry the requested map party ID. */
+    int countHeroMembers(short partyId);
+
+    void onMemberUnconscious(ICreatureController member);
+
+    void onMemberConverted(ICreatureController member);
+
     /**
      * Get the leader of this party
      *

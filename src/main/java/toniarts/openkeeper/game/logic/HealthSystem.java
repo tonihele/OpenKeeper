@@ -400,7 +400,13 @@ public final class HealthSystem extends GameTimeCounter {
         entityData.setComponent(entityId, new Health(0, health.maxHealth));
         entityData.setComponent(entityId, new Unconscious(timeElapsed));
         //entityData.setComponent(entityId, new CreatureAi(gameTime, CreatureState.UNCONSCIOUS, creatureComponent.creatureId)); // Hmm
-        creaturesController.createController(entityId).getStateMachine().changeState(CreatureState.UNCONSCIOUS);
+        var creature = creaturesController.createController(entityId);
+        var party = creature.getParty();
+        if (party != null) {
+            // The next hit may already be against the newly promoted leader.
+            party.onMemberUnconscious(creature);
+        }
+        creature.getStateMachine().changeState(CreatureState.UNCONSCIOUS);
         entityData.removeComponent(entityId, Navigation.class);
     }
 
