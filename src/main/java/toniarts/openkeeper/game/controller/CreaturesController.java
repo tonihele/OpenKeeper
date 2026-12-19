@@ -822,6 +822,11 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     @Override
+    public void onCreatureDropped(short playerId) {
+        gameController.onCreatureDropped(playerId);
+    }
+
+    @Override
     public ICreatureController createController(EntityId entityId) {
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
         if (creatureComponent == null) {

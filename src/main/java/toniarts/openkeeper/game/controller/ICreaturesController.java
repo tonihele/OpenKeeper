@@ -172,6 +172,9 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      */
     EntityId getPossessedCreature(short playerId);
 
+    /** Reports that this player released a creature from the hand or a carrier. */
+    void onCreatureDropped(short playerId);
+
     /**
      * Counts living, fully angry non-worker creatures belonging to a player.
      *
