@@ -99,13 +99,17 @@ public class SoundEngine {
      * @param property the property to match links against, {@code -1} for none
      */
     public synchronized int play(SoundCategory category, int eventId, @Nullable Point position, int property) {
-        if (category == null || paused) {
+        if (category == null) {
             return NO_HANDLE;
         }
         SoundEvent event = category.getEvent(eventId);
         if (event == null) {
             logger.log(Level.DEBUG, "Sound event 0x{0} is not defined in category {1}",
                     new Object[]{Integer.toHexString(eventId), category.getName()});
+            return NO_HANDLE;
+        }
+        // The pause menu can audition speech while gameplay sounds are suspended.
+        if (paused && !event.isSpeechPreview()) {
             return NO_HANDLE;
         }
         if (!throttle.allow(eventId)) {
@@ -424,7 +428,7 @@ public class SoundEngine {
      */
     static boolean chainsItself(SoundEvent event) {
         if (event.hasPropertyLinks()) {
-            return false;
+            return event.isSpeechPreview();
         }
 
         return switch (event.getBehaviour()) {
