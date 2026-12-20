@@ -23,7 +23,10 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
@@ -33,7 +36,9 @@ import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureTurningTest {
 
@@ -75,6 +80,96 @@ class CreatureTurningTest {
         movement.processTick(1 / 60f);
         assertEquals((float) Math.atan2(-1, -20), rotation(id));
         assertNull(data.getComponent(id, Navigation.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"false,false", "true,true"})
+    void startsOnTheFrameThatAlignmentCompletes(boolean worker, boolean running) {
+        EntityId id = spawn(0, 0, route(new Vector2(), new Vector2(4, 0)));
+        CreatureComponent creature = data.getComponent(id, CreatureComponent.class);
+        creature.worker = worker;
+        data.setComponents(id, creature, new Mobile(true, false, false, running ? 2 : 1, running));
+        MovementSystem movement = movement(1000);
+        // 50 units per tick. The last 12 units of a quarter turn fit in tick 11.
+        for (int tick = 1; tick <= 10; tick++) {
+            movement.processTick(0.05f);
+            assertEquals(0f, position(id).x);
+            assertEquals(tick * 50 * UNIT, rotation(id), 1e-6f);
+            assertNotNull(data.getComponent(id, Navigation.class));
+        }
+        movement.processTick(0.05f);
+        assertEquals((float) Math.PI / 2, rotation(id));
+        assertTrue(position(id).x > 0);
+    }
+
+    @Test
+    void zeroRateAllowsOnlyAnAlreadyAlignedPath() {
+        EntityId aligned = spawn(0, 0, route(new Vector2(), new Vector2(0, 2)));
+        EntityId blocked = spawn(0, 0, route(new Vector2(), new Vector2(2, 0)));
+        MovementSystem movement = movement(0);
+        movement.processTick(1 / 60f);
+        assertTrue(position(aligned).z > 0);
+        assertEquals(0f, rotation(blocked));
+        assertEquals(0f, position(blocked).x);
+        assertNotNull(data.getComponent(blocked, Navigation.class));
+    }
+
+    @Test
+    void aNewPathToTheSameTileChangesTheFirstHeading() {
+        Vector2 end = new Vector2(0, 3);
+        EntityId id = spawn(0, 0, route(new Vector2(), end));
+        MovementSystem movement = movement(1024);
+        data.setComponent(id, route(new Vector2(), new Vector2(1, 0), new Vector2(1, 3), end));
+        movement.processTick(1 / 60f);
+        assertEquals(1020 * UNIT / 60, rotation(id), 1e-6f);
+        assertEquals(0f, position(id).z);
+    }
+
+    @Test
+    void reversingAnActiveRouteBrakesWithoutCancellingMomentum() {
+        EntityId id = spawn(0, 0, route(new Vector2(), new Vector2(0, 5)));
+        MovementSystem movement = movement(1024);
+        for (int frame = 0; frame < 60; frame++) {
+            movement.processTick(1 / 60f);
+        }
+        float before = position(id).z;
+        data.setComponent(id, route(new Vector2(0, before), new Vector2(0, -3)));
+        movement.processTick(1 / 60f);
+        assertEquals((1 - 4 / 60f) / 60, position(id).z - before, 1e-6f);
+        assertEquals(1020 * UNIT / 60, Math.abs(rotation(id)), 1e-6f);
+        assertArrives(id, movement, 1020, new Vector2(0, -3), pos -> Math.abs(pos.x) < 0.5f);
+    }
+
+    @ParameterizedTest
+    @CsvSource({"682,1", "1024,1.5", "2048,3"})
+    void followsCornersWithoutSnapping(int rate, float speed) {
+        Vector2 end = new Vector2(3, 0);
+        EntityId id = spawn(0, 0, route(new Vector2(), new Vector2(0, 3), new Vector2(3, 3), end));
+        data.setComponent(id, new Mobile(true, false, false, speed));
+        assertArrives(id, movement(rate), rate / 20 * 20, end,
+                pos -> pos.z <= 3.5f && pos.x <= 3.5f && (pos.x <= 0.5f || pos.z >= 2.5f || pos.x >= 2.5f));
+    }
+
+    private void assertArrives(EntityId id, MovementSystem movement, int effectiveRate, Vector2 target,
+            Predicate<Vector3f> onPath) {
+        for (int frame = 0; frame < 1800 && data.getComponent(id, Navigation.class) != null; frame++) {
+            float before = rotation(id);
+            movement.processTick(1 / 60f);
+            assertTrue(onPath.test(position(id)), () -> "Left the path tiles at " + position(id));
+            double change = Math.IEEEremainder(rotation(id) - before, 2 * Math.PI);
+            assertTrue(Math.abs(change) <= effectiveRate * UNIT / 60 + 1e-6);
+        }
+        assertNull(data.getComponent(id, Navigation.class), () -> "Still navigating at " + position(id));
+        assertTrue(target.dst(position(id).x, position(id).z) <= 0.11f, () -> "Stopped at " + position(id));
+    }
+
+    private Navigation route(Vector2... points) {
+        Vector2 end = points[points.length - 1];
+        return new Navigation(new Point(Math.round(end.x), Math.round(end.y)), null, List.of(points));
+    }
+
+    private Vector3f position(EntityId id) {
+        return data.getComponent(id, Position.class).position;
     }
 
     private float rotation(EntityId id) {

@@ -56,8 +56,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private final Map<EntitySteeringBehavior, ISteerableEntity> steerableEntitiesBySteeringBehavior = new HashMap<>();
     private final Map<EntitySteeringBehavior, EntityId> entityIdsBySteeringBehavior = new HashMap<>();
 
-    // For tracking the changes in navigation itself, for now it might be enough to just see that if the target has been changed
-    private final Map<EntityId, Point> targetPointsByEntityId = new HashMap<>();
+    private final Map<EntityId, Navigation> navigationsByEntityId = new HashMap<>();
 
     /**
      * This is for saving in object creation
@@ -96,13 +95,15 @@ public final class MovementSystem implements IGameLogicUpdatable {
         for (EntitySteeringBehavior steeringBehavior : steeringBehaviors.getArray()) {
             EntityId entityId = entityIdsBySteeringBehavior.get(steeringBehavior);
             ISteerableEntity steerableEntity = steerableEntitiesBySteeringBehavior.get(steeringBehavior);
-            steerableEntity.setMaxLinearSpeed(getMaxSpeed(entityId, movableEntities.getEntity(entityId).get(Mobile.class), steerableEntity.getPosition()));
+            CreatureComponent creature = entityData.getComponent(entityId, CreatureComponent.class);
+            steerableEntity.setMaxLinearSpeed(getMaxSpeed(entityId, creature, movableEntities.getEntity(entityId).get(Mobile.class), steerableEntity.getPosition()));
 
             // Calculate steering acceleration
             SteeringAcceleration<Vector2> steeringOutput = steeringOutputsBySteeringBehaviors.get(steeringBehavior);
             steeringBehavior.calculateSteering(steeringOutput);
 
-            applySteering(entityId, steerableEntity, steeringBehavior, steeringOutput, tpf);
+            boolean followingPath = creature != null && steeringBehavior.steerAlongPath(steeringOutput, tpf);
+            applySteering(entityId, steerableEntity, steeringBehavior, steeringOutput, followingPath, tpf);
         }
     }
 
@@ -112,14 +113,14 @@ public final class MovementSystem implements IGameLogicUpdatable {
      * halves the speed and lava speeds it up by half, flying is not affected
      *
      * @param entityId the entity
+     * @param creature creature properties, if present
      * @param mobile the mobility of the entity
      * @param position the position of the entity
      * @return the maximum speed
      */
-    private float getMaxSpeed(EntityId entityId, Mobile mobile, Vector2 position) {
+    private float getMaxSpeed(EntityId entityId, CreatureComponent creature, Mobile mobile, Vector2 position) {
         float speed = mobile.maxSpeed;
         Health health = entityData.getComponent(entityId, Health.class);
-        CreatureComponent creature = entityData.getComponent(entityId, CreatureComponent.class);
         if (health != null && creature != null && !creature.worker && health.health < health.maxHealth * 20 / 100) {
             speed *= 0.5f;
         }
@@ -136,11 +137,11 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
     private void processAddedEntities(Set<Entity> addedEntities) {
         for (Entity entity : addedEntities) {
-            addEntity(entity);
+            addEntity(entity, null);
         }
     }
 
-    private void addEntity(Entity entity) {
+    private void addEntity(Entity entity, Vector2 previousVelocity) {
         Mobile mobile = entity.get(Mobile.class);
         Navigation navigation = entity.get(Navigation.class);
         Position position = entity.get(Position.class);
@@ -148,6 +149,9 @@ public final class MovementSystem implements IGameLogicUpdatable {
         // Steering orientation is the rotation negated, as applySteering writes it back
         ISteerableEntity steerableEntity = new SteerableEntity(entity.getId(), mobile.maxSpeed, 0.25f, position.position.x, position.position.z, -position.rotation);
         CreatureComponent creature = entityData.getComponent(entity.getId(), CreatureComponent.class);
+        if (creature != null && previousVelocity != null && navigation.navigationPath.size() > 1) {
+            steerableEntity.getLinearVelocity().set(previousVelocity);
+        }
         if (level != null && creature != null) {
             Creature definition = level.getCreature(creature.creatureId);
             steerableEntity.setMaxAngularSpeed(SteeringUtils.angularSpeed(definition.getTurningRate(), level.getGameLevel().getTicksPerSec()));
@@ -166,7 +170,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         steeringBehaviors.add(~index, steeringBehavior);
         steeringOutputsBySteeringBehaviors.put(steeringBehavior, new SteeringAcceleration<>(new Vector2()));
         entityIdsBySteeringBehavior.put(steeringBehavior, entity.getId());
-        targetPointsByEntityId.put(entity.getId(), navigation.target);
+        navigationsByEntityId.put(entity.getId(), navigation);
     }
 
     private void processDeletedEntities(Set<Entity> removedEntities) {
@@ -185,17 +189,18 @@ public final class MovementSystem implements IGameLogicUpdatable {
         }
         steeringOutputsBySteeringBehaviors.remove(steeringBehavior);
         entityIdsBySteeringBehavior.remove(steeringBehavior);
-        targetPointsByEntityId.remove(entity.getId());
+        navigationsByEntityId.remove(entity.getId());
     }
 
     private void processChangedEntities(Set<Entity> changedEntities) {
         for (Entity entity : changedEntities) {
 
-            // Dirty trick to try to see if the navigation has changed
+            // Pursuit and fleeing can replace a route while the creature is still moving.
             Navigation navigation = entity.get(Navigation.class);
-            if (!navigation.target.equals(targetPointsByEntityId.get(entity.getId()))) {
+            if (navigation != navigationsByEntityId.get(entity.getId())) {
+                ISteerableEntity previous = steerableEntitiesByEntityId.get(entity.getId());
                 deleteEntity(entity);
-                addEntity(entity);
+                addEntity(entity, previous == null ? null : previous.getLinearVelocity());
                 continue;
             }
 
@@ -209,8 +214,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     }
 
     private void applySteering(EntityId entityId, ISteerableEntity steerableEntity, EntitySteeringBehavior behavior,
-            SteeringAcceleration<Vector2> steering, float tpf) {
-        boolean arrived = steering.linear.isZero()
+            SteeringAcceleration<Vector2> steering, boolean followingPath, float tpf) {
+        boolean arrived = !followingPath && steering.linear.isZero()
                 && steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold());
         if (!arrived) {
             if (steering.linear.isZero() && !steerableEntity.getLinearVelocity().isZero()) {
@@ -220,7 +225,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steerableEntity.getPosition().add(steerableEntity.getLinearVelocity().x * tpf, steerableEntity.getLinearVelocity().y * tpf);
         }
 
-        boolean aligned = behavior.updateOrientation(tpf, arrived);
+        boolean aligned = !followingPath && behavior.updateOrientation(tpf, arrived);
 
         // Also update the real components
         Position oldPosition = entityData.getComponent(entityId, Position.class);
@@ -250,7 +255,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         steeringBehaviorsBySteerableEntity.clear();
         steeringOutputsBySteeringBehaviors.clear();
         entityIdsBySteeringBehavior.clear();
-        targetPointsByEntityId.clear();
+        navigationsByEntityId.clear();
     }
 
 }

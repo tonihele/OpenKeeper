@@ -16,18 +16,40 @@
  */
 package toniarts.openkeeper.game.navigation.steering;
 
+import com.badlogic.gdx.ai.steer.SteeringAcceleration;
+import com.badlogic.gdx.ai.steer.behaviors.FollowPath;
+import com.badlogic.gdx.ai.steer.behaviors.Seek;
+import com.badlogic.gdx.ai.steer.utils.paths.LinePath;
 import com.badlogic.gdx.math.Vector2;
+import com.simsilica.es.EntityId;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 class SteeringUtilsTest {
 
     private static final Vector2 WORKBENCH = new Vector2(5, 5);
     private static final Vector2 NEXT_TO_WORKBENCH = new Vector2(4, 5);
     private static final Vector2 WORK_POSITION = new Vector2(4.5f, 5);
+
+    @Test
+    void pathBrakingLeavesHigherPrioritySteeringUntouched() {
+        SteerableEntity owner = new SteerableEntity(new EntityId(1), 1, 0.25f, 0, 0, 0);
+        EntitySteeringBehavior behavior = new EntitySteeringBehavior(owner);
+        TargetLocation target = new TargetLocation(0);
+        target.getPosition().set(-1, 0);
+        behavior.add(new Seek<>(owner, target));
+        behavior.add(new FollowPath<>(owner, new LinePath<>(SteeringUtils.pathToArray(
+                List.of(new Vector2(), new Vector2(1, 0))), true), 0.2f));
+        SteeringAcceleration<Vector2> output = new SteeringAcceleration<>(new Vector2());
+        behavior.calculateSteering(output);
+        assertFalse(behavior.steerAlongPath(output, 1 / 60f));
+        assertEquals(-owner.getMaxLinearAcceleration(), output.linear.x);
+        assertEquals(0f, owner.getOrientation());
+    }
 
     @Test
     void creatureOnTheWorkbenchStepsStraightToTheSpot() {
