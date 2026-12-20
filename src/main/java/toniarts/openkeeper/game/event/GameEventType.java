@@ -230,5 +230,8 @@ public enum GameEventType {
     RAISE_DEAD_HIT,
 
     /** A creature begins the standing phase of Guard Room duty. */
-    CREATURE_STANDING_GUARD
+    CREATURE_STANDING_GUARD,
+
+    /** A possessed creature ate a chicken. Only its keeper hears the first-person reaction. */
+    POSSESSED_ATE_CHICKEN
 }

@@ -42,6 +42,18 @@ class GameEventTest {
     private final List<Object[]> sent = new ArrayList<>();
 
     @Test
+    void possessedEatingUsesTheEatersBankWithoutDistanceAttenuation() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
+                        method.getName().equals("getCreature") && (short) args[0] == 6
+                                ? SoundFixtures.creature("EATER") : null);
+        GameEvent event = new GameEvent(GameEventType.POSSESSED_ATE_CHICKEN, ThingFlag.CREATURE, 6,
+                null, 0, new EntityId(1), new Point(2, 3));
+
+        assertEquals(List.of(new GameEventSounds.Sound("EATER", 205, null)), GameEventSounds.getSounds(event, level));
+    }
+
+    @Test
     void gasReactionUsesTheWorkersOwnBankAndAnExclusivePositionalVoice() {
         short workerId = 1;
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),

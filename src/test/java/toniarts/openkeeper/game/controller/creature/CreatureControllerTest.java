@@ -53,6 +53,7 @@ import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
@@ -1262,24 +1263,48 @@ class CreatureControllerTest {
     }
 
     @Test
+    void possessedEaterReactsOnlyToTheFirstSuccessfulConsumption() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponents(f.entity, new Possessed(1, 0), new CreatureHunger(0, 1));
+            f.data.removeComponent(f.entity, CreatureAi.class);
+            IEntityController chicken = chicken(f);
+
+            f.controller.eat(chicken);
+            f.controller.eat(chicken);
+
+            assertEquals(1, f.playerEvents.size());
+            assertEquals(List.of(GameEventType.POSSESSED_ATE_CHICKEN, f.entity, (short) 3),
+                    java.util.Arrays.asList(f.playerEvents.getFirst()));
+            assertEquals(0, f.data.getComponent(f.entity, CreatureHunger.class).amountNeeded);
+        }
+    }
+
+    private static IEntityController chicken(Fixture f) {
+        EntityId chicken = f.data.createEntity();
+        f.data.setComponents(chicken, new Health(1000, 1000),
+                new ObjectComponent(ObjectsController.OBJECT_CHICKEN_ID, ObjectType.FOOD));
+        return proxy(IEntityController.class, (method, args) -> switch (method) {
+            case "getEntityId" -> chicken;
+            case "remove" -> {
+                f.data.removeEntity(chicken);
+                yield null;
+            }
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    @Test
     void chickenGivenToAPrisonerFeedsItWithoutLettingItOut() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.entity, new CreatureHunger(0, 1));
             f.controller.getStateMachine().changeState(CreatureState.IMPRISONED);
-            EntityId chicken = f.data.createEntity();
-            f.data.setComponent(chicken, new Health(1000, 1000));
+            IEntityController chicken = chicken(f);
 
-            f.controller.eat(proxy(IEntityController.class, (method, args) -> switch (method) {
-                case "getEntityId" -> chicken;
-                case "remove" -> {
-                    f.data.removeEntity(chicken);
-                    yield null;
-                }
-                default -> throw new UnsupportedOperationException(method);
-            }));
+            f.controller.eat(chicken);
 
+            assertFalse(f.events.contains(GameEventType.POSSESSED_ATE_CHICKEN));
             assertEquals(CreatureState.IMPRISONED, f.state());
-            assertNull(f.data.getComponent(chicken, Health.class));
+            assertNull(f.data.getComponent(chicken.getEntityId(), Health.class));
             assertEquals(0, f.data.getComponent(f.entity, CreatureHunger.class).amountNeeded);
             assertEquals(-250, f.data.getComponent(f.entity, Damage.class).damage);
         }
@@ -1446,12 +1471,16 @@ class CreatureControllerTest {
         final List<GameEventType> events = new java.util.ArrayList<>();
         final ICreaturesController creatures;
         boolean clearSight = true;
+        final List<Object[]> playerEvents = new java.util.ArrayList<>();
         final List<Object[]> effects = new java.util.ArrayList<>();
         final GameEventService eventService = proxy(GameEventService.class, (method, args) -> {
             if (method.equals("emitEffect")) {
                 effects.add(args);
             } else {
                 events.add((GameEventType) args[0]);
+                if (method.equals("emitToPlayer")) {
+                    playerEvents.add(args);
+                }
             }
             return null;
         });
