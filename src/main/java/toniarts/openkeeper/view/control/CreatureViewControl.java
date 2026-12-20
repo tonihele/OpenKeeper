@@ -35,8 +35,10 @@ import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.PortalGem;
@@ -99,6 +101,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private PortalGemEffect fireEffect;
     private boolean markersRendered;
 
+    private CreatureMood lastMood;
+    private boolean angry;
+    private boolean reactedToAnger;
+    private int angryMoodSound = SoundEngine.NO_HANDLE;
+    private int angryAnimationSound = SoundEngine.NO_HANDLE;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -141,6 +148,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     protected Collection<Class<? extends EntityComponent>> getWatchedComponents() {
         Collection<Class<? extends EntityComponent>> components = super.getWatchedComponents();
         components.add(CreatureAi.class);
+        components.add(CreatureMood.class);
+        components.add(InHand.class);
         components.add(CreatureImprisoned.class);
         components.add(CreatureComponent.class);
         components.add(TaskComponent.class);
@@ -173,6 +182,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public void setSpatial(Spatial spatial) {
         clearPortalGemEffect();
         clearFireEffect();
+        stopAngryMoodSound();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -183,6 +193,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public void cleanup() {
+        stopAngryMoodSound();
         playResearchSound(null);
         digSound = SoundEngine.NO_HANDLE;
         clearPortalGemEffect();
@@ -274,6 +285,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             nextInHandSound = 0;
         }
 
+        updateAngryMoodSound();
         playDigSound();
         playFootsteps();
         playWalk(tpf);
@@ -457,6 +469,44 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    private void updateAngryMoodSound() {
+        CreatureMood mood = getEntity().get(CreatureMood.class);
+        if (mood != lastMood) {
+            lastMood = mood;
+            int threshold = CreatureMood.toRuntimeThreshold(getDataObject().getAttributes().getUnhappyThreshold());
+            angry = mood != null && threshold > 0 && mood.getState(threshold) == 2;
+            if (!angry) {
+                reactedToAnger = false;
+            }
+        }
+
+        Health health = getEntity().get(Health.class);
+        if (!angry || spatial == null || spatial.getCullHint() == Spatial.CullHint.Always
+                || getOwnerId() <= Player.NEUTRAL_PLAYER_ID || health == null || health.health <= 0
+                || getEntity().get(Death.class) != null || getEntity().get(InHand.class) != null
+                || currentState == Creature.AnimationType.IN_HAND || isChicken()) {
+            stopAngryMoodSound();
+            return;
+        }
+
+        // One reaction per angry period, even if the dominant complaint changes.
+        if (!reactedToAnger && SoundManager.isInitialized() && !SoundManager.getEngine().isPaused()) {
+            reactedToAnger = true;
+            if (currentState == Creature.AnimationType.ANGRY || SoundManager.isPlaying(angryAnimationSound)) {
+                return;
+            }
+            angryMoodSound = ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_ANGRY,
+                    spatial.getWorldTranslation());
+        }
+    }
+
+    private void stopAngryMoodSound() {
+        if (angryMoodSound != SoundEngine.NO_HANDLE) {
+            SoundManager.stopSound(angryMoodSound);
+            angryMoodSound = SoundEngine.NO_HANDLE;
+        }
+    }
+
     /**
      * The digging sound is restarted when it ends so that it lasts as long as the work
      */
@@ -562,10 +612,18 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                         && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
                         ? Creature.AnimationType.TRAINING : state;
                 // Prisoners share the angry animation, but have their own reaction voice.
-                int handle = state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null
-                        ? ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
-                                spatial.getWorldTranslation())
-                        : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+                int handle;
+                if (state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null) {
+                    handle = ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
+                            spatial.getWorldTranslation());
+                } else if (state == Creature.AnimationType.ANGRY && SoundManager.isPlaying(angryMoodSound)) {
+                    handle = angryMoodSound;
+                } else {
+                    handle = ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+                    if (state == Creature.AnimationType.ANGRY) {
+                        angryAnimationSound = handle;
+                    }
+                }
                 digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
                 playResearchSound(state);
