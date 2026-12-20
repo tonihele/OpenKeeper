@@ -69,6 +69,7 @@ public class SoundEngine {
     private int generationCounter = 1;
     private Point listener = new Point();
     private boolean paused;
+    private int musicPreviewHandle = NO_HANDLE;
 
     public SoundEngine(AudioBackend.AudioBackendFactory factory) {
         this.factory = factory;
@@ -108,8 +109,8 @@ public class SoundEngine {
                     new Object[]{Integer.toHexString(eventId), category.getName()});
             return NO_HANDLE;
         }
-        // The pause menu can audition speech while gameplay sounds are suspended.
-        if (paused && !event.isSpeechPreview()) {
+        // The pause menu can audition speech and music while gameplay sounds are suspended.
+        if (paused && !event.isSpeechPreview() && eventId != GlobalType.OPTIONS_MUSIC.getId()) {
             return NO_HANDLE;
         }
         if (!throttle.allow(eventId)) {
@@ -334,6 +335,14 @@ public class SoundEngine {
 
     public boolean isPaused() {
         return paused;
+    }
+
+    /** Keep the level stream running silently while the music slider plays its own track. */
+    public synchronized float getLevelMusicGain() {
+        if (isPlaying(musicPreviewHandle)) {
+            return 0f;
+        }
+        return getMasterVolume() / 100f * getChannelVolume(SoundManager.CHANNEL_MUSIC) / 100f;
     }
 
     public int getMasterVolume() {
@@ -611,6 +620,9 @@ public class SoundEngine {
         backend.play();
         voice.setBackend(backend);
         voice.setRealised(true);
+        if (voice.getEvent().getId() == GlobalType.OPTIONS_MUSIC.getId()) {
+            musicPreviewHandle = voice.getHandle();
+        }
         voice.setGain(effectiveGain(voice));
         backend.setGain(voice.getGain());
         Behaviour behaviour = voice.getEvent().getBehaviour();

@@ -32,7 +32,6 @@ import toniarts.openkeeper.game.sound.SoundManager;
 /** Settings slider feedback at mouse press/release, independent of value changes. */
 public final class SoundSliderControl extends SliderControl {
 
-    // TODO: Implement the dedicated music preview while dragging the music slider.
     private static final int PARCHMENT_LOOP = 0x31D;
 
     private final EventTopicSubscriber<ElementDisableEvent> disableSubscriber =
@@ -66,6 +65,9 @@ public final class SoundSliderControl extends SliderControl {
         if ("voiceVolume".equals(element.getId())) {
             dragCategory = GlobalCategory.OPTIONS_SPEECH;
             dragEvent = GlobalType.OPTIONS_SPEECH.getId();
+        } else if ("musicVolume".equals(element.getId())) {
+            dragCategory = GlobalCategory.OPTIONS_MUSIC;
+            dragEvent = GlobalType.OPTIONS_MUSIC.getId();
         } else if (Boolean.parseBoolean(parameter.get("parchmentLoop"))) {
             dragCategory = GlobalCategory.OBJECT_FE_PARCHMENT;
             dragEvent = PARCHMENT_LOOP;
