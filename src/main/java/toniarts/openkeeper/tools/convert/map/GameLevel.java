@@ -653,13 +653,17 @@ public final class GameLevel implements ISoundable, ITriggerable {
         ResourceBundle dict = getResourceBundle();
         StringBuilder sb = new StringBuilder();
         String levelName = dict.getString("0");
+        String subtitle = dict.getString("1");
         if (!levelName.isEmpty()) {
             // is empty on secret levels
             sb.append("\"");
             sb.append(levelName);
-            sb.append("\" - ");
+            sb.append("\"");
+            if (!subtitle.isEmpty()) {
+                sb.append(" - ");
+            }
         }
-        sb.append(dict.getString("1"));
+        sb.append(subtitle);
         return sb.toString();
     }
 
