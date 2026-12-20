@@ -29,7 +29,9 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.logic.ManaCalculatorLogic;
-import toniarts.openkeeper.game.logic.PlayerCreatureSystem;
+import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.PlayerSpellbookSystem;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
@@ -103,31 +105,36 @@ class PlayerSystemsWorldTest {
 
     @Test
     void creaturesAreCountedForTheirOwners() {
-        PlayerCreatureSystem system = new PlayerCreatureSystem(w.entityData, w.kwd, w.playerControllers.values());
+        PlayerCreatureControl keeperControl = w.playerControllers.get(KEEPER).getCreatureControl();
+        PlayerCreatureControl rivalControl = w.playerControllers.get(RIVAL).getCreatureControl();
         Creature knight = w.creatures.get(KNIGHT);
         EntityId creature = w.entityData.createEntity();
         w.entityData.setComponent(creature, creatureComponent());
         w.entityData.setComponent(creature, new Health(10, 10));
         w.entityData.setComponent(creature, new Owner(KEEPER, KEEPER));
 
-        system.processTick(0.1f);
-        assertTrue(w.playerControllers.get(KEEPER).getCreatureControl().getCreatures().get(knight).contains(creature));
+        // Read from the entities once at the start, the events keep it after that
+        keeperControl.start(w.entityData);
+        rivalControl.start(w.entityData);
+        try {
+            assertTrue(keeperControl.getCreatures().get(knight).contains(creature));
 
-        // Changes hands
-        w.entityData.setComponent(creature, new Owner(RIVAL, RIVAL));
-        system.processTick(0.1f);
-        assertTrue(w.playerControllers.get(RIVAL).getCreatureControl().getCreatures().get(knight).contains(creature));
-        assertFalse(w.playerControllers.get(KEEPER).getCreatureControl().getCreatures().containsKey(knight)
-                && w.playerControllers.get(KEEPER).getCreatureControl().getCreatures().get(knight).contains(creature));
+            // Changes hands
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, w.entityData, creature);
+            w.entityData.setComponent(creature, new Owner(RIVAL, RIVAL));
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, w.entityData, creature);
+            assertTrue(rivalControl.getCreatures().get(knight).contains(creature));
+            assertFalse(keeperControl.getCreatures().containsKey(knight)
+                    && keeperControl.getCreatures().get(knight).contains(creature));
 
-        // Dies
-        w.entityData.removeComponent(creature, Health.class);
-        system.processTick(0.1f);
-        assertFalse(w.playerControllers.get(RIVAL).getCreatureControl().getCreatures().containsKey(knight)
-                && w.playerControllers.get(RIVAL).getCreatureControl().getCreatures().get(knight).contains(creature));
-
-        system.start();
-        system.stop();
+            // Dies
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, w.entityData, creature);
+            assertFalse(rivalControl.getCreatures().containsKey(knight)
+                    && rivalControl.getCreatures().get(knight).contains(creature));
+        } finally {
+            keeperControl.stop();
+            rivalControl.stop();
+        }
     }
 
     private CreatureComponent creatureComponent() {

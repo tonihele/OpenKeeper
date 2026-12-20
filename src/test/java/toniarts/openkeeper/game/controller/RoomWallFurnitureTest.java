@@ -44,6 +44,7 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.fail;
 import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
@@ -126,6 +127,21 @@ class RoomWallFurnitureTest {
                 new Placed(COALS, 5, 4), new Placed(WHEEL, 5, 4),
                 new Placed(COALS, 2, 5), new Placed(WHEEL, 2, 5),
                 new Placed(WHEEL, 4, 5)), placed(room.getWallFurniture()));
+    }
+
+    @Test
+    void roomOfAnotherKeeperBesideItIsARoomOfItsOwn() {
+
+        // Like DK II (0x44F5D0), the room only takes in the tiles of its own owner
+        MapController mapController = mapController(ENEMY_ID);
+        IRoomController room = mapController.getRoomControllerByCoordinates(new Point(3, 3));
+        IRoomController enemyRoom = mapController.getRoomControllerByCoordinates(new Point(4, 3));
+
+        assertNotSame(room, enemyRoom);
+        assertEquals(KEEPER_ID, room.getOwnerId());
+        assertEquals(ENEMY_ID, enemyRoom.getOwnerId());
+        assertEquals(15, room.getRoomInstance().getCoordinates().size());
+        assertEquals(10, enemyRoom.getRoomInstance().getCoordinates().size());
     }
 
     private record Placed(short objectId, int x, int y) {

@@ -177,15 +177,25 @@ class CreaturesControllerWorldTest {
 
     @Test
     void creaturesCanBeCountedAsAngryByTheirMood() {
-        EntityId knight = spawn(KNIGHT, KEEPER, 1);
-        assertEquals(0, creatures.getAngryCreatureCount(KEEPER, (short) 0));
+        // The players' creature records are kept by the events, so they have to be listening
+        var keeperRecord = w.playerControllers.get(KEEPER).getCreatureControl();
+        var rivalRecord = w.playerControllers.get(RIVAL).getCreatureControl();
+        keeperRecord.start(w.entityData);
+        rivalRecord.start(w.entityData);
+        try {
+            EntityId knight = spawn(KNIGHT, KEEPER, 1);
+            assertEquals(0, creatures.getAngryCreatureCount(KEEPER, (short) 0));
 
-        w.entityData.setComponent(knight, new CreatureMood(CreatureMood.MAX_ANGER, 0, 0, 0, 0, 0));
+            w.entityData.setComponent(knight, new CreatureMood(CreatureMood.MAX_ANGER, 0, 0, 0, 0, 0));
 
-        assertEquals(1, creatures.getAngryCreatureCount(KEEPER, (short) 0));
-        assertEquals(1, creatures.getAngryCreatureCount(KEEPER, KNIGHT));
-        assertEquals(0, creatures.getAngryCreatureCount(KEEPER, WIZARD));
-        assertEquals(0, creatures.getAngryCreatureCount(RIVAL, (short) 0));
-        assertNull(creatures.getPossessedCreature(KEEPER));
+            assertEquals(1, creatures.getAngryCreatureCount(KEEPER, (short) 0));
+            assertEquals(1, creatures.getAngryCreatureCount(KEEPER, KNIGHT));
+            assertEquals(0, creatures.getAngryCreatureCount(KEEPER, WIZARD));
+            assertEquals(0, creatures.getAngryCreatureCount(RIVAL, (short) 0));
+            assertNull(creatures.getPossessedCreature(KEEPER));
+        } finally {
+            keeperRecord.stop();
+            rivalRecord.stop();
+        }
     }
 }

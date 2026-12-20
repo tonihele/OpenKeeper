@@ -28,6 +28,7 @@ import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -93,6 +94,28 @@ class TaskManagerCollectPayTest {
         assertTrue(taskManager(List.of(near, far), Set.copyOf(near.getRoomInstance().getCoordinates())).assignCollectPayTask(creature));
 
         assertTrue(far.getRoomInstance().hasCoordinate(assigned.get().getTaskLocation()), assigned.get().getTaskLocation().toString());
+    }
+
+    @Test
+    void bigWinnerGoesToTheNearestRoomThatHoldsMoreThanItsWinnings() {
+        entityData.setComponent(entity, new CasinoBigWinner(0, 1000, 0));
+        IRoomController near = goldRoom(500, 6, 7);
+        IRoomController far = goldRoom(1500, 12, 13);
+
+        assertTrue(taskManager(List.of(near, far), Set.of()).assignCollectWinningsTask(creature));
+
+        assertTrue(far.getRoomInstance().hasCoordinate(assigned.get().getTaskLocation()), assigned.get().getTaskLocation().toString());
+    }
+
+    @Test
+    void bigWinnerGoesToTheNearestRoomWhenNoneHoldsEnough() {
+        entityData.setComponent(entity, new CasinoBigWinner(0, 1000, 0));
+        IRoomController near = goldRoom(500, 6, 7);
+        IRoomController far = goldRoom(800, 12, 13);
+
+        assertTrue(taskManager(List.of(far, near), Set.of()).assignCollectWinningsTask(creature));
+
+        assertTrue(near.getRoomInstance().hasCoordinate(assigned.get().getTaskLocation()), assigned.get().getTaskLocation().toString());
     }
 
     @Test

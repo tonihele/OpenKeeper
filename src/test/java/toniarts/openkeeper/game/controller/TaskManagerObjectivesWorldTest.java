@@ -124,9 +124,9 @@ class TaskManagerObjectivesWorldTest {
     void heroesHuntTheCreaturesOfAKeeperAndStealGold() {
         start(true);
         world.getCreaturesController().spawnCreature(KNIGHT, RIVAL, 1, new Vector2f(5, 5), ICreaturesController.SpawnType.ENTRANCE);
-        toniarts.openkeeper.game.logic.PlayerCreatureSystem creatureCounter = new toniarts.openkeeper.game.logic.PlayerCreatureSystem(
-                w.entityData, w.kwd, w.playerControllers.values());
-        creatureCounter.processTick(0.1f);
+        for (toniarts.openkeeper.game.controller.IPlayerController playerController : w.playerControllers.values()) {
+            playerController.getCreatureControl().seed(w.entityData);
+        }
         ICreatureController hero = hero();
         hero.setObjectiveTargetPlayerId(RIVAL);
 

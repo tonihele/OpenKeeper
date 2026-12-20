@@ -193,14 +193,14 @@ public final class AiFixtures {
      *
      * @param creatureId the creature id
      * @param threat its threat
-     * @param weakestValue its first unk3ea byte, the computer player drops
-     * the lowest on its Portal
+     * @param powerRating its power rating, the computer player drops the
+     * lowest on its Portal
      * @return the creature
      */
-    public static Creature fighter(short creatureId, int threat, int weakestValue) {
+    public static Creature fighter(short creatureId, int threat, int powerRating) {
         Creature creature = CombatExperienceFixtures.creature(creatureId);
         creature.getAttributes().setThreat(threat);
-        creature.setUnk3ea(new short[]{(short) weakestValue, 1});
+        creature.setPowerRating((short) powerRating);
         return creature;
     }
 

@@ -27,6 +27,7 @@ public final class CreatureSleepFixtures {
     public static GameLevel level(int ticksPerSecond) {
         GameLevel level = new GameLevel();
         level.setTicksPerSec(ticksPerSecond);
+        level.setLvlFlags(java.util.EnumSet.noneOf(GameLevel.LevFlag.class));
         return level;
     }
 
@@ -46,6 +47,11 @@ public final class CreatureSleepFixtures {
 
     public static void setShotDelay(Creature creature, float shotDelay) {
         creature.setShotDelay(shotDelay);
+    }
+
+    public static void setMelee(Creature creature, Creature.AttackType attackType, Material material) {
+        creature.setMeleeAttackType(attackType);
+        creature.setMaterial(material);
     }
 
     public static void setSwing(Creature creature, Creature.AnimationType animation, int frames, int fps, int startFrames, int endFrames,
