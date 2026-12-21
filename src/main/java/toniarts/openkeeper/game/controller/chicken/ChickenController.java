@@ -24,12 +24,14 @@ import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.List;
 import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -109,9 +111,10 @@ public final class ChickenController extends EntityController implements IChicke
                 return;
             }
 
-            // A free-range chicken on ground that does any damage dies before it steps, the healing Hero Lair
-            // too (DKII.EXE 0x4A275D)
-            if (roomStorage == null && mapController.getTerrain(mapController.getMapData().getTile(start)).getDamage() != 0) {
+            // A free-range chicken dies before it steps when its keeper is beaten (DKII.EXE 0x4A2734) or when it is
+            // on ground that does any damage, the healing Hero Lair too (0x4A275D)
+            if (roomStorage == null && (entityData.findEntity(new FieldFilter<>(KeeperDefeated.class, "playerId", owner.ownerId), KeeperDefeated.class) != null
+                    || mapController.getTerrain(mapController.getMapData().getTile(start)).getDamage() != 0)) {
                 setDamage(getHealth());
                 return;
             }

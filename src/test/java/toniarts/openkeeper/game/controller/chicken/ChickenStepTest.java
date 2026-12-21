@@ -28,6 +28,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -53,8 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A chicken moves one tile at a time: a Hatchery chicken to a tile beside it
  * in its Hatchery (DKII.EXE 0x4A1F30), a free-range chicken to a tile beside it
  * on its keeper's land, without a door or trap and only into a room as the
- * last choice (0x4A26D0). A free-range chicken on ground that does damage dies
- * instead (0x4A275D). A chicken picked to eat stays there and pecks until its
+ * last choice (0x4A26D0). A free-range chicken of a beaten keeper (0x4A2734) or
+ * on ground that does damage (0x4A275D) dies instead. A chicken picked to eat stays there and pecks until its
  * time runs out (0x49CEA0, 0x4A24A0)
  */
 class ChickenStepTest {
@@ -127,6 +128,19 @@ class ChickenStepTest {
             assertEquals(1000, entityData.getComponent(chickenId, Damage.class).damage);
             assertNull(entityData.getComponent(chickenId, Navigation.class));
         }
+    }
+
+    @Test
+    void aFreeRangeChickenOfABeatenKeeperDiesInsteadOfStepping() {
+        placeChicken(4, 4);
+        own(4, 5);
+        entityData.setComponent(chickenId, new Health(1000, 1000));
+        entityData.setComponent(entityData.createEntity(), new KeeperDefeated(KEEPER, 0, false));
+
+        chicken.navigateToRandomPoint();
+
+        assertEquals(1000, entityData.getComponent(chickenId, Damage.class).damage);
+        assertNull(entityData.getComponent(chickenId, Navigation.class));
     }
 
     @Test
