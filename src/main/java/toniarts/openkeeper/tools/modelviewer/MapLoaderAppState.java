@@ -84,7 +84,7 @@ public final class MapLoaderAppState extends AbstractAppState {
         mapEntityData = new DefaultEntityData();
 
         Node mapNode = new Node("Map");
-        gameController = new GameController(kwdFile, Collections.emptyList(), mapEntityData, kwdFile.getVariables(), new MapLoaderAppState.MapPlayerService());
+        gameController = new GameController(kwdFile, Collections.emptyList(), false, mapEntityData, kwdFile.getVariables(), new MapLoaderAppState.MapPlayerService());
         gameController.createNewGame();
 
         // Create the actual map
@@ -239,6 +239,11 @@ public final class MapLoaderAppState extends AbstractAppState {
 
         @Override
         public void showMessage(int textId, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void goldGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
