@@ -39,6 +39,8 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
@@ -125,12 +127,14 @@ public final class ReaperSummoner {
      * @param navigationService finds the way to the gem
      * @param entityPositionLookup tells the creatures on a tile
      * @param mapInformation tells the solid tiles
+     * @param gameEventService announces a newly summoned Reaper
      * @param random picks the tile the Reaper appears on
      * @return the Reaper, {@code null} if there is no gem, no Reaper or he has
      * been sent already
      */
     public EntityId sendForPortalGem(short playerId, IObjectsController objectsController, INavigationService navigationService,
-            IEntityPositionLookup entityPositionLookup, IMapInformation<?> mapInformation, Random random) {
+            IEntityPositionLookup entityPositionLookup, IMapInformation<?> mapInformation,
+            GameEventService gameEventService, Random random) {
         Creature reaperCreature = getReaper(kwdFile);
         if (reaperCreature == null || isGemFetched()) {
             return null;
@@ -150,6 +154,7 @@ public final class ReaperSummoner {
             int level = Math.max(1, kwdFile.getGameLevel().getOneShotHornyLev());
             reaper = creaturesController.spawnCreature(reaperCreature.getId(), playerId, level,
                     WorldUtils.pointToVector2f(entrance), ICreaturesController.SpawnType.CONJURE);
+            gameEventService.emit(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, reaper);
             summonedReaper = new SummonedReaper(gameTimer.getGameTime(), 0, 0);
         } else {
 

@@ -411,7 +411,8 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             if (win && campaign) {
                 new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
                         .sendForPortalGem(playerId, gameWorldController.getObjectsController(),
-                                navigationService, positionSystem, gameWorldController.getMapController(), ThreadLocalRandom.current());
+                                navigationService, positionSystem, gameWorldController.getMapController(),
+                                gameEventService, ThreadLocalRandom.current());
             }
         }
 

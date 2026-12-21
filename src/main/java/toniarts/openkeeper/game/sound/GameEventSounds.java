@@ -96,6 +96,10 @@ public final class GameEventSounds {
                             ? ThingSounds.CREATURE_HORNY_ARRIVAL : ThingSounds.CREATURE_ENTRANCE, event.position);
                 }
             }
+            case REAPER_SUMMONED_FOR_PORTAL_GEM ->
+                add(sounds, subject, ThingSounds.REAPER_GEM_SUMMON, event.position);
+            case REAPER_PICKED_UP_PORTAL_GEM ->
+                add(sounds, subject, ThingSounds.REAPER_GEM_PICKUP, event.position);
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
             case POSSESSED_DIG_BLOCKED ->
