@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -105,6 +106,15 @@ public final class ChickenController extends EntityController implements IChicke
         final Stored roomStorage = entityData.getComponent(entityId, Stored.class);
         if (position != null && mobile != null && owner != null) {
             Point start = WorldUtils.vectorToPoint(position.position);
+
+            // A Hatchery chicken that is off a Hatchery dies (DKII.EXE 0x4A2705)
+            if (roomStorage != null) {
+                IRoomController room = mapController.getRoomControllerByCoordinates(start);
+                if (room == null || !room.hasObjectControl(AbstractRoomController.ObjectType.FOOD)) {
+                    setDamage(getHealth());
+                    return;
+                }
+            }
 
             // A chicken that a creature has picked to eat stays where it is (DKII.EXE 0x49CEA0)
             if (entityData.getComponent(entityId, StayThere.class) != null) {

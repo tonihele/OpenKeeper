@@ -21,6 +21,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -54,9 +55,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A chicken moves one tile at a time: a Hatchery chicken to a tile beside it
  * in its Hatchery (DKII.EXE 0x4A1F30), a free-range chicken to a tile beside it
  * on its keeper's land, without a door or trap and only into a room as the
- * last choice (0x4A26D0). A free-range chicken of a beaten keeper (0x4A2734) or
- * on ground that does damage (0x4A275D) dies instead. A chicken picked to eat stays there and pecks until its
- * time runs out (0x49CEA0, 0x4A24A0)
+ * last choice (0x4A26D0). A Hatchery chicken off a Hatchery (0x4A2705), and a
+ * free-range chicken of a beaten keeper (0x4A2734) or on ground that does
+ * damage (0x4A275D), dies instead. A chicken picked to eat stays there and
+ * pecks until its time runs out (0x49CEA0, 0x4A24A0)
  */
 class ChickenStepTest {
 
@@ -180,6 +182,25 @@ class ChickenStepTest {
         assertEquals(new Point(3, 4), entityData.getComponent(chickenId, Navigation.class).target);
     }
 
+    @Test
+    void aHatcheryChickenOffAHatcheryDiesInsteadOfStepping() {
+        placeChicken(4, 4);
+        EntityId hatchery = entityData.createEntity();
+        entityData.setComponents(chickenId, new Health(1000, 1000), new Stored(hatchery, ObjectType.FOOD));
+        rooms.put(new Point(3, 4), room(hatchery));
+
+        // On a tile without a room, then on a room that is not a Hatchery
+        for (IRoomController lair : Arrays.asList(null, proxy(IRoomController.class, (method, args) -> false))) {
+            rooms.put(new Point(4, 4), lair);
+            entityData.removeComponent(chickenId, Damage.class);
+
+            chicken.navigateToRandomPoint();
+
+            assertEquals(1000, entityData.getComponent(chickenId, Damage.class).damage);
+            assertNull(entityData.getComponent(chickenId, Navigation.class));
+        }
+    }
+
     private void placeChicken(int x, int y) {
         entityData.setComponents(chickenId, new Position(0, WorldUtils.pointToVector3f(x, y)), new Mobile(false, false, false, 1),
                 new Owner(KEEPER, KEEPER));
@@ -190,7 +211,11 @@ class ChickenStepTest {
     }
 
     private static IRoomController room(EntityId id) {
-        return proxy(IRoomController.class, (method, args) -> "getEntityId".equals(method) ? id : null);
+        return proxy(IRoomController.class, (method, args) -> switch (method) {
+            case "getEntityId" -> id;
+            case "hasObjectControl" -> args[0] == ObjectType.FOOD;
+            default -> null;
+        });
     }
 
     private ChickenController chicken() {
