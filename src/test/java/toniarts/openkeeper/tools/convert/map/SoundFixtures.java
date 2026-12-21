@@ -1,5 +1,7 @@
 package toniarts.openkeeper.tools.convert.map;
 
+import java.util.EnumSet;
+
 /**
  * Builds map data fixtures with a sound category for tests. Lives in the map package because the setters are
  * {@code protected} (parser-only).
@@ -18,6 +20,13 @@ public final class SoundFixtures {
     public static Creature creature(String soundCategory) {
         Creature creature = new Creature();
         creature.setSoundCategory(soundCategory);
+        return creature;
+    }
+
+    public static Creature creature(String soundCategory, short unhappyThreshold) {
+        Creature creature = creature(soundCategory);
+        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.getAttributes().setUnhappyThreshold(unhappyThreshold);
         return creature;
     }
 
