@@ -55,7 +55,6 @@ import toniarts.openkeeper.game.sound.AudioOutput;
 import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
-import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
@@ -156,21 +155,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     }
 
     /**
-     * Plays the mentor speech of a campaign level.
+     * Plays the mentor speech specified by the campaign map.
      *
-     * @param level the 1-based level number
-     * @param index {@code 0} for the briefing, {@code 1} for winning and
-     * {@code 2} for losing
+     * @param speechId the mentor speech event ID
      * @return a sound handle, {@code 0} if there is no such speech
      */
-    private int playLevelSpeech(int level, int index) {
-        MentorType speech = MentorType.forLevel(level, index);
-        if (speech == null) {
-            logger.log(Logger.Level.WARNING, "No mentor speech {0} for level {1}", new Object[]{index, level});
+    private int playLevelSpeech(int speechId) {
+        if (speechId == 0) {
             return 0;
         }
 
-        return SoundManager.playSound(SoundCategory.SPEECH_MENTOR, speech.getId());
+        return SoundManager.playSound(SoundCategory.SPEECH_MENTOR, speechId);
     }
 
     @Override
@@ -1386,7 +1381,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
                 showObjectiveImage(subObjectiveImage, gameLevel, 1);
 
                 // Play some tunes!!
-                state.setLevelBriefing(playLevelSpeech(lvl.getLevel(), 0));
+                state.setLevelBriefing(playLevelSpeech(gameLevel.getSpeechPrelvlId()));
             }
         }
     }
@@ -1456,7 +1451,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Play debriefing narration
         if (playedLevel != null) {
-            state.setLevelDebriefing(playLevelSpeech(playedLevel.getLevel(), levelWon ? 1 : 2));
+            state.setLevelDebriefing(playLevelSpeech(levelWon ? gameLevel.getSpeechPostlvlWin()
+                    : gameLevel.getSpeechPostlvlLost()));
         }
     }
 }
