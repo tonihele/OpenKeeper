@@ -783,8 +783,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public void idleInPrison() {
         Point tile = getCreatureCoordinates();
-        IRoomController prison = mapController.getRoomControllerByCoordinates(tile);
-        if (prison == null) {
+        if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
             return;
         }
         if (entityData.getComponent(entityId, FoodHunt.class) != null) {
@@ -805,7 +804,10 @@ public final class CreatureController extends EntityController implements ICreat
         for (int i = 0; i < NEIGHBOUR_TILES.length; i++) {
             Point offset = NEIGHBOUR_TILES[(first + i) % NEIGHBOUR_TILES.length];
             Point next = new Point(tile.x + offset.x, tile.y + offset.y);
-            if (mapController.getRoomControllerByCoordinates(next) == prison && prison.isTileAccessible(tile, next)) {
+
+            // Not the door, a prisoner in the cage stays in it
+            if (mapController.getRoomControllerByCoordinates(next) == prison && prison.isCageTile(next) == prison.isCageTile(tile)
+                    && prison.isTileAccessible(tile, next)) {
                 createNavigation(tile, next, null);
                 return;
             }
