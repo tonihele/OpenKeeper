@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.data.Settings.Setting;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
 import toniarts.openkeeper.game.sound.FrontEndSounds;
+import toniarts.openkeeper.game.sound.FrontEndGemHolderSoundState;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -846,10 +847,31 @@ public final class MainMenuState extends AbstractAppState {
      */
     private final class MainMenuEntityViewState extends PlayerEntityViewState {
 
+        private final FrontEndGemHolderSoundState gemHolderSounds;
+
         public MainMenuEntityViewState(IKwdFile kwdFile, AssetManager assetManager, EntityData entityData, short playerId, TextParser textParser, Node rootNode) {
             super(kwdFile, assetManager, entityData, playerId, textParser, rootNode);
 
+            gemHolderSounds = new FrontEndGemHolderSoundState(kwdFile, entityData);
             setId("MainMenu: " + playerId);
+        }
+
+        @Override
+        public void update(float tpf) {
+            super.update(tpf);
+            gemHolderSounds.update(tpf);
+        }
+
+        @Override
+        public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            gemHolderSounds.setEnabled(enabled);
+        }
+
+        @Override
+        public void cleanup() {
+            gemHolderSounds.cleanup();
+            super.cleanup();
         }
 
         /**
