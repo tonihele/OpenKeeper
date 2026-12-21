@@ -1274,7 +1274,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         WorkerAmountControl workerAmountControl = element.getControl(WorkerAmountControl.class);
 
         // Player creatures, the controller
-        creatureCardManager = new CreatureCardManager(this, state.getKwdFile(), entityData, creaturePanel,
+        creatureCardManager = new CreatureCardManager(state.getKwdFile(), entityData, creaturePanel,
                 creatureTab.findControl("tab-creature-scroll", CreaturePortraitScrollControl.class),
                 workerAmountControl, hud, state.getPlayer().getId());
         if (payDayClocks != null) {
@@ -1979,9 +1979,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * Simple class to handle the population, methods and updates of the
      * creature cards and worker amounts
      */
-    private static final class CreatureCardManager {
+    private final class CreatureCardManager {
 
-        private final IPlayerScreenController playerScreenController;
         private final IKwdFile kwdFile;
         private final EntityData entityData;
         private final EntitySet playerCreatureEntities;
@@ -1998,8 +1997,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         private final Map<Short, CreatureCardControl> creatureCardControls = new LinkedHashMap<>();
         private final CreatureCardEventListener creatureCardEventListener = new EventListener();
 
-        public CreatureCardManager(IPlayerScreenController playerScreenController, IKwdFile kwdFile, EntityData entityData, Element creaturePanel, CreaturePortraitScrollControl portraitScroll, WorkerAmountControl workerAmountControl, Screen hud, short playerId) {
-            this.playerScreenController = playerScreenController;
+        public CreatureCardManager(IKwdFile kwdFile, EntityData entityData, Element creaturePanel, CreaturePortraitScrollControl portraitScroll, WorkerAmountControl workerAmountControl, Screen hud, short playerId) {
             this.kwdFile = kwdFile;
             this.entityData = entityData;
             this.creaturePanel = creaturePanel;
@@ -2293,7 +2291,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             public void zoomTo(short creatureId, CreatureUIState uiState) {
                 Entity entity = getNextCreature(creatureId, uiState);
                 if (entity != null) {
-                    playerScreenController.zoomToPosition(entity.get(Position.class).position);
+                    state.zoomToPosition(entity.get(Position.class).position, true);
                 }
             }
 
@@ -2301,7 +2299,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             public void pickUp(short creatureId, CreatureUIState uiState) {
                 Entity entity = getNextCreature(creatureId, uiState);
                 if (entity != null) {
-                    playerScreenController.pickUpEntity(entity.getId());
+                    pickUpEntity(entity.getId());
                 }
             }
 
