@@ -225,6 +225,10 @@ public final class GameEventSounds {
             }
             case ROOM_SOLD ->
                 add(sounds, subject, ThingSounds.ROOM_SELL, event.position);
+            case MANA_VAULT_CLAIMED ->
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA004.getId(), null);
+            case MANA_VAULT_LOST ->
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA005.getId(), null);
             case ROOM_CAPTURED -> {
                 if (event.subjectKind == ThingFlag.ROOM) {
                     add(sounds, SoundCategory.SPEECH_MENTOR,
