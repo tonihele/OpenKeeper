@@ -70,7 +70,7 @@ class LoadGameTest {
     @Test
     void testLoadedGameIsTheSavedGame() throws Exception {
         EntityData entityData = new DefaultEntityData();
-        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), entityData, SETTINGS, PLAYER_SERVICE);
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
         game.start();
         game.getGameWorldController().addGold(KEEPER_ID, 1500);
         EntityId inHand = game.getGameWorldController().getObjectsController().addLooseGold(1, 1, 100, 1000);
@@ -141,7 +141,7 @@ class LoadGameTest {
     @Test
     void testLoadedGameForgetsItsTasks() throws Exception {
         EntityData entityData = new DefaultEntityData();
-        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), entityData, SETTINGS, PLAYER_SERVICE);
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
         game.start();
         EntityId carrier = entityData.createEntity();
         EntityId carried = entityData.createEntity();
@@ -163,7 +163,7 @@ class LoadGameTest {
     @Test
     void testNewGameStartsOver() {
         EntityData entityData = new DefaultEntityData();
-        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), entityData, SETTINGS, PLAYER_SERVICE);
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
         game.start();
         game.processTick(0.5f);
         assertEquals(0.5, game.getGameTimer().getGameTime());

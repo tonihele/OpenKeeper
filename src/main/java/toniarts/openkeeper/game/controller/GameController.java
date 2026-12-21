@@ -113,7 +113,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     public GameController(IKwdFile level, List<Keeper> players, boolean campaign, EntityData entityData,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             PlayerService playerService) {
-        this(level, players, entityData, gameSettings, playerService, null);
+        this(level, players, campaign, entityData, gameSettings, playerService, null);
     }
 
     /**
@@ -129,10 +129,10 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     public GameController(IKwdFile level, SaveGame saveGame, EntityData entityData,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             PlayerService playerService) {
-        this(level, saveGame.getPlayers(), entityData, gameSettings, playerService, saveGame);
+        this(level, saveGame.getPlayers(), saveGame.getCampaignLevel() != null, entityData, gameSettings, playerService, saveGame);
     }
 
-    private GameController(IKwdFile level, List<Keeper> players, EntityData entityData,
+    private GameController(IKwdFile level, List<Keeper> players, boolean campaign, EntityData entityData,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             PlayerService playerService, SaveGame saveGame) {
 
