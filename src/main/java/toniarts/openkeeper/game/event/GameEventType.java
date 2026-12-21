@@ -233,5 +233,8 @@ public enum GameEventType {
     CREATURE_STANDING_GUARD,
 
     /** Jack explodes after leaving the Jack in the Box. */
-    JACK_EXPLODED
+    JACK_EXPLODED,
+
+    REAPER_SUMMONED_FOR_PORTAL_GEM,
+    REAPER_PICKED_UP_PORTAL_GEM
 }

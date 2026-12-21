@@ -62,6 +62,8 @@ public final class ThingSounds {
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;
     public static final int CREATURE_HORNY_ARRIVAL = 0xFB; // the Horned Reaper, on its own category
+    public static final int REAPER_GEM_SUMMON = 0x32D; // DK II 0x474286
+    public static final int REAPER_GEM_PICKUP = 0x32E; // DK II 0x474637
     public static final int CREATURE_DRINK = 0xE1;
     public static final int CREATURE_SACRIFICE = 0xE2;
     public static final int CREATURE_FALL = 0xE6;

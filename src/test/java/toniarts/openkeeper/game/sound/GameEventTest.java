@@ -42,6 +42,18 @@ class GameEventTest {
     private final List<Object[]> sent = new ArrayList<>();
 
     @Test
+    void portalGemCuesUseTheReapersBankAndPosition() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getCreature") ? SoundFixtures.creature("REAPER_BANK") : null);
+        Point tile = new Point(5, 6);
+        EntityId reaper = new EntityId(1);
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32D, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 0x32E, tile)), GameEventSounds.getSounds(
+                new GameEvent(GameEventType.REAPER_PICKED_UP_PORTAL_GEM, ThingFlag.CREATURE, 1, null, 0, reaper, tile), level));
+    }
+
+    @Test
     void gasReactionUsesTheWorkersOwnBankAndAnExclusivePositionalVoice() {
         short workerId = 1;
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),

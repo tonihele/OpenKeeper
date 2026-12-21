@@ -43,6 +43,8 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.PositionSystem;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -73,6 +75,14 @@ class ReaperSummonerTest {
     private static final Point GEM_TILE = new Point(20, 20);
 
     private final EntityData entityData = new DefaultEntityData();
+    private final List<EntityId> emitters = new ArrayList<>();
+    private final GameEventService events = (GameEventService) Proxy.newProxyInstance(getClass().getClassLoader(),
+            new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                assertEquals("emit", method.getName());
+                assertEquals(GameEventType.REAPER_SUMMONED_FOR_PORTAL_GEM, args[0]);
+                emitters.add((EntityId) args[1]);
+                return null;
+            });
     private final Set<Point> unreachableTiles = new HashSet<>();
     private final Set<Point> solidTiles = new HashSet<>();
     private final List<Point> searchedTiles = new ArrayList<>();
@@ -201,6 +211,7 @@ class ReaperSummonerTest {
         EntityId reaper = sendForGem();
 
         assertEquals(ownReaper, reaper);
+        assertTrue(emitters.isEmpty());
         assertTrue(spawns.isEmpty());
         assertEquals(gem, entityData.getComponent(reaper, SummonedReaper.class).gem);
         assertEquals(2000, entityData.getComponent(reaper, SummonedReaper.class).manaDrain);
@@ -260,14 +271,17 @@ class ReaperSummonerTest {
     void reaperIsSentOnlyOnceWhenCalledOnEveryTick() {
         addGem(GEM_TILE);
 
-        assertNotNull(sendForGem());
+        EntityId reaper = sendForGem();
+        assertNotNull(reaper);
         assertNull(sendForGem());
+        assertEquals(List.of(reaper), emitters);
         assertEquals(1, spawns.size());
     }
 
     @Test
     void nothingHappensWithoutPortalGem() {
         assertNull(sendForGem());
+        assertTrue(emitters.isEmpty());
         assertTrue(spawns.isEmpty());
     }
 
@@ -362,7 +376,7 @@ class ReaperSummonerTest {
     private EntityId sendForGem() {
         IMapController mapController = mapController();
         return summoner().sendForPortalGem(PLAYER_ID, objectsController(), navigationService(),
-                new PositionSystem(mapController, entityData, null, null, null), mapController, new Random() {
+                new PositionSystem(mapController, entityData, null, null, null), mapController, events, new Random() {
             @Override
             public int nextInt(int bound) {
                 return rolls.isEmpty() ? 8 : rolls.poll();
