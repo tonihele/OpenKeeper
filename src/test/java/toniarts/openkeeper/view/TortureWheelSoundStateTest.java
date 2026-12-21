@@ -2,6 +2,7 @@ package toniarts.openkeeper.view;
 
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
 import java.util.ArrayList;
 import java.util.List;
@@ -39,6 +40,7 @@ class TortureWheelSoundStateTest {
     });
     private TortureWheelSoundState state;
     private EntityId wheel;
+    private boolean audioAvailable = true;
     private boolean visible = true;
 
     @BeforeEach
@@ -46,7 +48,7 @@ class TortureWheelSoundStateTest {
         engine.setThrottleEnabled(false);
         engine.setListener(new Point(3, 5));
         SoundCategory sounds = wheelCategory();
-        state = new TortureWheelSoundState(new ClientEntityData(server), 0.1f, () -> engine, id -> {
+        state = new TortureWheelSoundState(new ClientEntityData(server), 0.1f, () -> audioAvailable ? engine : null, id -> {
             assertEquals((short) 8, id.shortValue());
             return sounds;
         }, tile -> visible);
@@ -58,6 +60,45 @@ class TortureWheelSoundStateTest {
         state.cleanup();
         engine.stopAll();
         server.close();
+    }
+
+    @Test
+    void entitySetsStayCurrentWithoutAudioAndBetweenSoundTicks() throws ReflectiveOperationException {
+        audioAvailable = false;
+        EntityId victim = occupy(wheel);
+        EntityId trough = object((short) 62, GameObject.State.NONE, 3.28f, WorldUtils.FLOOR_HEIGHT);
+        update();
+        EntitySet victims = entitySet("victims");
+        EntitySet wheels = entitySet("wheels");
+        EntitySet coals = entitySet("coals");
+        assertTrue(victims.containsId(victim));
+        assertTrue(wheels.containsId(wheel));
+        assertTrue(coals.containsId(trough));
+
+        audioAvailable = true;
+        server.removeEntity(victim);
+        server.removeEntity(wheel);
+        server.removeEntity(trough);
+        state.update(0.05f);
+        engine.tick();
+        assertTrue(victims.isEmpty());
+        assertTrue(wheels.isEmpty());
+        assertTrue(coals.isEmpty());
+
+        occupy(object((short) 8, GameObject.State.TORTURE_WHEEL_SPIN, 3, WorldUtils.FLOOR_HEIGHT + 0.5f));
+        state.update(0.01f);
+        engine.tick();
+        assertTrue(clips.isEmpty());
+        state.update(0.05f);
+        engine.tick();
+        assertEquals(1, clips.size());
+        assertEquals("Sounds/Global/Synthetic/wheel.wav", clips.getFirst().getSpec().assetPath());
+    }
+
+    private EntitySet entitySet(String name) throws ReflectiveOperationException {
+        var field = TortureWheelSoundState.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return (EntitySet) field.get(state);
     }
 
     @Test

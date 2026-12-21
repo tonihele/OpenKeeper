@@ -79,6 +79,11 @@ final class TortureWheelSoundState extends AbstractAppState {
 
     @Override
     public void update(float tpf) {
+        // Keep entity sets current even between sound ticks and while audio is unavailable.
+        victims.applyChanges();
+        wheels.applyChanges();
+        coals.applyChanges();
+
         untilNextTick -= tpf;
         if (untilNextTick > 0) {
             return;
@@ -94,9 +99,6 @@ final class TortureWheelSoundState extends AbstractAppState {
             return;
         }
 
-        victims.applyChanges();
-        wheels.applyChanges();
-        coals.applyChanges();
         Set<Point> coalsTiles = new HashSet<>();
         for (Entity trough : coals) {
             coalsTiles.add(WorldUtils.vectorToPoint(trough.get(Position.class).position));
