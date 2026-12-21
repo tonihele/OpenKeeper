@@ -376,6 +376,13 @@ class GameEventTest {
     }
 
     @Test
+    void insufficientTrapManaRequestsMentorSpeechWithoutAPosition() {
+        GameEvent event = new GameEvent(GameEventType.TRAP_INSUFFICIENT_MANA, null, 0, null, 0, null, null);
+        assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, 454, null)),
+                GameEventSounds.getSounds(event, null));
+    }
+
+    @Test
     void firingTrapPlaysItsTriggerSound() {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> method.getName().equals("getTrapById") ? SoundFixtures.trap("TRAP_SENTRY") : null);
