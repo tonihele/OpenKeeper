@@ -89,7 +89,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private PositionSystem positionSystem;
     private GameEventService gameEventService;
 
-    private volatile GameResult gameResult = null;
+    private GameResult gameResult = null;
     private TaskManager taskManager;
 
     /**
@@ -319,14 +319,6 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
 
         controllers.stream().forEach(controller -> controller.processTick(tpf));
-
-        // The Horned Reaper comes for the Portal Gem of a won campaign level, on the logic loop. He is only sent once
-        GameResult result = gameResult;
-        if (campaign && result != null && Boolean.TRUE.equals(result.getData(GameResult.ResultType.LEVEL_WON))) {
-            new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
-                    .sendForPortalGem(result.<Short>getData(GameResult.ResultType.WINNER), gameWorldController.getObjectsController(),
-                            navigationService, gameWorldController.getMapController(), ThreadLocalRandom.current());
-        }
     }
 
     private void updateTimeLimit(float tpf) {
@@ -408,10 +400,20 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         GameResult result = new GameResult();
         result.setData(GameResult.ResultType.LEVEL_WON, win);
         result.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
-        if (win) {
-            result.setData(GameResult.ResultType.WINNER, playerId);
+
+        // In DK II each keeper's result is kept apart (DKII.EXE 0x4BE630), so a keeper who loses after the win
+        // doesn't take the win away
+        if (gameResult == null || !gameResult.isLevelWon()) {
+            gameResult = result;
+
+            // The Horned Reaper comes for the Portal Gem of a won campaign level, before the player is told, so
+            // the end of the level can wait for him
+            if (win && campaign) {
+                new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
+                        .sendForPortalGem(playerId, gameWorldController.getObjectsController(),
+                                navigationService, positionSystem, gameWorldController.getMapController(), ThreadLocalRandom.current());
+            }
         }
-        gameResult = result;
 
         // Enable the end game state on the player (client)
         playerService.endGame(win, playerId);

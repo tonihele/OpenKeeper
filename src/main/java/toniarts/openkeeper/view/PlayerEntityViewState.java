@@ -999,10 +999,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
-        } else if (event.type == GameEventType.REAPER_GEM_TAKEN && event.entity != null) {
-            stateManager.getApplication().enqueue(() -> showReaperGemEffect(event.entity));
         } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
             stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
+        } else if (event.type == GameEventType.REAPER_GEM_TAKEN && event.entity != null) {
+            stateManager.getApplication().enqueue(() -> showReaperGemEffect(event.entity));
         }
     }
 

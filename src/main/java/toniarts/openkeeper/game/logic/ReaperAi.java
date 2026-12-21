@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -64,8 +65,9 @@ import toniarts.openkeeper.utils.WorldUtils;
  * nothing left to do and leaves (DKII.EXE 0x4748E0, the search at 0x45E1B0).
  * He has no needs, so he never looks for a lair, food or work. Sent for the
  * Portal Gem, he walks to it and picks it up, and that is the end of his job.
- * On that walk he destroys the traps and unlocks his keeper's doors on his
- * tile and the four next to it (0x474F80).
+ * On that walk he destroys the traps, unlocks his keeper's doors and picks the
+ * locks of the other keepers' doors on his tile and the four next to it
+ * (0x474F80).
  */
 final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
 
@@ -74,15 +76,17 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
     private final EntityData entityData;
     private final Map<Short, Keeper> keepers;
     private final ICreaturesController creaturesController;
+    private final IDoorsController doorsController;
     private final INavigationService navigationService;
     private final IEntityPositionLookup entityPositionLookup;
     private final Random random;
 
     ReaperAi(EntityData entityData, Map<Short, Keeper> keepers, ICreaturesController creaturesController,
-            INavigationService navigationService, IEntityPositionLookup entityPositionLookup, Random random) {
+            IDoorsController doorsController, INavigationService navigationService, IEntityPositionLookup entityPositionLookup, Random random) {
         this.entityData = entityData;
         this.keepers = keepers;
         this.creaturesController = creaturesController;
+        this.doorsController = doorsController;
         this.navigationService = navigationService;
         this.entityPositionLookup = entityPositionLookup;
         this.random = random;
@@ -145,8 +149,9 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
     /**
      * On each tick of his walk to the gem the Reaper clears his tile and the
      * four next to it, like DK II's state for that walk (0x474F80): a built
-     * trap is destroyed, whoever owns it, and a locked door of his own keeper
-     * is unlocked. A blueprint is left alone.
+     * trap is destroyed, whoever owns it, a locked door of his own keeper is
+     * unlocked, and the lock of another keeper's door is picked, so it stays
+     * open for a while (0x4A6DF0). A blueprint is left alone.
      */
     private void clearTheWay(EntityId reaper, Point from) {
         short ownerId = entityData.getComponent(reaper, Owner.class).ownerId;
@@ -155,11 +160,20 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
             for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
                 Health health = entityData.getComponent(entityId, Health.class);
                 if (entityData.getComponent(entityId, TrapComponent.class) != null && health != null) {
-                    entityData.setComponent(entityId, new Damage(health.health));
+
+                    // Once is enough, the trap goes when the damage is dealt
+                    if (entityData.getComponent(entityId, Damage.class) == null) {
+                        entityData.setComponent(entityId, new Damage(health.health));
+                    }
                     continue;
                 }
                 DoorComponent door = entityData.getComponent(entityId, DoorComponent.class);
-                if (door != null && door.locked && !door.blueprint && entityData.getComponent(entityId, Owner.class).ownerId == ownerId) {
+                if (door == null || door.blueprint) {
+                    continue;
+                }
+                if (entityData.getComponent(entityId, Owner.class).ownerId != ownerId) {
+                    doorsController.pickDoor(entityId);
+                } else if (door.locked) {
                     entityData.setComponent(entityId, new DoorComponent(door.doorId, false, false));
                     DoorViewState viewState = entityData.getComponent(entityId, DoorViewState.class);
                     if (viewState != null) {
