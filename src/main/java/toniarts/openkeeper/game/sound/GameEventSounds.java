@@ -116,6 +116,8 @@ public final class GameEventSounds {
                     add(sounds, subject, ThingSounds.CREATURE_HIT, event.position);
                 }
             }
+            case JACK_EXPLODED ->
+                add(sounds, subject, GlobalType.CREATURE_JACKINBOX_FIREWORKS.getId(), event.position);
             case CREATURE_DIE ->
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
             case PRISON_SKELETON_RISEN ->
