@@ -94,7 +94,7 @@ public final class TreasuryLevelFixtures {
      */
     public static SaveGame savedGame(Path file, CampaignLevel campaignLevel, int ticks) throws IOException {
         EntityData entityData = new DefaultEntityData();
-        GameController controller = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), entityData, SETTINGS, PLAYER_SERVICE);
+        GameController controller = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
         controller.start();
         for (int tick = 0; tick < ticks; tick++) {
             controller.processTick(0.25f);

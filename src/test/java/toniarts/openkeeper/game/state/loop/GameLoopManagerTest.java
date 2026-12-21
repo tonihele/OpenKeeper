@@ -189,7 +189,7 @@ class GameLoopManagerTest {
     }
 
     private GameLoopManager newGame() {
-        return new GameLoopManager(LEVEL, new LocalGameSession(entityData(new DefaultEntityData())), List.of(new Keeper(false, KEEPER_ID)));
+        return new GameLoopManager(LEVEL, new LocalGameSession(entityData(new DefaultEntityData())), List.of(new Keeper(false, KEEPER_ID)), false);
     }
 
     /**

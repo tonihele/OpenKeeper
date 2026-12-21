@@ -143,9 +143,10 @@ public final class GameLoopManager {
      * @param level the level to load
      * @param gameService
      * @param players player participating in this game, can be {@code null}
+     * @param campaign whether this is a campaign level
      */
-    public GameLoopManager(IKwdFile level, GameSessionServerService gameService, List<Keeper> players) {
-        this(level, gameService, players, null);
+    public GameLoopManager(IKwdFile level, GameSessionServerService gameService, List<Keeper> players, boolean campaign) {
+        this(level, gameService, players, campaign, null);
     }
 
     /**
@@ -157,16 +158,16 @@ public final class GameLoopManager {
      * @param saveGame the saved game
      */
     public GameLoopManager(IKwdFile level, GameSessionServerService gameService, SaveGame saveGame) {
-        this(level, gameService, null, saveGame);
+        this(level, gameService, null, saveGame.getCampaignLevel() != null, saveGame);
     }
 
-    private GameLoopManager(IKwdFile level, GameSessionServerService gameService, List<Keeper> players, SaveGame saveGame) {
+    private GameLoopManager(IKwdFile level, GameSessionServerService gameService, List<Keeper> players, boolean campaign, SaveGame saveGame) {
         this.gameService = gameService;
         final EntityData entityData = gameService.getServerEntityData();
         final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings = level.getVariables();
 
         gameController = saveGame != null ? new GameController(level, saveGame, entityData, gameSettings, gameService)
-                : new GameController(level, players, entityData, gameSettings, gameService);
+                : new GameController(level, players, campaign, entityData, gameSettings, gameService);
         final ILevelInfo levelInfo = gameController.getLevelInfo();
         final IGameWorldController gameWorldController = gameController.getGameWorldController();
         final IEntityPositionLookup positionSystem = gameController.getEntityLookupService();
@@ -230,7 +231,8 @@ public final class GameLoopManager {
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController()),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
-                        gameController.getGameTimer(), gameController.getNavigationService()),
+                        gameController.getGameTimer(), gameController.getNavigationService(), positionSystem,
+                        gameWorldController.getDoorsController()),
                 new CallToArmsSystem(entityData, level, playerControllers.values(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer(), gameEventService),
                 new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
