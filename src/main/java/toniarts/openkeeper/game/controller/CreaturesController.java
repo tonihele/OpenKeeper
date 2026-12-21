@@ -139,6 +139,7 @@ public final class CreaturesController implements ICreaturesController {
     private final IGameController gameController;
     private final IMapController mapController;
     private final ILevelInfo levelInfo;
+    private volatile boolean creatureMoodsEnabled = true;
 
     private final static int MANA_GENERATION_IMP = -7;  // I don't find in Creature.java
 
@@ -176,6 +177,32 @@ public final class CreaturesController implements ICreaturesController {
 
         // Load creatures
         loadCreatures();
+    }
+
+    @Override
+    public boolean isCreatureMoodsEnabled() {
+        return creatureMoodsEnabled;
+    }
+
+    @Override
+    public void setCreatureMoodsEnabled(boolean enabled) {
+        creatureMoodsEnabled = enabled;
+        if (levelInfo != null) {
+            levelInfo.setCreatureMoodsEnabled(enabled);
+        }
+        // Apply synchronously so later actions in the same tick see the new switch.
+        EntitySet moods = entityData.getEntities(CreatureMood.class);
+        try {
+            for (Entity entity : moods) {
+                CreatureMood current = entity.get(CreatureMood.class);
+                CreatureMood updated = current.withFrozen(!enabled);
+                if (updated != current) {
+                    entityData.setComponent(entity.getId(), updated);
+                }
+            }
+        } finally {
+            moods.release();
+        }
     }
 
     private void loadCreatures() {
@@ -421,7 +448,7 @@ public final class CreaturesController implements ICreaturesController {
         entityData.setComponent(entity, new CreatureEfficiency(80));
 
         // Native DKII creatures start with all six anger reasons clear
-        entityData.setComponent(entity, new CreatureMood());
+        entityData.setComponent(entity, new CreatureMood().withFrozen(!creatureMoodsEnabled));
 
         // Position
         // FIXME: no floor height
@@ -963,7 +990,7 @@ public final class CreaturesController implements ICreaturesController {
     @Override
     public void makeCreaturesHappy(short playerId) {
         for (EntityId entityId : getPlayerEntities(playerId, CreatureMood.class)) {
-            entityData.setComponent(entityId, new CreatureMood());
+            entityData.setComponent(entityId, entityData.getComponent(entityId, CreatureMood.class).clearAll());
         }
     }
 
@@ -990,6 +1017,11 @@ public final class CreaturesController implements ICreaturesController {
                 continue;
             }
 
+            CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+            if (mood.frozen) {
+                continue;
+            }
+
             // Like DK II, the anger lasts 100 ticks and leaves Skeletons and Jack alone. Their timer is set too
             // (DKII.EXE 0x4A4C90, 0x48B870)
             entityData.setComponent(entityId, new AngrySpecialTimer(ANGRY_SPECIAL_TICKS));
@@ -998,8 +1030,7 @@ public final class CreaturesController implements ICreaturesController {
             if (creature != null && creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_ANGER)) {
                 continue;
             }
-            entityData.setComponent(entityId, new CreatureMood(CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER,
-                    CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER, CreatureMood.MAX_ANGER));
+            entityData.setComponent(entityId, mood.maximize());
         }
     }
 

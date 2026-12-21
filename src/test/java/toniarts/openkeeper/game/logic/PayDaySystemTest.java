@@ -275,6 +275,34 @@ class PayDaySystemTest {
     }
 
     @Test
+    void disablingMoodsFreezesUnpaidAngerAndEnablingResumesIt() {
+        EntityId goblin = addCreature(KEEPER, GOBLIN, WAGE, false);
+        entityData.setComponent(goblin, new CreatureMood(0, 0, 0, 0, 100, 0));
+        entityData.setComponent(goblin, mood(goblin).withFrozen(true));
+        tick(0);
+        tick(FIRST_PAY_DAY);
+        assertEquals(WAGE, entityData.getComponent(goblin, CreaturePay.class).unpaid);
+        assertEquals(100, mood(goblin).noPay);
+        entityData.setComponent(goblin, mood(goblin).withFrozen(false));
+        tick(FIRST_PAY_DAY + 0.25);
+        assertEquals(100 + ANGER_NO_PAY / 4, mood(goblin).noPay);
+    }
+
+    @Test
+    void paidCreaturesClearAngerOnlyAfterMoodsResume() {
+        EntityId goblin = addCreature(KEEPER, GOBLIN, WAGE, false);
+        tick(0);
+        tick(FIRST_PAY_DAY);
+        entityData.setComponent(goblin, new CreatureMood(0, 0, 0, 0, 100, 0).withFrozen(true));
+        entityData.removeComponent(goblin, CreaturePay.class);
+        tick(FIRST_PAY_DAY + 0.25);
+        assertEquals(100, mood(goblin).noPay);
+        entityData.setComponent(goblin, mood(goblin).withFrozen(false));
+        tick(FIRST_PAY_DAY + 0.5);
+        assertEquals(0, mood(goblin).noPay);
+    }
+
+    @Test
     void theClockIsEmptyBeforeItStarts() {
         payDaySystem.start();
         addCreature(KEEPER, IMP, 0, true);

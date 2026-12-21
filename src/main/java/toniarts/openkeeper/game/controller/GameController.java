@@ -550,7 +550,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private final SafeArrayList<GameTimer> timers = new SafeArrayList<>(GameTimer.class, LEVEL_TIMER_MAX_COUNT);
         private final Map<Integer, ActionPoint> actionPointsById = new HashMap<>();
         private final List<ActionPoint> actionPoints = new ArrayList<>();
-        private boolean creatureMoodsEnabled = false;
+        private boolean creatureMoodsEnabled = true;
         private boolean systemMessagesEnabled = false;
         private boolean timerSpeechEnabled = false;
 

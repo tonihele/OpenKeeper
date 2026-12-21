@@ -204,7 +204,7 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
         }
 
         entityData.removeComponent(entity.getId(), AngrySpecialTimer.class);
-        CreatureMood calmMood = new CreatureMood();
+        CreatureMood calmMood = mood.clearAll();
         entityData.setComponent(entity.getId(), calmMood);
         return calmMood;
     }
