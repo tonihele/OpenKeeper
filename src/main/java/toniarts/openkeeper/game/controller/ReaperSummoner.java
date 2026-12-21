@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
@@ -122,13 +123,14 @@ public final class ReaperSummoner {
      * @param playerId the keeper who won
      * @param objectsController the objects, to drop a gem still carried
      * @param navigationService finds the way to the gem
+     * @param entityPositionLookup tells the creatures on a tile
      * @param mapInformation tells the solid tiles
      * @param random picks the tile the Reaper appears on
      * @return the Reaper, {@code null} if there is no gem, no Reaper or he has
      * been sent already
      */
     public EntityId sendForPortalGem(short playerId, IObjectsController objectsController, INavigationService navigationService,
-            IMapInformation<?> mapInformation, Random random) {
+            IEntityPositionLookup entityPositionLookup, IMapInformation<?> mapInformation, Random random) {
         Creature reaperCreature = getReaper(kwdFile);
         if (reaperCreature == null || isGemFetched()) {
             return null;
@@ -144,7 +146,7 @@ public final class ReaperSummoner {
         EntityId reaper = findOwnReaper(playerId, gemTile, navigable, navigationService);
         SummonedReaper summonedReaper;
         if (reaper == null) {
-            Point entrance = findEntrance(gemTile, navigable, navigationService, mapInformation, random);
+            Point entrance = findEntrance(gemTile, navigable, navigationService, entityPositionLookup, mapInformation, random);
             int level = Math.max(1, kwdFile.getGameLevel().getOneShotHornyLev());
             reaper = creaturesController.spawnCreature(reaperCreature.getId(), playerId, level,
                     WorldUtils.pointToVector2f(entrance), ICreaturesController.SpawnType.CONJURE);
@@ -215,7 +217,7 @@ public final class ReaperSummoner {
      * nothing is found at all.
      */
     private Point findEntrance(Point gemTile, INavigable reaper, INavigationService navigationService,
-            IMapInformation<?> mapInformation, Random random) {
+            IEntityPositionLookup entityPositionLookup, IMapInformation<?> mapInformation, Random random) {
         for (int i = 0; i < ENTRANCE_TRIES; i++) {
             int dx = random.nextInt(ENTRANCE_OFFSET * 2 + 1) - ENTRANCE_OFFSET;
             int dy = random.nextInt(ENTRANCE_OFFSET * 2 + 1) - ENTRANCE_OFFSET;
@@ -225,16 +227,17 @@ public final class ReaperSummoner {
             Point tile = new Point(gemTile.x + dx, gemTile.y + dy);
 
             // The cheap checks first, the search is the expensive part
-            if (!mapInformation.isSolid(tile) && !hasCreature(tile) && navigationService.findPath(gemTile, tile, reaper) != null) {
+            if (!mapInformation.isSolid(tile) && !hasCreature(tile, entityPositionLookup)
+                    && navigationService.findPath(gemTile, tile, reaper) != null) {
                 return tile;
             }
         }
         return gemTile;
     }
 
-    private boolean hasCreature(Point tile) {
-        for (EntityId entityId : entityData.findEntities(null, CreatureComponent.class, Position.class)) {
-            if (tile.equals(WorldUtils.vectorToPoint(entityData.getComponent(entityId, Position.class).position))) {
+    private boolean hasCreature(Point tile, IEntityPositionLookup entityPositionLookup) {
+        for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
+            if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
                 return true;
             }
         }

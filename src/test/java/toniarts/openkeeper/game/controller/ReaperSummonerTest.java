@@ -43,7 +43,8 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
-import toniarts.openkeeper.game.map.IMapInformation;
+import toniarts.openkeeper.game.logic.PositionSystem;
+import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
@@ -359,7 +360,9 @@ class ReaperSummonerTest {
     }
 
     private EntityId sendForGem() {
-        return summoner().sendForPortalGem(PLAYER_ID, objectsController(), navigationService(), mapInformation(), new Random() {
+        IMapController mapController = mapController();
+        return summoner().sendForPortalGem(PLAYER_ID, objectsController(), navigationService(),
+                new PositionSystem(mapController, entityData, null, null, null), mapController, new Random() {
             @Override
             public int nextInt(int bound) {
                 return rolls.isEmpty() ? 8 : rolls.poll();
@@ -399,14 +402,14 @@ class ReaperSummonerTest {
                 });
     }
 
-    private IMapInformation<?> mapInformation() {
-        return (IMapInformation<?>) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(),
-                new Class<?>[]{IMapInformation.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("isSolid")) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    return solidTiles.contains((Point) args[0]);
-                });
+    private IMapController mapController() {
+        FakeMapData mapData = new FakeMapData(40, 40);
+        return (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
+                new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isSolid" -> solidTiles.contains((Point) args[0]);
+            case "getMapData" -> mapData;
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
     }
 
     private INavigationService navigationService() {

@@ -37,6 +37,8 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
+import toniarts.openkeeper.game.logic.PositionSystem;
+import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.state.session.PlayerService;
@@ -81,7 +83,9 @@ class GameControllerPortalGemTest {
         set(controller, "playerService", playerService());
         set(controller, "gameTimer", new GameTimeController());
         set(controller, "navigationService", navigationService());
-        set(controller, "gameWorldController", gameWorldController());
+        GameWorldController gameWorldController = gameWorldController();
+        set(controller, "gameWorldController", gameWorldController);
+        set(controller, "positionSystem", new PositionSystem(gameWorldController.getMapController(), entityData, null, null, null));
         set(controller, "controllers", new ArrayList<IGameLogicUpdatable>());
         Field playersField = levelInfo.getClass().getDeclaredField("players");
         playersField.setAccessible(true);
@@ -240,13 +244,13 @@ class GameControllerPortalGemTest {
                 new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> {
                     throw new UnsupportedOperationException(method.getName());
                 });
+        FakeMapData mapData = new FakeMapData(40, 40);
         IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
-                new Class<?>[]{IMapController.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("isSolid")) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    return false;
-                });
+                new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isSolid" -> false;
+            case "getMapData" -> mapData;
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
         GameWorldController gameWorldController = allocate(GameWorldController.class);
         set(gameWorldController, "creaturesController", creaturesController);
         set(gameWorldController, "objectsController", objectsController);
