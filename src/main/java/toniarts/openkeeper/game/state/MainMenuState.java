@@ -189,7 +189,7 @@ public final class MainMenuState extends AbstractAppState {
         // Attach the 3D Front end
         mainMenuEntityData = new DefaultEntityData();
         menuNode = new Node("Main menu");
-        gameController = new GameController(frontEndKwd, Collections.emptyList(), mainMenuEntityData, frontEndKwd.getVariables(), new MainMenuPlayerService());
+        gameController = new GameController(frontEndKwd, Collections.emptyList(), false, mainMenuEntityData, frontEndKwd.getVariables(), new MainMenuPlayerService());
         gameController.createNewGame();
 
         // Create the actual map
@@ -913,7 +913,17 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
+        public void goldGiven(short giverId, short receiverId, int amount) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
         public void zoomViewToPoint(Vector3f point, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void manaGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 

@@ -176,7 +176,7 @@ public final class GameServerState extends AbstractAppState {
         @Override
         public void run() {
             // Create the central game controller
-            game = new GameLoopManager(kwdFile, gameService, players);
+            game = new GameLoopManager(kwdFile, gameService, players, campaign);
 
             gameWorldController = game.getGameController().getGameWorldController();
             mapController = gameWorldController.getMapController();
@@ -329,6 +329,16 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
+        public void onGiveGold(short receiverId, int amount, short playerId) {
+            game.runPlayerAction(() -> {
+                int given = gameWorldController.giveGold(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.goldGiven(playerId, receiverId, given);
+                }
+            });
+        }
+
+        @Override
         public void onCancelCallToArms(short playerId) {
             gameWorldController.getObjectsController().cancelCallToArms(playerId);
         }
@@ -351,6 +361,16 @@ public final class GameServerState extends AbstractAppState {
         @Override
         public void onAddManaCheatTriggered(int amount, short playerId) {
             cheatController.addMana(amount, playerId);
+        }
+
+        @Override
+        public void onGiveMana(short receiverId, int amount, short playerId) {
+            game.runPlayerAction(() -> {
+                int given = gameWorldController.giveMana(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.manaGiven(playerId, receiverId, given);
+                }
+            });
         }
 
         @Override

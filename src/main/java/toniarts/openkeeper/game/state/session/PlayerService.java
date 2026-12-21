@@ -101,12 +101,30 @@ public interface PlayerService {
     public void showMessage(int textId, short playerId);
 
     /**
+     * Tell the two keepers involved that one gave gold to the other
+     *
+     * @param giverId the keeper who gave the gold
+     * @param receiverId the keeper who got the gold
+     * @param amount the amount of gold given
+     */
+    public void goldGiven(short giverId, short receiverId, int amount);
+
+    /**
      * Zoom camera to a point
      *
      * @param point the point to zoom to
      * @param playerId the player ID whose camera should be moved
      */
     public void zoomViewToPoint(Vector3f point, short playerId);
+
+    /**
+     * Tell the two keepers involved that one gave mana to the other
+     *
+     * @param giverId the keeper who gave the mana
+     * @param receiverId the keeper who got the mana
+     * @param amount the amount of mana given
+     */
+    public void manaGiven(short giverId, short receiverId, int amount);
 
     /**
      * Zoom camera to a entity
