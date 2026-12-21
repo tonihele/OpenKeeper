@@ -703,10 +703,12 @@ class KeeperAiSystemTest {
         entityData.setComponent(worker, workerComponent);
         createCreature(PLAYER_ID, new Point(12, 8), 50, 100, CreatureState.IDLE);
         createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.SLEEPING);
-        EntityId first = createCreature(PLAYER_ID, new Point(12, 8), 51, 100, CreatureState.IDLE);
-        EntityId second = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK);
-        EntityId third = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+
+        // The newest are looked at first
         createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        EntityId third = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        EntityId second = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK);
+        EntityId first = createCreature(PLAYER_ID, new Point(12, 8), 51, 100, CreatureState.IDLE);
 
         // On the map from before the computer player started, so none of them just came
         KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
@@ -1245,6 +1247,22 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void castsCallToArmsOnACreatureThatBacksOffFromItsEnemy() {
+        KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 1000);
+        reachable = true;
+        spellControl.setTypeAvailable(callToArms, true, true);
+
+        // A scared creature backs off with its enemy still its target, still in the fight (DK II state 0xCB)
+        EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.BACK_OFF);
+        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
+        createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
+        gameTime = 10;
+        system.processTick(0.25f);
+
+        assertEquals(List.of(new Point(8, 3)), callToArmsCasts);
+    }
+
+    @Test
     void castsNoCallToArmsOnAFightItsCreaturesCannotWalkTo() {
         KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 1000);
         spellControl.setTypeAvailable(callToArms, true, true);
@@ -1262,6 +1280,31 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertTrue(routesAsked.contains(List.of(HEART_DROP, new Point(8, 3))));
+        assertEquals(List.of(new Point(8, 3)), callToArmsCasts);
+    }
+
+    @Test
+    void triesCallToArmsOnlyOnItsFirstCreatureInAFightWhenItAlwaysUsesSpellsInBattle() {
+        AI ai = withBattleSpells(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 0, 0, 0);
+        KeeperAiSystem system = createSystem(ai, 1000);
+        reachable = true;
+        spellControl.setTypeAvailable(callToArms, true, true);
+
+        // The first one (the newest creature) runs from a fight with no enemy to point the spell at, the second one fights a strong enemy
+        EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
+        createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
+        createCreature(PLAYER_ID, new Point(3, 3), 100, 100, CreatureState.FLEE);
+        gameTime = 10;
+        system.processTick(0.25f);
+
+        assertTrue(callToArmsCasts.isEmpty());
+
+        // Without spells in battle it looks on to the next one
+        withBattleSpells(ai, 4, 0, 0);
+        gameTime = 20;
+        system.processTick(0.25f);
+
         assertEquals(List.of(new Point(8, 3)), callToArmsCasts);
     }
 
@@ -1369,7 +1412,13 @@ class KeeperAiSystemTest {
 
         assertTrue(impSpells.isEmpty());
 
+        // Its enemy gone, it is still in the fight state (DK II's class 0x16) until it leaves it
         entityData.removeComponent(fighter, AttackTarget.class);
+        system.processTick(0.25f);
+
+        assertTrue(impSpells.isEmpty());
+
+        entityData.setComponent(fighter, new CreatureAi(0, CreatureState.IDLE, (short) 2));
         system.processTick(0.25f);
 
         assertEquals(1, impSpells.size());
