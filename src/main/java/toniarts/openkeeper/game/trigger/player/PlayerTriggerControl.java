@@ -207,6 +207,10 @@ public class PlayerTriggerControl extends TriggerControl {
                 return compare(trigger, creaturesController.getAngryCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
                         trigger.getUserData("value", int.class));
 
+            case PLAYER_KILLS_CREATURES:
+                return compare(trigger, getPlayerController(playerId).getStatsControl()
+                        .getCreaturesKilled(trigger.getUserData("playerId", short.class)), trigger.getUserData("value", int.class));
+
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
                 return getPlayer().isKilledBy(trigger.getUserData("playerId", short.class));
@@ -279,9 +283,7 @@ public class PlayerTriggerControl extends TriggerControl {
         // STUB: non-worker creatures that are happy
         result.put(TriggerGeneric.TargetType.PLAYER_HAPPY_CREATURES, "Creatures only have anger counters per complaint (CreatureMood), the happy (0) mood value of the original and the thresholds that turn the counters into it are not known");
 
-        // STUB: creatures lost / killed, optionally by a certain opponent
-        putStub(result, "A creature's death is not attributed to anybody, so there is nothing to count",
-                TriggerGeneric.TargetType.PLAYER_CREATURES_KILLED, TriggerGeneric.TargetType.PLAYER_KILLS_CREATURES);
+        result.put(TriggerGeneric.TargetType.PLAYER_CREATURES_KILLED, "Creature losses are not counted");
 
         // STUB: owned doors / traps by type, blueprints and built ones separately
         putStub(result, "The door and trap controls only know the availability, their count is a constant 0 and nothing tells blueprints from built",
