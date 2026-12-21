@@ -98,6 +98,7 @@ class TrapSystemTest {
     private final List<Object[]> flyingShots = new ArrayList<>();
     private final List<Integer> effects = new ArrayList<>();
     private final List<Launch> launches = new ArrayList<>();
+    private final List<Short> manaWarnings = new ArrayList<>();
     private final List<Object> firedSounds = new ArrayList<>();
     private final List<EntityId> entities = new ArrayList<>();
     private boolean shotsFly = false;
@@ -259,6 +260,47 @@ class TrapSystemTest {
         tick();
 
         assertEquals(750, keeper.getMana());
+        assertTrue(manaWarnings.isEmpty());
+    }
+
+    @Test
+    void sentriesShareTheKeepersManaWarningAndRetryTimer() {
+        keeper.setMana(0);
+        addTrap(SENTRY, TRAP_TILE);
+        addTrap(SENTRY, new Point(10, 11));
+        tick();
+        assertTrue(manaWarnings.isEmpty());
+
+        addCreature(IMP, ENEMY, 13, 10);
+        tick();
+        assertEquals(List.of(KEEPER), manaWarnings);
+
+        // A suppressed request just before the cooldown expires still starts a 15 second retry.
+        for (double time : new double[]{15, 20, 299, 300, 313.75}) {
+            gameTime = time;
+            tick();
+            assertEquals(List.of(KEEPER), manaWarnings);
+        }
+        gameTime = 314;
+        tick();
+        assertEquals(List.of(KEEPER, KEEPER), manaWarnings);
+        assertTrue(shots.isEmpty());
+    }
+
+    @Test
+    void keepersReceiveIndependentTrapManaWarnings() {
+        keeper.setMana(0);
+        addTrap(SENTRY, TRAP_TILE);
+        addCreature(IMP, ENEMY, 13, 10);
+        tick();
+        assertEquals(List.of(KEEPER), manaWarnings);
+
+        EntityId otherSentry = addTrap(SENTRY, new Point(20, 10));
+        entityData.setComponent(otherSentry, new Owner(ENEMY, ENEMY));
+        addCreature(IMP, KEEPER, 23, 10);
+        gameTime = 0.25;
+        tick();
+        assertEquals(List.of(KEEPER, ENEMY), manaWarnings);
     }
 
     @Test
@@ -695,6 +737,8 @@ class TrapSystemTest {
         // DK II shows the trap's powerless effect instead (0x4A55F0)
         assertEquals(List.of(POWERLESS_EFFECT), effects);
 
+        assertTrue(manaWarnings.isEmpty());
+
         // The door keeps trying, it didn't start to recharge
         keeper.setMana(500);
         gameTime = 0.25;
@@ -721,7 +765,9 @@ class TrapSystemTest {
             trapSystem = new TrapSystem(entityData, kwdFile(), () -> gameTime, positionLookup(), playerControllers(),
                     shotsController(), (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
                             new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
-                                if (method.getName().equals("emitEffect")) {
+                                if (method.getName().equals("emitToPlayer") && args[0] == GameEventType.TRAP_INSUFFICIENT_MANA) {
+                                    manaWarnings.add((short) args[1]);
+                                } else if (method.getName().equals("emitEffect")) {
                                     effects.add((int) args[0]);
                                 } else if (method.getName().equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
                                     assertEquals(ThingFlag.SHOT, args[1]);
@@ -841,9 +887,13 @@ class TrapSystemTest {
     }
 
     private Map<Short, IPlayerController> playerControllers() {
+        return Map.of(KEEPER, playerController(keeper), ENEMY, playerController(new Keeper(false, ENEMY)));
+    }
+
+    private IPlayerController playerController(Keeper keeper) {
         PlayerManaControl manaControl = new PlayerManaControl(keeper, Map.of(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
                 TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
-        IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
+        return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getKeeper" ->
                 keeper;
@@ -852,7 +902,6 @@ class TrapSystemTest {
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
-        return Map.of(KEEPER, playerController);
     }
 
     private IKwdFile kwdFile() {

@@ -22,6 +22,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
@@ -113,6 +114,15 @@ public final class TrapSystem implements IGameLogicUpdatable {
      */
     private static final int DOOR_TRAP_RANGE = 2;
 
+    private static final int MANA_WARNING_RETRY_SECONDS = 15;
+    private static final int MANA_WARNING_COOLDOWN_SECONDS = 300;
+
+    private static final class ManaWarning {
+        double nextAttempt;
+        double nextAnnouncement;
+    }
+
+    private final Map<Short, ManaWarning> manaWarnings = new HashMap<>();
     private final EntityData entityData;
     private final IKwdFile kwdFile;
     private final IGameTimer gameTimer;
@@ -284,6 +294,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
     private boolean fire(Entity trapEntity, Trap trap, EntityId target, TrapFiring firing, double gameTime) {
         short ownerId = trapEntity.get(Owner.class).ownerId;
         if (!payForShot(trap, ownerId)) {
+            warnOfInsufficientMana(ownerId, gameTime);
             return false;
         }
 
@@ -507,6 +518,20 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
         return creature != null && creature.getFlags().contains(Creature.CreatureFlag.REVEALS_ADJACENT_TRAPS)
                 && canSetOffTraps(creatureEntity, false);
+    }
+
+    // Magic Doors only show their powerless effect. Ordinary traps share the keeper's
+    // retry timer, even when the previous announcement still suppresses the warning.
+    private void warnOfInsufficientMana(short ownerId, double gameTime) {
+        ManaWarning warning = manaWarnings.computeIfAbsent(ownerId, id -> new ManaWarning());
+        if (gameTime < warning.nextAttempt) {
+            return;
+        }
+        warning.nextAttempt = gameTime + MANA_WARNING_RETRY_SECONDS;
+        if (gameTime >= warning.nextAnnouncement) {
+            gameEventService.emitToPlayer(GameEventType.TRAP_INSUFFICIENT_MANA, ownerId);
+            warning.nextAnnouncement = gameTime + MANA_WARNING_COOLDOWN_SECONDS;
+        }
     }
 
     private boolean payForShot(Trap trap, short ownerId) {

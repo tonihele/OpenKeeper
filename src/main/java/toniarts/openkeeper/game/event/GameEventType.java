@@ -233,5 +233,8 @@ public enum GameEventType {
     CREATURE_STANDING_GUARD,
 
     /** Jack explodes after leaving the Jack in the Box. */
-    JACK_EXPLODED
+    JACK_EXPLODED,
+
+    /** Sent to the keeper whose trap could not afford its shot. */
+    TRAP_INSUFFICIENT_MANA
 }

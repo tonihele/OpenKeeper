@@ -178,6 +178,8 @@ public final class GameEventSounds {
                 addShotHit(sounds, event, kwdFile, subject);
             case RAISE_DEAD_HIT ->
                 add(sounds, subject, GlobalType.SPELL_HIT_CORPSE.getId(), event.position);
+            case TRAP_INSUFFICIENT_MANA ->
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA008.getId(), null);
             case TRAP_FIRED -> // From the trap's own bank, the Magic Door's trap's too (0x4A80E0, 0x4A55F0)
                 add(sounds, kwdFile.getTrapById(event.subjectId).getSoundCategory(), ThingSounds.TRAP_TRIGGER, event.position);
             case IMPS_CREATED ->
