@@ -3806,7 +3806,14 @@ public final class CreatureController extends EntityController implements ICreat
         // Ok, first we destroy the entity we are eating so that nobody else gets it
         Health health = entityData.getComponent(target.getEntityId(), Health.class);
         if (health != null) {
+            boolean possessed = entityData.getComponent(entityId, Possessed.class) != null;
+            ObjectComponent food = possessed ? entityData.getComponent(target.getEntityId(), ObjectComponent.class) : null;
             target.remove();
+
+            // Possession hides the model and bypasses the usual eating animation sound.
+            if (food != null && food.objectId == ObjectsController.OBJECT_CHICKEN_ID && !isIncapacitated()) {
+                gameEventService.emitToPlayer(GameEventType.POSSESSED_ATE_CHICKEN, entityId, getOwnerId());
+            }
 
             if (EAT_INTERRUPTIBLE_STATES.contains(stateMachine.getCurrentState())) {
                 stateMachine.changeState(CreatureState.EATING);
