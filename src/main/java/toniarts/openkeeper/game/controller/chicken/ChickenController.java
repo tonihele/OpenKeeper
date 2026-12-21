@@ -102,6 +102,13 @@ public final class ChickenController extends EntityController implements IChicke
         final Stored roomStorage = entityData.getComponent(entityId, Stored.class);
         if (position != null && mobile != null && owner != null) {
             Point start = WorldUtils.vectorToPoint(position.position);
+
+            // A free-range chicken on ground that does any damage dies before it steps, the healing Hero Lair
+            // too (DKII.EXE 0x4A275D)
+            if (roomStorage == null && mapController.getTerrain(mapController.getMapData().getTile(start)).getDamage() != 0) {
+                setDamage(getHealth());
+                return;
+            }
             Point destination = roomStorage != null ? getHatcheryStep(start, roomStorage) : getFreeRangeStep(start, owner.ownerId);
             if (destination != null) {
                 createNavigation(start, destination, null);

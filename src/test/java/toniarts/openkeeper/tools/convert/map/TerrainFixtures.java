@@ -46,6 +46,11 @@ public final class TerrainFixtures {
         return terrain;
     }
 
+    public static Terrain withDamage(Terrain terrain, int damage) {
+        terrain.setDamage(damage);
+        return terrain;
+    }
+
     public static Tile tile(short terrainId, short playerId) {
         Tile tile = new Tile();
         tile.setTerrainId(terrainId);

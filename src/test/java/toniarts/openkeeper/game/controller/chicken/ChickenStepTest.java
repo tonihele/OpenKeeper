@@ -25,7 +25,9 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -37,6 +39,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -48,7 +51,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * A chicken moves one tile at a time: a Hatchery chicken to a tile beside it
  * in its Hatchery (DKII.EXE 0x4A1F30), a free-range chicken to a tile beside it
  * on its keeper's land, without a door or trap and only into a room as the
- * last choice (0x4A26D0)
+ * last choice (0x4A26D0). A free-range chicken on ground that does damage dies
+ * instead (0x4A275D)
  */
 class ChickenStepTest {
 
@@ -59,6 +63,7 @@ class ChickenStepTest {
     private final FakeMapData mapData = new FakeMapData(9, 9);
     private final Map<Point, IRoomController> rooms = new HashMap<>();
     private final Map<Point, List<EntityId>> things = new HashMap<>();
+    private int terrainDamage = 0;
     private final ChickenController chicken = chicken();
 
     @Test
@@ -103,6 +108,24 @@ class ChickenStepTest {
     }
 
     @Test
+    void aFreeRangeChickenOnGroundThatDoesAnyDamageDiesInsteadOfStepping() {
+        placeChicken(4, 4);
+        own(4, 5);
+        entityData.setComponent(chickenId, new Health(1000, 1000));
+
+        // Lava, and the Hero Lair whose damage is negative (-67, read unsigned)
+        for (int damage : new int[]{100, 65469}) {
+            terrainDamage = damage;
+            entityData.removeComponent(chickenId, Damage.class);
+
+            chicken.navigateToRandomPoint();
+
+            assertEquals(1000, entityData.getComponent(chickenId, Damage.class).damage);
+            assertNull(entityData.getComponent(chickenId, Navigation.class));
+        }
+    }
+
+    @Test
     void aHatcheryChickenStepsOnlyWithinItsHatchery() {
         placeChicken(4, 4);
         EntityId hatchery = entityData.createEntity();
@@ -134,6 +157,7 @@ class ChickenStepTest {
         IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
             case "getMapData" -> mapData;
             case "isSolid" -> false;
+            case "getTerrain" -> TerrainFixtures.withDamage(TerrainFixtures.terrain((short) 1, TerrainFixtures.flags(), 0, 1, 1, (short) 1), terrainDamage);
             case "getRoomControllerByCoordinates" -> rooms.get((Point) args[0]);
             default -> throw new UnsupportedOperationException(method);
         });
