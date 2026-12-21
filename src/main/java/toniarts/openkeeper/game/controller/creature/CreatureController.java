@@ -1209,6 +1209,10 @@ public final class CreatureController extends EntityController implements ICreat
 
                 Point destination = WorldUtils.vectorToPoint(loc);
                 createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition);
+            } else if (there && assignedTask.isFaceTarget() && isStopped()) {
+
+                // Already in place, say dropped there, it still turns to face its target before it starts (DK II 0x4654F0)
+                entityData.setComponent(entityId, new Navigation(getCreatureCoordinates(), assignedTask.getFaceLocation(), List.of()));
             }
         }
     }
