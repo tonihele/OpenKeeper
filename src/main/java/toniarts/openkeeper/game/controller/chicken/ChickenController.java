@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -102,6 +103,11 @@ public final class ChickenController extends EntityController implements IChicke
         final Stored roomStorage = entityData.getComponent(entityId, Stored.class);
         if (position != null && mobile != null && owner != null) {
             Point start = WorldUtils.vectorToPoint(position.position);
+
+            // A chicken that a creature has picked to eat stays where it is (DKII.EXE 0x49CEA0)
+            if (entityData.getComponent(entityId, StayThere.class) != null) {
+                return;
+            }
 
             // A free-range chicken on ground that does any damage dies before it steps, the healing Hero Lair
             // too (DKII.EXE 0x4A275D)
@@ -317,6 +323,16 @@ public final class ChickenController extends EntityController implements IChicke
 
     @Override
     public boolean isStateTimeExceeded() {
+
+        // A chicken picked to eat pecks until its time runs out, then it may go again (DKII.EXE 0x4A24A0)
+        StayThere stayThere = entityData.getComponent(entityId, StayThere.class);
+        if (stayThere != null && stateMachine.getCurrentState() == ChickenState.PECKING) {
+            if (gameTimer.getGameTime() < stayThere.endTime) {
+                return false;
+            }
+            entityData.removeComponent(entityId, StayThere.class);
+            return true;
+        }
         double timeSpent = gameTimer.getGameTime() - entityData.getComponent(entityId, ChickenAi.class).stateStartTime;
 
         switch (stateMachine.getCurrentState()) {

@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -44,6 +45,7 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -52,7 +54,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * in its Hatchery (DKII.EXE 0x4A1F30), a free-range chicken to a tile beside it
  * on its keeper's land, without a door or trap and only into a room as the
  * last choice (0x4A26D0). A free-range chicken on ground that does damage dies
- * instead (0x4A275D)
+ * instead (0x4A275D). A chicken picked to eat stays there and pecks until its
+ * time runs out (0x49CEA0, 0x4A24A0)
  */
 class ChickenStepTest {
 
@@ -64,6 +67,7 @@ class ChickenStepTest {
     private final Map<Point, IRoomController> rooms = new HashMap<>();
     private final Map<Point, List<EntityId>> things = new HashMap<>();
     private int terrainDamage = 0;
+    private double gameTime = 0;
     private final ChickenController chicken = chicken();
 
     @Test
@@ -126,6 +130,28 @@ class ChickenStepTest {
     }
 
     @Test
+    void aChickenPickedToEatStaysThereUntilItsTimeRunsOut() {
+        placeChicken(4, 4);
+        own(4, 5);
+        entityData.setComponents(chickenId, new Health(1000, 1000), new StayThere(10));
+        terrainDamage = 100;
+
+        // No step and no damage, even on lava
+        chicken.navigateToRandomPoint();
+
+        assertNull(entityData.getComponent(chickenId, Navigation.class));
+        assertNull(entityData.getComponent(chickenId, Damage.class));
+
+        // It pecks until the time runs out, then it is free to go
+        chicken.getStateMachine().changeState(ChickenState.PECKING);
+        gameTime = 9.9;
+        assertFalse(chicken.isStateTimeExceeded());
+        gameTime = 10;
+        assertTrue(chicken.isStateTimeExceeded());
+        assertNull(entityData.getComponent(chickenId, StayThere.class));
+    }
+
+    @Test
     void aHatcheryChickenStepsOnlyWithinItsHatchery() {
         placeChicken(4, 4);
         EntityId hatchery = entityData.createEntity();
@@ -167,7 +193,7 @@ class ChickenStepTest {
         });
         INavigationService navigation = proxy(INavigationService.class, (method, args) -> "findPath".equals(method) ? new DefaultGraphPath<>() : null);
 
-        return new ChickenController(chickenId, entityData, null, null, navigation, null, null, mapController, lookup);
+        return new ChickenController(chickenId, entityData, null, null, navigation, () -> gameTime, null, mapController, lookup);
     }
 
     private interface Answer {

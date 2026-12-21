@@ -39,6 +39,8 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PayDayFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -144,8 +146,10 @@ class EatTaskReachTest {
                 ? tile(WorldUtils.vectorToPoint(entityData.getComponent((EntityId) args[0], Position.class).position)) : null);
         Keeper keeper = new Keeper(false, PLAYER_ID);
         IPlayerController player = stub(IPlayerController.class, (name, args) -> "getKeeper".equals(name) ? keeper : null);
+        IKwdFile level = stub(IKwdFile.class, (name, args) -> "getGameLevel".equals(name) ? PayDayFixtures.gameLevel(4) : null);
         return new TaskManager(entityData, stub(IGameWorldController.class, (name, args) -> null), mapController, null, null,
-                navigationService, List.of(player), stub(ILevelInfo.class, (name, args) -> null), entityPositionLookup, Map.of());
+                navigationService, List.of(player), stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? level : null),
+                entityPositionLookup, Map.of(), () -> 0);
     }
 
     private static IMapTileInformation tile(Point location) {
