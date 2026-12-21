@@ -27,6 +27,11 @@ import java.lang.System.Logger.Level;
 import java.util.ArrayDeque;
 import java.util.Iterator;
 import java.util.Queue;
+import java.util.function.BooleanSupplier;
+import java.util.function.IntConsumer;
+import java.util.function.IntPredicate;
+import java.util.function.Predicate;
+import java.util.function.ToIntBiFunction;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.sound.GlobalCategory;
@@ -66,6 +71,11 @@ public final class SoundState extends AbstractPauseAwareState {
         }
     }
 
+    private enum SpeechScope {
+        DEFAULT,
+        CAMPAIGN_TRANSITION
+    }
+
     private static final Logger logger = System.getLogger(SoundState.class.getName());
 
     /**
@@ -76,6 +86,7 @@ public final class SoundState extends AbstractPauseAwareState {
     private Main app;
     private AppStateManager stateManager;
     private int speechHandle = SoundEngine.NO_HANDLE;
+    private SpeechScope activeSpeechScope = SpeechScope.DEFAULT;
     private int backgroundHandle = SoundEngine.NO_HANDLE;
     private IKwdFile kwdFile;
     private volatile float musicVolumeFactor = 1f;
@@ -86,6 +97,11 @@ public final class SoundState extends AbstractPauseAwareState {
      */
     private final BackgroundState backgroundState = new BackgroundState("MUSIC");
     private final Queue<Speech> speechQueue = new ArrayDeque<>();
+    private final BooleanSupplier speechEnabled;
+    private final Predicate<String> speechCategoryAvailable;
+    private final ToIntBiFunction<String, Integer> speechPlayer;
+    private final IntPredicate speechPlaying;
+    private final IntConsumer speechStopper;
 
     /**
      * Music event per level sound track, as in DK II (track 0 plays track 1).
@@ -104,6 +120,23 @@ public final class SoundState extends AbstractPauseAwareState {
     private SequencedSoundStream musicStream;
 
     public SoundState(boolean enabled) {
+        this(enabled,
+                () -> Main.getUserSettings().getBoolean(Settings.Setting.VOICE_ENABLED),
+                category -> SoundCategory.load(category, false) != null,
+                SoundManager::playSound,
+                SoundManager::isPlaying,
+                SoundManager::stopSound);
+    }
+
+    SoundState(boolean enabled, BooleanSupplier speechEnabled,
+            Predicate<String> speechCategoryAvailable,
+            ToIntBiFunction<String, Integer> speechPlayer,
+            IntPredicate speechPlaying, IntConsumer speechStopper) {
+        this.speechEnabled = speechEnabled;
+        this.speechCategoryAvailable = speechCategoryAvailable;
+        this.speechPlayer = speechPlayer;
+        this.speechPlaying = speechPlaying;
+        this.speechStopper = speechStopper;
         this.setEnabled(enabled);
     }
 
@@ -127,10 +160,7 @@ public final class SoundState extends AbstractPauseAwareState {
         if (isInitialized()) {
             app.enqueue(() -> {
                 SoundManager.setPaused(!enabled);
-                if (speechHandle != SoundEngine.NO_HANDLE) {
-                    SoundManager.stopSound(speechHandle);
-                    speechHandle = SoundEngine.NO_HANDLE;
-                }
+                stopActiveSpeech();
                 if (backgroundHandle != SoundEngine.NO_HANDLE) {
                     SoundManager.stopSound(backgroundHandle);
                     backgroundHandle = SoundEngine.NO_HANDLE;
@@ -260,12 +290,41 @@ public final class SoundState extends AbstractPauseAwareState {
         attachSpeech(SoundCategory.SPEECH_MENTOR, speechId, listener);
     }
 
+    /**
+     * Queues campaign transition narration in the supplied order.
+     * Zero IDs indicate absent recordings.
+     */
+    public void attachCampaignTransitionSpeech(int... speechIds) {
+        for (int speechId : speechIds) {
+            if (speechId != 0) {
+                attachSpeech(SoundCategory.SPEECH_MENTOR, speechId, null,
+                        SpeechScope.CAMPAIGN_TRANSITION);
+            }
+        }
+    }
+
+    /**
+     * Removes pending campaign transition narration and fades its active
+     * recording without affecting other speech or background sounds.
+     */
+    public void clearCampaignTransitionSpeech() {
+        speechQueue.removeIf(speech -> speech.scope() == SpeechScope.CAMPAIGN_TRANSITION);
+        if (activeSpeechScope == SpeechScope.CAMPAIGN_TRANSITION) {
+            stopActiveSpeech();
+        }
+    }
+
     private void attachSpeech(String soundCategory, int speechId, ISpeechListener listener) {
-        if (!Main.getUserSettings().getBoolean(Settings.Setting.VOICE_ENABLED)) {
+        attachSpeech(soundCategory, speechId, listener, SpeechScope.DEFAULT);
+    }
+
+    private void attachSpeech(String soundCategory, int speechId,
+            ISpeechListener listener, SpeechScope scope) {
+        if (!speechEnabled.getAsBoolean()) {
             return;
         }
 
-        if (SoundCategory.load(soundCategory, false) == null) {
+        if (!speechCategoryAvailable.test(soundCategory)) {
             logger.log(Level.WARNING, "Sound category {0} not found", soundCategory);
             return;
         }
@@ -276,11 +335,12 @@ public final class SoundState extends AbstractPauseAwareState {
             return;
         }
 
-        speechQueue.add(new Speech(soundCategory, speechId, listener));
+        speechQueue.add(new Speech(soundCategory, speechId, listener, scope));
     }
 
     private void playSpeech(Speech speech) {
-        speechHandle = SoundManager.playSound(speech.soundCategory(), speech.speechId());
+        activeSpeechScope = speech.scope();
+        speechHandle = speechPlayer.applyAsInt(speech.soundCategory(), speech.speechId());
         if (speechHandle == SoundEngine.NO_HANDLE) {
             logger.log(Level.WARNING, "Failed to attach speech from category {0} with id {1}",
                     new Object[]{speech.soundCategory(), speech.speechId()});
@@ -301,12 +361,24 @@ public final class SoundState extends AbstractPauseAwareState {
     }
 
     public void stopSpeech() {
-        app.enqueue(() -> {
-            if (speechHandle != SoundEngine.NO_HANDLE) {
-                SoundManager.stopSound(speechHandle);
+        app.enqueue(this::stopActiveSpeech);
+    }
+
+    private void stopActiveSpeech() {
+        if (speechHandle != SoundEngine.NO_HANDLE) {
+            speechStopper.accept(speechHandle);
+            speechHandle = SoundEngine.NO_HANDLE;
+        }
+        activeSpeechScope = SpeechScope.DEFAULT;
+    }
+
+    void updateSpeech() {
+        if (!speechQueue.isEmpty()) {
+            if (speechHandle == SoundEngine.NO_HANDLE || !speechPlaying.test(speechHandle)) {
                 speechHandle = SoundEngine.NO_HANDLE;
+                playSpeech(speechQueue.poll());
             }
-        });
+        }
     }
 
     private void playBackground() {
@@ -323,12 +395,7 @@ public final class SoundState extends AbstractPauseAwareState {
             return;
         }
 
-        if (!speechQueue.isEmpty()) {
-            if (speechHandle == SoundEngine.NO_HANDLE || !SoundManager.isPlaying(speechHandle)) {
-                speechHandle = SoundEngine.NO_HANDLE;
-                playSpeech(speechQueue.poll());
-            }
-        }
+        updateSpeech();
 
         musicLevel.update();
         if (levelMusic) {
@@ -401,7 +468,8 @@ public final class SoundState extends AbstractPauseAwareState {
     /**
          * Simple wrapper for a speech to play
          */
-    private record Speech(String soundCategory, int speechId, ISpeechListener listener) {
+    private record Speech(String soundCategory, int speechId,
+            ISpeechListener listener, SpeechScope scope) {
 
     }
 

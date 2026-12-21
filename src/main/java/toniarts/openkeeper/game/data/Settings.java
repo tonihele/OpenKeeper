@@ -33,6 +33,7 @@ import java.nio.file.Paths;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Predicate;
 
 import static toniarts.openkeeper.Main.TITLE;
 import static toniarts.openkeeper.Main.getApplicationIcons;
@@ -517,20 +518,40 @@ public final class Settings {
      * @return true if the level is completed
      */
     public boolean isCampaignLevelCompleted(int levelNumber) {
-        switch (levelNumber) {
-            case 6:
-                return isCampaignVariationCompleted(6, "a")
-                        || isCampaignVariationCompleted(6, "b");
-            case 11:
-                return isCampaignVariationCompleted(11, "a")
-                        || isCampaignVariationCompleted(11, "b")
-                        || isCampaignVariationCompleted(11, "c");
-            case 15:
-                return isCampaignVariationCompleted(15, "a")
-                        || isCampaignVariationCompleted(15, "b");
-            default:
-                return isCampaignVariationCompleted(levelNumber, null);
+        return getCompletedCampaignLevel(levelNumber) != null;
+    }
+
+    /**
+     * Returns the completed campaign map, including its actual variation.
+     *
+     * @param levelNumber the campaign level number (1-20)
+     * @return the completed campaign level, or null if not completed
+     */
+    public CampaignLevel getCompletedCampaignLevel(int levelNumber) {
+        return getCompletedCampaignLevel(levelNumber,
+                level -> LevelStatus.COMPLETED.equals(getLevelStatus(level)));
+    }
+
+    static CampaignLevel getCompletedCampaignLevel(int levelNumber,
+            Predicate<CampaignLevel> isCompleted) {
+        if (levelNumber < 1 || levelNumber > 20) {
+            return null;
         }
+
+        String[] variations = switch (levelNumber) {
+            case 6, 15 -> new String[]{"a", "b"};
+            case 11 -> new String[]{"a", "b", "c"};
+            default -> new String[]{null};
+        };
+
+        for (String variation : variations) {
+            CampaignLevel level = new CampaignLevel(Level, levelNumber, variation);
+            if (isCompleted.test(level)) {
+                return level;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -544,11 +565,6 @@ public final class Settings {
         return level.getType() == CampaignLevel.LevelType.Level && !level.getVariation().isEmpty()
                 && isCampaignLevelCompleted(level.getLevel())
                 && !LevelStatus.COMPLETED.equals(getLevelStatus(level));
-    }
-
-    private boolean isCampaignVariationCompleted(int levelNumber, String variation) {
-        CampaignLevel level = new CampaignLevel(CampaignLevel.LevelType.Level, levelNumber, variation);
-        return LevelStatus.COMPLETED.equals(getLevelStatus(level));
     }
 
     /**
