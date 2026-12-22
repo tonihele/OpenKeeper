@@ -14,6 +14,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import toniarts.openkeeper.game.component.*;
 import toniarts.openkeeper.game.controller.*;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import static org.junit.jupiter.api.Assertions.*;
@@ -109,7 +110,7 @@ class StartAsDyingTest {
             IMapController map = proxy(IMapController.class, (method, args) -> { roomQueries++; return null; });
             factory = new CreaturesController(kwd, data,
                     Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60)),
-                    () -> now, null, map, null);
+                    () -> now, proxy(IGameController.class, (method, args) -> null), map, null);
         }
         EntityId spawn(Kind kind, int health, boolean dying, int level) {
             return factory.spawnCreature(thing(kind, health, dying, level), new Vector2f(2, 3));
