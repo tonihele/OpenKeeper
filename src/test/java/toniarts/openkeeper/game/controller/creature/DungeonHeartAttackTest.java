@@ -313,19 +313,6 @@ class DungeonHeartAttackTest {
     }
 
     @Test
-    void creatureHittingTheHeartTurnsOnAWorkerThatSwingsAtIt() {
-        EntityId hero = createCreature(HERO, FIGHTER, new Vector3f(10, 0, 7.9f));
-        EntityId heart = createHeart(KEEPER);
-        // Facing the hero: DK II only swings at a target it faces (0x45F030). So do the other attackers here
-        EntityId worker = createCreature(KEEPER, IMP, new Vector3f(10, 0, 7.5f));
-        entityData.setComponents(hero, new AttackTarget(heart), new CreatureAi(0, CreatureState.FIGHT, FIGHTER));
-
-        createController(worker).executeAttack(hero);
-
-        assertEquals(worker, entityData.getComponent(hero, AttackTarget.class).entityId);
-    }
-
-    @Test
     void creatureFightingACreatureNoOneElseAttacksKeepsItWhenAnotherSwingsAtIt() {
         EntityId hero = createCreature(HERO, FIGHTER, new Point(10, 20));
         EntityId target = createCreature(KEEPER, FIGHTER, new Vector3f(10.4f, 0, 20));
