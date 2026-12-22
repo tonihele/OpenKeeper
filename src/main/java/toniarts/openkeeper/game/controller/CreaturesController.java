@@ -508,6 +508,13 @@ public final class CreaturesController implements ICreaturesController {
             }
             case DROP -> {
                 creatureState = getCreatureStateByMapLocation(WorldUtils.vectorToPoint(x, y), ownerId, entity);
+                if (creatureState == CreatureState.IDLE) {
+
+                    // Outside a cell or a torture device it starts like a creature dropped from the hand: it
+                    // is already on the ground, so it lands on its first tick, stunned (DKII.EXE 0x46EAB0)
+                    creatureState = null;
+                    entityData.setComponent(entity, new CreatureFall(CreatureFall.FallType.DROPPED));
+                }
             }
             case CONJURE -> {
                 creatureState = null;
