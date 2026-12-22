@@ -1492,6 +1492,13 @@ public final class CreatureController extends EntityController implements ICreat
                 : creaturesController.createController(target);
     }
 
+    @Override
+    public boolean isChasing() {
+        AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
+        return attackTarget != null && entityData.getComponent(attackTarget.entityId, CreatureComponent.class) != null
+                && !isWithinAttackDistance(attackTarget.entityId);
+    }
+
     private boolean isTargetToKeep(EntityId target) {
 
         // One that has left the map, picked up or gone, is no target any more
@@ -2049,10 +2056,11 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // The original turns a creature by its turn speed every turn and starts an attack only once it faces the target
-        // (0x45F030, 0x4B2AE0). The turn speed is in 2048ths of a full circle per second
+        // (0x45F030, 0x4B2AE0). The turning rate is in 2048ths of a full circle per second
         float turn = (float) Math.IEEEremainder(-position.rotation - SteeringUtils.calculateVectorToAngle(
                 new Vector2(targetPosition.x - position.position.x, targetPosition.z - position.position.z)), FastMath.TWO_PI);
-        float maxTurn = creature.getTurnSpeed() * 2 * FastMath.TWO_PI / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+        float maxTurn = SteeringUtils.angularSpeed(creature.getTurningRate(), levelInfo.getLevelData().getGameLevel().getTicksPerSec())
+                / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
         if (turn != 0) {
             entityData.setComponent(entityId, new Position(position.rotation + FastMath.clamp(turn, -maxTurn, maxTurn),
                     position.position.clone()));
@@ -2109,26 +2117,29 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * A fighting creature we start a swing or a cast at turns on us, unless
-     * its own target is a creature no one else attacks. A heart is not a
-     * creature, so one hitting a heart turns on us (0x45F030 calls 0x45AA20)
+     * The creature we start an attack on turns on us, when it is in a fight
+     * and its own target isn't a creature, or is one that others attack too
+     * (DK II 0x45AA20, called by 0x45F030 as the attack starts). So one that
+     * hits a Dungeon Heart turns on a worker that swings at it. One that backs
+     * off or won't fight stays as it is
      *
-     * @param target the creature we swing or cast at
+     * @param victim the target of the attack we start
      */
-    private void turnOnUs(EntityId target) {
-        CreatureAi ai = entityData.getComponent(target, CreatureAi.class);
-        if (ai == null || !(ai.getCreatureState() == CreatureState.FIGHT || ai.getCreatureState() == CreatureState.MELEE_ATTACK
-                || ai.getCreatureState() == CreatureState.CAST_SPELL)) {
+    private void turnOnUs(EntityId victim) {
+        CreatureAi victimAi = entityData.getComponent(victim, CreatureAi.class);
+        if (entityData.getComponent(victim, CreatureComponent.class) == null || victimAi == null
+                || !FIGHT_STATES.contains(victimAi.getCreatureState()) || victimAi.getCreatureState() == CreatureState.BACK_OFF
+                || entityData.getComponent(victim, Peaceful.class) != null) {
             return;
         }
-        AttackTarget targetsTarget = entityData.getComponent(target, AttackTarget.class);
-        if (targetsTarget != null && (entityId.equals(targetsTarget.entityId)
-                || !DungeonHeartTarget.isDungeonHeart(entityData, targetsTarget.entityId)
-                && entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", targetsTarget.entityId), AttackTarget.class).size() < 2)) {
+        AttackTarget victimTarget = entityData.getComponent(victim, AttackTarget.class);
+        if (victimTarget != null && entityData.getComponent(victimTarget.entityId, CreatureComponent.class) != null
+                && (victimTarget.entityId.equals(entityId) || entityData.findEntities(
+                        new FieldFilter<>(AttackTarget.class, "entityId", victimTarget.entityId), AttackTarget.class).size() <= 1)) {
             return;
         }
-        entityData.setComponent(target, new AttackTarget(entityId, gameTimer.getGameTime(),
-                WorldUtils.vectorToPoint(getPosition(entityData, target)), Double.NaN));
+        entityData.setComponent(victim, new AttackTarget(entityId, gameTimer.getGameTime(),
+                getCreatureCoordinates(entityData, victim), Double.NaN));
     }
 
     @Override
@@ -2562,11 +2573,8 @@ public final class CreatureController extends EntityController implements ICreat
                 return;
             }
 
-            // Just now simply go where the target currently is
-            Point ourPosition = getCreatureCoordinates();
-            if (destination != null && !destination.equals(ourPosition)) {
-                createNavigation(ourPosition, destination, null);
-            }
+            // The original's chase walks to the spot the target stands on, also on our own tile (0x471D10)
+            createNavigation(getCreatureCoordinates(), destination, null, new Vector2f(targetPosition.x, targetPosition.z));
         }
     }
 
@@ -2583,8 +2591,11 @@ public final class CreatureController extends EntityController implements ICreat
 
             // Walled off, pick something else to do
             setAttackTarget(null);
-        } else if (!attackTile.equals(getCreatureCoordinates())) {
-            createNavigation(getCreatureCoordinates(), attackTile, heartTile);
+        } else {
+
+            // The original walks at the pillar itself until it is in reach (0x471D10, 0x470E30)
+            createNavigation(getCreatureCoordinates(), attackTile, heartTile,
+                    DungeonHeartTarget.getNearestPillar(WorldUtils.pointToVector2f(attackTile), heartTile));
         }
     }
 
@@ -2810,6 +2821,9 @@ public final class CreatureController extends EntityController implements ICreat
         if (!stateMachine.isInState(CreatureState.FLEE)) {
             stateMachine.changeState(CreatureState.FLEE);
         }
+
+        // A withdraw is run, not walked (DK II 0x4611D0 ends with movement mode 1, the run speed: 0x4887D0)
+        setMovementSpeed(true);
     }
 
     /**
@@ -2842,7 +2856,9 @@ public final class CreatureController extends EntityController implements ICreat
             if (room.getRoomInstance().getOwnerId() == getOwnerId() && !room.getRoomInstance().isDestroyed()
                     && !BRIDGE_ROOM_IDS.contains(room.getRoomInstance().getRoom().getRoomId())) {
                 rooms.add(room);
-                if (room.isDungeonHeart()) {
+
+                // Not the ruin of an enemy's heart that we have claimed
+                if (room.isDungeonHeart() && !room.isDestroyed()) {
                     heart = room;
                 }
             }
@@ -2850,8 +2866,8 @@ public final class CreatureController extends EntityController implements ICreat
         ThreadLocalRandom random = ThreadLocalRandom.current();
         if (heart != null) {
             Point reference = heart.getRoomInstance().getReferenceTile();
-            Point corner = new Point(reference.x + (random.nextBoolean() ? -2 : 2), reference.y + (random.nextBoolean() ? -2 : 2));
-            if (navigationService.findPath(ourLocation, corner, this) != null) {
+            Point corner = getReachableWithdrawalTile(new Point(reference.x + (random.nextBoolean() ? -2 : 2), reference.y + (random.nextBoolean() ? -2 : 2)), heart);
+            if (corner != null) {
                 return corner;
             }
         }
@@ -2859,8 +2875,8 @@ public final class CreatureController extends EntityController implements ICreat
             return null;
         }
         for (int i = 0; i < WITHDRAW_ROOM_TRIES; i++) {
-            Point reference = rooms.get(random.nextInt(rooms.size())).getRoomInstance().getReferenceTile();
-            if (navigationService.findPath(ourLocation, reference, this) != null) {
+            Point reference = getReachableWithdrawalTile(rooms.get(random.nextInt(rooms.size())).getRoomInstance().getReferenceTile(), heart);
+            if (reference != null) {
                 return reference;
             }
         }
@@ -2875,6 +2891,36 @@ public final class CreatureController extends EntityController implements ICreat
                         .or(() -> finder.findAround(ourLocation, 1, 2))
                 : finder.findAround(ourLocation, 1, 5);
         return destination.orElse(null);
+    }
+
+    /**
+     * The tile a withdraw to a room's tile ends on. DK II's creatures stand on
+     * the corners of the middle of their Dungeon Heart, and its withdraw sends
+     * them there. Ours can't walk on the heart's middle, so a withdraw to one
+     * of those corners ends on the heart's corner tile next to it
+     *
+     * @param tile the tile DK II withdraws to
+     * @param heart our Dungeon Heart, null if we have none
+     * @return the tile to withdraw to, null if we can't walk there
+     */
+    private Point getReachableWithdrawalTile(Point tile, IRoomController heart) {
+        Point ourLocation = getCreatureCoordinates();
+        if (navigationService.findPath(ourLocation, tile, this) != null) {
+            return tile;
+        }
+        if (heart == null) {
+            return null;
+        }
+
+        // The heart's reference tile is a tile down and right of its centre
+        Point reference = heart.getRoomInstance().getReferenceTile();
+        int dx = tile.x - reference.x + 1;
+        int dy = tile.y - reference.y + 1;
+        if (Math.abs(dx) != 1 || Math.abs(dy) != 1) {
+            return null;
+        }
+        Point corner = new Point(tile.x + dx, tile.y + dy);
+        return navigationService.findPath(ourLocation, corner, this) != null ? corner : null;
     }
 
     /**

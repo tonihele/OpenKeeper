@@ -158,6 +158,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public IEntityController getAttackTarget();
 
+    /**
+     * Tells if the creature we are after is out of our reach
+     *
+     * @return true if we have a creature as our target and can't hit it from
+     * where we are
+     */
+    public boolean isChasing();
+
     public boolean isWithinAttackDistance(EntityId attackTarget);
 
     /**
