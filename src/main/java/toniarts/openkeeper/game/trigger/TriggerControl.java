@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
@@ -287,11 +288,8 @@ public class TriggerControl extends Control {
                 return false;
 
             case LEVEL_CREATURES:
-                // STUB: creatures of any owner in the world, compared with the value. There is no
-                // way to ask the creature controller for a world wide count (only per player), and
-                // no shipped level uses this condition.
-                logStub(trigger, "no world wide creature count");
-                return false;
+                return compare(trigger, creaturesController.getCreatureCount(trigger.getUserData("creatureId", short.class)),
+                        trigger.getUserData("value", int.class));
 
             case PARTY_MEMBERS_INCAPACITATED:
 
@@ -389,6 +387,11 @@ public class TriggerControl extends Control {
                 createCreature(trigger);
                 return true;
 
+            case CREATE_DOOR:
+            case CREATE_TRAP:
+                createDoorOrTrap(trigger);
+                return true;
+
             case INFORMATION:
                 return true; // No-op in the original game as well
 
@@ -471,7 +474,10 @@ public class TriggerControl extends Control {
                 return true;
 
             case SET_SYSTEM_MESSAGES:
-                levelInfo.setSystemMessagesEnabled(trigger.getUserData("available", short.class) == 1);
+                // One switch for the whole level, the scripted speeches and texts are not affected
+                boolean systemMessages = trigger.getUserData("available", short.class) == 1;
+                levelInfo.setSystemMessagesEnabled(systemMessages);
+                playerService.setSystemMessagesEnabled(systemMessages);
                 return true;
 
             case SET_TIMER_SPEECH:
@@ -538,6 +544,25 @@ public class TriggerControl extends Control {
             logStub(trigger, "creature flags " + flags + " are not applied");
         }
         creaturesController.spawnCreature(creatureId, playerId, level, WorldUtils.pointToVector2f(p), ICreaturesController.SpawnType.PLACE);
+    }
+
+    /**
+     * Creates a built door or trap for a player, the tile is 0-based. A player
+     * that isn't in the level is skipped without an error (DKII.EXE 0x518AD0,
+     * cases 0x27 and 0x28)
+     */
+    private void createDoorOrTrap(TriggerActionData trigger) {
+        short playerId = trigger.getUserData("playerId", short.class);
+        if (levelInfo.getPlayer(playerId) == null) {
+            return;
+        }
+        short typeId = trigger.getUserData("typeId", short.class);
+        Point tile = new Point(trigger.getUserData("posX", int.class), trigger.getUserData("posY", int.class));
+        if (trigger.getType() == TriggerAction.ActionType.CREATE_DOOR) {
+            gameController.getGameWorldController().getDoorsController().addDoor(typeId, tile, playerId);
+        } else {
+            gameController.getGameWorldController().getTrapsController().addTrap(typeId, tile, playerId);
+        }
     }
 
     private void setAlliance(TriggerActionData trigger) {
