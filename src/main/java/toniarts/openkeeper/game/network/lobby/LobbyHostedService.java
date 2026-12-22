@@ -164,15 +164,8 @@ public final class LobbyHostedService extends AbstractHostedConnectionService im
     public void setMap(String mapName, int maxPlayers) {
 
         // In multiplayer, we only allow to change to maps that are equal or bigger than the current amount of connected human players
-        int humanPlayers = 0;
-        for (ClientInfo clientInfo : players.keySet()) {
-            if (!clientInfo.getKeeper().isAi()) {
-                humanPlayers++;
-            }
-        }
-
         // Change map only so that we don't kick anyone out
-        if (humanPlayers <= maxPlayers) {
+        if (LobbyUtils.fitsHumanPlayers(players.keySet(), maxPlayers)) {
             this.mapName = mapName;
             this.maxPlayers = maxPlayers;
             synchronized (playerLock) {

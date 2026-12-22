@@ -124,7 +124,8 @@ public final class LobbyState extends AbstractAppState {
     }
 
     public void setRandomMap() {
-        mapSelector.random();
+        List<ClientInfo> players = lobbyClientService.getPlayers();
+        mapSelector.random(map -> LobbyUtils.fitsHumanPlayers(players, map.getGameLevel().getPlayerCount()));
         lobbyService.setMap(mapSelector.getMap());
     }
 
