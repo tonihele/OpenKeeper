@@ -82,9 +82,8 @@ public final class LightningShotProcessor implements IShotProcessor {
         }
 
         // A creature's attack deals its damage itself, see CreatureController#releaseCastShot
-        if (request.shooter() == null || entityData.getComponent(request.shooter(), CreatureComponent.class) == null) {
-            strike(request, target, targetPosition);
-        }
+        strike(request, target, targetPosition,
+                request.shooter() == null || entityData.getComponent(request.shooter(), CreatureComponent.class) == null);
 
         if (request.shooter() != null) {
             ShotEntityFactory.create(entityData, request.shot(), request.position(), target, gameTimer.getGameTime());
@@ -95,7 +94,7 @@ public final class LightningShotProcessor implements IShotProcessor {
         }
     }
 
-    private void strike(ShotRequest request, EntityId target, Position targetPosition) {
+    private void strike(ShotRequest request, EntityId target, Position targetPosition, boolean dealsDamage) {
 
         // As in DKII.EXE (found by scottyhutch in #597): the shot data is the damage as it is, doubled on water.
         // A few creatures (King Reginald, Stone Knight, Jack) are neither hurt nor knocked down. Possessed and
@@ -103,11 +102,13 @@ public final class LightningShotProcessor implements IShotProcessor {
         CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
         Creature creature = creatureComponent != null ? kwdFile.getCreature(creatureComponent.creatureId) : null;
         if (creature == null || !creature.getFlags3().contains(Creature.CreatureFlag3.IS_IMMUNE_TO_LIGHTNING)) {
-            int damage = request.shotData1();
-            if (isOnWater(targetPosition)) {
-                damage *= 2;
+            if (dealsDamage) {
+                int damage = request.shotData1();
+                if (isOnWater(targetPosition)) {
+                    damage *= 2;
+                }
+                EntityController.setDamage(entityData, target, damage);
             }
-            EntityController.setDamage(entityData, target, damage);
 
             if (creature != null) {
 

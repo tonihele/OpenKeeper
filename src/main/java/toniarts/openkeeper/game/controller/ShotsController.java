@@ -335,7 +335,8 @@ public final class ShotsController implements IShotsController {
     public void createShot(short shotTypeId, int shotData1, int shotData2, short playerId, Vector3f position, EntityId target, EntityId shooter) {
 
         // Creature attacks still apply their damage themselves, see CreatureController#executeAttack. Processing
-        // their shots here too would hit twice. Their lightning is processed only to show the bolt.
+        // their shots here too would hit twice. Their lightning is processed to show the bolt, start the target's
+        // lightning timer and knock it down, without the damage.
         // What a creature casts on its own side is no attack and is processed here, and so is a shot that only
         // hands its values on to its death shot
         Shot shot = kwdFile.getShotById(shotTypeId);

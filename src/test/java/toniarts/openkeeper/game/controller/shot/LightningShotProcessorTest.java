@@ -231,8 +231,27 @@ class LightningShotProcessorTest {
         processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, ON_WATER, creature, fairy));
 
         assertNull(entityData.getComponent(creature, Damage.class));
-        assertFalse(knockedDown.contains(creature));
         assertEquals(1, countShotEntities());
+    }
+
+    @Test
+    void creaturesBoltKnocksDownAndStartsTheLightningTimer() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId prisoner = createCreature(TROLL_ID, ON_FLOOR, new CreatureImprisoned());
+        EntityId stoneKnight = createCreature(STONE_KNIGHT_ID, ON_FLOOR);
+        EntityId mistress = createCreature(TROLL_ID, ON_WATER);
+
+        for (EntityId target : new EntityId[]{creature, prisoner, stoneKnight}) {
+            processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, ON_WATER, target, mistress));
+        }
+
+        // The arcs over the struck creature need the timer, also on the one that stays on its feet
+        assertTrue(knockedDown.contains(creature));
+        assertEquals(GAME_TIME + 20.0 / TICKS_PER_SECOND, entityData.getComponent(creature, LightningStruck.class).endTime, 1e-9);
+        assertFalse(knockedDown.contains(prisoner));
+        assertEquals(GAME_TIME, entityData.getComponent(prisoner, LightningStruck.class).startTime);
+        assertFalse(knockedDown.contains(stoneKnight));
+        assertNull(entityData.getComponent(stoneKnight, LightningStruck.class));
     }
 
     @Test
