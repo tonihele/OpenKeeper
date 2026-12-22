@@ -1991,7 +1991,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (isAtMeleeDistance(attackTarget)) {
             return isInRange(getMeleeReach(attackTarget), attackTarget);
         }
-        float distanceNeeded = Math.max(getPreferredAttackDistance(), getPossibleAttackDistance());
+        float distanceNeeded = Math.max(getMeleeReach(attackTarget), Math.max(getPreferredAttackDistance(), getPossibleAttackDistance()));
 
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
         return isInRange(distanceNeeded, attackTarget);
@@ -2020,8 +2020,7 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private float getMeleeReach(EntityId attackTarget) {
         CreatureComponent target = entityData.getComponent(attackTarget, CreatureComponent.class);
-        Creature targetCreature = target != null ? levelInfo.getLevelData().getCreature(target.creatureId) : null;
-        return getMeleeRange() + (targetCreature != null ? targetCreature.getAttributes().getWidth() / 2 : 0);
+        return getMeleeRange() + (target != null ? levelInfo.getLevelData().getCreature(target.creatureId).getAttributes().getWidth() / 2 : 0);
     }
 
     /**

@@ -572,6 +572,25 @@ class CreatureCombatTest {
         assertTrue(createController(us).isWithinAttackDistance(target));
     }
 
+    /**
+     * Half the target's width counts for every melee reach to a creature, not
+     * only for an enemy closer than a tile (0x45A550)
+     */
+    @Test
+    void meleeReachesToTheSideOfAWideTarget() {
+        ShotFixtures.setSize(creatures.get(FIGHTER), 1, 1);
+        entityData.setComponent(us, new CreatureMeleeAttack(0, 100, 1, 0.8f));
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5.2f), 0);
+
+        // 0.8 + 0.5 tiles
+        assertTrue(createController(us).isWithinAttackDistance(target));
+        createController(us).executeAttack(target);
+        assertNotNull(entityData.getComponent(target, Damage.class));
+
+        entityData.setComponent(target, new Position(0, new Vector3f(5, 0, 5.4f)));
+        assertFalse(createController(us).isWithinAttackDistance(target));
+    }
+
     private CreatureSpell castAt(short creatureSpellId, float rechargeTime, Double lastCast) {
         CreatureSpell spell = new CreatureSpell(creatureSpellId, us, rechargeTime, 5);
         return lastCast != null ? new CreatureSpell(spell, lastCast) : spell;
