@@ -841,9 +841,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Quick save, like DK II's: saves over the quick save without asking
+     * Quick save, like DK II's: saves over the quick save without asking. The
+     * mentor's speech waits its turn and doesn't wait for the save (0x405FAB)
      */
     public void quickSave() {
+        SoundState soundState = state.stateManager.getState(SoundState.class);
+        if (getSinglePlayerServer() != null && soundState != null) {
+            soundState.attachMentorSpeech(MentorType.NONGA006, null);
+        }
         writeSaveGame(SaveGameFolder.QUICK_SAVE_NAME, false);
     }
 
@@ -898,7 +903,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * @param name the name of the save
      * @param fromSaveMenu saved from the save menu, which DK II (0x42A920)
      * announces by cutting off the line of speech being spoken, the mentor's
-     * "Game saved" and a sound. Its quick save (0x50FBA0) has neither
+     * "Game saved" and a sound. Its quick save has a speech of its own
      */
     private void writeSaveGame(String name, boolean fromSaveMenu) {
         GameServerState gameServerState = getSinglePlayerServer();
