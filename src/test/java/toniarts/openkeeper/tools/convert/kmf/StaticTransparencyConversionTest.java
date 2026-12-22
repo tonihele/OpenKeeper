@@ -94,13 +94,18 @@ class StaticTransparencyConversionTest {
         var convert = KmfModelLoader.class.getDeclaredMethod("handleMesh", Mesh.class, Map.class);
         convert.setAccessible(true);
         var model = (Node) convert.invoke(new KmfModelLoader(), source, Map.of());
+
+        // The Fairy's wings have both, and lost their textures when the two lists had different types
+        var textures = List.of("Textures/Wing1.png", "Textures/Wing2.png");
+        var wings = new Geometry("Wings", new com.jme3.scene.Mesh());
+        wings.setUserData(KmfModelLoader.MATERIAL_ALTERNATIVE_TEXTURES, textures);
+        model.attachChild(wings);
         var binary = new ByteArrayOutputStream();
         BinaryExporter.getInstance().save(model, binary);
         var reloaded = (Node) new BinaryImporter().load(new ByteArrayInputStream(binary.toByteArray()));
 
-        assertEquals(Map.of(4000, List.of(new com.jme3.math.Vector3f(1, -3, 2),
-                        new com.jme3.math.Vector3f(2, -4, 3))),
-                reloaded.getUserData(KmfModelLoader.MESH_CONTROL_POINTS));
+        assertEquals(List.of("4000 1.0 -3.0 2.0", "4000 2.0 -4.0 3.0"), reloaded.getUserData(KmfModelLoader.MESH_CONTROL_POINTS));
+        assertEquals(textures, reloaded.getChild("Wings").getUserData(KmfModelLoader.MATERIAL_ALTERNATIVE_TEXTURES));
         assertEquals(new com.jme3.math.Vector3f(4, -6, 5), reloaded.getLocalTranslation());
     }
 }

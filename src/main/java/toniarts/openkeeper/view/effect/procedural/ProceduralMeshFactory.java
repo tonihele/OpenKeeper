@@ -33,8 +33,8 @@ import com.jme3.scene.control.Control;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.function.Supplier;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
@@ -153,14 +153,14 @@ public final class ProceduralMeshFactory {
     }
 
     private static boolean addArcControl(Node arcs, Node model, int minId, int maxId, int passes, AssetManager assetManager) {
-        Map<Integer, List<Vector3f>> points = model.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
+        List<String> points = model.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
         if (points == null) {
             return false;
         }
-        List<ArcContact> contacts = points.entrySet().stream()
-                .filter(entry -> entry.getKey() >= minId && entry.getKey() < maxId)
-                .sorted(Map.Entry.comparingByKey())
-                .flatMap(entry -> entry.getValue().stream().map(point -> new ArcContact(entry.getKey(), point)))
+        List<ArcContact> contacts = points.stream()
+                .map(ProceduralMeshFactory::parseContact)
+                .filter(contact -> contact.id() >= minId && contact.id() < maxId)
+                .sorted(Comparator.comparingInt(ArcContact::id))
                 .toList();
         List<ArcSpan> spans = findArcSpans(contacts);
         if (spans.isEmpty()) {
@@ -168,6 +168,12 @@ public final class ProceduralMeshFactory {
         }
         arcs.addControl(new ArcFlickerControl(() -> spans, passes, createArcMaterial(assetManager)));
         return true;
+    }
+
+    private static ArcContact parseContact(String point) {
+        String[] parts = point.split(" ");
+        return new ArcContact(Integer.parseInt(parts[0]),
+                new Vector3f(Float.parseFloat(parts[1]), Float.parseFloat(parts[2]), Float.parseFloat(parts[3])));
     }
 
     private static List<ArcSpan> findArcSpans(List<ArcContact> contacts) {
