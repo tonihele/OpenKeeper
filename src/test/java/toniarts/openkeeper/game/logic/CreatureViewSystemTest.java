@@ -20,20 +20,26 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -123,6 +129,32 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void sulkerIsAngryOnceWhenItSulksOutLoudAndOtherwiseStands() {
+        Creature creature = CasinoVariableFixtures.creatureWithAnimations((short) 4, Creature.AnimationType.ANGRY,
+                Creature.AnimationType.STAND_STILL);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
+        EntityId sulker = entityData.createEntity();
+        entityData.setComponents(sulker, new CreatureViewState((short) 4, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()),
+                new CreatureAi(0, CreatureState.WORK, (short) 4),
+                new TaskComponent(1, null, null, TaskType.SULK, 0, true));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, kwdFile);
+
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(sulker, CreatureViewState.class).state);
+
+        // The creature sulks out loud, the angry animation plays once, a second here
+        entityData.setComponent(sulker, new CreatureViewState((short) 4, 0.25, Creature.AnimationType.ANGRY));
+        for (int tick = 0; tick < 3; tick++) {
+            system.processTick(0.25f);
+            assertEquals(Creature.AnimationType.ANGRY, entityData.getComponent(sulker, CreatureViewState.class).state);
+        }
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(sulker, CreatureViewState.class).state);
+    }
+
+    @Test
     void bileDemonUsesItsOwnWorkshopAnimation() {
         Creature bileDemon = CreatureFixtures.creatureWithAnimation(Creature.AnimationType.MANUFACTURING,
                 ArtResource.ArtResourceType.ANIMATING_MESH);
@@ -146,5 +178,23 @@ class CreatureViewSystemTest {
                 ArtResource.ArtResourceType.ANIMATING_MESH);
 
         assertEquals(Creature.AnimationType.MELEE_ATTACK, CreatureViewSystem.getManufactureAnimation(creature));
+    }
+
+    @Test
+    void hornedReaperPicksUpThePortalGem() {
+        EntityId reaper = entityData.createEntity();
+        entityData.setComponents(reaper, new CreatureViewState((short) 27, 0, Creature.AnimationType.IDLE_1),
+                new Position(0, new Vector3f(5, 0, 5)),
+                new Navigation(new Point(5, 5), null, null));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.WALK, entityData.getComponent(reaper, CreatureViewState.class).state);
+
+        // He reaches the gem and takes it, his pick-up animation is in his praying slot
+        entityData.removeComponent(reaper, Navigation.class);
+        entityData.setComponent(reaper, new PortalGem());
+        system.processTick(0.25f);
+
+        assertEquals(Creature.AnimationType.PRAYING, entityData.getComponent(reaper, CreatureViewState.class).state);
     }
 }

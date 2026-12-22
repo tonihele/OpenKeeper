@@ -17,7 +17,6 @@
 package toniarts.openkeeper.game.navigation.steering;
 
 import com.badlogic.gdx.ai.steer.behaviors.FollowPath;
-import com.badlogic.gdx.ai.steer.behaviors.ReachOrientation;
 import com.badlogic.gdx.ai.steer.utils.paths.LinePath;
 import com.badlogic.gdx.math.Vector2;
 import toniarts.openkeeper.utils.Point;
@@ -74,14 +73,9 @@ public final class EntitySteeringFactory {
 
             if (faceTarget != null) {
 
-                // Add reach orientation
-                ReachOrientation orient = new ReachOrientation(steerable,
-                        new TargetLocation(WorldUtils.pointToVector2(faceTarget),
-                                WorldUtils.pointToVector2(p)));
-                orient.setDecelerationRadius(0.2f);
-                orient.setTimeToTarget(0.001f);
-                orient.setAlignTolerance(0.1f);
-                prioritySteering.add(orient);
+                // Work spots can be off-center, even on the tile being faced.
+                prioritySteering.setFinalOrientation(new TargetLocation(WorldUtils.pointToVector2(faceTarget),
+                        path.isEmpty() ? WorldUtils.pointToVector2(p) : path.getLast()));
             }
 
             return prioritySteering;

@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Placeable;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.Slapped;
@@ -81,6 +82,7 @@ public final class ObjectsController implements IObjectsController {
     //public final static short OBJECT_GOLD_BAG_ID = 2;
     public final static short OBJECT_GOLD_PILE_ID = 3;
     public final static short OBJECT_SPELL_BOOK_ID = 4;
+    public final static short OBJECT_HERO_BED_ID = 6;
     public final static short OBJECT_CHICKEN_ID = 9;
     public final static short OBJECT_CALL_TO_ARMS_ID = 10;
     public final static short OBJECT_EGG_ID = 47;
@@ -182,6 +184,25 @@ public final class ObjectsController implements IObjectsController {
     }
 
     @Override
+    public EntityId dropPortalGem(EntityId carrier) {
+        Position position = entityData.getComponent(carrier, Position.class);
+        if (position == null) {
+            return null;
+        }
+        entityData.removeComponent(carrier, PortalGem.class);
+        GameObject gem = kwdFile.getLevelGem();
+        if (gem == null) {
+            return null;
+        }
+
+        // On the floor in the middle of the carrier's tile, owned by the carrier's keeper: in DK II the gem is made
+        // with the owner of the creature it is attached to (DKII.EXE 0x49AC80) and dropping it keeps that owner (0x48B3A0)
+        Owner owner = entityData.getComponent(carrier, Owner.class);
+        return loadObject(gem.getObjectId(), owner != null ? owner.ownerId : 0,
+                WorldUtils.pointToVector2f(WorldUtils.vectorToPoint(position.position)), 0);
+    }
+
+    @Override
     public EntityId loadObject(short objectId, short ownerId, Vector2f pos, float rotation) {
         return loadObject(objectId, ownerId, new Vector3f(pos.x, WorldUtils.FLOOR_HEIGHT, pos.y), rotation);
     }
@@ -224,6 +245,9 @@ public final class ObjectsController implements IObjectsController {
         }
         if (obj.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_FOOD)) {
             entityData.setComponent(entity, new Food());
+        }
+        if (obj.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_LEVEL_GEM)) {
+            entityData.setComponent(entity, new PortalGem());
         }
         if (obj.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_CRATE) && researchableType != null) {
             entityData.setComponent(entity, new Crate(researchableType, researchTypeId));
@@ -375,7 +399,8 @@ public final class ObjectsController implements IObjectsController {
     }
 
     private IChickenController createChickenControllerInternal(EntityId id) {
-        return new ChickenController(id, entityData, kwdFile.getObject(OBJECT_EGG_ID), kwdFile.getObject(OBJECT_CHICKEN_ID), gameController.getNavigationService(), gameTimer, this, gameController.getGameWorldController().getMapController());
+        return new ChickenController(id, entityData, kwdFile.getObject(OBJECT_EGG_ID), kwdFile.getObject(OBJECT_CHICKEN_ID), gameController.getNavigationService(), gameTimer, this, gameController.getGameWorldController().getMapController(),
+                gameController.getEntityLookupService());
     }
 
     private static AbstractRoomController.ObjectType getObjectType(GameObject obj) {

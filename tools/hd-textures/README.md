@@ -14,12 +14,12 @@ the converted ones, so it uses the HD textures with no other change.
 The asset conversion can make them too, as an optional step after the
 textures. It is off by default. Switch it on with "Make HD textures" in the
 first run's folder window, or in Options, Graphics (it then runs at the next
-start). It needs a GPU with Vulkan and takes about 6 minutes.
+start). It needs a GPU with Vulkan and can take up to 30
+minutes, depending on the GPU.
 
-- It downloads Real-ESRGAN the same way as `setup`, then upscales the 3D
-  textures (`upscale --3d`). The interface is left out, because a game that
-  doesn't draw HD interface images at their original's size draws them 4x too
-  big.
+- It downloads Real-ESRGAN the same way as `setup`, then upscales every texture
+  (`upscale`), the interface too: the game draws HD interface images at their
+  original's size.
 - It runs again when the converted textures change.
 - Switching it off deletes the HD textures it made, like `clean`.
 - If it can't make them (no Vulkan GPU, no network, a failed download) it
@@ -73,12 +73,17 @@ Other options: `--model`, `--tile`, `--gpu`, `--source` and `--dest`.
 ## The interface
 
 The interface (`GUI/`, and the briefing, movie and other images it shows from
-elsewhere) is laid out by the size of its images in pixels. OpenKeeper draws
-an image that is an exact integer multiple of its converted original's size at
-the original's size, smoothly filtered, so the HD interface keeps its layout
-and gets the detail where it is drawn bigger than the original. An older
-OpenKeeper that doesn't do this draws the HD interface 4x too big; `clean`
-puts that right.
+elsewhere) is laid out by the size of its images in pixels. OpenKeeper's
+screens give their images the original's size, so the HD interface keeps its
+layout and gets the detail where it is drawn bigger than the original.
+
+An `imageMode` that cuts an image in pixels (the HUD bars, the minimap frame,
+the hint and message boxes, the scroll bars) is in the original's pixels, and
+Nifty draws each piece at that size on screen. For the images listed in
+`.hd-textures.properties`, OpenKeeper takes those pieces from the HD copy at
+4x the coordinates, so they keep their layout too. An older OpenKeeper that
+doesn't set the sizes draws the HD interface 4x too big; `clean` puts that
+right.
 
 ## Left out
 

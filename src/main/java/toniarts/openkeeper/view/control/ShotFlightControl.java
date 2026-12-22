@@ -22,24 +22,52 @@ import com.jme3.renderer.ViewPort;
 import com.jme3.scene.control.AbstractControl;
 
 /**
- * Flies a shot on between the game turns. The server moves the shot only once
- * a turn, each new position from it puts the shot back on its track.
+ * Flies a shot on between the game turns. The server moves the shot once a
+ * turn and the view puts the shot on each new position. The shot goes back to
+ * where it was drawn and flies on to the new position at its speed, then waits
+ * there for the next one. So it is drawn up to a move behind the server, never
+ * ahead of it: DKII.EXE draws a shot where its turn left it, and a shot that
+ * hits a thing dies in that same turn (0x4ABD60, 0x4B7830). A shot drawn ahead
+ * flew on through the creature it had hit.
  */
 public final class ShotFlightControl extends AbstractControl {
 
-    private final Vector3f velocity;
-    private final Vector3f move = new Vector3f();
+    private final float speed;
+    private final Vector3f drawn = new Vector3f();
+    private final Vector3f destination = new Vector3f();
+    private boolean placed;
 
     /**
      * @param velocity the shot's velocity, in tiles per second
      */
     public ShotFlightControl(Vector3f velocity) {
-        this.velocity = velocity;
+        this.speed = velocity.length();
     }
 
     @Override
     protected void controlUpdate(float tpf) {
-        spatial.move(velocity.mult(tpf, move));
+        Vector3f position = spatial.getLocalTranslation();
+        if (!placed) {
+            drawn.set(position);
+            destination.set(position);
+            placed = true;
+            return;
+        }
+        if (!position.equals(drawn)) {
+
+            // The view put the shot on its new position from the server
+            destination.set(position);
+        }
+
+        // A shot standing still, like an instant one, goes straight to its new position
+        float distance = drawn.distance(destination);
+        float step = speed * tpf;
+        if (speed == 0 || step >= distance) {
+            drawn.set(destination);
+        } else {
+            drawn.interpolateLocal(destination, step / distance);
+        }
+        spatial.setLocalTranslation(drawn);
     }
 
     @Override

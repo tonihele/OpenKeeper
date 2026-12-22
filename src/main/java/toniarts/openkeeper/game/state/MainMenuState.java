@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.data.Settings.Setting;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
 import toniarts.openkeeper.game.sound.FrontEndSounds;
+import toniarts.openkeeper.game.sound.FrontEndGemHolderSoundState;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -94,6 +95,10 @@ import static toniarts.openkeeper.Main.getDkIIFolder;
 public final class MainMenuState extends AbstractAppState {
 
     private static final Logger logger = System.getLogger(MainMenuState.class.getName());
+
+    /** Shown for a map that has no thumbnail, at its original's size of 128 pixels */
+    static final String NO_THUMBNAIL = "Textures/Unique_NoTextureName.png";
+    static final int NO_THUMBNAIL_SIZE = 128;
 
     protected Main app;
     protected Node rootNode;
@@ -184,7 +189,7 @@ public final class MainMenuState extends AbstractAppState {
         // Attach the 3D Front end
         mainMenuEntityData = new DefaultEntityData();
         menuNode = new Node("Main menu");
-        gameController = new GameController(frontEndKwd, Collections.emptyList(), mainMenuEntityData, frontEndKwd.getVariables(), new MainMenuPlayerService());
+        gameController = new GameController(frontEndKwd, Collections.emptyList(), false, mainMenuEntityData, frontEndKwd.getVariables(), new MainMenuPlayerService());
         gameController.createNewGame();
 
         // Create the actual map
@@ -820,7 +825,7 @@ public final class MainMenuState extends AbstractAppState {
                 AssetsConverter.generateMapThumbnail(map.load(), AssetsConverter.getAssetsFolder() + AssetsConverter.MAP_THUMBNAILS_FOLDER + File.separator);
             } catch (Exception e) {
                 logger.log(Level.WARNING, "Failed to generate map file out of {0}!", map);
-                asset = "Textures/Unique_NoTextureName.png";
+                asset = NO_THUMBNAIL;
             }
         }
         return asset;
@@ -842,10 +847,31 @@ public final class MainMenuState extends AbstractAppState {
      */
     private final class MainMenuEntityViewState extends PlayerEntityViewState {
 
+        private final FrontEndGemHolderSoundState gemHolderSounds;
+
         public MainMenuEntityViewState(IKwdFile kwdFile, AssetManager assetManager, EntityData entityData, short playerId, TextParser textParser, Node rootNode) {
             super(kwdFile, assetManager, entityData, playerId, textParser, rootNode);
 
+            gemHolderSounds = new FrontEndGemHolderSoundState(kwdFile, entityData);
             setId("MainMenu: " + playerId);
+        }
+
+        @Override
+        public void update(float tpf) {
+            super.update(tpf);
+            gemHolderSounds.update(tpf);
+        }
+
+        @Override
+        public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            gemHolderSounds.setEnabled(enabled);
+        }
+
+        @Override
+        public void cleanup() {
+            gemHolderSounds.cleanup();
+            super.cleanup();
         }
 
         /**
@@ -897,7 +923,17 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
+        public void goldGiven(short giverId, short receiverId, int amount) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
         public void zoomViewToPoint(Vector3f point, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void manaGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
@@ -909,6 +945,11 @@ public final class MainMenuState extends AbstractAppState {
         @Override
         public void setGamePaused(boolean paused) {
             throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void setSystemMessagesEnabled(boolean enabled) {
+            // The menu level has no system messages
         }
 
         @Override
@@ -927,7 +968,7 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
-        public void sendEffect(int effectId, Vector3f position, float yaw) {
+        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
             // The main menu has no running map effect generators.
         }
 

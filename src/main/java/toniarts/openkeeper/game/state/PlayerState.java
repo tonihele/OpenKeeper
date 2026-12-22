@@ -49,12 +49,14 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
+import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerInteractionState;
@@ -92,6 +94,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final CampaignLevel campaignLevel;
 
     private EntitySet heartEntities;
+    private CameraTargetCycler cameraTargetCycler;
     private boolean paused = false;
     private boolean levelWon = false;
 
@@ -139,6 +142,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     @Override
     public void cleanup() {
         unregisterPauseKey();
+        releaseCameraTargetCycler();
         heartEntities.release();
         heartEntities = null;
 
@@ -181,6 +185,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
 
         if (enabled) {
+
+            if (cameraTargetCycler == null) {
+                cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
+            }
 
             // Get the game state
             final GameClientState gameState = stateManager.getState(GameClientState.class);
@@ -263,6 +271,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             registerPauseKey();
         } else {
             unregisterPauseKey();
+            releaseCameraTargetCycler();
 
             // Detach states
             for (AbstractAppState state : appStates) {
@@ -278,7 +287,17 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     @Override
     public void update(float tpf) {
         heartEntities.applyChanges();
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.update();
+        }
         screen.update(tpf);
+    }
+
+    private void releaseCameraTargetCycler() {
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.close();
+            cameraTargetCycler = null;
+        }
     }
 
     /**
@@ -299,6 +318,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     private void onPauseKey(String name, boolean isPressed, float tpf) {
+        // Like DK II (0x405010) Esc first skips a scripted camera move, only then it opens the menu
+        if (isPressed && cameraState != null && cameraState.skipScriptedCamera()) {
+            return;
+        }
+
         // Only from the regular game view, not e.g. while possessing or in the end screens
         if (isPressed && screen != null
                 && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
@@ -428,7 +452,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void flashButton(TriggerAction.MakeType buttonType, short targetId, TriggerAction.ButtonType targetButtonType, boolean enabled, int time) {
-        // TODO make flash button
+        screen.flashButton(buttonType, targetId, targetButtonType, enabled, time);
     }
 
     protected List<ResearchableEntity> getAvailableRoomsToBuild() {
@@ -486,6 +510,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
                 state.setEnabled(!paused);
             }
         }
+        // Disabling gameplay interaction resets its cursor. The menu owns it after that.
+        if (paused) {
+            app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
+                    ? CursorFactory.getCursor(CursorFactory.CursorType.POINTER, app.getAssetManager()) : null);
+        }
     }
 
     public void quitToMainMenu() {
@@ -507,6 +536,33 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     public void quitToOS() {
         app.stop();
+    }
+
+    public void cycleDoor(short doorId) {
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextDoor(doorId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
+    }
+
+    public void cycleTrap(short trapId) {
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextTrap(trapId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
+    }
+
+    public void cycleRoom(short roomId) {
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextRoom(roomId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
     }
 
     public void zoomToDungeon() {
@@ -618,6 +674,12 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             }
         }
 
+        // Started straight into a level for testing, no need for the outro and debriefing
+        if (win && Main.isLevelArgumentGiven()) {
+            quitToOS();
+            return;
+        }
+
         // Disable us to get rid of all interaction
         setEnabled(false);
         stateManager.attach(new EndGameState(this));
@@ -625,7 +687,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     String getTooltipText(String text) {
         int dungeonHealth = getDungeonHeartHealth();
-        int paydayCost = 0;
+        int paydayCost = screen.getPayDayCost();
 
         return text.replaceAll("%19%", String.valueOf(dungeonHealth))
                 .replaceAll("%20", String.valueOf(paydayCost));
