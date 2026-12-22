@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PortalGem;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -33,6 +35,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -49,6 +52,8 @@ class SummonedReaperSystemTest {
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
     private final List<EntityId> removedCreatures = new ArrayList<>();
     private final List<EntityId> thinkingReapers = new ArrayList<>();
+    private final List<EntityId> fetchedGems = new ArrayList<>();
+    private boolean gemReached;
     private boolean somethingToDo = true;
     private double now = 0;
 
@@ -203,6 +208,165 @@ class SummonedReaperSystemTest {
         assertTrue(thinkingReapers.isEmpty());
     }
 
+    @Test
+    void reaperFetchingThePortalGemOnlyGoesForTheGem() {
+        keeper.setMana(0);
+        EntityId reaper = addReaper(0, MANA_DRAIN);
+        EntityId gem = entityData.createEntity();
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        summonedReaper.gem = gem;
+        entityData.setComponent(reaper, summonedReaper);
+        entityData.setComponent(reaper, new Slapped(0));
+        SummonedReaperSystem system = system();
+
+        tickAt(system, 50);
+        tickAt(system, 51);
+
+        // No upkeep, no slap and no other plans can stop him now
+        assertFalse(isLeaving(reaper));
+        assertNull(entityData.getComponent(reaper, Mana.class));
+        assertTrue(thinkingReapers.isEmpty());
+        assertEquals(List.of(gem, gem), fetchedGems);
+    }
+
+    @Test
+    void reaperHoldsThePortalGemThirteenSecondsBeforeHeIsComplete() {
+        EntityId reaper = addReaper(0, MANA_DRAIN);
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        summonedReaper.gem = entityData.createEntity();
+        entityData.setComponent(reaper, summonedReaper);
+        SummonedReaperSystem system = system();
+        tickAt(system, 10);
+        gemReached = true;
+        tickAt(system, 20);
+        assertEquals(20, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+
+        tickAt(system, 32.75);
+        assertFalse(entityData.getComponent(reaper, SummonedReaper.class).complete);
+        tickAt(system, 33);
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+        assertEquals(20, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+    }
+
+    @Test
+    void reaperWhoDoesNotKnowTheWayToTheGemJustStandsThere() {
+        EntityId reaper = addReaperAfterTheGem();
+        SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now,
+                (SummonedReaperSystem.ReaperDecisions) (reaperId, ownerId) -> true);
+
+        tickAt(system, 10);
+        tickAt(system, 20);
+
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        assertNull(entityData.getComponent(reaper, PortalGem.class));
+        assertEquals(SummonedReaper.NOT_YET, summonedReaper.gemTime);
+        assertFalse(summonedReaper.complete);
+    }
+
+    @Test
+    void reaperOnTheGemTileTakesTheGemAndThenHoldsItThirteenSeconds() {
+        EntityId reaper = addReaperAfterTheGem();
+        EntityId gem = entityData.getComponent(reaper, SummonedReaper.class).gem;
+        entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(5, 5)));
+        entityData.setComponent(reaper, new Position(0, WorldUtils.pointToVector3f(5, 5)));
+        SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now,
+                null, entityPositionLookup(), null);
+
+        tickAt(system, 10);
+
+        assertNotNull(entityData.getComponent(reaper, PortalGem.class));
+        assertNull(entityData.getComponent(gem, Position.class));
+        assertEquals(10, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+        assertFalse(entityData.getComponent(reaper, SummonedReaper.class).complete);
+
+        tickAt(system, 23);
+
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+    }
+
+    @Test
+    void reaperWhoNeverReachesTheGemIsGivenUpOnSomeDay() {
+        EntityId reaper = addReaperAfterTheGem();
+        SummonedReaperSystem system = system();
+
+        for (int time = 0; time <= 3600; time++) {
+            tickAt(system, time);
+        }
+
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+    }
+
+    @Test
+    void reaperWhoDoesNotGetToTheGemIsGivenUpOnAtTheLimitAfterHeWasSent() {
+        EntityId reaper = addReaperAfterTheGem();
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        summonedReaper.sentTime = 100;
+        entityData.setComponent(reaper, summonedReaper);
+        SummonedReaperSystem system = system();
+
+        tickAt(system, 100 + SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS - 0.25);
+        assertFalse(entityData.getComponent(reaper, SummonedReaper.class).complete);
+
+        tickAt(system, 100 + SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS);
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+        assertEquals(SummonedReaper.NOT_YET, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+    }
+
+    @Test
+    void reaperWithoutAiOnTheWayIsGivenUpOnToo() {
+        EntityId reaper = addReaperAfterTheGem();
+        entityData.removeComponent(reaper, CreatureAi.class);
+        SummonedReaperSystem system = system();
+
+        tickAt(system, SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS);
+
+        assertTrue(fetchedGems.isEmpty());
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+    }
+
+    @Test
+    void gemPickedUpAfterTheReaperWasGivenUpOnDoesNotHoldTheLevelAgain() {
+        EntityId reaper = addReaperAfterTheGem();
+        SummonedReaperSystem system = system();
+        tickAt(system, SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS);
+
+        gemReached = true;
+        tickAt(system, SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS + 1);
+
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        assertEquals(SummonedReaperSystem.GEM_FETCH_LIMIT_SECONDS + 1, summonedReaper.gemTime);
+        assertTrue(summonedReaper.complete);
+    }
+
+    private EntityId addReaperAfterTheGem() {
+        EntityId reaper = addReaper(0, MANA_DRAIN);
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        summonedReaper.gem = entityData.createEntity();
+        entityData.setComponent(reaper, summonedReaper);
+        entityData.setComponent(reaper, new Position(0, WorldUtils.pointToVector3f(1, 1)));
+        return reaper;
+    }
+
+    private static IEntityPositionLookup entityPositionLookup() {
+        return (IEntityPositionLookup) Proxy.newProxyInstance(IEntityPositionLookup.class.getClassLoader(),
+                new Class<?>[]{IEntityPositionLookup.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("getEntitiesInLocation")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    return List.of();
+                });
+    }
+
+    private IPlayerController playerController() {
+        return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
+                new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("getKeeper")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    return keeper;
+                });
+    }
+
     private boolean isLeaving(EntityId reaper) {
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
         assertNotNull(summonedReaper);
@@ -231,7 +395,21 @@ class SummonedReaperSystemTest {
                     return keeper;
                 });
         return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now,
-                (reaper, ownerId) -> thinkingReapers.add(reaper) && somethingToDo);
+                new SummonedReaperSystem.ReaperDecisions() {
+            @Override
+            public boolean think(EntityId reaper, short ownerId) {
+                return thinkingReapers.add(reaper) && somethingToDo;
+            }
+
+            @Override
+            public void fetchPortalGem(EntityId reaper, EntityId gem) {
+                fetchedGems.add(gem);
+                if (gemReached) {
+                    entityData.setComponent(reaper, new PortalGem());
+                    entityData.removeComponent(reaper, CreatureAi.class);
+                }
+            }
+        });
     }
 
     private ICreaturesController creaturesController() {
