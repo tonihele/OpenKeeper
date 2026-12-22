@@ -135,6 +135,8 @@ class HeroToolboxLevelTest {
                 imp;
             case "getThings" ->
                 args[0] == Thing.GoodCreature.class ? heroes : Collections.emptyList();
+            case "getGameLevel" ->
+                new GameLevel();
             default ->
                 null;
         });

@@ -211,6 +211,28 @@ class CreatureControllerTest {
     }
 
     @Test
+    void workerAlreadyInPlaceTurnsToItsTargetBeforeItStarts() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, workerComponent());
+            f.faceTarget = new Point(3, 5);
+            f.startWork(TaskType.DIG_TILE);
+
+            // Dropped where it can dig, it turns on the spot first (DK II 0x4654F0)
+            Navigation turn = f.data.getComponent(f.entity, Navigation.class);
+            assertEquals(new Point(3, 5), turn.faceTarget);
+            assertTrue(turn.navigationPath.isEmpty());
+            f.tick();
+            assertEquals(0, f.executions);
+
+            // The steering ends the turn once it faces the tile, then it digs
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.tick();
+            assertEquals(1, f.executions);
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    @Test
     void workerPicksUpTheLooseGoldAtItsFeet() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.entity, workerComponent());
@@ -1461,7 +1483,9 @@ class CreatureControllerTest {
         int lairSearches;
         int oldJobUnassignments;
         int targetQueries;
+        int executions;
         Vector2f workPosition;
+        Point faceTarget;
         double time;
 
         Fixture(int timeSleep) {
@@ -1504,7 +1528,7 @@ class CreatureControllerTest {
                     objectiveAttempts.add(time);
                     yield false;
                 }
-                case "isTaskAvailable", "assignGoldToTreasuryTask" -> false;
+                case "isTaskAvailable", "assignGoldToTreasuryTask", "assignDugFloorOnTheWay" -> false;
                 case "assignClosestRoomTask" -> {
                     lairSearches++;
                     yield false;
@@ -1545,6 +1569,8 @@ class CreatureControllerTest {
                     CreatureSleepFixtures.variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 100));
             settings.put(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550));
+            settings.put(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                    CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150));
             settings.put(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND, 0));
             settings.put(MiscType.WORKER_FULL_GOLD_MARGIN, CreatureSleepFixtures.variable(MiscType.WORKER_FULL_GOLD_MARGIN, 340));
@@ -1619,7 +1645,7 @@ class CreatureControllerTest {
                     settings, creaturesController[0], lookup, map, levelInfo, objects, null, eventService);
             controller = controllers.get();
             sleepSystem = new CreatureSleepSystem(data, kwd, () -> time);
-            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings);
+            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings, null);
             healthSystem = new HealthSystem(data, lookup, settings, null, null, List.of(), map, () -> time, eventService);
         }
 
@@ -1634,7 +1660,13 @@ class CreatureControllerTest {
                     yield new Vector2f(3, 4);
                 }
                 case "getWorkPosition" -> workPosition;
-                case "getTaskTarget", "getTaskLocation", "executeTask" -> null;
+                case "isFaceTarget" -> faceTarget != null;
+                case "getFaceLocation" -> faceTarget;
+                case "executeTask" -> {
+                    executions++;
+                    yield null;
+                }
+                case "getTaskTarget", "getTaskLocation" -> null;
                 case "unassign" -> { oldJobUnassignments++; yield null; }
                 default -> throw new UnsupportedOperationException(method);
             });
