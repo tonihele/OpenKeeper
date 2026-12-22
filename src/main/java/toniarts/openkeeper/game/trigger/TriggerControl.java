@@ -291,6 +291,10 @@ public class TriggerControl extends Control {
                 return compare(trigger, creaturesController.getCreatureCount(trigger.getUserData("creatureId", short.class)),
                         trigger.getUserData("value", int.class));
 
+            case PARTY_MEMBERS_CAPTURED:
+                return compare(trigger, countCapturedMembers(trigger.getUserData("partyId", short.class)),
+                        trigger.getUserData("value", int.class));
+
             case PARTY_MEMBERS_INCAPACITATED:
 
                 // The party is named in the condition (the byte the editor does not name), the same
@@ -308,6 +312,17 @@ public class TriggerControl extends Control {
                 reportUnhandled("condition", trigger);
                 return false;
         }
+    }
+
+    // DK II (0x518690) subtracts all matching heroes from one roster. Overlapping
+    // spawns can make this negative, and detached heroes count against party zero.
+    private int countCapturedMembers(short partyId) {
+        IPartyController party = creaturesController.getParty(partyId);
+        int captured = party == null ? 0 : party.getMembers().size();
+        for (IPartyController instance : creaturesController.getPartyInstances()) {
+            captured -= instance.countHeroMembers(partyId);
+        }
+        return captured;
     }
 
     /**

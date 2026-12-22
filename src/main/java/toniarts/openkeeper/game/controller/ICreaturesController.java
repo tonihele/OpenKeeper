@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
+import java.util.Collection;
 import java.util.List;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
@@ -104,6 +105,9 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @return the level defined creature partied
      */
     List<IPartyController> getParties();
+
+    /** All spawned parties, including earlier instances of the same map party. */
+    Collection<IPartyController> getPartyInstances();
 
     /**
      * Creates an creature controller interface on top of a real entity

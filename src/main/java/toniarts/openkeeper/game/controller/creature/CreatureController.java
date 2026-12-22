@@ -4525,6 +4525,12 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     private void changeOwner(EntityId entity, short playerId) {
+        if (playerId != Player.GOOD_PLAYER_ID && getOwnerId() == Player.GOOD_PLAYER_ID) {
+            IPartyController party = getParty();
+            if (party != null) {
+                party.onMemberConverted(this);
+            }
+        }
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
         entityData.setComponent(entity, new Owner(playerId, playerId));
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);

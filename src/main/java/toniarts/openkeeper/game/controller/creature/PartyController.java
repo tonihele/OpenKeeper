@@ -18,6 +18,8 @@ package toniarts.openkeeper.game.controller.creature;
 
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.SequencedMap;
@@ -31,9 +33,8 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Thing;
 
 /**
- * Represents a party, a group of creatures. When the Leader is incapacitated, a
- * new Leader is chosen at random. Any triggers and actions which hung off the
- * old Leader are transferred to the new.
+ * A spawned group of heroes. The original roster is retained even when a
+ * member loses its party identity through knockout or conversion.
  *
  * @author ArchDemon
  */
@@ -46,6 +47,9 @@ public final class PartyController implements IPartyController {
     private final int triggerId;
     private final String name;
     private final SequencedMap<Thing.GoodCreature, ICreatureController> members;
+    // A former leader keeps its role even after another follower takes over.
+    private final Set<ICreatureController> leaders = new HashSet<>();
+    private final Map<ICreatureController, Short> changedPartyIds = new HashMap<>();
     private PartyType type;
     private ICreatureController leader;
     private boolean created = false;
@@ -111,9 +115,42 @@ public final class PartyController implements IPartyController {
     public void addMemberInstance(Thing.GoodCreature creature, ICreatureController entity) {
         members.put(creature, entity);
 
-        if (leader == null && creature.getFlags().contains(Thing.Creature.CreatureFlag.LEADER)) {
-            leader = entity;
+        if (creature.getFlags().contains(Thing.Creature.CreatureFlag.LEADER)) {
+            leaders.add(entity);
+            if (leader == null) {
+                leader = entity;
+            }
         }
+    }
+
+    @Override
+    public int countHeroMembers(short targetPartyId) {
+        int count = 0;
+        for (ICreatureController member : members.values()) {
+            if (member != null && changedPartyIds.getOrDefault(member, partyId) == targetPartyId
+                    && !member.isDead() && member.getOwnerId() == Player.GOOD_PLAYER_ID) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    @Override
+    public void onMemberUnconscious(ICreatureController member) {
+        if (partyId == 0 || changedPartyIds.containsKey(member) || member.getOwnerId() != Player.GOOD_PLAYER_ID) {
+            return;
+        }
+        if (!leaders.contains(member)) {
+            // DK II clears the party byte to zero even if the hero later recovers.
+            changedPartyIds.put(member, (short) 0);
+        } else if (member.equals(leader)) {
+            checkPartyLeader();
+        }
+    }
+
+    @Override
+    public void onMemberConverted(ICreatureController member) {
+        changedPartyIds.put(member, (short) 0xff);
     }
 
     @Override
@@ -144,22 +181,22 @@ public final class PartyController implements IPartyController {
     }
 
     /**
-     * The party leader is incapacitated. The first member in party order that
-     * has the follower flag and is still standing takes over the duties and
-     * objectives (DKII.EXE 0x4B2CE0). Without such a member the party stays
-     * leaderless.
+     * DK II inserts each creature at the head of its owner's list (0x4B4C61).
+     * The first eligible follower in that list (0x4B302D) is the last spawned.
      */
     private void checkPartyLeader() {
-        if (leader != null && leader.isIncapacitated()) {
-            for (Map.Entry<Thing.GoodCreature, ICreatureController> member : members.entrySet()) {
+        if (partyId != 0 && leader != null && leader.isIncapacitated()) {
+            for (Map.Entry<Thing.GoodCreature, ICreatureController> member : members.reversed().entrySet()) {
                 ICreatureController candidate = member.getValue();
                 if (candidate != null && member.getKey().getFlags().contains(Thing.Creature.CreatureFlag.FOLLOWER)
+                        && !leaders.contains(candidate) && !changedPartyIds.containsKey(candidate)
                         && !candidate.isIncapacitated()) {
 
                     // Swap duties
                     // TODO: this works only when the old leader hasn't already died, so need to signal this somehow (PartySystem?)
                     candidate.setObjectiveTargetActionPointId(leader.getObjectiveTargetActionPointId());
                     candidate.setObjective(leader.getObjective());
+                    leaders.add(candidate);
                     leader = candidate;
                     return;
                 }
