@@ -199,7 +199,7 @@ class PossessedSystemTest {
     void creatureAlreadyPossessedWhenTheSystemStartsIsReportedToTheGame() {
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, new Possessed(0, 0), new Owner((short) 2, (short) 2),
-                new PossessedMovement(new Vector2f(1, 0), 0, 1));
+                new PossessedMovement(new Vector2f(1, 0), 0, 0, 1));
         PossessedSystem system = system(() -> { });
 
         // The clients aren't listening before the game starts
