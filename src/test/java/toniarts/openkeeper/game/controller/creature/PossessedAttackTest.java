@@ -29,11 +29,13 @@ import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureHunger;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.FollowTarget;
+import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -46,12 +48,14 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
@@ -93,6 +97,8 @@ class PossessedAttackTest {
     private Map<EntityId, CreatureController> controllers;
     private double gameTime;
     private EntityId us;
+    private Creature ourCreature;
+    private List<EntityId> eaten;
 
     @BeforeEach
     void setUp() {
@@ -104,6 +110,8 @@ class PossessedAttackTest {
         gameSettings = new HashMap<>();
         controllers = new HashMap<>();
         gameTime = 10;
+        ourCreature = new Creature();
+        eaten = new ArrayList<>();
 
         // At the middle of tile (5, 5), facing +z
         us = createCreature(KEEPER, new Vector3f(5, 0, 5));
@@ -571,6 +579,52 @@ class PossessedAttackTest {
         assertEquals(2 * DAMAGE, entityData.getComponent(enemy, Damage.class).damage);
     }
 
+    @Test
+    void hungryCreatureEatsTheChickenInFront() {
+        ourCreature = CreatureSleepFixtures.sleeper(100);
+        entityData.setComponent(us, new CreatureHunger(gameTime, 2));
+        EntityId chicken = createChicken(new Vector3f(5, 0, 5.8f));
+
+        createController().executePossessedAttack();
+
+        assertEquals(List.of(chicken), eaten);
+        assertNull(entityData.getComponent(chicken, Damage.class));
+        assertEquals(-ourCreature.getAttributes().getHpFromChicken(), entityData.getComponent(us, Damage.class).damage);
+        assertEquals(1, entityData.getComponent(us, CreatureHunger.class).amountNeeded);
+        assertEquals(gameTime, entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime, "The swing recharges");
+    }
+
+    @Test
+    void creatureThatIsNotHungryOnlyKillsTheChicken() {
+        ourCreature = CreatureSleepFixtures.sleeper(100);
+        entityData.setComponent(us, new CreatureHunger(gameTime, 0));
+        EntityId chicken = createChicken(new Vector3f(5, 0, 5.8f));
+
+        createController().executePossessedAttack();
+
+        assertTrue(eaten.isEmpty());
+        assertEquals(Integer.MAX_VALUE, entityData.getComponent(chicken, Damage.class).damage);
+        assertNull(entityData.getComponent(us, Damage.class));
+    }
+
+    @Test
+    void bileDemonEatsTheChickenWithoutBeingHungry() {
+        ourCreature = TrapFiringFixtures.creature((short) 3);
+        entityData.setComponent(us, new CreatureHunger(gameTime, 0));
+        EntityId chicken = createChicken(new Vector3f(5, 0, 5.8f));
+
+        createController().executePossessedAttack();
+
+        assertEquals(List.of(chicken), eaten);
+        assertNull(entityData.getComponent(chicken, Damage.class));
+    }
+
+    private EntityId createChicken(Vector3f position) {
+        EntityId entity = entityData.createEntity();
+        entityData.setComponents(entity, new Food(), new Owner(KEEPER, KEEPER), new Health(1, 1), new Position(0, position));
+        return entity;
+    }
+
     private void makeWorker() {
         CreatureComponent worker = entityData.getComponent(us, CreatureComponent.class);
         worker.worker = true;
@@ -646,7 +700,16 @@ class PossessedAttackTest {
     private CreatureController newController(EntityId entity) {
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
-                (name, args) -> "getEntitiesInLocation".equals(name) ? getEntitiesInLocation((Point) args[0]) : null);
+                (name, args) -> switch (name) {
+            case "getEntitiesInLocation" -> getEntitiesInLocation((Point) args[0]);
+            case "getEntityController" -> stub(IEntityController.class, (controllerName, controllerArgs) -> {
+                if (controllerName.equals("remove")) {
+                    eaten.add((EntityId) args[0]);
+                }
+                return null;
+            });
+            default -> null;
+        });
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
             case "isValidEntity" -> entityData.getComponent((EntityId) args[0], CreatureComponent.class) != null;
             case "createController" -> createController((EntityId) args[0]);
@@ -681,7 +744,7 @@ class PossessedAttackTest {
             }
             return null;
         });
-        return new CreatureController(entity, entityData, new Creature(), null, null, gameTimer, gameSettings, creaturesController,
+        return new CreatureController(entity, entityData, entity.equals(us) ? ourCreature : new Creature(), null, null, gameTimer, gameSettings, creaturesController,
                 positionLookup, mapController, levelInfo, null, null, events);
     }
 
