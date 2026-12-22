@@ -698,6 +698,8 @@ public final class Main extends SimpleApplication {
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_INTENSITY),
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_SCALE),
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_BIAS));
+            // The dungeon's materials have no normal pass, the filter has to work the normals out from the depth
+            ssaoFilter.setApproximateNormals(true);
             fpp.addFilter(ssaoFilter);
             // Render flames/particles after water, using the original scene depth.
             fpp.addFilter(new TranslucentBucketFilter());
