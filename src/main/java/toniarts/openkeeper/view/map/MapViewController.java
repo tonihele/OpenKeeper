@@ -687,18 +687,31 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     }
 
     /**
-     * Checks whether the tile now shows another terrain or owner than it was
-     * last built with, and remembers the current ones. Rooms and neighbouring
-     * walls are built from just these.
+     * Is the room on the tile destroyed, so that it is drawn in its collapsed
+     * look
      *
      * @param tile the tile
-     * @return true if the terrain or the owner changed
+     * @return true if there is a destroyed room on the tile
+     */
+    protected boolean isRoomDestroyed(IMapTileInformation tile) {
+        return false;
+    }
+
+    /**
+     * Checks whether the tile now shows another terrain or owner than it was
+     * last built with, or its room has been destroyed since, and remembers the
+     * current ones. Rooms and neighbouring walls are built from just these.
+     *
+     * @param tile the tile
+     * @return true if the terrain, the owner or the state of the room changed
      */
     private boolean isDrawnTileChanged(IMapTileInformation tile) {
         int index = tile.getIndex();
         short terrainId = getTerrain(tile).getTerrainId();
         short ownerId = tile.getOwnerId();
-        if (drawnTerrainIds[index] == terrainId && drawnOwnerIds[index] == ownerId) {
+        RoomInstance roomInstance = roomCoordinates.get(tile.getLocation());
+        if (drawnTerrainIds[index] == terrainId && drawnOwnerIds[index] == ownerId
+                && (roomInstance == null || roomInstance.isDestroyed() == isRoomDestroyed(tile))) {
             return false;
         }
         drawnTerrainIds[index] = terrainId;
@@ -1214,6 +1227,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         RoomInstance roomInstance = new RoomInstance(room, thing != null ? thing : roomThings.get(p));
         roomInstance.setOwnerId(getMapData().getTile(p).getOwnerId());
+        roomInstance.setDestroyed(isRoomDestroyed(getMapData().getTile(p)));
         findRoom(p, roomInstance, thing);
         findRoomWallSections(roomInstance);
         straightenPillars(roomInstance);
