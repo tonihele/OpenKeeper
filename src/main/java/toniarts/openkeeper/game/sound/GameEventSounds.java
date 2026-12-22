@@ -231,6 +231,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA004.getId(), null);
             case MANA_VAULT_LOST ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA005.getId(), null);
+            case PAY_DAY -> // Message 0x2E
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC007.getId(), null);
             case ROOM_CAPTURED -> {
                 if (event.subjectKind == ThingFlag.ROOM) {
                     add(sounds, SoundCategory.SPEECH_MENTOR,

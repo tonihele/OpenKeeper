@@ -260,5 +260,8 @@ public enum GameEventType {
     MANA_VAULT_CLAIMED,
 
     /** Sent to the keeper who lost a Mana Vault. */
-    MANA_VAULT_LOST
+    MANA_VAULT_LOST,
+
+    /** Sent to the keeper whose pay day it is. */
+    PAY_DAY
 }
