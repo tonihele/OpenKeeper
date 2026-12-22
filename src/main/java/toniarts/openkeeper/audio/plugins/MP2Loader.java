@@ -17,6 +17,7 @@
 package toniarts.openkeeper.audio.plugins;
 
 import com.jme3.asset.AssetInfo;
+import com.jme3.asset.AssetLoadException;
 import com.jme3.asset.AssetLoader;
 import com.jme3.audio.AudioBuffer;
 import com.jme3.audio.AudioData;
@@ -167,8 +168,8 @@ public final class MP2Loader implements AssetLoader {
             }
             return data;
         } catch (IOException e) {
-            // TODO(#1364): Accept a complete single MPEG frame so silent clips such as kill_blank.mp2 can play.
-            throw new IOException("Failed to decode " + info.getKey().getName(), e);
+            // fail the load, an empty buffer would crash the audio renderer when played
+            throw new AssetLoadException("Failed to load " + info.getKey(), e);
         } finally {
             if (inputStream != null) {
                 inputStream.close();
