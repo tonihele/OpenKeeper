@@ -2604,7 +2604,9 @@ public final class CreatureController extends EntityController implements ICreat
                 return false;
             }
             changeToFlee();
-            createNavigation(getCreatureCoordinates(), home, null);
+
+            // The walk may end inside furniture or the heart's obstacle (DK II's withdraw 0x4611D0 asks for it with 0x20 / 0x40)
+            createNavigation(getCreatureCoordinates(), home, null, null, true);
             rememberWhereWeWithdrewFrom();
             return true;
         }
@@ -2620,7 +2622,9 @@ public final class CreatureController extends EntityController implements ICreat
         Keeper keeper = levelInfo.getPlayer(getOwnerId());
         if (keeper != null && keeper.getDungeonHeartLocation() != null) {
             Point p = keeper.getDungeonHeartLocation();
-            createNavigation(getCreatureCoordinates(), new Point(p.x - 2, p.y - 2), null);
+
+            // The walk may end inside furniture or the heart's obstacle (DK II's withdraw 0x4611D0 asks for it with 0x20 / 0x40)
+            createNavigation(getCreatureCoordinates(), new Point(p.x - 2, p.y - 2), null, null, true);
         } else {
             navigateToRandomPoint();
         }

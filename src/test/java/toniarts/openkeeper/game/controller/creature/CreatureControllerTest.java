@@ -1017,6 +1017,9 @@ class CreatureControllerTest {
             f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
             assertTrue(f.controller.flee());
             assertNull(f.data.getComponent(f.entity, WithdrawnFrom.class));
+
+            // Its walk may end inside furniture or the heart's obstacle
+            assertTrue(f.data.getComponent(f.entity, Navigation.class).endInObstacle);
         }
     }
 
