@@ -189,8 +189,8 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         effectManager = new EffectManagerState(kwdFile, assetManager);
 
         // Create the actual map
-        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController, playerId,
-                Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
+        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController,
+                effectManager, playerId, Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
 
             @Override
             protected void updateProgress(float progress) {
@@ -198,8 +198,6 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
             }
 
         };
-
-        mapLoader.setEffectManager(effectManager);
 
         // The ceiling is only shown while possessing a creature
         mapLoader.setCeilingVisible(false);

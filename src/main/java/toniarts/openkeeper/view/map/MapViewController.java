@@ -126,7 +126,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private Spatial ceilingSurface; // Currently attached merged ceiling mesh, if any
     private boolean ceilingVisible = true; // Runtime show/hide toggle, independent of ceilingEnabled (which decides whether it's built at all)
     private final Map<Point, RoomInstance> roomCoordinates = new HashMap<>(); // A quick glimpse whether room at specific coordinates is already "found"
-    private EffectManagerState effectManager;
+    private final EffectManagerState effectManager;
     private RoomFlameManager roomFlames;
     private final Map<RoomInstance, Spatial> roomNodes = new HashMap<>(); // Room instances by node
     private final Map<Point, Thing.Room> roomThings = new HashMap<>();
@@ -141,19 +141,16 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private final boolean litSolidTerrain;
     private boolean terrainAmbientEnabled = LightConstants.TERRAIN_AMBIENT_ENABLED;
 
-    /** Supply the game effect manager before loading rooms. */
-    public void setEffectManager(EffectManagerState effectManager) {
-        this.effectManager = effectManager;
-    }
-
     protected MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
             short playerId, boolean torchesEnabled, boolean ceilingEnabled) {
-        this(assetManager, kwdFile, mapClientService, IFogOfWarInformation.ALWAYS_VISIBLE, playerId, torchesEnabled, ceilingEnabled);
+        this(assetManager, kwdFile, mapClientService, playerId, torchesEnabled, false, ceilingEnabled);
     }
 
     protected MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
-            IFogOfWarInformation fogOfWarInformation, short playerId, boolean torchesEnabled, boolean ceilingEnabled) {
-        this(assetManager, kwdFile, mapClientService, fogOfWarInformation, playerId, torchesEnabled, false, ceilingEnabled);
+            IFogOfWarInformation fogOfWarInformation, EffectManagerState effectManager, short playerId,
+            boolean torchesEnabled, boolean ceilingEnabled) {
+        this(assetManager, kwdFile, mapClientService, fogOfWarInformation, Objects.requireNonNull(effectManager),
+                playerId, torchesEnabled, false, ceilingEnabled);
     }
 
     /**
@@ -162,12 +159,14 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      */
     protected MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
             short playerId, boolean torchesEnabled, boolean litSolidTerrain, boolean ceilingEnabled) {
-        this(assetManager, kwdFile, mapClientService, IFogOfWarInformation.ALWAYS_VISIBLE, playerId, torchesEnabled, litSolidTerrain, ceilingEnabled);
+        this(assetManager, kwdFile, mapClientService, IFogOfWarInformation.ALWAYS_VISIBLE, null,
+                playerId, torchesEnabled, litSolidTerrain, ceilingEnabled);
     }
 
     private MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
-            IFogOfWarInformation fogOfWarInformation, short playerId, boolean torchesEnabled,
-            boolean litSolidTerrain, boolean ceilingEnabled) {
+            IFogOfWarInformation fogOfWarInformation, EffectManagerState effectManager, short playerId,
+            boolean torchesEnabled, boolean litSolidTerrain, boolean ceilingEnabled) {
+        this.effectManager = effectManager;
         this.litSolidTerrain = litSolidTerrain;
         this.kwdFile = kwdFile;
         this.assetManager = assetManager;
