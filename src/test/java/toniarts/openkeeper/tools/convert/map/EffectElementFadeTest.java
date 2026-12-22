@@ -83,6 +83,26 @@ class EffectElementFadeTest {
         assertColor(emitter, 4, new ColorRGBA(0, 0, 0, 1));
     }
 
+    @Test
+    void additiveParticlesKeepAuthoredBrightnessAndFadeRgbWithOpaqueAlpha() {
+        EffectElement element = element("Additive sparkle", 100, new Color(120, 60, 30), 24);
+        element.getArtResource().setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
+        ColorRGBA authored = new ColorRGBA(120 / 255f, 60 / 255f, 30 / 255f, 1);
+        Node fadingRoot = new Node();
+        ParticleEmitter fading = emitter(fadingRoot, element, 1);
+        assertColor(fading, 1, authored);
+
+        element.setFlags(EnumSet.noneOf(EffectElement.EffectElementFlag.class));
+        Node steadyRoot = new Node();
+        ParticleEmitter steady = emitter(steadyRoot, element, 1);
+        for (int step = 0; step < 23; step++) {
+            advance(fadingRoot, 0.05f);
+            advance(steadyRoot, 0.05f);
+        }
+        assertColor(fading, 1, new ColorRGBA(0, 0, 0, 1));
+        assertColor(steady, 1, authored);
+    }
+
     private static void advance(Node root, float tpf) {
         root.updateLogicalState(tpf);
         root.updateGeometricState();
