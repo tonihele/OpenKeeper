@@ -138,6 +138,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int payDayCost;
     private EntitySet callToArmsBanners;
     private WatchedEntity possessedCreature;
+    private boolean possessedCreatureHealthShown;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
@@ -255,31 +256,39 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Sizes the possession HUD health bar by the possessed creature's health.
-     * The creature is watched for its health while the possession screen is
-     * up, and released when the possession ends. Called from the render
-     * thread, like the rest of the screen update.
+     * Watches the possessed creature while the possession screen is up, the
+     * client can't look its components up. Released when the possession ends.
+     *
+     * @return the possessed creature, or {@code null} if nothing is possessed
      */
-    private void updatePossessionHealth() {
+    private WatchedEntity watchPossessedCreature() {
         EntityId target = screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())
                 ? state.stateManager.getState(PossessionInteractionState.class).getTarget() : null;
         if (possessedCreature != null && !possessedCreature.getId().equals(target)) {
             possessedCreature.release();
             possessedCreature = null;
         }
-        if (target == null) {
+        if (target != null && possessedCreature == null) {
+            possessedCreature = entityData.watchEntity(target, Health.class, CreatureExperience.class);
+            possessedCreatureHealthShown = false;
+        }
+        return possessedCreature;
+    }
+
+    /**
+     * Sizes the possession HUD health bar by the possessed creature's health.
+     * The creature is watched for its health while the possession screen is
+     * up, and released when the possession ends. Called from the render
+     * thread, like the rest of the screen update.
+     */
+    private void updatePossessionHealth() {
+        WatchedEntity target = watchPossessedCreature();
+        if (target == null || !target.applyChanges() && possessedCreatureHealthShown) {
             return;
         }
+        possessedCreatureHealthShown = true;
 
-        boolean watchStarted = possessedCreature == null;
-        if (watchStarted) {
-            possessedCreature = entityData.watchEntity(target, Health.class);
-        }
-        if (!possessedCreature.applyChanges() && !watchStarted) {
-            return;
-        }
-
-        Health health = possessedCreature.get(Health.class);
+        Health health = target.get(Health.class);
         Element bar = screen.findElementById("creature-health");
         if (health == null || bar == null || health.maxHealth <= 0) {
             return;
@@ -1056,8 +1065,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
         createCreatureMeleeIcon(creature.getFirstPersonMeleeResource().getName()).build(contentPanel);
 
         // The spells the creature has at its level, the keys pick them in the creature's order
-        EntityId target = state.stateManager.getState(PossessionInteractionState.class).getTarget();
-        CreatureExperience experience = target != null ? entityData.getComponent(target, CreatureExperience.class) : null;
+        WatchedEntity target = watchPossessedCreature();
+        CreatureExperience experience = target != null ? target.get(CreatureExperience.class) : null;
         int level = experience != null ? experience.level : 1;
         int index = 1;
         for (Creature.Spell spell : creature.getSpells()) {
