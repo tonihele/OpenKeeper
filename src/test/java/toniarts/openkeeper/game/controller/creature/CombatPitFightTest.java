@@ -23,12 +23,15 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
@@ -43,17 +46,28 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.logic.ShotSystem;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.CombatPitFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.CreatureSpell.AlternativeShot;
+import toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -64,12 +78,15 @@ class CombatPitFightTest {
     private static final short KEEPER = Player.KEEPER1_ID;
     private static final short ENEMY = Player.KEEPER1_ID + 1;
     private static final int MAX_PIT_LEVEL = 8;
+    private static final short FIREBALL_SPELL = 1;
+    private static final int FIREBALL_DAMAGE = 300;
 
     private EntityData entityData;
     private Map<Short, Creature> creatures;
     private Map<MiscType, MiscVariable> gameSettings;
     private Map<EntityId, Set<EntityId>> sensed;
     private EntityId pit;
+    private IShotsController shotsController;
 
     @BeforeEach
     void setUp() {
@@ -194,6 +211,55 @@ class CombatPitFightTest {
         assertEquals(20000, entityData.getComponent(us, CreatureMood.class).other);
     }
 
+    @Test
+    void pitFightersShotHitsAFighterOfItsOwnKeeper() {
+        assertEquals(FIREBALL_DAMAGE / 5, castFireball(pit).damage);
+    }
+
+    @Test
+    void shotOutsideThePitLeavesItsOwnKeepersCreaturesAlone() {
+        assertNull(castFireball(null));
+    }
+
+    /**
+     * A keeper's creature casts the Warlock's Fireball at another creature of
+     * its keeper, two tiles away, and the shot flies until it is gone
+     *
+     * @param pitId the Combat Pit the two fight in, {@code null} for none
+     * @return the damage to the other creature
+     */
+    private Damage castFireball(EntityId pitId) {
+        Creature warlock = ShotFixtures.caster(FIREBALL_SPELL, 0);
+        ShotFixtures.setSize(warlock, 0.5f, 0.9f);
+        creatures = Map.of(FIGHTER, warlock);
+        EntityId us = createFighter(KEEPER, 1, 5, pitId);
+        EntityId other = createFighter(KEEPER, 1, 7, pitId);
+        Shot fireball = ShotFixtures.fireball();
+        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getShotById" -> fireball;
+            case "getCreature" -> warlock;
+            case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            default -> null;
+        });
+        GameEventService gameEventService = stub(GameEventService.class, (name, args) -> null);
+        shotsController = new ShotsController(kwdFile, entityData, gameSettings, () -> 10.0, null, null, null, null, null, gameEventService);
+        IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> List.of(us, other).stream()
+                .filter(entity -> new Point((int) args[0], (int) args[1]).equals(WorldUtils.vectorToPoint(entityData.getComponent(entity, Position.class).position)))
+                .toList());
+        FakeMapData mapData = new FakeMapData(10, 10);
+        ShotSystem shotSystem = new ShotSystem(entityData, kwdFile, gameEventService, shotsController, positionLookup,
+                stub(IMapInformation.class, (name, args) -> name.equals("getMapData") ? mapData : null), Map.of(), () -> 10.0);
+
+        entityData.setComponent(us, new CastShot(FIREBALL_SPELL, other, 4, 10.0));
+        createController(us).releaseCastShot();
+        for (int turn = 0; turn < 10; turn++) {
+            shotSystem.processTick(0.25f);
+        }
+        shotSystem.stop();
+
+        return entityData.getComponent(other, Damage.class);
+    }
+
     /**
      * Face to face, so no bonus for hitting from the side or back
      */
@@ -219,6 +285,8 @@ class CombatPitFightTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getCreature" -> creatures.get((Short) args[0]);
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            case "getCreatureSpellById" -> ShotFixtures.creatureSpell(FIREBALL_SPELL, EnumSet.of(CreatureSpellFlag.IS_ATTACKING, CreatureSpellFlag.CAST_ON_OTHERS),
+                    AlternativeShot.NONE, ShotFixtures.FIREBALL_ID, FIREBALL_DAMAGE);
             default -> null;
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
@@ -241,7 +309,7 @@ class CombatPitFightTest {
         });
 
         return new CreatureController(entity, entityData, creatures.get(FIGHTER), navigationService,
-                null, gameTimer, gameSettings, creaturesController, positionLookup, null, levelInfo, null, null,
+                null, gameTimer, gameSettings, creaturesController, positionLookup, null, levelInfo, null, shotsController,
                 stub(GameEventService.class, (name, args) -> null));
     }
 

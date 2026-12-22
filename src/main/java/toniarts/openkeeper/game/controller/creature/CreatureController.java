@@ -2104,10 +2104,15 @@ public final class CreatureController extends EntityController implements ICreat
         boolean flyingOnCaster = entityId.equals(castShot.target)
                 && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getSpeed() > 0;
         Vector3f shotPosition = flyingOnCaster ? getPosition() : getShotPosition(castShot.creatureSpellId, getPosition(entityData, castShot.target));
+
+        // A fighter in the Combat Pit fires its attacks as the heroes' player, so that a shot for enemies hits a
+        // fighter of its own keeper too (0x498870)
+        short shotOwnerId = isCombatPitFighter() && creatureSpell.getFlags().contains(CreatureSpellFlag.IS_ATTACKING)
+                ? Player.GOOD_PLAYER_ID : getOwnerId();
         if (flyingOnCaster || !shotsController.fireShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(),
-                getOwnerId(), shotPosition, castShot.target, entityId, castShot.range)) {
+                shotOwnerId, shotPosition, castShot.target, entityId, castShot.range)) {
             shotPosition = getPosition();
-            shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), shotPosition, castShot.target, entityId);
+            shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), shotOwnerId, shotPosition, castShot.target, entityId);
 
             // TODO: Of course not like that, the shot is created and it does what it does
             // Set the damage, a spell for our own creatures does them none, a shot that makes things has the thing in

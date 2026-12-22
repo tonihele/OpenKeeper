@@ -23,6 +23,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.Alarm;
 import toniarts.openkeeper.game.component.Armour;
+import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
@@ -743,7 +744,8 @@ public final class ShotsController implements IShotsController {
      * What the thing takes of the shot's damage (0x4AC420). The Boulder takes a
      * quarter of it from fire and lightning, nothing from the rest, whoever
      * owns it. Other objects and doors of the shooter's own keeper take none.
-     * Traps and creatures take it all.
+     * Traps and creatures take it all, a fighter in the Combat Pit the pit's
+     * percentage of it, as of any damage (0x4B2CE0).
      *
      * @param thing the thing the shot hit
      * @param shot the shot
@@ -761,6 +763,9 @@ public final class ShotsController implements IShotsController {
                         ? flight.shotData1 / 4 : 0;
             }
             return own ? 0 : flight.shotData1;
+        }
+        if (entityData.getComponent(thing, CombatPitFighter.class) != null) {
+            return flight.shotData1 * (int) gameSettings.get(Variable.MiscVariable.MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT).getValue() / 100;
         }
         return own && entityData.getComponent(thing, DoorComponent.class) != null ? 0 : flight.shotData1;
     }
