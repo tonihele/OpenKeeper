@@ -1502,6 +1502,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Doors
         DoorComponent doorComponent = entityData.getComponent(entity, DoorComponent.class);
         if (doorComponent != null && !doorComponent.blueprint) {
+
+            // A Barricade has no lock
+            if (kwdFile.getDoorById(doorComponent.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
+                return;
+            }
+
             entityData.setComponent(entity, new DoorComponent(doorComponent.doorId, !doorComponent.locked, doorComponent.blueprint));
             DoorViewState doorViewState = entityData.getComponent(entity, DoorViewState.class);
             if (doorViewState != null) {
