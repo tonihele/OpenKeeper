@@ -72,7 +72,7 @@ public final class ProceduralMeshFactory {
     private static final int CHAIR_ARC_CONTROL_LIMIT = 5000;
     private static final String LIGHTNING_STRUCK_ARCS = "Lightning struck arcs";
 
-    private record ArcContact(int id, Vector3f position) {
+    record ArcContact(int id, Vector3f position) {
     }
 
     private record ArcSpan(Vector3f start, Vector3f end, int rollBound) {
@@ -146,10 +146,27 @@ public final class ProceduralMeshFactory {
         arcs.getControl(ArcFlickerControl.class).showFor(duration);
     }
 
-    private static List<ArcContact> getBodyContacts(Node creature) {
-        return AnimationLoader.getControlPoints(creature, 0, BODY_ARC_CONTROL_LIMIT - 1).entrySet().stream()
-                .map(point -> new ArcContact(point.getKey(), point.getValue()))
-                .toList();
+    static List<ArcContact> getBodyContacts(Node creature) {
+        List<ArcContact> contacts = new ArrayList<>();
+        AnimationLoader.getControlPoints(creature, 0, BODY_ARC_CONTROL_LIMIT - 1)
+                .forEach((id, point) -> contacts.add(new ArcContact(id, point)));
+
+        // A pose that doesn't move is a static mesh. DK II hands its control points to the arcs the same way
+        // (0x59B880), so the arcs show also when the creature comes to a standstill
+        for (Spatial pose : creature.getChildren()) {
+            List<String> points = pose.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
+            if (points != null && pose.getCullHint() != Spatial.CullHint.Always) {
+                points.stream()
+                        .map(ProceduralMeshFactory::parseContact)
+                        .filter(contact -> contact.id() < BODY_ARC_CONTROL_LIMIT)
+                        .sorted(Comparator.comparingInt(ArcContact::id))
+                        .forEach(contact -> {
+                            pose.getLocalTransform().transformVector(contact.position(), contact.position());
+                            contacts.add(contact);
+                        });
+            }
+        }
+        return contacts;
     }
 
     private static boolean addArcControl(Node arcs, Node model, int minId, int maxId, int passes, AssetManager assetManager) {
