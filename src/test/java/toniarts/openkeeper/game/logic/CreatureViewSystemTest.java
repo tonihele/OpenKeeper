@@ -186,7 +186,7 @@ class CreatureViewSystemTest {
         entityData.setComponents(reaper, new CreatureViewState((short) 27, 0, Creature.AnimationType.IDLE_1),
                 new Position(0, new Vector3f(5, 0, 5)),
                 new Navigation(new Point(5, 5), null, null));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
         system.processTick(0.25f);
         assertEquals(Creature.AnimationType.WALK, entityData.getComponent(reaper, CreatureViewState.class).state);
 
