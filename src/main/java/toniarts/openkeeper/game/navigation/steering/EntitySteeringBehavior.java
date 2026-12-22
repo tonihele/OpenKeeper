@@ -18,7 +18,6 @@ package toniarts.openkeeper.game.navigation.steering;
 
 import com.badlogic.gdx.ai.steer.SteeringBehavior;
 import com.badlogic.gdx.ai.steer.behaviors.PrioritySteering;
-import com.badlogic.gdx.ai.steer.behaviors.ReachOrientation;
 import com.badlogic.gdx.math.Vector2;
 
 /**
@@ -33,28 +32,29 @@ public final class EntitySteeringBehavior extends PrioritySteering<Vector2> impl
 
     private final ISteerableEntity steerableEntity;
 
+    private TargetLocation finalOrientation;
+
     public EntitySteeringBehavior(ISteerableEntity owner) {
         super(owner);
 
         this.steerableEntity = owner;
     }
 
+    void setFinalOrientation(TargetLocation target) {
+        finalOrientation = target;
+    }
+
     /**
      * Sets the length of the update the steering is worked out for. The path
      * following works out DK II's change of the velocity of a tick once an
-     * update, and the facing is not asked to turn faster than one update.
+     * update.
      *
      * @param tpf the length of the update, in seconds
      */
     public void setUpdateInterval(float tpf) {
-        for (var behavior : behaviors) {
-            if (behavior instanceof FollowWaypoints path) {
-                path.setUpdateInterval(tpf);
-            } else if (behavior instanceof ReachOrientation<?> orientation) {
-                orientation.setTimeToTarget(Math.max(.001f, tpf));
-                // Start braking before a full-speed turn can cross the target in one tick.
-                orientation.setDecelerationRadius(Math.max(.2f, steerableEntity.getMaxAngularSpeed() * tpf));
-            }
+        FollowWaypoints pathFollowing = getPathFollowing();
+        if (pathFollowing != null) {
+            pathFollowing.setUpdateInterval(tpf);
         }
     }
 
@@ -80,6 +80,37 @@ public final class EntitySteeringBehavior extends PrioritySteering<Vector2> impl
             }
         }
         return null;
+    }
+
+    /**
+     * Face the direction of travel, then the requested facing once stopped.
+     * A walker with a path to follow is not turned here: DK II's path
+     * following turns it to its next waypoint (0x4D3C40), see
+     * {@link FollowWaypoints}.
+     * @return true when no more turning is needed
+     */
+    public boolean updateOrientation(float tpf, boolean arrived) {
+        Vector2 velocity = steerableEntity.getLinearVelocity();
+        float speed = steerableEntity.getMaxAngularSpeed();
+        if ((arrived && finalOrientation == null) || speed == 0) {
+            steerableEntity.setAngularVelocity(0);
+            return true;
+        }
+
+        float target = arrived ? finalOrientation.getOrientation() : SteeringUtils.calculateVectorToAngle(velocity);
+        float current = steerableEntity.getOrientation();
+        double remaining = Math.IEEEremainder((double) target - current, 2 * Math.PI);
+        float limit = speed * tpf;
+        if (Math.abs(remaining) <= limit) {
+            steerableEntity.setOrientation(target);
+            steerableEntity.setAngularVelocity(0);
+            return true;
+        }
+
+        float step = Math.copySign(limit, (float) remaining);
+        steerableEntity.setOrientation((float) Math.IEEEremainder(current + step, 2 * Math.PI));
+        steerableEntity.setAngularVelocity(Math.copySign(speed, step));
+        return false;
     }
 
     @Override
