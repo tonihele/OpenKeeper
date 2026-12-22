@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractTileTask;
@@ -107,7 +108,7 @@ public final class Sulk extends AbstractTileTask {
         EntityId entityId = creature.getEntityId();
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_OTHER, angerPerSecond));
+            CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_OTHER, angerPerSecond));
         }
 
         Health health = entityData.getComponent(entityId, Health.class);
