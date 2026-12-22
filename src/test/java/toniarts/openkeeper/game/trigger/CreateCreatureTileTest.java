@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.trigger;
 import com.jme3.math.Vector2f;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
+import java.util.EnumSet;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -26,12 +27,13 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Trigger;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 
 /**
  * The CREATE_CREATURE trigger action places the creature on the raw tile of
- * the action, as DKII.EXE 0x518AD0 does.
+ * the action and gives it the flags of the action, as DKII.EXE 0x518AD0 does.
  */
 public class CreateCreatureTileTest {
 
@@ -70,12 +72,17 @@ public class CreateCreatureTileTest {
         action.setUserData("creatureId", (short) 1);
         action.setUserData("playerId", (short) 3);
         action.setUserData("level", (short) 1);
-        action.setUserData("flag", (short) 0);
+        action.setUserData("flag", (short) 0x45);
         action.setUserData("posX", 10);
         action.setUserData("posY", 20);
         control.doAction(action);
 
         assertNotNull(spawn[0], "spawnCreature not called");
         assertEquals(new Vector2f(10, 20), spawn[0][3]);
+
+        // Will Fight, Act As Dropped, and 0x04, which is Dies Instantly in this byte
+        assertEquals(EnumSet.of(Thing.Creature.CreatureFlag.WILL_FIGHT, Thing.Creature.CreatureFlag.FOLLOWER,
+                Thing.Creature.CreatureFlag.ACT_AS_DROPPED), spawn[0][4]);
+        assertEquals(true, spawn[0][5]);
     }
 }
