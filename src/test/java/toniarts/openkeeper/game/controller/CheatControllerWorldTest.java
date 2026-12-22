@@ -70,7 +70,8 @@ class CheatControllerWorldTest {
         w.settings.put(MiscType.MAXIMUM_MANA_THRESHOLD, VariableFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 5000));
         world = w.start();
         treasury = w.rooms.get(WorldHarness.TREASURY_ROOM);
-        PayDaySystem payDay = new PayDaySystem(w.entityData, w.kwd, () -> w.time[0], w.playerControllers.values(), w.settings);
+        PayDaySystem payDay = new PayDaySystem(w.entityData, w.kwd, () -> w.time[0], w.playerControllers.values(), w.settings,
+                w.eventService);
         cheats = new CheatController(w.kwd, w.gameController, w.entityData, payDay);
     }
 

@@ -17,6 +17,7 @@
 package toniarts.openkeeper.audio.plugins;
 
 import com.jme3.asset.AssetInfo;
+import com.jme3.asset.AssetLoadException;
 import com.jme3.asset.AssetManager;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.audio.AudioBuffer;
@@ -74,11 +75,21 @@ class MP2LoaderTest {
     }
 
     @Test
-    void unreadableDataGivesAnEmptyBuffer() throws Exception {
-        Object result = new MP2Loader().load(info(new byte[500], false));
+    void truncatedFileFailsTheLoad() {
+        AudioKey key = new AudioKey("blank.mp2", false);
+        AssetInfo info = new AssetInfo(null, key) {
+            @Override
+            public InputStream openStream() {
+                return new ByteArrayInputStream(new byte[141]);
+            }
+        };
 
-        AudioBuffer data = assertInstanceOf(AudioBuffer.class, result);
-        assertNull(data.getData());
+        assertThrows(AssetLoadException.class, () -> new MP2Loader().load(info));
+    }
+
+    @Test
+    void unreadableDataFailsTheLoad() {
+        assertThrows(AssetLoadException.class, () -> new MP2Loader().load(info(new byte[500], false)));
     }
 
     @Test
