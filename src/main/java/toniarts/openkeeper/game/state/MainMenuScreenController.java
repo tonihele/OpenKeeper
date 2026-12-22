@@ -61,6 +61,7 @@ import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.lobby.LobbySession;
 import toniarts.openkeeper.game.state.lobby.LobbySessionListener;
 import toniarts.openkeeper.game.state.lobby.LobbyState;
+import toniarts.openkeeper.game.state.lobby.LobbyUtils;
 import toniarts.openkeeper.gui.nifty.NiftyUtils;
 import toniarts.openkeeper.gui.nifty.chat.Chat;
 import toniarts.openkeeper.gui.nifty.chat.event.ChatTextSendEvent;
@@ -187,8 +188,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     @Override
     public void mapSelected() {
         ListBox<TableRow> listBox = screen.findNiftyControl("mapsTable", ListBox.class);
-        int selectedMapIndex = listBox.getSelectedIndices().get(0);
-        state.getLobbyState().setMap(selectedMapIndex);
+        state.getLobbyState().setMap(listBox.getSelection().get(0).getIndex());
         nifty.gotoScreen("skirmishLobby");
     }
 
@@ -651,7 +651,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             return;
         }
 
-        IKwdMap map = state.mapSelector.getMaps().get(event.getSelectionIndices().get(0));
+        IKwdMap map = state.mapSelector.getMaps().get(event.getSelection().get(0).getIndex());
         if (state.mapSelector.isMPD()) {
             // on mpd we show the briefing
             state.selectedLevel = new CustomMPDLevel(map);
@@ -930,13 +930,19 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     }
 
     /**
-     * Populate the map selection with given maps
+     * Populate the map selection with given maps. In a lobby without the maps
+     * that are too small for its human players
      */
     private void populateMapSelection(final boolean selectMap) {
+        List<ClientInfo> players = selectMap ? state.getLobbyState().getLobbySession().getPlayers() : List.of();
         ListBox<TableRow> listBox = screen.findNiftyControl("mapsTable", ListBox.class);
-        int i = 0;
+        int i = -1;
         listBox.clear();
         for (IKwdMap kwd : state.mapSelector.getMaps()) {
+            i++;
+            if (!LobbyUtils.fitsHumanPlayers(players, kwd.getGameLevel().getPlayerCount())) {
+                continue;
+            }
 
             String name = kwd.getGameLevel().getName();
             if (kwd.getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.IS_MY_PET_DUNGEON_LEVEL)) {
@@ -948,9 +954,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
                     String.format("%s x %s", kwd.getMap().getWidth(), kwd.getMap().getHeight())));
 
             if (selectMap && kwd.equals(state.mapSelector.getMap())) {
-                listBox.selectItemByIndex(i);
+                listBox.selectItemByIndex(listBox.itemCount() - 1);
             }
-            i++;
         }
     }
 
