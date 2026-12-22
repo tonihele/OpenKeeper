@@ -37,9 +37,8 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
- * The Converted event of a creature tree. It fires when the creature's owner
- * changes, and a creature that has died or been removed (no owner left to ask)
- * must not break the level script
+ * Only an explicit conversion fires the event. Updating the tree after a
+ * creature dies or leaves must be safe even when its owner is gone.
  */
 class CreatureTriggerControlTest {
 
@@ -51,10 +50,14 @@ class CreatureTriggerControlTest {
     private short ownerId = TRIGGER_PLAYER_ID;
 
     @Test
-    void convertedFiresWhenTheCreatureGetsAnotherOwner() throws Exception {
+    void convertedFiresOnExplicitDeliveryEvenAfterTheNewOwnerIsVisible() throws Exception {
         CreatureTriggerControl control = convertedTree(creature());
         control.update(1);
         ownerId = OTHER_PLAYER_ID;
+        control.update(1);
+        assertEquals(0, flags[1]);
+        control.onEvent(TriggerGeneric.TargetType.CREATURE_CONVERTED, creature());
+        assertEquals(1, flags[1]);
         control.update(1);
         assertEquals(1, flags[1]);
     }

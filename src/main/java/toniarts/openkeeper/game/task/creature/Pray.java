@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
@@ -88,10 +89,11 @@ public final class Pray extends AbstractCapacityCriticalRoomTask {
         EntityId entityId = creature.getEntityId();
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (mood != null) {
+            CreatureMood previous = mood;
             for (int reason : ANGER_REASONS) {
                 mood = mood.add(reason, angerPerSecond);
             }
-            entityData.setComponent(entityId, mood);
+            CreatureAnger.set(entityData, entityId, previous, mood);
         }
 
         Health health = entityData.getComponent(entityId, Health.class);

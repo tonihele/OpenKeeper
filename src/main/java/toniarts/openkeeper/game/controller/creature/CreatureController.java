@@ -116,6 +116,9 @@ import toniarts.openkeeper.game.controller.room.storage.RoomPrisonerControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ObjectiveType;
+import toniarts.openkeeper.game.event.CreatureAnger;
+import toniarts.openkeeper.game.event.CreatureScriptEvent;
+import toniarts.openkeeper.tools.convert.map.TriggerGeneric.TargetType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -394,6 +397,11 @@ public final class CreatureController extends EntityController implements ICreat
         if (!isFearless() && !isCombatPitFighter()
                 && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
 
+            // Fear precedes the escape attempt, even if the heart or a missing route prevents it.
+            if (!stateMachine.isInState(CreatureState.FLEE)) {
+                CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_AFRAID);
+            }
+
             // Fighters no longer flee from DHeart, our own one that still stands
             IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;
             if (roomController == null || !roomController.isDungeonHeart()
@@ -596,7 +604,7 @@ public final class CreatureController extends EntityController implements ICreat
                             && position != null && entityData.getComponent(entity, CreatureComponent.class) != null
                             && entityPositionLookup.hasLineOfSight(getPosition(), position.position,
                                     door -> !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE))) {
-                        convertCreature(owner.ownerId);
+                        joinKeeper(owner.ownerId);
                         return;
                     }
                 }
@@ -1089,7 +1097,7 @@ public final class CreatureController extends EntityController implements ICreat
     private void addNoWorkAnger() {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_NO_WORK,
+            CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_NO_WORK,
                     CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoWork())));
         }
     }
@@ -1482,7 +1490,7 @@ public final class CreatureController extends EntityController implements ICreat
         CombatPitFighter beaten = attackTarget != null ? entityData.getComponent(attackTarget.entityId, CombatPitFighter.class) : null;
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (beaten != null && pit.equals(beaten.pit) && isIncapacitated(attackTarget.entityId) && mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_OTHER,
+            CreatureAnger.set(entityData, entityId, mood, mood.add(CreatureMood.REASON_OTHER,
                     (int) gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR).getValue()));
         }
 
@@ -4485,6 +4493,12 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void convertCreature(short playerId) {
+        joinKeeper(playerId);
+        CreatureScriptEvent.publish(entityData, entityId, TargetType.CREATURE_CONVERTED);
+    }
+
+    // Neutral recruitment shares the cleanup but does not count as a conversion.
+    private void joinKeeper(short playerId) {
         removeFromRoomStrorage();
 
         // Remove our lair from the last player

@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PayDayClock;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -252,7 +253,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
         Creature creature = kwdFile.getCreature(entity.get(CreatureComponent.class).creatureId);
         int anger = creature != null ? CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoPay()) : 0;
         if (anger != 0 && !CreatureMoodSystem.isNeedAngerHeld(entityData, entity.getId(), creature)) {
-            entityData.setComponent(entity.getId(), mood.add(CreatureMood.REASON_NO_PAY, anger));
+            CreatureAnger.set(entityData, entity.getId(), mood, mood.add(CreatureMood.REASON_NO_PAY, anger));
         }
     }
 
