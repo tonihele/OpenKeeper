@@ -31,6 +31,7 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityContainer;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import com.simsilica.event.EventListener;
 import com.simsilica.event.EventType;
@@ -46,6 +47,7 @@ import java.util.Set;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DoorViewState;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomEffect;
@@ -208,6 +210,8 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private final Map<EntityId, IUnitFlowerControl> flowerControls = new HashMap<>();
     private final Map<EntityId, IEntityViewControl> entityViewControls = new HashMap<>();
+    private final EntitySet gameSpeeds;
+    private float gameSpeed = 1;
     private final Map<EntityId, VisualEffect> shotTrails = new HashMap<>();
     private Spatial hiddenSpatial;
     private final Map<EntityId, Short> lightOwners = new HashMap<>(); // Owner a PLAYER_COLOURED light was built for
@@ -275,6 +279,8 @@ public class PlayerEntityViewState extends AbstractAppState {
         // at, and they would sit right in front of the creature the player keeps on striking
         nodeShots = new Node("Shots");
 
+        gameSpeeds = entityData.getEntities(GameSpeed.class);
+
         // Create the model "listener"
         objectModelContainer = new ObjectModelContainer(entityData);
         creatureModelContainer = new CreatureModelContainer(entityData);
@@ -337,6 +343,7 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     @Override
     public void update(float tpf) {
+        updateGameSpeed();
 
         // Update the models
         objectModelContainer.update();
@@ -378,6 +385,21 @@ public class PlayerEntityViewState extends AbstractAppState {
             }
             for (Spatial object : trapModelContainer.getModels()) {
                 AssetUtils.applyVertexLight(assetManager, object, lightRules, false);
+            }
+        }
+    }
+
+    /**
+     * The creatures' animations keep up with the game
+     */
+    private void updateGameSpeed() {
+        if (!gameSpeeds.applyChanges() || gameSpeeds.isEmpty()) {
+            return;
+        }
+        gameSpeed = gameSpeeds.iterator().next().get(GameSpeed.class).speed;
+        for (IEntityViewControl control : entityViewControls.values()) {
+            if (control instanceof CreatureViewControl creatureControl) {
+                creatureControl.setGameSpeed(gameSpeed);
             }
         }
     }
@@ -494,6 +516,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         stateManager.detach(burningSounds);
         stateManager.detach(shotSounds);
         shotModelContainer.stop();
+        gameSpeeds.release();
         EventBus.removeListener(ClientEvents.GAME_EVENT, gameEventListener);
         EventBus.removeListener(ClientEvents.GENERATED_EFFECT, generatedEffectListener);
 
@@ -650,6 +673,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                 control.setWaterCheck(this::isWater);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
+                control.setGameSpeed(gameSpeed);
                 result.addControl(control);
 
                 CreatureFlowerControl flowerControl = new CreatureFlowerControl(e.getId(), entityData, creature, assetManager);
@@ -735,7 +759,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (shotViewState.velocity != null) {
             Node flyingShot = new Node(result.getName());
             flyingShot.attachChild(result);
-            flyingShot.addControl(new ShotFlightControl(shotViewState.velocity));
+            flyingShot.addControl(new ShotFlightControl(shotViewState.velocity.mult(gameSpeed)));
             addShotTrail(e.getId(), kwdFile.getShotById(shotViewState.shotId), flyingShot);
             result = flyingShot;
         }

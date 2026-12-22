@@ -622,6 +622,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
         pauseMenuSettings.buildControls(page.columnOne, page.columnTwo);
+        page.items.add(new GameMenu("i-accept", "${menu.201}", "applyControlSettings()", page.columnTwo));
         addContinueAndBack(page, PauseMenuState.GAME);
     }
 
@@ -726,6 +727,13 @@ public final class PlayerScreenController implements IPlayerScreenController {
     public void applySoundSettings() {
         if (pauseMenuSettings != null) {
             pauseMenuSettings.applySound();
+        }
+    }
+
+    @Override
+    public void applyControlSettings() {
+        if (pauseMenuSettings != null) {
+            pauseMenuSettings.applyControls();
         }
     }
 
