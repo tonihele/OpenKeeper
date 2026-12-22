@@ -23,6 +23,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.Alarm;
 import toniarts.openkeeper.game.component.Armour;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Decay;
@@ -43,6 +44,7 @@ import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.shot.IShotProcessor;
 import toniarts.openkeeper.game.controller.shot.InfernoShotProcessor;
@@ -50,6 +52,7 @@ import toniarts.openkeeper.game.controller.shot.LightningShotProcessor;
 import toniarts.openkeeper.game.controller.shot.ShotFlightRules;
 import toniarts.openkeeper.game.controller.shot.ShotRequest;
 import toniarts.openkeeper.game.controller.shot.WindShotProcessor;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -83,6 +86,7 @@ import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INFERNO;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INSTANTANEOUS_HIT;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INVISIBLE;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.INVUNERABLE;
+import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.JACK_IN_THE_BOX;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.LIGHTNING;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.MODIFY_ARMOUR;
 import static toniarts.openkeeper.tools.convert.map.Shot.ProcessType.MODIFY_HEALTH;
@@ -110,6 +114,12 @@ public final class ShotsController implements IShotsController {
      * The effect of a dead body that rises, "Prisoner to Skel Effect"
      */
     private static final int RAISE_DEAD_EFFECT_ID = 324;
+
+    /**
+     * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
+     * (0x4B02E0)
+     */
+    public static final short CREATURE_JACK_ID = 46;
 
     /**
      * How long, in seconds, an alarm lasts. No new alarm is raised for the
@@ -259,6 +269,7 @@ public final class ShotsController implements IShotsController {
         result.put(DECKEM, this::knockDown);
         result.put(ALARM, this::raiseAlarm);
         result.put(WEB_AREA_EFFECT, this::web);
+        result.put(JACK_IN_THE_BOX, this::releaseJack);
         result.put(GAS, this::reactToGas);
         result.put(POISON_SPIT, this::poison);
 
@@ -553,6 +564,37 @@ public final class ShotsController implements IShotsController {
     }
 
     /**
+     * The Jack in the Box goes off under an enemy: the enemy takes the shot's
+     * data 1 as damage, the trap is gone and Jack jumps out of it, a creature
+     * of the trap's owner that walks to its keeper's Dungeon Heart and dies
+     * there. Under anybody else nothing happens (0x4B02E0)
+     *
+     * @param request the shot
+     */
+    private void releaseJack(ShotRequest request) {
+        Owner owner = request.target() != null ? entityData.getComponent(request.target(), Owner.class) : null;
+        Keeper keeper = levelInfo.getPlayer(request.playerId());
+        if (owner == null || keeper == null || !keeper.isEnemy(owner.ownerId)) {
+            return;
+        }
+        EntityController.setDamage(entityData, request.target(), request.shotData1());
+
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(WorldUtils.vectorToPoint(request.position()))) {
+            if (entityData.getComponent(entityId, TrapComponent.class) != null) {
+                entityPositionLookup.getEntityController(entityId).remove();
+                break;
+            }
+        }
+        EntityId jack = creaturesController.spawnCreature(CREATURE_JACK_ID, request.playerId(), 1,
+                WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.PLACE);
+        if (jack != null) {
+            creaturesController.createController(jack).getStateMachine().changeState(CreatureState.JACK_IN_THE_BOX);
+            entityData.setComponent(jack, new CreatureAi(gameTimer.getGameTime(), CreatureState.JACK_IN_THE_BOX, CREATURE_JACK_ID));
+        }
+    }
+
+    /**
      * The Maiden's web (0x4B0050). Every creature closer than shot data 2
      * tiles to where the web lands is caught, whoever owns it, only the
      * shooter is left out. A creature caught walks at a quarter of its own
@@ -606,9 +648,18 @@ public final class ShotsController implements IShotsController {
     @Override
     public boolean fireShot(short shotTypeId, int shotData1, int shotData2, short playerId, Vector3f position, EntityId target,
             EntityId shooter, float maxRange) {
-        Shot shot = kwdFile.getShotById(shotTypeId);
-        Vector3f targetPosition = getAimPoint(target);
+        return fireShot(shotTypeId, shotData1, shotData2, playerId, position, target, getAimPoint(target), shooter, maxRange);
+    }
 
+    @Override
+    public boolean fireShot(short shotTypeId, int shotData1, int shotData2, short playerId, Vector3f position, Vector3f targetPosition,
+            EntityId shooter, float maxRange) {
+        return fireShot(shotTypeId, shotData1, shotData2, playerId, position, null, targetPosition, shooter, maxRange);
+    }
+
+    private boolean fireShot(short shotTypeId, int shotData1, int shotData2, short playerId, Vector3f position, EntityId target,
+            Vector3f targetPosition, EntityId shooter, float maxRange) {
+        Shot shot = kwdFile.getShotById(shotTypeId);
         // A trap's shot flies if it moves towards its target, a creature's whenever it has a speed, like the
         // Bile Demon's Gas Cloud (0x4984D0). A creature's instant shot, like Hail Storm, is a shot too, it stands
         // still and goes onto its target in its turn (0x498870, 0x4AFCB0)
