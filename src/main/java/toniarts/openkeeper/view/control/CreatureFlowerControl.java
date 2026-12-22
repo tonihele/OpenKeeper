@@ -46,12 +46,15 @@ import toniarts.openkeeper.tools.convert.map.Player;
  */
 public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
 
-    private enum Status {
+    enum Status {
 
-        LEVEL, ACTIVITY, MOOD, REASON
+        LEVEL, ACTIVITY, MOOD, REASON, PRIORITY
     }
 
-    private static final float CHANGE_STATUS_INTERVAL = 0.5f;
+    /**
+     * DK II steps the middle icon every 333 milliseconds (DKII.EXE 0x596410)
+     */
+    private static final float CHANGE_STATUS_INTERVAL = 0.333f;
     private static final float REDRAW_INTERVAL = 0.1f;
     private static final long TURNCOAT_BLINK_MILLIS = 333;
 
@@ -154,30 +157,30 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
     }
 
     private void changeStatus() {
-        Status[] statuses = Status.values();
-        int currentOrdinal = currentStatus.ordinal();
-        for (int i = 0; i < statuses.length; i++) {
-            Status candidate = statuses[(currentOrdinal + i + 1) % statuses.length];
-            if (hasIcon(candidate)) {
-                currentStatus = candidate;
-                return;
-            }
-        }
+        currentStatus = getNextStatus(currentStatus, getPriorityIcon() != null, getMoodState() > 0);
     }
 
-    private boolean hasIcon(Status status) {
-        switch (status) {
-            case LEVEL:
-                return getEntity().get(CreatureExperience.class) != null;
-            case ACTIVITY:
-                return getStatusIcon() != null;
-            case MOOD:
-                return getMoodIcon() != null;
-            case REASON:
-                return getMoodReasonIcon() != null;
-            default:
-                return false;
-        }
+    /**
+     * What the middle of the flower shows next, as in DK II (DKII.EXE
+     * 0x596410). The level always comes in between. A happy creature shows
+     * what it is doing after it. An unhappy or angry one shows its mood and
+     * then the reason instead. A creature that is unconscious, stunned,
+     * leaving or afraid shows only that
+     *
+     * @param current what is shown now
+     * @param priority the creature has a status that goes before all else
+     * @param unhappy the creature is unhappy or angry
+     * @return what to show next
+     */
+    static Status getNextStatus(Status current, boolean priority, boolean unhappy) {
+        return switch (current) {
+            case LEVEL ->
+                priority ? Status.PRIORITY : unhappy ? Status.MOOD : Status.ACTIVITY;
+            case MOOD ->
+                unhappy ? Status.REASON : Status.ACTIVITY;
+            default ->
+                Status.LEVEL;
+        };
     }
 
     @Override
@@ -192,6 +195,9 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                 break;
             case REASON:
                 icon = getMoodReasonIcon();
+                break;
+            case PRIORITY:
+                icon = getPriorityIcon();
                 break;
             default:
                 break;
@@ -274,9 +280,6 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
         if (getOwnerId() == Player.GOOD_PLAYER_ID) {
             return null;
         }
-        if (isUnconscious()) {
-            return "Textures/GUI/moods/SJ-Unconscious.png";
-        }
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
 
         if (creatureAi != null) {
@@ -296,16 +299,6 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                     }
                     break;
                 }
-                case FLEE: {
-                    return "Textures/GUI/moods/ST-Fear.png";
-                }
-                case DRAGGED:
-                case UNCONSCIOUS: {
-                    return "Textures/GUI/moods/SJ-Unconscious.png";
-                }
-                case STUNNED: {
-                    return "Textures/GUI/moods/SJ-Stunned.png";
-                }
                 case SLEEPING:
                 case RECUPERATING: {
                     return "Textures/GUI/moods/SJ-Rest.png";
@@ -319,6 +312,34 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
             }
         }
 
+        return null;
+    }
+
+    /**
+     * The statuses DK II shows instead of the mood and the activity, in its
+     * order (DKII.EXE 0x597270)
+     *
+     * @return the icon, {@code null} if the creature has no such status
+     */
+    private String getPriorityIcon() {
+        if (getOwnerId() == Player.GOOD_PLAYER_ID) {
+            return null;
+        }
+        if (isUnconscious()) {
+            return "Textures/GUI/moods/SJ-Unconscious.png";
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        CreatureState state = creatureAi != null ? creatureAi.getCreatureState() : null;
+        if (state == CreatureState.STUNNED) {
+            return "Textures/GUI/moods/SJ-Stunned.png";
+        }
+        TaskComponent taskComponent = getEntity().get(TaskComponent.class);
+        if (state == CreatureState.WORK && taskComponent != null && taskComponent.taskType == TaskType.LEAVE) {
+            return "Textures/GUI/moods/SJ-Leaving.png";
+        }
+        if (state == CreatureState.FLEE) {
+            return "Textures/GUI/moods/ST-Fear.png";
+        }
         return null;
     }
 
@@ -375,8 +396,6 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                 return "Textures/GUI/moods/SJ-Casino.png";
             case SULK:
                 return "Textures/GUI/moods/SJ-Sulk.png";
-            case LEAVE:
-                return "Textures/GUI/moods/SJ-Leaving.png";
             case TORTURE:
                 return "Textures/GUI/moods/SJ-Torture.png";
             default:

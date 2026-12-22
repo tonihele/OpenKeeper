@@ -140,7 +140,9 @@ class CreatureFlowerVisibilityTest {
         flower.update(0);
         assertEquals("Textures/GUI/moods/SL-01.png", flower.getCenterIcon());
         assertTrue(flower.isPersistentVisibilityRequired());
-        // Finish the old mood phase, then enter the unconscious phase.
+        // Finish the old mood phase as DK II does, over the activity and the level, then enter the unconscious phase.
+        flower.onUpdate(.5f);
+        assertEquals("Textures/GUI/moods/SL-01.png", flower.getCenterIcon());
         flower.onUpdate(.5f);
         assertEquals("Textures/GUI/moods/SL-01.png", flower.getCenterIcon());
         flower.onUpdate(.5f);
@@ -149,6 +151,8 @@ class CreatureFlowerVisibilityTest {
         data.removeComponent(creature, Unconscious.class);
         data.setComponent(creature, new Health(100, 100));
         flower.update(0);
+        flower.onUpdate(.5f);
+        assertEquals("Textures/GUI/moods/SL-01.png", flower.getCenterIcon());
         flower.onUpdate(.5f);
         assertEquals("Textures/GUI/moods/SM-Sad.png", flower.getCenterIcon());
     }
