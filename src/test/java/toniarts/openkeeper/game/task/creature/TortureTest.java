@@ -27,11 +27,14 @@ import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -82,6 +85,28 @@ class TortureTest {
 
         victims.clear();
         assertFalse(torture.isValid(null));
+    }
+
+    @Test
+    void creatureTakingTheElectricChairFacesTheSameWayAsTheChair() {
+        entityData.setComponents(device, new ObjectComponent((short) 61, null),
+                new Position(1.5f, new Vector3f(5, 1, 6)));
+        EntityId occupant = entityData.createEntity();
+        entityData.setComponent(occupant, new Position(-0.2f, new Vector3f(5.1f, 0, 5.9f)));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("getEntityId")) {
+                        return occupant;
+                    }
+                    throw new UnsupportedOperationException(method.getName());
+                });
+
+        torture().executeTask(creature, 0);
+
+        Position position = entityData.getComponent(occupant, Position.class);
+        assertEquals(1.5f, position.rotation);
+        assertEquals(new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 6), position.position);
     }
 
     private Torture torture() {
