@@ -732,11 +732,19 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
         List<Point> changedTiles = new ArrayList<>();
-        roomActions.add(first, last, () -> diagonal -> sellRoomTiles(diagonal, playerId, changedTiles),
-                () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
+
+        // The revenue is returned when the whole sweep is done, otherwise the gold could be placed in rooms that
+        // are still to be sold
+        List<Map.Entry<Point, Integer>> revenue = new ArrayList<>();
+        roomActions.add(first, last, () -> diagonal -> sellRoomTiles(diagonal, playerId, changedTiles, revenue),
+                () -> {
+                    returnSaleRevenue(playerId, revenue);
+                    notifyOnRoomSelectionComplete(playerId, changedTiles);
+                });
     }
 
-    private void sellRoomTiles(List<Point> tiles, short playerId, List<Point> changedTiles) {
+    private void sellRoomTiles(List<Point> tiles, short playerId, List<Point> changedTiles,
+            List<Map.Entry<Point, Integer>> revenue) {
         Sale sale = sellTiles(tiles, playerId);
         if (sale.soldTiles.isEmpty()) {
             return;
@@ -746,7 +754,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         mapController.updateRooms(sale.updatableTiles.toArray(Point[]::new));
         reattachLairs(detachedLairs);
         restoreGoldCapacity(sale.roomCoordinates);
-        returnSaleRevenue(playerId, sale.moneyToReturnByPoint);
+        revenue.addAll(sale.moneyToReturnByPoint);
         changedTiles.addAll(sale.soldTiles);
         notifyOnSold(playerId, sale.soldTiles);
     }
