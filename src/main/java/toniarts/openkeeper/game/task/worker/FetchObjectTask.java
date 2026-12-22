@@ -112,7 +112,9 @@ public final class FetchObjectTask extends AbstractTileTask {
 
     @Override
     public boolean isRemovable() {
-        return gameObject.isRemoved() || gameObject.isStoredInRoom();
+
+        // In the keeper's hand it has no position either
+        return gameObject.getPosition() == null || gameObject.isStoredInRoom();
     }
 
     @Override
