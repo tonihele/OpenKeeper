@@ -206,6 +206,24 @@ class LightningShotProcessorTest {
     }
 
     @Test
+    void creaturesBoltStandsAtItsShotOffset() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId mistress = createCreature(TROLL_ID, ON_WATER);
+
+        // The shot's creation effect plays where the shot stands on its first turn (0x4AB180), the Mistress's
+        // charge up sparks at her shot offset (0x498870) and not on her target
+        Vector3f start = ON_WATER.add(0, 0.85f, 0);
+        processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, start, creature, mistress));
+
+        EntitySet shots = entityData.getEntities(ShotViewState.class, Position.class);
+        assertEquals(1, shots.size());
+        Entity shot = shots.iterator().next();
+        assertEquals(creature, shot.get(ShotViewState.class).target);
+        assertEquals(start, shot.get(Position.class).position);
+        shots.release();
+    }
+
+    @Test
     void creaturesBoltDoesNoDamageOfItsOwn() {
         EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
         EntityId fairy = createCreature(TROLL_ID, ON_WATER);
