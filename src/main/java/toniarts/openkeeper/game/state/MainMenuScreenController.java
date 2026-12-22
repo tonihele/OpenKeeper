@@ -57,7 +57,6 @@ import toniarts.openkeeper.game.sound.AudioOutput;
 import toniarts.openkeeper.game.sound.AudioOutputMode;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
-import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
@@ -143,7 +142,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         CUTSCENES.add(new Cutscene( 0,"Intro", "INTRO", "${menu.77}", ""));
         CUTSCENES.add(new Cutscene( 1,"000", "CutSceneLevel1", "${speech.1417}", "149"));
         CUTSCENES.add(new Cutscene( 2,"001", "CutSceneLevel2", "${speech.1439}", "171"));
-        CUTSCENES.add(new Cutscene( 3,"002", "CutSceneLevel3", "${speech.1435}", "165"));
+        CUTSCENES.add(new Cutscene( 3,"002", "CutSceneLevel3", "${speech.1435}", "167"));
         CUTSCENES.add(new Cutscene( 4,"003", "CutSceneLevel4", "${speech.1445}", "177"));
         CUTSCENES.add(new Cutscene( 5,"004", "CutSceneLevel5", "${speech.1428}", "160"));
         CUTSCENES.add(new Cutscene( 6,"005", "CutSceneLevel6", "${speech.1426}", "158"));
@@ -151,7 +150,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         CUTSCENES.add(new Cutscene( 8,"007", "CutSceneLevel8", "${speech.1432}", "164"));
         CUTSCENES.add(new Cutscene( 9,"008", "CutSceneLevel9", "${speech.1441}", "173"));
         CUTSCENES.add(new Cutscene(10,"009", "CutSceneLevel10", "${speech.1431}", "163"));
-        CUTSCENES.add(new Cutscene(11,"010", "CutSceneLevel11", "${speech.1433}", "167"));
+        CUTSCENES.add(new Cutscene(11,"010", "CutSceneLevel11", "${speech.1433}", "165"));
         CUTSCENES.add(new Cutscene(12,"011", "CutSceneLevel12", "${speech.1419}", "151"));
         CUTSCENES.add(new Cutscene(13,"012", "CutSceneLevel13", "${speech.1414}", "146"));
         CUTSCENES.add(new Cutscene(14,"013", "CutSceneLevel14", "${speech.1437}", "169"));
@@ -178,21 +177,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     }
 
     /**
-     * Plays the mentor speech of a campaign level.
+     * Plays the mentor speech specified by the campaign map.
      *
-     * @param level the 1-based level number
-     * @param index {@code 0} for the briefing, {@code 1} for winning and
-     * {@code 2} for losing
+     * @param speechId the mentor speech event ID
      * @return a sound handle, {@code 0} if there is no such speech
      */
-    private int playLevelSpeech(int level, int index) {
-        MentorType speech = MentorType.forLevel(level, index);
-        if (speech == null) {
-            logger.log(Logger.Level.WARNING, "No mentor speech {0} for level {1}", new Object[]{index, level});
+    private int playLevelSpeech(int speechId) {
+        if (speechId == 0) {
             return 0;
         }
 
-        return SoundManager.playSound(SoundCategory.SPEECH_MENTOR, speech.getId());
+        return SoundManager.playSound(SoundCategory.SPEECH_MENTOR, speechId);
     }
 
     @Override
@@ -1408,7 +1403,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
                 showObjectiveImage(subObjectiveImage, gameLevel, 1);
 
                 // Play some tunes!!
-                state.setLevelBriefing(playLevelSpeech(lvl.getLevel(), 0));
+                state.setLevelBriefing(playLevelSpeech(gameLevel.getSpeechPrelvlId()));
             }
         }
     }
@@ -1555,7 +1550,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Play debriefing narration
         if (playedLevel != null) {
-            state.setLevelDebriefing(playLevelSpeech(playedLevel.getLevel(), levelWon ? 1 : 2));
+            state.setLevelDebriefing(playLevelSpeech(levelWon ? gameLevel.getSpeechPostlvlWin()
+                    : gameLevel.getSpeechPostlvlLost()));
         }
     }
 
