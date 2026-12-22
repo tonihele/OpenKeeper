@@ -601,7 +601,7 @@ public class TriggerControl extends Control {
                 trigger.getUserData("posY", int.class) - 1);
         IRoomController room = mapController.getRoomControllerByCoordinates(p);
         if (room != null && HERO_GATES.contains(room.getRoom().getTileConstruction())) {
-            room.destroy();
+            mapController.destroyRoom(room);
         }
     }
 

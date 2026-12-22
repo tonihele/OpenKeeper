@@ -108,6 +108,10 @@ class CollapseHeroGateTriggerTest {
                     if (method.getName().equals("getRoomControllerByCoordinates")) {
                         return rooms.get((Point) args[0]);
                     }
+                    if (method.getName().equals("destroyRoom")) {
+                        collapsed.add(((IRoomController) args[0]).getRoom());
+                        return null;
+                    }
                     throw new UnsupportedOperationException(method.getName());
                 });
         IGameTimer gameTimer = () -> 0;
@@ -120,10 +124,6 @@ class CollapseHeroGateTriggerTest {
                 (proxy, method, args) -> switch (method.getName()) {
             case "getRoom" ->
                 room;
-            case "destroy" -> {
-                collapsed.add(room);
-                yield null;
-            }
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });

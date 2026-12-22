@@ -187,6 +187,13 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
     void transferRoom(IRoomController room, short playerId);
 
     /**
+     * Destroys a room. It stays on the map as a ruin
+     *
+     * @param room the room
+     */
+    void destroyRoom(IRoomController room);
+
+    /**
      * Set specified tiles flashing for certain period of time
      *
      * @param points the points to flash

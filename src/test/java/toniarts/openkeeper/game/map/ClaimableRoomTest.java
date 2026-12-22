@@ -44,7 +44,7 @@ class ClaimableRoomTest {
     private final Room lair = room((short) 2, 0);
     private final FakeMapData mapData = new FakeMapData(2, 1);
     private final MapInformation<FakeMapData, FakeMapTile> mapInformation = new MapInformation<>(mapData, kwdFile(),
-            List.of(new Keeper(false, KEEPER), new Keeper(false, ENEMY)));
+            List.of(new Keeper(false, KEEPER), new Keeper(false, ENEMY)), tile -> false);
 
     @Test
     void impsCannotClaimALivingEnemyDungeonHeart() {

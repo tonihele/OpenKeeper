@@ -182,7 +182,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
         };
 
-        mapInformation = new MapInformation(mapTileContainer, kwdFile, players);
+        mapInformation = new MapInformation<>(mapTileContainer, kwdFile, players, this::isRoomDestroyed);
 
         fogOfWarController = new FogOfWarController(entityData, kwdFile, mapTileContainer, playerId,
                 this::updateTiles, enemySightedNotifier, centre -> ThingSounds.play(
@@ -202,8 +202,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
             @Override
             protected boolean isRoomDestroyed(IMapTileInformation tile) {
-                IRoomInformation room = mapRoomContainer.getRoomInformation(tile.getRoomId());
-                return room != null && room.isDestroyed();
+                return PlayerMapViewState.this.isRoomDestroyed(tile);
             }
 
         };
@@ -466,6 +465,11 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     public void addFogOfWarTilesDirtyListener(Consumer<Point[]> listener) {
         fogOfWarController.addTilesDirtyListener(listener);
+    }
+
+    private boolean isRoomDestroyed(IMapTileInformation tile) {
+        IRoomInformation room = mapRoomContainer.getRoomInformation(tile.getRoomId());
+        return room != null && room.isDestroyed();
     }
 
     private void updateTiles(Point[] points) {
