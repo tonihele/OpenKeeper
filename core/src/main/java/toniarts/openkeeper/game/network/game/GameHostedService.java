@@ -334,6 +334,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void setSystemMessagesEnabled(boolean enabled) {
+        for (GameSessionImpl gameSession : players.values()) {
+            gameSession.onSetSystemMessages(enabled);
+        }
+    }
+
+    @Override
     public void flashTiles(List<Point> points, boolean enabled, short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
@@ -724,16 +731,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
+        public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onSetPossessedMovement(direction, rotation, speedMode, clientInfo.getKeeper().getId());
+                listener.onSetPossessedMovement(direction, rotation, pitch, speedMode, clientInfo.getKeeper().getId());
             }
         }
 
         @Override
-        public void setPossessedAttack(boolean attacking) {
+        public void setPossessedAttack(boolean attacking, int spell) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onSetPossessedAttack(attacking, clientInfo.getKeeper().getId());
+                listener.onSetPossessedAttack(attacking, spell, clientInfo.getKeeper().getId());
             }
         }
 
@@ -803,6 +810,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onSetWidescreen(boolean enable) {
             getCallback().onSetWidescreen(enable);
+        }
+
+        @Override
+        public void onSetSystemMessages(boolean enabled) {
+            getCallback().onSetSystemMessages(enabled);
         }
 
         @Override

@@ -278,6 +278,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void setSystemMessagesEnabled(boolean enabled) {
+        for (GameSessionListener listener : listeners.getArray()) {
+            listener.onSetSystemMessages(enabled);
+        }
+    }
+
+    @Override
     public void flashTiles(List<Point> points, boolean enabled, short playerId) {
         if (playerId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
@@ -477,16 +484,16 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
+    public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
-            listener.onSetPossessedMovement(direction, rotation, speedMode, PLAYER_ID);
+            listener.onSetPossessedMovement(direction, rotation, pitch, speedMode, PLAYER_ID);
         }
     }
 
     @Override
-    public void setPossessedAttack(boolean attacking) {
+    public void setPossessedAttack(boolean attacking, int spell) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
-            listener.onSetPossessedAttack(attacking, PLAYER_ID);
+            listener.onSetPossessedAttack(attacking, spell, PLAYER_ID);
         }
     }
 
