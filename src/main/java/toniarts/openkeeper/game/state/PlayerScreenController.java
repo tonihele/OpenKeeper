@@ -136,6 +136,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private ResearchEffectControl payDayRing;
     private float payDayTimeLeft;
     private int payDayCost;
+    private PayDayClock payDayClock;
+    private boolean payDayWarned;
+    private boolean payDayCostShown;
+    private float payDayBlinkTime;
+    private Color goldColor;
     private EntitySet callToArmsBanners;
     private WatchedEntity possessedCreature;
     private int lastImpCount = -1;
@@ -166,6 +171,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         updateCinematicTextScroll(tpf);
         updateSpellRecharge(tpf);
+        updatePayDayWarning(tpf);
         lastUpdate += tpf;
 
         if (lastUpdate >= SCREEN_UPDATE_INTERVAL) {
@@ -220,12 +226,49 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private void updatePayDay() {
         for (Entity entity : payDayClocks) {
-            PayDayClock payDayClock = entity.get(PayDayClock.class);
+            payDayClock = entity.get(PayDayClock.class);
             payDayTimeLeft = payDayClock.getTimeLeftFraction();
             payDayCost = payDayClock.cost;
         }
         if (payDayRing != null) {
             payDayRing.setResearch(payDayTimeLeft);
+        }
+    }
+
+    /**
+     * The gold figure warns about the pay day (DKII.EXE 0x414BC0). While the
+     * pay day is near, and for 10 seconds after it, the figure shows minus
+     * the cost of the pay day every other half second: red when the gold
+     * doesn't cover it, blue when it does.
+     */
+    private void updatePayDayWarning(float tpf) {
+        if (payDayClock == null || state == null) {
+            return;
+        }
+        payDayBlinkTime = (payDayBlinkTime + tpf) % 1f;
+
+        // The level's cut off time, in ticks. DK II takes 100 when the level has none
+        float cutOff = state.getKwdFile().getVariables().get(Variable.MiscVariable.MiscType.PAY_DAY_CUT_OFF_TIME_SECONDS).getValue();
+        boolean warning = payDayClock.isWarning((cutOff == 0 ? 100 : cutOff) / state.getKwdFile().getGameLevel().getTicksPerSec(),
+                payDayWarned);
+        payDayWarned |= warning;
+        if (payDayCostShown != (warning && payDayBlinkTime >= 0.5f)) {
+            payDayCostShown = !payDayCostShown;
+            showGold(state.getPlayer().getGold());
+        }
+    }
+
+    private void showGold(int gold) {
+        Label label = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("gold", Label.class);
+        if (goldColor == null) {
+            goldColor = label.getColor();
+        }
+        if (payDayCostShown) {
+            label.setText(Integer.toString(-payDayCost));
+            label.setColor(new Color(gold < payDayCost ? "#FF4B4B" : "#00B2EB"));
+        } else {
+            label.setText(Integer.toString(gold));
+            label.setColor(goldColor);
         }
     }
 
@@ -1343,8 +1386,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public void setGold(int gold) {
-        Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-        hud.findNiftyControl("gold", Label.class).setText(Integer.toString(gold));
+        showGold(gold);
         updateRoomAffordability(gold);
         if (state != null) {
             updateWorkshopAvailability();
