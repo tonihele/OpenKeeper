@@ -77,6 +77,7 @@ import toniarts.openkeeper.game.controller.room.ThreeByThreeController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomGoldControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomLairControl;
+import toniarts.openkeeper.game.controller.room.storage.RoomPrisonerControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
@@ -684,6 +685,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (!adjacentInstances.isEmpty()) {
             // Add the mergeable rooms to updatable tiles as well
             EntityId firstInstance = null;
+            List<EntityId> prisoners = new ArrayList<>();
             for (EntityId instance : adjacentInstances) {
                 // Merge to the first found room instance
                 if (firstInstance == null) {
@@ -702,6 +704,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 // Remove the merged room
                 if (!firstInstance.equals(instance)) {
                     transferLairs(mapController.getRoomController(instance), mapController.getRoomController(firstInstance));
+                    prisoners.addAll(detachPrisoners(mapController.getRoomController(instance), List.of()));
                     removeRoomInstance(instance);
                     mapController.removeRoomInstances(instance);
                 }
@@ -709,8 +712,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             // TODO: The room health! We need to make sure that the health is distributed evenly
 
             // Update the merged room
-            mapController.getRoomController(firstInstance).construct();
+            IRoomController mergedRoom = mapController.getRoomController(firstInstance);
+            mergedRoom.construct();
             addGoldCapacityToPlayer(firstInstance);
+            reattachPrisoners(prisoners);
+            storeLooseGold(mergedRoom.getRoomInstance().getCoordinates());
         }
     }
 
@@ -742,9 +748,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        List<EntityId> detachedLairs = removeSoldRoomInstances(sale);
+        List<EntityId> prisoners = new ArrayList<>();
+        List<EntityId> detachedLairs = removeSoldRoomInstances(sale, prisoners);
         mapController.updateRooms(sale.updatableTiles.toArray(Point[]::new));
         reattachLairs(detachedLairs);
+        reattachPrisoners(prisoners);
         restoreGoldCapacity(sale.roomCoordinates);
         returnSaleRevenue(playerId, sale.moneyToReturnByPoint);
         changedTiles.addAll(sale.soldTiles);
@@ -824,7 +832,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         sale.updatableTiles.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(mapController.getMapData(), p, true)));
     }
 
-    private List<EntityId> removeSoldRoomInstances(Sale sale) {
+    private List<EntityId> removeSoldRoomInstances(Sale sale, List<EntityId> prisoners) {
         List<EntityId> detachedLairs = new ArrayList<>();
         for (EntityId roomInstance : sale.soldInstances) {
             IRoomController roomController = mapController.getRoomController(roomInstance);
@@ -833,6 +841,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
             sale.roomCoordinates.addAll(roomController.getRoomInstance().getCoordinates());
             detachedLairs.addAll(detachLairs(roomController));
+            prisoners.addAll(detachPrisoners(roomController, sale.soldTiles));
             removeRoomInstance(roomInstance);
         }
         mapController.removeRoomInstances(sale.soldInstances.toArray(EntityId[]::new));
@@ -864,6 +873,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 addGoldCapacityToPlayer(instance);
             }
         }
+        storeLooseGold(roomCoordinates);
     }
 
     private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint) {
@@ -921,10 +931,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        List<Point> roomCoordinates = removeDestroyedRoomInstances(destroyedInstances, updatableTiles);
+        List<EntityId> prisoners = new ArrayList<>();
+        List<Point> roomCoordinates = removeDestroyedRoomInstances(destroyedInstances, updatableTiles, points, prisoners);
         mapController.removeRoomInstances(destroyedInstances.toArray(EntityId[]::new));
         mapController.updateRooms(updatableTiles.toArray(Point[]::new));
 
+        reattachPrisoners(prisoners);
         restoreGoldCapacity(roomCoordinates);
         notifyDestroyedTiles(destroyedTilesByOwner);
     }
@@ -971,7 +983,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     private List<Point> removeDestroyedRoomInstances(Set<EntityId> destroyedInstances,
-            Set<Point> updatableTiles) {
+            Set<Point> updatableTiles, Collection<Point> destroyedTiles, List<EntityId> prisoners) {
         List<Point> roomCoordinates = new ArrayList<>();
         for (EntityId roomInstance : destroyedInstances) {
             IRoomController roomController = mapController.getRoomController(roomInstance);
@@ -982,6 +994,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 updatableTiles.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(mapController.getMapData(), point, true)));
             }
             roomCoordinates.addAll(roomController.getRoomInstance().getCoordinates());
+            prisoners.addAll(detachPrisoners(roomController, destroyedTiles));
             removeRoomInstance(roomInstance);
         }
         return roomCoordinates;
@@ -1017,6 +1030,68 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
         RoomLairControl roomLairControl = roomController.getObjectControl(ObjectType.LAIR);
         return roomLairControl.detachAllItems();
+    }
+
+    /**
+     * Takes the prisoners out of a Prison that is about to be rebuilt, without
+     * freeing them. Like in DK II, a prisoner that still stands in a Prison
+     * once the rooms are rebuilt stays a prisoner (DKII.EXE 0x4E2B30,
+     * 0x473920). The ones on the tiles that go are left in, they go free with
+     * the room.
+     *
+     * @param roomController the room
+     * @param lostTiles the tiles that are taken out of the room
+     * @return the prisoners to put back with
+     * {@link #reattachPrisoners(Collection)}
+     */
+    private Collection<EntityId> detachPrisoners(IRoomController roomController, Collection<Point> lostTiles) {
+        if (!roomController.hasObjectControl(ObjectType.PRISONER)) {
+            return Collections.emptyList();
+        }
+        RoomPrisonerControl prisonerControl = roomController.getObjectControl(ObjectType.PRISONER);
+        for (EntityId prisoner : prisonerControl.getItems()) {
+            Position position = entityData.getComponent(prisoner, Position.class);
+            Point tile = position != null ? WorldUtils.vectorToPoint(position.position) : null;
+            if (tile == null || lostTiles.contains(tile) || !roomController.getRoomInstance().hasCoordinate(tile)) {
+                prisonerControl.free(prisoner);
+            }
+        }
+        return prisonerControl.detachAllItems();
+    }
+
+    private void reattachPrisoners(Collection<EntityId> prisoners) {
+        for (EntityId prisoner : prisoners) {
+            Point tile = WorldUtils.vectorToPoint(entityData.getComponent(prisoner, Position.class).position);
+            RoomPrisonerControl prisonerControl = mapController.getRoomControllerByCoordinates(tile).getObjectControl(ObjectType.PRISONER);
+            prisonerControl.addItem(prisoner, tile);
+        }
+    }
+
+    /**
+     * Like in DK II, a Treasury whose size has changed takes in the loose gold
+     * lying on its tiles (DKII.EXE 0x4F3B60). A Treasury that is rebuilt drops
+     * its gold where it lies (0x4F38C0), so this is what keeps the gold of
+     * the tiles that are left in the Treasury.
+     *
+     * @param tiles the tiles of the changed rooms
+     */
+    private void storeLooseGold(Collection<Point> tiles) {
+        for (EntityId pile : entityData.findEntities(new FieldFilter<>(ObjectComponent.class, "objectId", ObjectsController.OBJECT_GOLD_ID),
+                ObjectComponent.class, Gold.class, Position.class)) {
+            Point tile = WorldUtils.vectorToPoint(entityData.getComponent(pile, Position.class).position);
+            IRoomController roomController = tiles.contains(tile) && entityData.getComponent(pile, InHand.class) == null
+                    ? mapController.getRoomControllerByCoordinates(tile) : null;
+            if (roomController == null || !roomController.canStoreGold()) {
+                continue;
+            }
+            Gold gold = entityData.getComponent(pile, Gold.class);
+            int goldLeft = addGold(roomController.getOwnerId(), tile, gold.gold);
+            if (goldLeft > 0) {
+                entityData.setComponent(pile, new Gold(goldLeft, gold.maxGold));
+            } else {
+                entityData.removeEntity(pile);
+            }
+        }
     }
 
     private void transferLairs(IRoomController source, IRoomController destination) {

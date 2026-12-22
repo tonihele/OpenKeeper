@@ -35,7 +35,9 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
  * Holds out the prisoners populating a room. When the room is lost (sold,
  * destroyed or captured) the prisoners are set free. As in DKII (DKII.EXE
  * 0x4E39C0, the room clearing) they are taken out of the room, put to their
- * default state and keep their own owner.
+ * default state and keep their own owner. The prisoners still standing in a
+ * Prison after a part of it was sold or it was joined with another one stay
+ * prisoners (DKII.EXE 0x4E2B30, 0x473920), the game world hands them over.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */

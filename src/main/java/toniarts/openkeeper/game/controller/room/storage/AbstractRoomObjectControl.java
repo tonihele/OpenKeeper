@@ -183,6 +183,24 @@ public abstract class AbstractRoomObjectControl<V> implements IRoomObjectControl
     }
 
     /**
+     * Detaches all the items without deleting them, each item taking one unit
+     * of the capacity. Used when the room topology changes: the caller must
+     * attach them to a resulting room or let them go after the rooms are
+     * rebuilt.
+     *
+     * @return the detached entities
+     */
+    public Collection<EntityId> detachAllItems() {
+        List<EntityId> objects = new ArrayList<>(getItems());
+        objectsByCoordinate.clear();
+        for (EntityId object : objects) {
+            entityData.removeComponent(object, Stored.class);
+        }
+        addCurrentCapacity(-objects.size());
+        return objects;
+    }
+
+    /**
      * Removes all objects (for real)
      */
     protected void removeAllObjects() {
