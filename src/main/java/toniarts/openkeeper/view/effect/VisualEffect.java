@@ -42,6 +42,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;
 import java.util.Map.Entry;
+import java.util.function.Predicate;
 
 /**
  * An effect & its elements, or a tree of effects & their elements. The logic is
@@ -81,6 +82,7 @@ public class VisualEffect {
     // instances of the same element id, which would otherwise collide as
     // map keys and orphan all but the last one (never cleaned up).
     private final Map<Spatial, EffectElement> effectElements;
+    private Map<Integer, Spatial> cubeEmitters;
     private final List<VisualEffect> effects;
     private final Node effectNode;
     private final IKwdFile kwdFile;
@@ -88,14 +90,33 @@ public class VisualEffect {
     private final EffectManagerState effectManagerState;
     private final short ownerId;
     private boolean infinite;
+    private final Vector3f generationOrigin = new Vector3f();
+    private Vector3f generationVelocity;
+    private final Integer launchAngle;
+    private final boolean nativePackets;
+    private boolean sustainedGeneration;
+    private boolean removed;
+    private boolean shotAttached;
+    private boolean stopAfterFirstPacketOpportunity;
+    private Node shotEffectParent;
+    private Node particleEffectParent;
+    private final List<ElementBirth> pendingElementBirths = new ArrayList<>();
     private int generationStepsRemaining;
     private double generationStepRemainder;
     private Spatial lightTarget;
+    private LightRules registeredLightRules;
+    private Predicate<Vector3f> fogVisibility;
+    private Node sceneRoot;
+    private VisualEffect particleOwner;
+    private List<VisualEffect> independentParticles;
     // Populated only for a MESH_COLLECTION effect:
     // one entry per part in the .kmf group, read once at load() and spawned
     // as debris regardless of the effect's own generation flags.
     private List<MeshCollectionPart> meshCollectionParts;
     private boolean deathEffectSpawned;
+
+    private record ElementBirth(int id, Vector3f worldPosition) {
+    }
 
     private record MeshCollectionPart(String name, Vector3f offset) {
     }
@@ -124,7 +145,22 @@ public class VisualEffect {
      */
     public VisualEffect(EffectManagerState effectManagerState, Node node, Vector3f location, Effect effect, boolean infinite,
             short ownerId, boolean emitOverLifetime) {
+        this(effectManagerState, node, location, effect, infinite, ownerId, emitOverLifetime, false);
+    }
+
+    VisualEffect(EffectManagerState effectManagerState, Node node, Vector3f location, Effect effect, boolean infinite,
+            short ownerId, boolean emitOverLifetime, boolean sustainedGeneration) {
+        this(effectManagerState, node, location, effect, infinite, ownerId, emitOverLifetime,
+                sustainedGeneration, null);
+    }
+
+    private VisualEffect(EffectManagerState effectManagerState, Node node, Vector3f location, Effect effect,
+            boolean infinite, short ownerId, boolean emitOverLifetime, boolean sustainedGeneration, Integer launchAngle) {
+        this.launchAngle = launchAngle;
+        particleEffectParent = node;
         this.effect = effect;
+        nativePackets = sustainedGeneration && effect.getGenerationType() == Effect.GenerationType.CUBE_GEN;
+        this.sustainedGeneration = sustainedGeneration;
         this.emitOverLifetime = emitOverLifetime;
         this.kwdFile = effectManagerState.getKwdFile();
         this.assetManager = effectManagerState.getAssetManger();
@@ -153,6 +189,13 @@ public class VisualEffect {
     }
 
     private void load() {
+        deathEffectSpawned = false;
+        if (usesNativePackets()) {
+            cubeEmitters = new HashMap<>();
+        }
+        if (sustainedGeneration) {
+            resetGeneration();
+        }
         ArtResource resource = effect.getArtResource();
 
         Spatial model = new Node();
@@ -191,9 +234,8 @@ public class VisualEffect {
         }
 
         // The next effect is chaining the effects, they'll start immediately
-        // TODO: probably start this after the effect is through!
         if (effect.getNextEffectId() != 0) {
-            addEffect(effect.getNextEffectId(), null);
+            addEffect(effect.getNextEffectId(), null, launchAngle);
         }
     }
 
@@ -309,9 +351,11 @@ public class VisualEffect {
         if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS)) {
             boolean cubeGen = effect.getGenerationType() == Effect.GenerationType.CUBE_GEN;
             for (Integer id : effect.getGenerateIds()) {
-                addEffectElement(id, cubeGen ? null : randomGenerationOffset());
+                if (!usesNativePackets() || !cubeEmitters.containsKey(id)) {
+                    addEffectElement(id, cubeGen ? null : randomGenerationOffset(), usesNativePackets());
+                }
             }
-        } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)) {
+        } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS) && !usesNativePackets()) {
             for (Integer id : effect.getGenerateIds()) {
                 addEffect(id, randomGenerationOffset());
             }
@@ -330,46 +374,84 @@ public class VisualEffect {
     }
 
     private void addEffect(Integer id, Vector3f location) {
+        addEffect(id, location, null);
+    }
+
+    private void addEffect(Integer id, Vector3f location, Integer direction) {
         if (id.equals(0)) {
             return;
         }
 
-        VisualEffect visualEffect = new VisualEffect(effectManagerState, effectNode, location, kwdFile.getEffect(id), false, ownerId);
-        effects.add(visualEffect);
-        effectNode.attachChild(visualEffect.effectNode);
+        Effect definition = kwdFile.getEffect(id);
+        if (definition != null) {
+            Node parent = shotEffectParent == null ? effectNode : shotEffectParent;
+            Vector3f placement = location;
+            if (shotEffectParent != null) {
+                placement = parent.worldToLocal(effectNode.localToWorld(
+                        location == null ? Vector3f.ZERO : location, null), null);
+            }
+            VisualEffect child = new VisualEffect(effectManagerState, parent, placement, definition,
+                    false, ownerId, false, usesNativePackets(), direction);
+            if (sustainedGeneration && !usesNativePackets()) {
+                child.generateThroughoutLifetime();
+            }
+            if (fogVisibility != null) {
+                child.setFogVisibility(fogVisibility);
+            }
+            child.setParticleEffectParent(particleEffectParent);
+            effects.add(child);
+        }
     }
 
     private void addEffectElement(Integer id, Vector3f location) {
+        addEffectElement(id, location, false);
+    }
+
+    private void addEffectElement(Integer id, Vector3f location, boolean packetEmitter) {
         if (id.equals(0)) {
             return;
         }
 
         EffectElement effectElement = kwdFile.getEffectElement(id);
-        Spatial emitter = loadElement(effectElement);
+        if (effectElement == null) {
+            return;
+        }
+        Spatial emitter = loadElement(effectElement, packetEmitter);
         if (emitter != null) {
             if (location != null) {
                 emitter.setLocalTranslation(location);
             }
             effectElements.put(emitter, effectElement);
+            if (packetEmitter) {
+                cubeEmitters.putIfAbsent(id, emitter);
+            }
             effectNode.attachChild(emitter);
             if (emitter instanceof ParticleEmitter particleEmitter) {
                 if (emitOverLifetime) {
                     lifetimeEmitters.add(particleEmitter);
-                } else {
-                    particleEmitter.emitAllParticles();
+                } else if (!packetEmitter) {
+                    if (usesNativePackets() && particleEmitter instanceof EffectParticleEmitter nativeEmitter) {
+                        nativeEmitter.emitAt(Vector3f.ZERO);
+                    } else {
+                        particleEmitter.emitAllParticles();
+                    }
                 }
-            } else if (emitter instanceof EffectEmitter effectEmitter) {
-                effectEmitter.emitAllParticles();
+            } else if (!packetEmitter && emitter instanceof EffectEmitter effectEmitter) {
+                if (usesNativePackets()) {
+                    effectEmitter.emitOne();
+                } else {
+                    effectEmitter.emitAllParticles();
+                }
             }
         }
 
         // The next effect is chaining the effects, they'll start immediately
-        if (effectElement.getNextEffectId() != 0) {
+        if (!usesNativePackets() && effectElement.getNextEffectId() != 0) {
             addEffect(effectElement.getNextEffectId(), null);
         }
     }
 
-    private Spatial loadElement(EffectElement element) {
+    private Spatial loadElement(EffectElement element, boolean packetEmitter) {
         ArtResource resource = element.getArtResource();
 
         if (effect.getGenerationType() == Effect.GenerationType.NONE || resource == null) {
@@ -380,7 +462,7 @@ public class VisualEffect {
             case ALPHA:
             case ADDITIVE_ALPHA:
             case SPRITE:
-                return createParticleElement(element, resource);
+                return createParticleElement(element, resource, packetEmitter);
 
             case MESH:
             case ANIMATING_MESH:
@@ -394,7 +476,7 @@ public class VisualEffect {
         return null;
     }
 
-    private ParticleEmitter createParticleElement(EffectElement element, ArtResource resource) {
+    private ParticleEmitter createParticleElement(EffectElement element, ArtResource resource, boolean packetEmitter) {
         if (effect.getEffectId() == CHOSEN_CREATURE_EFFECT_ID) {
             ParticleEmitter emitter = new ChosenCreatureEmitter(effect, element);
             emitter.setMaterial(AssetUtils.createParticleMaterial(resource, assetManager));
@@ -404,14 +486,40 @@ public class VisualEffect {
             return emitter;
         }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
-        int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
-        ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
+        int count = effect.getElementsPerTurn();
+        if (packetEmitter && !effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION)) {
+            count *= Collections.frequency(effect.getGenerateIds(), (int) element.getEffectElementId());
+        }
+        int poolSize = emitOverLifetime || sustainedGeneration ? count * (element.getMaxHp() + 1) : count;
+        poolSize = usesNativePackets() && !packetEmitter ? 1 : Math.max(1, poolSize);
+        EffectParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
                 ParticleMesh.Type.Triangle,
                 poolSize,
                 element.getAirFriction(),
                 element.getElasticity(),
                 element.getFlags().contains(EffectElement.EffectElementFlag.DIRECTIONAL_FRICTION),
                 effect.getWhirlpoolRate());
+        emitter.setGenerationOrigin(generationOrigin);
+        emitter.setExternallyUpdated(usesNativePackets());
+        emitter.setSolidTiles(effectManagerState::isSolidEffectTile);
+        emitter.setDiesOnSolid(usesNativePackets()
+                && element.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
+        if (usesNativePackets()) {
+            int rate = effect.getCircularPathRate();
+            emitter.setCircularAngle((rate >= 128 ? rate - 256 : rate) * FastMath.TWO_PI / 2048f);
+            if (element.getNextEffectId() != 0) {
+                emitter.setNextEffect((position, angle) -> {
+                    Vector3f forward = emitter.getWorldRotation().mult(Vector3f.UNIT_Z);
+                    float yaw = FastMath.atan2(forward.x, forward.z) + angle;
+                    effectManagerState.spawnParticleEffect(particleEffectParent, position,
+                            element.getNextEffectId(), ownerId, yaw, this);
+                });
+            }
+            if (element.getDeathElementId() != 0) {
+                emitter.setDeathElement(position -> pendingElementBirths.add(
+                        new ElementBirth(element.getDeathElementId(), position)));
+            }
+        }
         if (effect.getGenerationType() == Effect.GenerationType.CUBE_GEN) {
             // Scatter each particle's spawn point across the annulus/
             // height band instead of jME3's default emission point
@@ -432,7 +540,7 @@ public class VisualEffect {
         // full minSpeedXy/maxSpeedXy/minSpeedYz/maxSpeedYz range, instead of
         // jME3's default of sharing one vector across the whole burst and
         // only lightly varying it (see EffectParticleInfluencer).
-        emitter.setParticleInfluencer(new EffectParticleInfluencer(element));
+        emitter.setParticleInfluencer(new EffectParticleInfluencer(element, generationOrigin));
         //
         applyParticleScale(emitter, element);
         //
@@ -447,7 +555,7 @@ public class VisualEffect {
         }
         emitter.setFacingVelocity(!flat && element.getFlags().contains(EffectElement.EffectElementFlag.ROTATE_TO_MOVEMENT_DIRECTION));
         //
-        emitter.setRandomAngle(true);
+        emitter.setRandomAngle(effect.getOrientationRange() != 0);
         emitter.setRotateSpeed(Math.abs(EffectControl.randomSpinRate(effect.getSpriteSpinRateRange())));
         emitter.setGravity(0, element.getMass() * GRAVITY_FACTOR, 0);
         emitter.setLowLife(element.getMinHp() / 20f);
@@ -457,7 +565,7 @@ public class VisualEffect {
     }
 
     private void configureParticleEmissionRate(ParticleEmitter emitter, EffectElement element) {
-        if (emitOverLifetime) {
+        if (emitOverLifetime || sustainedGeneration) {
             // Fed by hand every effect tick, see update()
             emitter.setParticlesPerSec(0);
         } else if (element.getDeathElementId() == element.getEffectElementId() && element.getMaxHp() > 0) {
@@ -524,21 +632,13 @@ public class VisualEffect {
     }
 
     private void applyParticleScale(ParticleEmitter emitter, EffectElement element) {
-        // jME3's particle "size" is a half-extent - ParticleTriMesh builds
-        // each quad from position +/- size, i.e. a full width/height of
-        // 2*size - so the element's scale (a full-size multiplier, same as
-        // the mesh path's Spatial.setLocalScale) has to be halved here or
-        // every particle renders twice as big as authored.
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            emitter.setStartSize(element.getMaxScale());
-            emitter.setEndSize(element.getMinScale());
-        } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMaxScale());
-        } else {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMinScale());
-        }
+        boolean changesScale = element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
+                || element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND);
+        // The two limits describe random starting sizes, not animation endpoints.
+        // Native element initialization multiplies that sample by scaleRatio
+        // and interpolates towards the result over the element's lifetime.
+        ((EffectParticleEmitter) emitter).setParticleScale(element.getMinScale(), element.getMaxScale(),
+                changesScale ? element.getScaleRatio() : 1f);
     }
 
     private EffectEmitter createMeshElement(EffectElement element, ArtResource resource) {
@@ -666,15 +766,19 @@ public class VisualEffect {
      */
     private void applyEffectLight(Light effectLight) {
         LightRules lightRules = getLightRules();
-        if (lightRules == null) {
-            return;
+        if (lightRules != null && LightConstants.isLightEnabled(effectLight)) {
+            lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
+                    LightConstants.EFFECT_LIGHT_INTENSITY, LightConstants.OBJECT_LIGHTS_PULSE);
+            registeredLightRules = lightRules;
         }
-        if (!LightConstants.isLightEnabled(effectLight)) {
-            lightRules.removeThingLight(this);
-            return;
+    }
+
+    private void releaseLight() {
+        if (registeredLightRules != null) {
+            registeredLightRules.removeThingLight(this);
+            registeredLightRules = null;
         }
-        lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
-                LightConstants.EFFECT_LIGHT_INTENSITY, LightConstants.OBJECT_LIGHTS_PULSE);
+        lightTarget = null;
     }
 
     private LightRules getLightRules() {
@@ -686,8 +790,13 @@ public class VisualEffect {
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
      */
     public void generateThroughoutLifetime() {
-        generationStepsRemaining = FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp());
-        generationStepRemainder = 0;
+        if (sustainedGeneration || emitOverLifetime || removed) {
+            return;
+        }
+
+        sustainedGeneration = true;
+        resetGeneration();
+        effects.forEach(VisualEffect::generateThroughoutLifetime);
         for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
             if (entry.getKey() instanceof ParticleEmitter emitter) {
                 int perTick = effect.getElementsPerTurn();
@@ -695,6 +804,23 @@ public class VisualEffect {
                 emitter.setParticlesPerSec(0);
             }
         }
+    }
+
+    private boolean usesNativePackets() {
+        return nativePackets;
+    }
+
+    private void resetGeneration() {
+        generationOrigin.set(Vector3f.ZERO);
+        if (launchAngle == null) {
+            generationVelocity = EffectControl.calculateVelocity(effect);
+        } else {
+            float radians = launchAngle * FastMath.TWO_PI / 2048f;
+            Vector3f velocity = EffectControl.calculateVelocity(effect, radians);
+            generationVelocity = effectNode.getWorldRotation().inverse().mult(velocity);
+        }
+        generationStepsRemaining = FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp());
+        generationStepRemainder = 0;
     }
 
     /**
@@ -705,19 +831,71 @@ public class VisualEffect {
      * @return true if the effect is still valid, false if the effect has died
      */
     public boolean update(float tpf) {
-        if (generationStepsRemaining > 0) {
-            generationStepRemainder += tpf;
-            int steps = (int) ((generationStepRemainder + 1e-7) / 0.05);
-            if (steps > 0) {
+        return update(tpf, -1);
+    }
+
+    boolean update(float tpf, int bridgeSteps) {
+        if (removed) {
+            return false;
+        }
+        if (sceneRoot != null) {
+            if (!effectNode.hasAncestor(sceneRoot)) {
+                removeEffect();
+                return false;
+            }
+            trackScene(sceneRoot);
+        }
+        refreshFogVisibility();
+        // New generators join the next traversal (DKII 0x43C007).
+        int existingChildren = effects.size();
+        int childBridgeSteps = bridgeSteps;
+        if (sustainedGeneration) {
+            int steps = bridgeSteps;
+            if (!usesNativePackets() || steps < 0) {
+                generationStepRemainder += tpf;
+                steps = (int) ((generationStepRemainder + 1e-7) / 0.05);
                 generationStepRemainder -= steps * 0.05;
-                // Native CBridge advances life by elapsed 50 ms steps, but CUBE_GEN
-                // emits one packet per update call, including when that call catches up.
-                for (Spatial element : effectElements.keySet()) {
-                    if (element instanceof ParticleEmitter emitter) {
-                        emitter.emitParticles(effect.getElementsPerTurn());
+            }
+            if (usesNativePackets()) {
+                childBridgeSteps = steps;
+            }
+            if (steps > 0) {
+                if (generationStepsRemaining > 0 || (usesNativePackets() && !effectElements.isEmpty())) {
+                    advanceGenerator((usesNativePackets() ? 1 : steps) * EFFECT_TICK);
+                }
+                if (usesNativePackets()) {
+                    for (Spatial element : effectElements.keySet()) {
+                        if (element instanceof EffectParticleEmitter emitter) {
+                            emitter.advanceParticles(steps * EFFECT_TICK);
+                        }
+                    }
+                    for (ElementBirth birth : pendingElementBirths) {
+                        emitReplacement(birth);
+                    }
+                    pendingElementBirths.clear();
+                }
+                if (generationStepsRemaining > 0) {
+                    if (usesNativePackets()) {
+                        emitCubePacket();
+                    } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)) {
+                        for (int i = 0; i < effect.getElementsPerTurn(); i++) {
+                            for (Integer id : effect.getGenerateIds()) {
+                                addEffect(id, generationOrigin.add(randomGenerationOffset()));
+                            }
+                        }
+                    } else {
+                        for (Spatial element : effectElements.keySet()) {
+                            if (element instanceof ParticleEmitter emitter) {
+                                emitter.emitParticles(effect.getElementsPerTurn());
+                            }
+                        }
+                    }
+                    if (stopAfterFirstPacketOpportunity) {
+                        generationStepsRemaining = 0;
+                    } else if (!shotAttached) {
+                        generationStepsRemaining = Math.max(0, generationStepsRemaining - steps);
                     }
                 }
-                generationStepsRemaining -= steps;
             }
         }
         updateCircularPath(tpf);
@@ -731,7 +909,9 @@ public class VisualEffect {
         lightMeshElements(lightRules);
 
         // Update the child effects
-        effects.removeIf(visualEffect -> !visualEffect.update(tpf));
+        int elapsedBridgeSteps = childBridgeSteps;
+        List<VisualEffect> updatingChildren = usesNativePackets() ? effects.subList(0, existingChildren) : effects;
+        updatingChildren.removeIf(child -> !child.update(tpf, elapsedBridgeSteps));
 
         emitLifetimeElements(tpf);
 
@@ -740,7 +920,7 @@ public class VisualEffect {
 
         // If the whole effect has died, create the death effect
         if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS) && effectElements.isEmpty()
-                && effect.getDeathEffectId() != 0 && !deathEffectSpawned) {
+                && generationStepsRemaining <= 0 && effect.getDeathEffectId() != 0 && !deathEffectSpawned) {
             deathEffectSpawned = true;
             if (kwdFile.getEffect(effect.getDeathEffectId()) == effect) {
                 // Dies into itself (e.g. "3dfe lightbeam light"), i.e. it just loops. Nesting a copy each time
@@ -771,8 +951,72 @@ public class VisualEffect {
         }
     }
 
+    private void emitCubePacket() {
+        boolean generatesEffects = effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS);
+        CubeEffectPacket.emit(effect, generatesEffects, CubeEffectPacket.FULL_DENSITY,
+                bound -> FastMath.nextRandomInt(0, bound - 1), id -> {
+            if (generatesEffects) {
+                boolean relative = effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION);
+                Vector3f forward = effectNode.getWorldRotation().mult(Vector3f.UNIT_Z);
+                int parentAngle = launchAngle == null
+                        ? Math.round(FastMath.atan2(-forward.x, forward.z) * 2048f / FastMath.TWO_PI)
+                        : launchAngle;
+                int angle = CubeEffectPacket.launchAngle(effect.getDirectionalSpread(), relative, parentAngle,
+                        bound -> FastMath.nextRandomInt(0, bound - 1));
+                Vector3f position = generationOrigin.add(randomGenerationOffset());
+                Vector3f world = effectNode.localToWorld(position, null);
+                if (!effectManagerState.isSolidEffectPosition(world)) {
+                    addEffect(id, position, angle);
+                }
+            } else if (cubeEmitters.get(id) instanceof EffectParticleEmitter emitter) {
+                emitter.emitCubeParticle();
+            } else if (cubeEmitters.get(id) instanceof ParticleEmitter emitter) {
+                emitter.emitParticles(1);
+            } else if (cubeEmitters.get(id) instanceof EffectEmitter emitter) {
+                emitter.emitOneAt(generationOrigin, effectManagerState::isSolidEffectPosition);
+            }
+        });
+    }
+
+    private void emitReplacement(ElementBirth birth) {
+        if (cubeEmitters.get(birth.id()) instanceof EffectParticleEmitter emitter
+                && emitter.getNumVisibleParticles() < emitter.getMaxNumParticles()) {
+            emitter.emitAt(emitter.worldToLocal(birth.worldPosition(), null));
+        } else {
+            addEffectElement(birth.id(), effectNode.worldToLocal(birth.worldPosition(), null), false);
+        }
+    }
+
+    private void advanceGenerator(float elapsed) {
+        // Generators may have no art resource at all. Their movement still
+        // changes each emission point; previously emitted particles stay put.
+        if (generationVelocity == null || (generationVelocity.lengthSquared() == 0 && effect.getMass() == 0)) {
+            return;
+        }
+        // DKII 0x4350CB and 0x447744: one step per update, with gravity before drag.
+        float gravity = effect.getMass() * GRAVITY_FACTOR * elapsed;
+        if (usesNativePackets()) {
+            generationVelocity.y -= gravity;
+        }
+        float friction = effect.getAirFriction();
+        if (friction != 0) {
+            float drag = 1f - 16f * friction;
+            generationVelocity.multLocal(usesNativePackets() ? drag : FastMath.pow(drag, elapsed * 20f));
+        }
+        Vector3f target = generationOrigin.add(generationVelocity.mult(elapsed));
+        Vector3f fromWorld = effectNode.localToWorld(generationOrigin, null);
+        Vector3f toWorld = effectNode.localToWorld(target, null);
+        Vector3f velocityWorld = effectNode.getWorldRotation().mult(generationVelocity);
+        EffectWallCollision.reflect(fromWorld, toWorld, velocityWorld, effectManagerState::isSolidEffectTile);
+        effectNode.worldToLocal(toWorld, generationOrigin);
+        effectNode.getWorldRotation().inverse().mult(velocityWorld, generationVelocity);
+        if (!usesNativePackets()) {
+            generationVelocity.y -= gravity;
+        }
+    }
+
     private void updateCircularPath(float tpf) {
-        if (effect.getCircularPathRate() != 0) {
+        if (!usesNativePackets() && effect.getCircularPathRate() != 0) {
             // All the generated elements swirl together as one rigid group
             // since none of them carry independent velocity, rotating the
             // whole effect node each tick is equivalent to rotating every
@@ -818,14 +1062,19 @@ public class VisualEffect {
             Spatial value = entry.getKey();
             boolean depleted = (value instanceof ParticleEmitter particleEmitter && particleEmitter.getNumVisibleParticles() == 0)
                     || (value instanceof EffectEmitter effectEmitter && effectEmitter.getQuantity() == 0);
-            if (depleted && generationStepsRemaining <= 0) {
+            boolean packetEmitter = cubeEmitters != null && cubeEmitters.containsValue(value);
+            if (depleted && (generationStepsRemaining <= 0 || (usesNativePackets() && !packetEmitter))) {
 
                 // Kill
                 value.removeFromParent();
                 iter.remove();
+                if (packetEmitter) {
+                    cubeEmitters.remove((int) entry.getValue().getEffectElementId(), value);
+                }
 
                 // Attach on death element
-                if (entry.getValue().getDeathElementId() != 0) {
+                if (!(usesNativePackets() && value instanceof EffectParticleEmitter)
+                        && entry.getValue().getDeathElementId() != 0) {
                     if (deathEffectElements == null) {
                         deathEffectElements = new ArrayList<>();
                     }
@@ -851,19 +1100,14 @@ public class VisualEffect {
      * @return true if the effect is still valid, false if it has died
      */
     private boolean handleEffectCompletion() {
-        if (effectElements.isEmpty() && effects.isEmpty() && effectNode.getQuantity() == 0) {
-            LightRules lightRules = getLightRules();
-            // If infitine, just restart
+        if (generationStepsRemaining <= 0 && lifetimeLeft <= 0
+                && effectElements.isEmpty() && effects.isEmpty() && effectNode.getQuantity() == 0) {
+            releaseLight();
             if (infinite) {
-                if (lightRules != null) {
-                    lightRules.removeThingLight(this);
-                }
                 load();
             } else {
-                if (lightRules != null) {
-                    lightRules.removeThingLight(this);
-                }
                 effectNode.removeFromParent();
+                forgetParticleOwner();
                 return false;
             }
         }
@@ -877,10 +1121,112 @@ public class VisualEffect {
         return effectNode;
     }
 
+    /** Holds the first generator's HP while it follows a shot (DKII 0x4AAED0). */
+    public void attachToShot(Node independentParent) {
+        shotAttached = true;
+        if (!usesNativePackets()) {
+            return;
+        }
+        shotEffectParent = independentParent;
+        trackScene(independentParent);
+        setParticleEffectParent(independentParent);
+        for (VisualEffect child : effects) {
+            var transform = child.effectNode.getWorldTransform().clone()
+                    .combineWithParent(independentParent.getWorldTransform().invert());
+            independentParent.attachChild(child.effectNode);
+            child.effectNode.setLocalTransform(transform);
+        }
+    }
+
+    /** Refreshes visibility for game effects whose children can leave their scene node. */
+    public void setFogVisibility(Predicate<Vector3f> visibility) {
+        fogVisibility = visibility;
+        if (sceneRoot == null && effectNode.getParent() != null) {
+            trackScene(effectNode.getParent());
+        }
+        refreshFogVisibility();
+        effects.forEach(child -> child.setFogVisibility(visibility));
+    }
+
+    private void refreshFogVisibility() {
+        if (fogVisibility != null) {
+            effectNode.setCullHint(fogVisibility.test(effectNode.getWorldTranslation())
+                    ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
+        }
+    }
+
+    void trackScene(Node parent) {
+        sceneRoot = parent;
+        while (sceneRoot.getParent() != null) {
+            sceneRoot = sceneRoot.getParent();
+        }
+    }
+
+    void ownParticleEffect(VisualEffect child) {
+        if (independentParticles == null) {
+            independentParticles = new ArrayList<>();
+        }
+        independentParticles.add(child);
+        child.particleOwner = this;
+        if (fogVisibility != null) {
+            child.setFogVisibility(fogVisibility);
+        }
+    }
+
+    private void forgetParticleOwner() {
+        if (particleOwner != null) {
+            particleOwner.independentParticles.remove(this);
+            particleOwner = null;
+        }
+    }
+
+    private void setParticleEffectParent(Node parent) {
+        particleEffectParent = parent;
+        effects.forEach(child -> child.setParticleEffectParent(parent));
+    }
+
+    /** A brief shot's event has no client-side attachment interval to replay. */
+    public void allowOneGenerationUpdate() {
+        stopAfterFirstPacketOpportunity = true;
+    }
+
+    /** Ends root emission. Chained generators are independent of shot cleanup (DKII 0x4AB046). */
+    public void finishShotAttachment(boolean killRoot) {
+        shotAttached = false;
+        generationStepsRemaining = 0;
+        if (!usesNativePackets() && killRoot) {
+            removeEffect();
+            return;
+        }
+        if (killRoot && effects.isEmpty() && (independentParticles == null || independentParticles.isEmpty())) {
+            removeEffect();
+        } else if (killRoot) {
+            effectElements.clear();
+            if (cubeEmitters != null) {
+                cubeEmitters.clear();
+            }
+            effectNode.detachAllChildren();
+            releaseLight();
+            deathEffectSpawned = true;
+        }
+    }
+
     public void removeEffect() {
+        removed = true;
+        releaseLight();
+        forgetParticleOwner();
+        if (independentParticles != null) {
+            while (!independentParticles.isEmpty()) {
+                independentParticles.removeLast().removeEffect();
+            }
+        }
         effects.forEach(VisualEffect::removeEffect);
         effects.clear();
         effectElements.clear();
+        pendingElementBirths.clear();
+        if (cubeEmitters != null) {
+            cubeEmitters.clear();
+        }
         effectNode.detachAllChildren();
         effectNode.removeFromParent();
         lifetimeEmitters.clear();

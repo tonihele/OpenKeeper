@@ -1879,17 +1879,18 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             effect.setHitLavaEffectId(reader.readUnsignedShort());
             effect.setHitWaterEffectId(reader.readUnsignedShort());
             List<Integer> generateIds = new ArrayList<>(8);
+            List<Integer> generationSlots = new ArrayList<>(8);
             for (int x = 0; x < 8; x++) {
                 int id = reader.readUnsignedShort();
+                generationSlots.add(id);
                 if (id > 0) {
                     generateIds.add(id);
                 }
             }
             effect.setGenerateIds(generateIds);
+            effect.setGenerationSlots(generationSlots);
             effect.setOuterOriginRange(reader.readUnsignedShort());
-            // Signed, a band below the effect's origin is common (e.g. -40..40 for the dazed stars)
-            effect.setLowerHeightLimit(reader.readShort());
-            effect.setUpperHeightLimit(reader.readShort());
+            readEffectHeightLimits(reader, effect);
             effect.setOrientationRange(reader.readUnsignedShort());
             effect.setSpriteSpinRateRange(reader.readUnsignedShort());
             effect.setWhirlpoolRate(reader.readUnsignedShort());
@@ -1909,6 +1910,12 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             // Check reader offset
             checkOffset(header, reader, offset);
         }
+    }
+
+    static void readEffectHeightLimits(IResourceChunkReader reader, Effect effect) {
+        // Signed offsets: effects can generate below their origin (e.g. Fear Trap eyes).
+        effect.setLowerHeightLimit(reader.readShort());
+        effect.setUpperHeightLimit(reader.readShort());
     }
 
     /**

@@ -25,7 +25,12 @@ import javax.annotation.Nullable;
  * One finite effect emitted by the server; placement is chosen by the server. With an entity, the effect is at that
  * control point of the entity's model, and at the position when the model doesn't have the point.
  */
-public record GeneratedEffect(int effectId, Vector3f position, float yaw, @Nullable EntityId entity, int controlPointId) {
+public record GeneratedEffect(int effectId, Vector3f position, float yaw, @Nullable EntityId entity, int controlPointId, boolean briefShotGeneralEffect) {
+
+    public GeneratedEffect(int effectId, Vector3f position, float yaw, EntityId entity, int controlPointId) {
+        this(effectId, position, yaw, entity, controlPointId, false);
+    }
+
     public GeneratedEffect {
         position = position.clone();
     }

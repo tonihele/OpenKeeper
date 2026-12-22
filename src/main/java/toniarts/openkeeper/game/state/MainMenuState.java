@@ -968,7 +968,7 @@ public final class MainMenuState extends AbstractAppState {
         }
 
         @Override
-        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
             // The main menu has no running map effect generators.
         }
 

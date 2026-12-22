@@ -46,8 +46,11 @@ class GeneratedEffectDeliveryTest {
         var attacker = new EntityId(7);
         server.emitEffect(237, attacker, 0, position, .5f);
         assertEquals(2, received.size());
-        assertArrayEquals(new Object[]{123, null, 0, position, .75f}, received.getFirst());
-        assertArrayEquals(new Object[]{237, attacker, 0, position, .5f}, received.getLast());
+        assertArrayEquals(new Object[]{123, null, 0, position, .75f, false}, received.getFirst());
+        assertArrayEquals(new Object[]{237, attacker, 0, position, .5f, false}, received.getLast());
+        server.emitEffect(981, position, .25f, true);
+        assertEquals(3, received.size());
+        assertArrayEquals(new Object[]{981, null, 0, position, .25f, true}, received.getLast());
         session.removeGameSessionListener(listener);
     }
 }

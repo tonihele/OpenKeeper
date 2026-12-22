@@ -404,9 +404,9 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
-        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, boolean briefShotGeneralEffect) {
             for (GameSessionListener listener : listeners.getArray()) {
-                listener.onEffect(effectId, entity, controlPointId, position, yaw);
+                listener.onEffect(effectId, entity, controlPointId, position, yaw, briefShotGeneralEffect);
             }
         }
 
