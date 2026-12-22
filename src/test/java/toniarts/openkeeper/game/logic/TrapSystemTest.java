@@ -55,6 +55,8 @@ import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -71,6 +73,8 @@ class TrapSystemTest {
     private static final short KEEPER = 3;
     private static final short ENEMY = 4;
     private static final short SENTRY = 3;
+    private static final short LIGHTNING = 6;
+    private static final short LIGHTNING_SHOT = 59;
     private static final short SPIKE = 10;
     private static final short FEAR = 8;
     private static final short TRIGGER = 9;
@@ -96,6 +100,7 @@ class TrapSystemTest {
     private final Set<Point> walls = new HashSet<>();
     private final List<Fired> shots = new ArrayList<>();
     private final List<Object[]> flyingShots = new ArrayList<>();
+    private Object[] lastShot;
     private final List<Integer> effects = new ArrayList<>();
     private final List<Launch> launches = new ArrayList<>();
     private final List<Object> firedSounds = new ArrayList<>();
@@ -115,6 +120,8 @@ class TrapSystemTest {
     TrapSystemTest() {
         traps.put((int) SENTRY, TrapFiringFixtures.withShotOffset(TrapFiringFixtures.withManaCost(
                 TrapFiringFixtures.trap(SENTRY, Trap.TriggerType.LINE_OF_SIGHT, 5, 6, CANNON_BALL), 250), 0.5f, 0.53f));
+        traps.put((int) LIGHTNING, TrapFiringFixtures.withShotOffset(
+                TrapFiringFixtures.trap(LIGHTNING, Trap.TriggerType.LINE_OF_SIGHT, 5, 6, LIGHTNING_SHOT), 0.5f, 0.65f));
         traps.put((int) SPIKE, TrapFiringFixtures.trap(SPIKE, Trap.TriggerType.PRESSURE, 1, 4, SPIKE_SHOT));
         traps.put((int) FEAR, TrapFiringFixtures.withThreat(
                 TrapFiringFixtures.trap(FEAR, Trap.TriggerType.LINE_OF_SIGHT, 3, 6, FEAR_SHOT), 600, 60));
@@ -139,6 +146,19 @@ class TrapSystemTest {
         tick();
 
         assertEquals(List.of(new Fired(SENTRY, enemy)), shots);
+    }
+
+    @Test
+    void lightningStartsAtTheTrapsShotOffset() {
+        EntityId trap = addTrap(LIGHTNING, TRAP_TILE);
+        EntityId enemy = addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+
+        assertEquals(List.of(new Fired(LIGHTNING, enemy)), shots);
+        Vector3f trapPosition = entityData.getComponent(trap, Position.class).position;
+        assertEquals(trapPosition.add(0.5f, 0.65f, 0), lastShot[4]);
+        assertEquals(trap, lastShot[6]);
     }
 
     @Test
@@ -834,6 +854,7 @@ class TrapSystemTest {
                         // The shots that hit at once, every trap here has a shot of its own
                         Trap trap = traps.values().stream().filter(t -> t.getShotTypeId() == (Short) args[0]).findFirst().orElseThrow();
                         shots.add(new Fired(trap.getTrapId(), (EntityId) args[5]));
+                        lastShot = args;
                         return null;
                     }
                     throw new UnsupportedOperationException(method.getName());
@@ -860,6 +881,9 @@ class TrapSystemTest {
                 (proxy, method, args) -> switch (method.getName()) {
             case "getTrapById" ->
                 traps.get((Integer) args[0]);
+            case "getShotById" ->
+                ShotFixtures.shot((Short) args[0], (Short) args[0] == LIGHTNING_SHOT ? Shot.ProcessType.LIGHTNING : Shot.ProcessType.NONE,
+                        1, EnumSet.noneOf(Shot.ShotProcessFlag.class));
             case "getCreature" ->
                 creatures.get((Short) args[0]);
             case "getVariables" ->

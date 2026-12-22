@@ -189,6 +189,35 @@ class LightningShotProcessorTest {
     }
 
     @Test
+    void trapsBoltGoesFromTheTrapToTheTarget() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId trap = entityData.createEntity();
+        Vector3f start = new Vector3f(1.5f, 1.65f, 4.5f);
+
+        processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, start, creature, trap));
+
+        assertEquals(DAMAGE, entityData.getComponent(creature, Damage.class).damage);
+        EntitySet shots = entityData.getEntities(ShotViewState.class, Position.class);
+        assertEquals(1, shots.size());
+        Entity shot = shots.iterator().next();
+        assertEquals(creature, shot.get(ShotViewState.class).target);
+        assertEquals(start, shot.get(Position.class).position);
+        shots.release();
+    }
+
+    @Test
+    void creaturesBoltDoesNoDamageOfItsOwn() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId fairy = createCreature(TROLL_ID, ON_WATER);
+
+        processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, ON_WATER, creature, fairy));
+
+        assertNull(entityData.getComponent(creature, Damage.class));
+        assertFalse(knockedDown.contains(creature));
+        assertEquals(1, countShotEntities());
+    }
+
+    @Test
     void everyCastIsItsOwnStrike() {
         EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
 

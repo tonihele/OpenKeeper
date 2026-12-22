@@ -36,10 +36,12 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
- * Lightning, the keeper's Thunderbolt. Strikes the target at once: deals the
+ * Lightning, the keeper's Thunderbolt and the shots of the Lightning Trap, the
+ * Fairy and the Mistress. Strikes the target at once: deals the
  * shot data 1 as damage, knocks a creature off its feet, starts the
- * creature's lightning timer and leaves the bolt for the view to draw where
- * the target stands.
+ * creature's lightning timer and leaves the bolt for the view to draw. The
+ * Thunderbolt comes from above to where the target stands, the others go from
+ * the shooter to the target.
  * <p>
  * Every cast is a separate strike, nothing is shared between casts, so the
  * player can fire as fast as they can click and pay for it.
@@ -79,6 +81,22 @@ public final class LightningShotProcessor implements IShotProcessor {
             return;
         }
 
+        // A creature's attack deals its damage itself, see CreatureController#releaseCastShot
+        if (request.shooter() == null || entityData.getComponent(request.shooter(), CreatureComponent.class) == null) {
+            strike(request, target, targetPosition);
+        }
+
+        if (request.shooter() != null) {
+            ShotEntityFactory.create(entityData, request.shot(), request.position(), target, gameTimer.getGameTime());
+        } else {
+
+            // Strike where the target stands, not where the cursor happened to be
+            ShotEntityFactory.create(entityData, request.shot(), targetPosition.position, null, gameTimer.getGameTime());
+        }
+    }
+
+    private void strike(ShotRequest request, EntityId target, Position targetPosition) {
+
         // As in DKII.EXE (found by scottyhutch in #597): the shot data is the damage as it is, doubled on water.
         // A few creatures (King Reginald, Stone Knight, Jack) are neither hurt nor knocked down. Possessed and
         // imprisoned creatures and the Horned Reaper are hurt but stay on their feet
@@ -102,9 +120,6 @@ public final class LightningShotProcessor implements IShotProcessor {
                 }
             }
         }
-
-        // Strike where the target stands, not where the cursor happened to be
-        ShotEntityFactory.create(entityData, request.shot(), targetPosition.position, gameTimer.getGameTime());
     }
 
     private boolean isOnWater(Position position) {

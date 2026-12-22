@@ -36,6 +36,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
+import java.util.function.Function;
 import java.util.function.Supplier;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -49,7 +50,7 @@ import toniarts.openkeeper.view.animation.AnimationLoader;
  * <p>
  * The IDs found in the data are 2 (the keeper's Thunderbolt), 7 (the
  * creature and trap lightning, from the caster to the target) and 8 (an
- * effect called Lightning Bolt). Only the Thunderbolt is done.
+ * effect called Lightning Bolt), which isn't done.
  */
 public final class ProceduralMeshFactory {
 
@@ -64,6 +65,24 @@ public final class ProceduralMeshFactory {
     private static final float THUNDERBOLT_HEIGHT = 3 * WorldUtils.TILE_HEIGHT;
     private static final float THUNDERBOLT_JITTER = 0.2f * WorldUtils.TILE_WIDTH;
 
+    /**
+     * The lightning of the Fairy, the Mistress and the Lightning Trap, from the
+     * shooter to the target
+     */
+    public static final int LIGHTNING_SHOT_ID = 7;
+
+    /**
+     * DK II thins a bolt out to 32 points at most (0x59FBE0)
+     */
+    private static final int LIGHTNING_SHOT_SEGMENTS = 32;
+
+    /**
+     * How far each midpoint moves, as a share of its segment (0x59F940 with
+     * 192 / 2048)
+     */
+    static final float LIGHTNING_SHOT_JITTER = 192f / 2048;
+    private static final float LIGHTNING_SHOT_HALF_WIDTH = 0.03f;
+
     private static final int CHAIR_ARC_SEGMENTS = 8;
     // The native arc displaces each midpoint by up to one eighth of the segment length (0x59FA1F).
     private static final float ARC_JITTER = 1f / 8;
@@ -75,7 +94,7 @@ public final class ProceduralMeshFactory {
     private record ArcContact(int id, Vector3f position) {
     }
 
-    private record ArcSpan(Vector3f start, Vector3f end, int rollBound) {
+    record ArcSpan(Vector3f start, Vector3f end, int rollBound) {
     }
 
     private ProceduralMeshFactory() {
@@ -94,6 +113,8 @@ public final class ProceduralMeshFactory {
         Number id = resource.getData(ArtResource.KEY_ID);
         if (id != null && id.intValue() == THUNDERBOLT_ID) {
             node.attachChild(createThunderbolt(assetManager));
+        } else if (id != null && id.intValue() == LIGHTNING_SHOT_ID) {
+            logger.log(Level.TRACE, "{0} shows once it has a target", resource.getName());
         } else {
             logger.log(Level.DEBUG, "Procedural mesh {0} ({1}) is not implemented", id, resource.getName());
         }
@@ -104,6 +125,42 @@ public final class ProceduralMeshFactory {
     private static Geometry createThunderbolt(AssetManager assetManager) {
         LightningBoltMesh mesh = new LightningBoltMesh(THUNDERBOLT_SEGMENTS, THUNDERBOLT_HEIGHT, THUNDERBOLT_JITTER);
         return createBoltGeometry("Thunderbolt", mesh, createGlowMaterial(assetManager), new LightningBoltControl(mesh, new Random()));
+    }
+
+    /**
+     * Draws the lightning of a trap or a creature. DK II draws three bolts from
+     * the shot to where its target is now, and rolls new ones every frame
+     * (0x5A01A0).
+     *
+     * @param shot the shot's model, it stands where the bolts start
+     * @param target the target's model
+     * @param assetManager the asset manager
+     */
+    public static void aimLightningShot(Node shot, Spatial target, AssetManager assetManager) {
+        shot.addControl(new ArcFlickerControl(() -> getLightningShotSpans(shot, target), 3, createArcMaterial(assetManager),
+                ProceduralMeshFactory::createLightningShotMesh));
+    }
+
+    static List<ArcSpan> getLightningShotSpans(Node shot, Spatial target) {
+        if (target.getParent() == null) {
+            return List.of(); // The target is gone
+        }
+        Vector3f end = shot.worldToLocal(target.getWorldTranslation(), null);
+
+        return end.length() > LIGHTNING_SHOT_HALF_WIDTH ? List.of(new ArcSpan(Vector3f.ZERO, end, 1)) : List.of();
+    }
+
+    /**
+     * The mesh is one long and scaled to the bolt's length, so the width is
+     * scaled the other way
+     */
+    static LightningBoltMesh createLightningShotMesh(float length) {
+        float widthScale = LIGHTNING_SHOT_HALF_WIDTH / LightningBoltMesh.LAYER_HALF_WIDTHS[1] / length;
+        return new LightningBoltMesh(LIGHTNING_SHOT_SEGMENTS, 1, LIGHTNING_SHOT_JITTER, widthScale, true);
+    }
+
+    private static LightningBoltMesh createChairArcMesh(float length) {
+        return new LightningBoltMesh(CHAIR_ARC_SEGMENTS, 1, ARC_JITTER, 0.65f, true);
     }
 
     /** Creates the arcs between the terminals and seat contacts of the Electric Chair. */
@@ -140,7 +197,8 @@ public final class ProceduralMeshFactory {
 
             // Kept when the animation changes, which is when the arcs show
             arcs.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
-            arcs.addControl(new ArcFlickerControl(() -> findArcSpans(getBodyContacts(creature)), 1, createArcMaterial(assetManager)));
+            arcs.addControl(new ArcFlickerControl(() -> findArcSpans(getBodyContacts(creature)), 1, createArcMaterial(assetManager),
+                    ProceduralMeshFactory::createChairArcMesh));
             creature.attachChild(arcs);
         }
         arcs.getControl(ArcFlickerControl.class).showFor(duration);
@@ -166,7 +224,7 @@ public final class ProceduralMeshFactory {
         if (spans.isEmpty()) {
             return false;
         }
-        arcs.addControl(new ArcFlickerControl(() -> spans, passes, createArcMaterial(assetManager)));
+        arcs.addControl(new ArcFlickerControl(() -> spans, passes, createArcMaterial(assetManager), ProceduralMeshFactory::createChairArcMesh));
         return true;
     }
 
@@ -202,13 +260,16 @@ public final class ProceduralMeshFactory {
         private final Supplier<List<ArcSpan>> spans;
         private final int passes;
         private final Material material;
+        private final Function<Float, LightningBoltMesh> meshes;
         private final Random random = new Random();
         private float timeLeft = Float.POSITIVE_INFINITY;
 
-        ArcFlickerControl(Supplier<List<ArcSpan>> spans, int passes, Material material) {
+        ArcFlickerControl(Supplier<List<ArcSpan>> spans, int passes, Material material,
+                Function<Float, LightningBoltMesh> meshes) {
             this.spans = spans;
             this.passes = passes;
             this.material = material;
+            this.meshes = meshes;
         }
 
         void showFor(float duration) {
@@ -223,7 +284,7 @@ public final class ProceduralMeshFactory {
             timeLeft -= tpf;
             for (int pass = 0; pass < passes; pass++) {
                 for (ArcSpan span : shown) {
-                    if (random.nextInt(span.rollBound()) == 1) {
+                    if (random.nextInt(span.rollBound()) == 0) {
                         showArc(arcs, visible++, span);
                     }
                 }
@@ -236,7 +297,7 @@ public final class ProceduralMeshFactory {
         private void showArc(Node arcs, int index, ArcSpan span) {
             if (index == arcs.getQuantity()) {
                 Node arc = new Node("Arc contacts");
-                LightningBoltMesh mesh = new LightningBoltMesh(CHAIR_ARC_SEGMENTS, 1, ARC_JITTER, 0.65f, true);
+                LightningBoltMesh mesh = meshes.apply(span.start().distance(span.end()));
                 arc.attachChild(createBoltGeometry("Electric arc", mesh, material, new ArcBillboardControl()));
                 arcs.attachChild(arc);
             }

@@ -764,6 +764,10 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (result == null) {
             result = new Node("Wat"); // FIXME: Yeah...
         }
+        Spatial target = shotViewState.target != null ? getEntitySpatial(shotViewState.target) : null;
+        if (target != null && result instanceof Node bolt) {
+            ProceduralMeshFactory.aimLightningShot(bolt, target, assetManager);
+        }
         if (shotViewState.velocity != null) {
             Node flyingShot = new Node(result.getName());
             flyingShot.attachChild(result);
@@ -776,7 +780,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         Shot shot = kwdFile.getShotById(shotViewState.shotId);
         Vector3f position = e.get(Position.class).position;
         if (fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
-            playShotEffects(shot, position);
+            playShotEffects(shot, position, shotViewState.target == null);
         }
 
         return result;
@@ -804,8 +808,13 @@ public class PlayerEntityViewState extends AbstractAppState {
     /**
      * Plays the effects a shot starts with. They are not part of the shot
      * model, the sparks and the smoke of a strike outlast the bolt itself.
+     *
+     * @param shot the shot
+     * @param position where the shot is
+     * @param hitsHere whether the shot hits where it starts, not so for
+     * lightning on its way to a target
      */
-    private void playShotEffects(Shot shot, Vector3f position) {
+    private void playShotEffects(Shot shot, Vector3f position, boolean hitsHere) {
         EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
         if (effectManagerState == null) {
             return;
@@ -814,7 +823,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         effectManagerState.load(nodeShots, position.clone(), shot.getCreationEffectId(), false);
 
         // A shot processed at its start hits there, a lightning strike for example
-        if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_START)) {
+        if (hitsHere && shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_START)) {
             effectManagerState.load(nodeShots, position.clone(), shot.getHitThingEffectId(), false);
         }
     }
@@ -1023,7 +1032,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         // client entity data does not support individual component lookups.
         Spatial creature = getEntitySpatial(event.entity);
         if (creature != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(creature.getLocalTranslation()))) {
-            playShotEffects(shot, creature.getLocalTranslation());
+            playShotEffects(shot, creature.getLocalTranslation(), true);
         }
     }
 
