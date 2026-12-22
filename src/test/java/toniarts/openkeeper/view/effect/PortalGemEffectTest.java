@@ -5,6 +5,7 @@ import com.jme3.material.RenderState.BlendMode;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.tools.convert.map.PortalGemEffectFixtures;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -87,6 +88,20 @@ class PortalGemEffectTest {
         assertEquals(4, emitter.getNumVisibleParticles());
         emitter.advance(0.05f);
         assertEquals(4, emitter.getNumVisibleParticles());
+    }
+
+    @Test
+    void shrinkingElementsGoFromTheirLargestToTheirSmallestSize() {
+        var root = new Node();
+        var emitter = new PortalGemEffect(new EffectManagerState(
+                PortalGemEffectFixtures.level(EffectElement.EffectElementFlag.SHRINK), PortalGemEffectFixtures.assets()));
+        root.attachChild(emitter);
+        root.updateGeometricState();
+        emitter.request(Vector3f.ZERO);
+        emitter.advance(0.05f);
+        Particle p = live(emitter);
+        root.updateLogicalState(1f);
+        assertEquals(0.125f, p.size, 0.0001f);
     }
 
     private static Particle live(PortalGemEffect emitter) {
