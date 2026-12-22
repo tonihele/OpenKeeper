@@ -30,8 +30,9 @@ public final class TrainingDummyFixtures {
     }
 
     /**
-     * The Training Dummy as DK II has it: a still mesh, and its recoil as the
-     * first additional resource
+     * The Training Dummy as DK II has it: a still mesh, its recoil as the
+     * first additional resource and the Straw Flying Effect (80) as its misc
+     * effect
      *
      * @param objectId the object id
      * @param recoilFrames the frames of the recoil animation
@@ -56,6 +57,7 @@ public final class TrainingDummyFixtures {
         dummy.setObjectId(objectId);
         dummy.setMeshResource(mesh);
         dummy.setAdditionalResources(List.of(recoil));
+        dummy.setMiscEffectId(80);
         return dummy;
     }
 
