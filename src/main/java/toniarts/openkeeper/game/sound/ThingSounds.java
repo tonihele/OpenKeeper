@@ -48,6 +48,7 @@ public final class ThingSounds {
     public static final int CREATURE_IMPRISONED = 0xD0;
     public static final int CREATURE_RESEARCH = 0xD1;
     public static final int CREATURE_MANUFACTURE = 0xD2;
+    public static final int CREATURE_GUARD = 0xDD;
     public static final int CREATURE_TRAIN = 0xD3;
     public static final int CREATURE_PRAY = 0xD4;
     public static final int CREATURE_MELEE = 0xD7;
@@ -60,6 +61,7 @@ public final class ThingSounds {
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;
+    public static final int CREATURE_HORNY_ARRIVAL = 0xFB; // the Horned Reaper, on its own category
     public static final int CREATURE_DRINK = 0xE1;
     public static final int CREATURE_SACRIFICE = 0xE2;
     public static final int CREATURE_FALL = 0xE6;
@@ -128,6 +130,8 @@ public final class ThingSounds {
     public static final int OBJECT_CREATE = 0xF1;
     public static final int OBJECT_LOOP = 0xF2;
     public static final int OBJECT_SLAPPED = 0x111; // chicken squawk
+    public static final int TORTURE_WHEEL = 0xFB;
+    public static final int TORTURE_WHEEL_COALS = 0x31B;
     public static final int DESTROYED = 0xF4;
     public static final int ROOM_EVENT = 0xF5;
     public static final int MANUFACTURED = 0x10F;
@@ -231,8 +235,6 @@ public final class ThingSounds {
                 CREATURE_EAT;
             case PRAYING ->
                 CREATURE_PRAY;
-            case ENTRANCE ->
-                CREATURE_ENTRANCE;
             case RESEARCHING ->
                 CREATURE_RESEARCH;
             case MANUFACTURING ->
