@@ -17,6 +17,7 @@
 package toniarts.openkeeper.tools.convert;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.plugins.FileLocator;
 import com.jme3.system.AppSettings;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.tools.convert.conversion.ConversionTaskManager;
@@ -317,6 +318,19 @@ public abstract class AssetsConverter implements IConversionTaskUpdate {
      */
     public static String getAssetsFolder() {
         return ABSOLUTE_ASSETS_FOLDER;
+    }
+
+    /**
+     * Makes the asset manager look in the assets folder first and in the
+     * converted assets after that. So a file in assets/Textures replaces the
+     * converted one with the same name, also in a release, where the assets
+     * folder isn't on the classpath
+     *
+     * @param assetManager the asset manager
+     */
+    public static void registerAssetFolders(AssetManager assetManager) {
+        assetManager.registerLocator(Paths.get(ABSOLUTE_ASSETS_FOLDER).getParent().toString(), FileLocator.class);
+        assetManager.registerLocator(ABSOLUTE_ASSETS_FOLDER, FileLocator.class);
     }
 
     /**
