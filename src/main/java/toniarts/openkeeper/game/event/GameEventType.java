@@ -210,7 +210,7 @@ public enum GameEventType {
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
     DUNGEON_HEART_OPENING,
-    
+
     /** A chicken was killed by health depletion; the subject is its object type. */
     CHICKEN_KILLED,
 
@@ -248,5 +248,17 @@ public enum GameEventType {
     BOULDER_IN_WATER,
 
     /** A boulder is on lava, sent every tick it is. */
-    BOULDER_ON_LAVA
+    BOULDER_ON_LAVA,
+
+    /** A creature begins the standing phase of Guard Room duty. */
+    CREATURE_STANDING_GUARD,
+
+    /** Jack explodes after leaving the Jack in the Box. */
+    JACK_EXPLODED,
+
+    /** Sent to the keeper who acquired a Mana Vault. */
+    MANA_VAULT_CLAIMED,
+
+    /** Sent to the keeper who lost a Mana Vault. */
+    MANA_VAULT_LOST
 }
