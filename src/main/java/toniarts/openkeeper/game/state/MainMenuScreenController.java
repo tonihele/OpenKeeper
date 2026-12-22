@@ -61,6 +61,7 @@ import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.lobby.LobbySession;
 import toniarts.openkeeper.game.state.lobby.LobbySessionListener;
 import toniarts.openkeeper.game.state.lobby.LobbyState;
+import toniarts.openkeeper.game.state.lobby.LobbyUtils;
 import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.state.session.SaveGameFolder;
 import toniarts.openkeeper.gui.nifty.NiftyUtils;
@@ -82,6 +83,7 @@ import toniarts.openkeeper.utils.display.DisplayModeUtils;
 import toniarts.openkeeper.utils.display.GraphicsBackend;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
+import toniarts.openkeeper.utils.TextUtils;
 import toniarts.openkeeper.utils.Utils;
 
 import java.io.IOException;
@@ -195,8 +197,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     @Override
     public void mapSelected() {
         ListBox<TableRow> listBox = screen.findNiftyControl("mapsTable", ListBox.class);
-        int selectedMapIndex = listBox.getSelectedIndices().get(0);
-        state.getLobbyState().setMap(selectedMapIndex);
+        state.getLobbyState().setMap(listBox.getSelection().get(0).getIndex());
         nifty.gotoScreen("skirmishLobby");
     }
 
@@ -728,7 +729,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             return;
         }
 
-        IKwdMap map = state.mapSelector.getMaps().get(event.getSelectionIndices().get(0));
+        IKwdMap map = state.mapSelector.getMaps().get(event.getSelection().get(0).getIndex());
         if (state.mapSelector.isMPD()) {
             // on mpd we show the briefing
             state.selectedLevel = new CustomMPDLevel(map);
@@ -979,20 +980,27 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     private void populateSelectedMap(IKwdMap map) {
 
         // The map title
+        boolean noMaps = state.mapSelector.getMaps().isEmpty();
         Label label = screen.findNiftyControl("mapNameTitle", Label.class);
-        label.setText(map == null ? "No maps found from " + PathUtils.DKII_MAPS_FOLDER : map.getGameLevel().getName());
+        if (noMaps) {
+            label.setText("No maps found from " + PathUtils.DKII_MAPS_FOLDER);
+        } else {
+
+            // Like DK II (0x53ED60), "Missing Map" if the host has picked a map we don't have
+            label.setText(map == null ? Utils.getMainTextResourceBundle().getString("3078") : map.getGameLevel().getName());
+        }
         NiftyUtils.resetContraints(label);
 
-        if (map != null) {
+        if (!noMaps) {
 
             // Player count
             label = screen.findNiftyControl("playerCount", Label.class);
-            label.setText(": " + map.getGameLevel().getPlayerCount());
+            label.setText(map == null ? ": -" : ": " + map.getGameLevel().getPlayerCount());
             NiftyUtils.resetContraints(label);
 
             // Map image
             Element mapImage = screen.findElementById("mapImage");
-            String thumbnail = state.getMapThumbnail(map);
+            String thumbnail = map == null ? MainMenuState.NO_THUMBNAIL : state.getMapThumbnail(map);
             NiftyImage img = nifty.createImage(thumbnail, true);
             mapImage.getRenderer(ImageRenderer.class).setImage(img);
 
@@ -1007,13 +1015,19 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     }
 
     /**
-     * Populate the map selection with given maps
+     * Populate the map selection with given maps. In a lobby without the maps
+     * that are too small for its human players
      */
     private void populateMapSelection(final boolean selectMap) {
+        List<ClientInfo> players = selectMap ? state.getLobbyState().getLobbySession().getPlayers() : List.of();
         ListBox<TableRow> listBox = screen.findNiftyControl("mapsTable", ListBox.class);
-        int i = 0;
+        int i = -1;
         listBox.clear();
         for (IKwdMap kwd : state.mapSelector.getMaps()) {
+            i++;
+            if (!LobbyUtils.fitsHumanPlayers(players, kwd.getGameLevel().getPlayerCount())) {
+                continue;
+            }
 
             String name = kwd.getGameLevel().getName();
             if (kwd.getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.IS_MY_PET_DUNGEON_LEVEL)) {
@@ -1025,9 +1039,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
                     String.format("%s x %s", kwd.getMap().getWidth(), kwd.getMap().getHeight())));
 
             if (selectMap && kwd.equals(state.mapSelector.getMap())) {
-                listBox.selectItemByIndex(i);
+                listBox.selectItemByIndex(listBox.itemCount() - 1);
             }
-            i++;
         }
     }
 
@@ -1248,6 +1261,15 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     @Override
     public void setPlayerReady() {
         LobbySession lobbySession = state.getLobbyState().getLobbySession();
+        String mapName = lobbySession.getMap();
+        if (!lobbySession.isReady() && state.mapSelector.getMap(mapName) == null) {
+
+            // Like DK II (0x542F40, 0x543840), a game doesn't start as long as a player lacks its map
+            ResourceBundle texts = Utils.getMainTextResourceBundle();
+            showError(texts.getString("3078"), TextUtils.parseText(texts.getString("2908"), parameter -> mapName)
+                    + "\n" + Main.getUserSettings().getSetting(Settings.Setting.PLAYER_NAME));
+            return;
+        }
         lobbySession.setReady(!lobbySession.isReady());
     }
 
