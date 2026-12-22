@@ -639,7 +639,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steerableEntity.getLinearVelocity().mulAdd(steering.linear, tpf).limit(steerableEntity.getMaxLinearSpeed());
             Vector2 position = steerableEntity.getPosition();
             if (walk != null && walk.isLanding(steerableEntity.getLinearVelocity())) {
-                land(steerableEntity, walk.getEnd(), tpf);
+                land(entityId, steerableEntity, walk.getEnd(), tpf);
             } else {
                 movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
                         candidate -> canMoveTo(entityId, position, candidate));
@@ -666,23 +666,21 @@ public final class MovementSystem implements IGameLogicUpdatable {
     }
 
     /**
-     * Goes straight to the end of the walk at the same speed and stops there
+     * Puts a creature on the end of its walk and stops it there, in the one
+     * tick, as DK II's pilot does (0x4D4760). The step to the end is checked
+     * like any other step.
      *
-     * @param steerable the entity
+     * @param entityId the creature
+     * @param steerable its steering state
      * @param end the end of its walk
      * @param tpf the length of the tick
      */
-    private static void land(ISteerableEntity steerable, Vector2 end, float tpf) {
+    private void land(EntityId entityId, ISteerableEntity steerable, Vector2 end, float tpf) {
         Vector2 position = steerable.getPosition();
         Vector2 velocity = steerable.getLinearVelocity();
-        float speed = velocity.len();
-        if (position.dst(end) <= Math.max(speed * tpf, 0.001f)) {
-            position.set(end);
-            velocity.setZero();
-        } else {
-            velocity.set(end).sub(position).setLength(speed);
-            position.mulAdd(velocity, tpf);
-        }
+        velocity.set(end).sub(position).scl(1 / tpf);
+        movementCollision.move(position, velocity, tpf, candidate -> canMoveTo(entityId, position, candidate));
+        velocity.setZero();
     }
 
     /**
