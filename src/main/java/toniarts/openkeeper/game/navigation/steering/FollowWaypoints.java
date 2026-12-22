@@ -96,6 +96,7 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
     private int stalls;
     private float remaining = Float.MAX_VALUE;
     private boolean throughObstacles;
+    private boolean endInObstacle;
 
     /**
      * Follows the waypoints from the first one the creature hasn't walked past
@@ -213,6 +214,48 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
      */
     public boolean isThroughObstacles() {
         return throughObstacles && !finished;
+    }
+
+    /**
+     * Lets the walk end inside an obstacle. DK II's pilot doesn't hold such a
+     * walk off obstacles on its last leg within a tile and the creature's
+     * radius of the end (0x4D0F60, 0x4D31D0)
+     *
+     * @param endInObstacle whether the walk may end inside an obstacle
+     */
+    public void setEndInObstacle(boolean endInObstacle) {
+        this.endInObstacle = endInObstacle;
+    }
+
+    /**
+     * Whether the creature gets to the end of a walk that may end inside an
+     * obstacle within a game tick at its velocity. DK II's pilot then puts it
+     * on the end and stops it (0x4D4760). The walks of a worker to its jobs
+     * and the withdraw are such walks (0x4651A0, 0x4611D0).
+     *
+     * @param velocity the velocity of the creature
+     * @return true if it lands on the end
+     */
+    public boolean isLanding(Vector2 velocity) {
+        return endInObstacle && !finished && waypoint == waypoints.size() - 1
+                && getOctagonalDistance(getEnd().x - owner.getPosition().x, getEnd().y - owner.getPosition().y)
+                < getOctagonalDistance(velocity.x, velocity.y) * tick;
+    }
+
+    /**
+     * Where the walk ends
+     *
+     * @return the last waypoint
+     */
+    public Vector2 getEnd() {
+        return waypoints.get(waypoints.size() - 1);
+    }
+
+    /**
+     * DK II's distance, the longer side plus half the shorter one
+     */
+    private static float getOctagonalDistance(float dx, float dy) {
+        return Math.max(Math.abs(dx), Math.abs(dy)) + Math.min(Math.abs(dx), Math.abs(dy)) / 2;
     }
 
     /**

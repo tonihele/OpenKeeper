@@ -456,6 +456,9 @@ public final class MovementSystem implements IGameLogicUpdatable {
             entityData.removeComponent(entity.getId(), Navigation.class);
             return;
         }
+        if (steeringBehavior.getPathFollowing() != null) {
+            steeringBehavior.getPathFollowing().setEndInObstacle(navigation.endInObstacle);
+        }
         steerableEntitiesByEntityId.put(entity.getId(), steerableEntity);
         steeringBehaviorsBySteerableEntity.put(steerableEntity, steeringBehavior);
         steerableEntitiesBySteeringBehavior.put(steeringBehavior, steerableEntity);
@@ -572,8 +575,12 @@ public final class MovementSystem implements IGameLogicUpdatable {
             }
             steerableEntity.getLinearVelocity().mulAdd(steering.linear, tpf).limit(steerableEntity.getMaxLinearSpeed());
             Vector2 position = steerableEntity.getPosition();
-            movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
-                    candidate -> canMoveTo(entityId, position, candidate));
+            if (walk != null && walk.isLanding(steerableEntity.getLinearVelocity())) {
+                land(entityId, steerableEntity, walk.getEnd(), tpf);
+            } else {
+                movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
+                        candidate -> canMoveTo(entityId, position, candidate));
+            }
         }
 
         // DK II's path following has turned a walker to its waypoint already (0x4D3C40 calls 0x4B2AE0). Anything
@@ -593,6 +600,24 @@ public final class MovementSystem implements IGameLogicUpdatable {
         if (arrived && aligned) {
             entityData.removeComponent(entityId, Navigation.class);
         }
+    }
+
+    /**
+     * Puts a creature on the end of its walk and stops it there, in the one
+     * tick, as DK II's pilot does (0x4D4760). The step to the end is checked
+     * like any other step.
+     *
+     * @param entityId the creature
+     * @param steerable its steering state
+     * @param end the end of its walk
+     * @param tpf the length of the tick
+     */
+    private void land(EntityId entityId, ISteerableEntity steerable, Vector2 end, float tpf) {
+        Vector2 position = steerable.getPosition();
+        Vector2 velocity = steerable.getLinearVelocity();
+        velocity.set(end).sub(position).scl(1 / tpf);
+        movementCollision.move(position, velocity, tpf, candidate -> canMoveTo(entityId, position, candidate));
+        velocity.setZero();
     }
 
     /**

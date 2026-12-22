@@ -219,6 +219,22 @@ class PathFollowingTest {
         assertEquals(0, position(walker).dst(10, 1), tolerance, "DK II stops within half a radius, a tenth of a tile for workers");
     }
 
+    @Test
+    void landsOnTheEndOfAWalkThatMayEndInAnObstacle() {
+        // An Imp's 0.46 tiles a tick would take it from 0.16 tiles short of the end to 0.2 tiles past it
+        EntityId imp = walker(IMP, new Vector2(1, 2), new Point(3, 2));
+        entityData.setComponent(imp, new Mobile(false, false, false, 1.84f));
+        entityData.getComponent(imp, Navigation.class).endInObstacle = true;
+        MovementSystem movementSystem = new MovementSystem(entityData, mapController, kwdFile());
+
+        for (int tick = 0; tick < 5; tick++) {
+            movementSystem.processTick(1 / 4f);
+            assertTrue(position(imp).x <= 3, "Past the end at " + position(imp) + " on tick " + tick);
+        }
+
+        assertEquals(new Vector2(3, 2), position(imp), "DK II puts it on the end in the tick it gets there");
+    }
+
     private List<Vector2> waypoints(Vector2 start, Point end) {
         List<Vector2> path = SteeringUtils.pathToList(navigationService.findPath(WorldUtils.vectorToPoint(start), end, navigable(false)));
         path.addFirst(start);
