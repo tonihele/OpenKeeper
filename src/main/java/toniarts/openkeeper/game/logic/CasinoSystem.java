@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.CreatureAnger;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -167,7 +168,7 @@ public final class CasinoSystem implements IGameLogicUpdatable {
         FieldFilter<Owner> keeper = new FieldFilter<>(Owner.class, "ownerId", bigWinner.get(Owner.class).ownerId);
         for (EntityId creature : entityData.findEntities(keeper, Owner.class, CreatureMood.class)) {
             CreatureMood mood = entityData.getComponent(creature, CreatureMood.class);
-            entityData.setComponent(creature, mood.add(CreatureMood.REASON_OTHER, mood.other * payTimeMissedAngerPercentage / 100));
+            CreatureAnger.set(entityData, creature, mood, mood.add(CreatureMood.REASON_OTHER, mood.other * payTimeMissedAngerPercentage / 100));
         }
     }
 
