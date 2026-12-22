@@ -100,6 +100,15 @@ public interface PlayerService {
     public void showMessage(int textId, short playerId);
 
     /**
+     * Tell the two keepers involved that one gave gold to the other
+     *
+     * @param giverId the keeper who gave the gold
+     * @param receiverId the keeper who got the gold
+     * @param amount the amount of gold given
+     */
+    public void goldGiven(short giverId, short receiverId, int amount);
+
+    /**
      * Zoom camera to a point
      *
      * @param point the point to zoom to
@@ -130,6 +139,14 @@ public interface PlayerService {
      * @param paused true is paused
      */
     public void setGamePaused(boolean paused);
+
+    /**
+     * Turn the automatic system messages on or off for all the players. The
+     * scripted speeches and texts are still shown when they are off.
+     *
+     * @param enabled true if the system messages are shown
+     */
+    public void setSystemMessagesEnabled(boolean enabled);
 
     /**
      * Show unit flower of an entity
