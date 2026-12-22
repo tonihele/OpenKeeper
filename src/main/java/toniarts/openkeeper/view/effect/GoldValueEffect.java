@@ -17,8 +17,11 @@
 package toniarts.openkeeper.view.effect;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.TextureKey;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
+import com.jme3.material.MatParamTexture;
+import com.jme3.material.Material;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
@@ -28,6 +31,7 @@ import com.jme3.scene.Node;
 import com.jme3.scene.control.AbstractControl;
 import java.util.ArrayList;
 import java.util.List;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.AssetUtils;
@@ -51,7 +55,7 @@ final class GoldValueEffect {
             }
             var resource = element.getArtResource();
             ParticleEmitter emitter = new ParticleEmitter(name, ParticleMesh.Type.Triangle, 1);
-            emitter.setMaterial(AssetUtils.createParticleMaterial(resource, assets));
+            emitter.setMaterial(createDigitMaterial(resource, assets));
             emitter.setParticlesPerSec(0);
             emitter.setInWorldSpace(false);
             emitter.setRandomAngle(false);
@@ -87,5 +91,18 @@ final class GoldValueEffect {
             }
         });
         return node;
+    }
+
+    /**
+     * The first row of the image is the top of the digit, but the bottom of a
+     * particle, so the digits need their texture flipped
+     */
+    private static Material createDigitMaterial(ArtResource resource, AssetManager assets) {
+        Material material = AssetUtils.createParticleMaterial(resource, assets);
+        MatParamTexture texture = material.getTextureParam("Texture");
+        if (texture != null) {
+            material.setTexture("Texture", assets.loadTexture(new TextureKey(texture.getTextureValue().getKey().getName(), true)));
+        }
+        return material;
     }
 }
