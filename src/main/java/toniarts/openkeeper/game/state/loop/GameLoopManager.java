@@ -124,7 +124,7 @@ public final class GameLoopManager {
         final GameEventService gameEventService = gameController.getGameEventService();
 
         payDaySystem = new PayDaySystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(),
-                playerControllers.values(), gameSettings);
+                playerControllers.values(), gameSettings, gameEventService);
 
         // Game logic
         gameLogicThread = new GameLogicManager(
