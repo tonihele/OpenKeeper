@@ -53,6 +53,19 @@ public final class GameObjectFixtures {
         return object;
     }
 
+    /**
+     * An object with an effect of its own
+     *
+     * @param objectId the object ID
+     * @param miscEffectId the effect ID
+     * @return the object
+     */
+    public static GameObject objectWithEffect(short objectId, int miscEffectId) {
+        GameObject object = gameObject(objectId, null);
+        object.setMiscEffectId(miscEffectId);
+        return object;
+    }
+
     public static ArtResource animation(int frames, int fps) {
         ArtResource animation = new ArtResource();
         animation.setData(ArtResource.KEY_FRAMES, frames);
