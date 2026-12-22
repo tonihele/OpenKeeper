@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
+import java.util.EnumSet;
 import java.util.List;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
@@ -61,6 +62,23 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @return the actual spawned creature
      */
     EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position, SpawnType spawnType);
+
+    /**
+     * Spawn a creature with the flags a level script creates it with. They
+     * work like the flags of a creature placed in the level (DKII.EXE
+     * 0x518AD0, 0x520460).
+     *
+     * @param creatureId the creature ID to generate
+     * @param playerId the owner
+     * @param level the creature level
+     * @param position the position to spawn to
+     * @param flags the flags, a flag that isn't set switches its behaviour
+     * off
+     * @param diesInstantly the creature dies without being knocked out first
+     * @return the actual spawned creature
+     */
+    EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position,
+            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly);
 
     /**
      * Count live creatures across all owners, including unconscious and imprisoned creatures.
