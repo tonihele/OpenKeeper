@@ -1018,7 +1018,7 @@ class CreatureControllerTest {
             assertTrue(f.controller.flee());
             assertNull(f.data.getComponent(f.entity, WithdrawnFrom.class));
 
-            // Its walk to the heart may end inside the heart's obstacle
+            // Its walk may end inside furniture or the heart's obstacle
             assertTrue(f.data.getComponent(f.entity, Navigation.class).endInObstacle);
         }
     }
