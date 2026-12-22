@@ -272,10 +272,10 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic) {
+    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
-                gameSession.getValue().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic);
+                gameSession.getValue().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
                 break;
             }
         }
@@ -842,8 +842,8 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic) {
-            getCallback().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic);
+        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
+            getCallback().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
         }
 
         @Override
