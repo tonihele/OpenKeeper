@@ -368,7 +368,7 @@ public final class RoomAttackMessages {
         int speechId = Message.KEEPER_DEFEATED.defaultSpeechId + ThreadLocalRandom.current().nextInt(4);
         for (short playerId : playerIds) {
             if (playerId != ownerId) {
-                show(Message.KEEPER_DEFEATED, playerId, (short) 0, null, speechId, ownerId);
+                show(Message.KEEPER_DEFEATED, playerId, (short) 0, null, speechId, ownerId, null);
             }
         }
         if (destroyerId != 0 && destroyerId != ownerId) {
@@ -497,7 +497,8 @@ public final class RoomAttackMessages {
      * creature unhappy or angry (DKII.EXE 0x478B80, messages 0x11 and 0x12).
      * The speech is the creature type's: its first unhappy or angry speech
      * plus the reason (0x4C4600). The level data has the two speech numbers
-     * under the names of the lair and the food anger strings
+     * under the names of the lair and the food anger strings. The message leads
+     * to where the creature is now, for as long as it is there (0x4C4BE0)
      *
      * @param creatureId the creature
      * @param ownerId the creature's keeper
@@ -513,9 +514,8 @@ public final class RoomAttackMessages {
         if (state <= before.getState(unhappyThreshold) || firstSpeechId == 0) {
             return;
         }
-        Position position = entityData.getComponent(creatureId, Position.class);
-        show(state == 1 ? Message.CREATURE_UNHAPPY : Message.CREATURE_ANGRY, ownerId, (short) 0,
-                position != null ? WorldUtils.vectorToPoint(position.position) : null, firstSpeechId + 1 + reason, (short) 0);
+        show(state == 1 ? Message.CREATURE_UNHAPPY : Message.CREATURE_ANGRY, ownerId, (short) 0, null, firstSpeechId + 1 + reason,
+                (short) 0, creatureId);
     }
 
     /**
@@ -535,10 +535,10 @@ public final class RoomAttackMessages {
     }
 
     private void show(Message message, short ownerId, short roomId, Point tile) {
-        show(message, ownerId, roomId, tile, message.speechIdsByRoom.getOrDefault((int) roomId, message.defaultSpeechId), (short) 0);
+        show(message, ownerId, roomId, tile, message.speechIdsByRoom.getOrDefault((int) roomId, message.defaultSpeechId), (short) 0, null);
     }
 
-    private void show(Message message, short ownerId, short roomId, Point tile, int speechId, short namedPlayerId) {
+    private void show(Message message, short ownerId, short roomId, Point tile, int speechId, short namedPlayerId, EntityId creatureId) {
         if (playerService == null || speechId == 0
                 || entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", ownerId), KeeperComponent.class, GameEnded.class) != null) {
             return;
@@ -566,7 +566,7 @@ public final class RoomAttackMessages {
         entityData.setComponent(entityData.createEntity(), new RoomMessageShown(ownerId, message.ordinal(), roomId, now));
         double duration = message.getDuration(roomId);
         playerService.showMentorMessage(speechId, tile != null ? WorldUtils.pointToVector3f(tile) : null, namedPlayerId, ownerId,
-                (float) duration, (float) Math.min(duration, TAB_TICKS / (double) ticksPerSecond), message.graphic);
+                (float) duration, (float) Math.min(duration, TAB_TICKS / (double) ticksPerSecond), message.graphic, creatureId);
     }
 
 }
