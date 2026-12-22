@@ -1988,10 +1988,40 @@ public final class CreatureController extends EntityController implements ICreat
         if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)) {
             return DungeonHeartTarget.isInReach(WorldUtils.vector3fToVector2f(getPosition()), getHeartTile(attackTarget), getMeleeRange());
         }
+        if (isAtMeleeDistance(attackTarget)) {
+            return isInRange(getMeleeReach(attackTarget), attackTarget);
+        }
         float distanceNeeded = Math.max(getPreferredAttackDistance(), getPossibleAttackDistance());
 
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
         return isInRange(distanceNeeded, attackTarget);
+    }
+
+    /**
+     * Tells if the target is so near that it is fought in melee, whatever
+     * spells are ready. In DK II's target pick a creature that isn't a support
+     * fighter takes the melee mode when its enemy is closer than a tile
+     * (0x45CB00)
+     *
+     * @param attackTarget the target
+     * @return true if the target is a creature to fight in melee
+     */
+    private boolean isAtMeleeDistance(EntityId attackTarget) {
+        return entityData.getComponent(attackTarget, CreatureComponent.class) != null
+                && CombatRules.shouldMelee(true, false, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle());
+    }
+
+    /**
+     * Gets how far the melee attack reaches to the target. To a creature DK
+     * II adds half the target's width to the melee range (0x45A550)
+     *
+     * @param attackTarget the target
+     * @return the reach in tiles
+     */
+    private float getMeleeReach(EntityId attackTarget) {
+        CreatureComponent target = entityData.getComponent(attackTarget, CreatureComponent.class);
+        Creature targetCreature = target != null ? levelInfo.getLevelData().getCreature(target.creatureId) : null;
+        return getMeleeRange() + (targetCreature != null ? targetCreature.getAttributes().getWidth() / 2 : 0);
     }
 
     /**
@@ -2098,7 +2128,7 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Optional<CreatureSpell> spellToCast = getPreferredAttackSpell(attackTarget);
         if ((DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
-                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget))
+                ? isWithinAttackDistance(attackTarget) : isInRange(getMeleeReach(attackTarget), attackTarget))
                 && CombatRules.shouldMelee(spellToCast.isPresent(), spellToCast.isPresent() && levelInfo.getLevelData().getCreatureSpellById(spellToCast.get().creatureSpellId).getFlags().contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES) && entityData.getComponent(attackTarget, CreatureComponent.class) == null, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle())) {
             if (isAttackRecharged(creatureMeleeAttack)) {
                 swingMelee(attackTarget, creatureMeleeAttack);

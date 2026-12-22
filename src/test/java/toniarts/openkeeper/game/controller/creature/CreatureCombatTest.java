@@ -61,6 +61,7 @@ import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -540,6 +541,35 @@ class CreatureCombatTest {
         createController(us).executeAttack(target);
 
         assertEquals(3, entityData.getComponent(us, CastShot.class).creatureSpellId);
+    }
+
+    /**
+     * In DK II's target pick a creature that isn't a support fighter takes
+     * the melee mode when its enemy is closer than a tile, ready spell or not
+     * (0x45CB00), and its reach is then its melee range and half the target's
+     * width (0x45A550)
+     */
+    @Test
+    void enemyCloserThanATileIsFoughtInMeleeFromTheMeleeReach() {
+        ShotFixtures.setSize(creatures.get(FIGHTER), 0.5f, 1);
+        entityData.setComponent(us, new CreatureMeleeAttack(0, 100, 1, 0.4f));
+        giveAttackSpells(us, castAt((short) 1, 5, null));
+
+        // Under a tile away but out of reach: it steps closer instead of casting
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 4.9f), 0);
+        assertFalse(createController(us).isWithinAttackDistance(target));
+
+        // In reach, 0.4 + 0.25 tiles: it swings
+        entityData.setComponent(target, new Position(0, new Vector3f(5, 0, 4.6f)));
+        assertTrue(createController(us).isWithinAttackDistance(target));
+        createController(us).executeAttack(target);
+
+        assertNull(entityData.getComponent(us, CastShot.class));
+        assertNotNull(entityData.getComponent(target, Damage.class));
+
+        // A tile away or more the spell comes first
+        entityData.setComponent(target, new Position(0, new Vector3f(5, 0, 6)));
+        assertTrue(createController(us).isWithinAttackDistance(target));
     }
 
     private CreatureSpell castAt(short creatureSpellId, float rechargeTime, Double lastCast) {
