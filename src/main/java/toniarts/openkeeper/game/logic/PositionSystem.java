@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -352,6 +353,11 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
             DoorComponent doorComponent = entityData.getComponent(entityId, DoorComponent.class);
             if (doorComponent == null || doorComponent.blueprint) {
                 continue;
+            }
+
+            // A picked door stands open for anyone
+            if (entityData.getComponent(entityId, DoorPicked.class) != null) {
+                return null;
             }
 
             if (doorComponent.locked) {
