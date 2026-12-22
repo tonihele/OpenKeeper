@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
@@ -287,11 +288,8 @@ public class TriggerControl extends Control {
                 return false;
 
             case LEVEL_CREATURES:
-                // STUB: creatures of any owner in the world, compared with the value. There is no
-                // way to ask the creature controller for a world wide count (only per player), and
-                // no shipped level uses this condition.
-                logStub(trigger, "no world wide creature count");
-                return false;
+                return compare(trigger, creaturesController.getCreatureCount(trigger.getUserData("creatureId", short.class)),
+                        trigger.getUserData("value", int.class));
 
             case PARTY_MEMBERS_INCAPACITATED:
 
@@ -476,7 +474,10 @@ public class TriggerControl extends Control {
                 return true;
 
             case SET_SYSTEM_MESSAGES:
-                levelInfo.setSystemMessagesEnabled(trigger.getUserData("available", short.class) == 1);
+                // One switch for the whole level, the scripted speeches and texts are not affected
+                boolean systemMessages = trigger.getUserData("available", short.class) == 1;
+                levelInfo.setSystemMessagesEnabled(systemMessages);
+                playerService.setSystemMessagesEnabled(systemMessages);
                 return true;
 
             case SET_TIMER_SPEECH:
