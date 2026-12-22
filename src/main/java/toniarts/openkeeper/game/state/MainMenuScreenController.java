@@ -80,6 +80,7 @@ import toniarts.openkeeper.utils.display.DisplayModeUtils;
 import toniarts.openkeeper.utils.display.GraphicsBackend;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
+import toniarts.openkeeper.utils.TextUtils;
 import toniarts.openkeeper.utils.Utils;
 
 import java.io.IOException;
@@ -902,20 +903,27 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     private void populateSelectedMap(IKwdMap map) {
 
         // The map title
+        boolean noMaps = state.mapSelector.getMaps().isEmpty();
         Label label = screen.findNiftyControl("mapNameTitle", Label.class);
-        label.setText(map == null ? "No maps found from " + PathUtils.DKII_MAPS_FOLDER : map.getGameLevel().getName());
+        if (noMaps) {
+            label.setText("No maps found from " + PathUtils.DKII_MAPS_FOLDER);
+        } else {
+
+            // Like DK II (0x53ED60), "Missing Map" if the host has picked a map we don't have
+            label.setText(map == null ? Utils.getMainTextResourceBundle().getString("3078") : map.getGameLevel().getName());
+        }
         NiftyUtils.resetContraints(label);
 
-        if (map != null) {
+        if (!noMaps) {
 
             // Player count
             label = screen.findNiftyControl("playerCount", Label.class);
-            label.setText(": " + map.getGameLevel().getPlayerCount());
+            label.setText(map == null ? ": -" : ": " + map.getGameLevel().getPlayerCount());
             NiftyUtils.resetContraints(label);
 
             // Map image
             Element mapImage = screen.findElementById("mapImage");
-            String thumbnail = state.getMapThumbnail(map);
+            String thumbnail = map == null ? MainMenuState.NO_THUMBNAIL : state.getMapThumbnail(map);
             NiftyImage img = nifty.createImage(thumbnail, true);
             mapImage.getRenderer(ImageRenderer.class).setImage(img);
 
@@ -1171,6 +1179,15 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     @Override
     public void setPlayerReady() {
         LobbySession lobbySession = state.getLobbyState().getLobbySession();
+        String mapName = lobbySession.getMap();
+        if (!lobbySession.isReady() && state.mapSelector.getMap(mapName) == null) {
+
+            // Like DK II (0x542F40, 0x543840), a game doesn't start as long as a player lacks its map
+            ResourceBundle texts = Utils.getMainTextResourceBundle();
+            showError(texts.getString("3078"), TextUtils.parseText(texts.getString("2908"), parameter -> mapName)
+                    + "\n" + Main.getUserSettings().getSetting(Settings.Setting.PLAYER_NAME));
+            return;
+        }
         lobbySession.setReady(!lobbySession.isReady());
     }
 

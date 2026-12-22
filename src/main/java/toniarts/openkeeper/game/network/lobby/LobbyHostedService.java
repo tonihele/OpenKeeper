@@ -181,6 +181,11 @@ public final class LobbyHostedService extends AbstractHostedConnectionService im
                     // These are AI players only...
                     players.remove(clientInfo);
                 }
+
+                // Everyone was ready for the old map, somebody may not have the new one
+                for (ClientInfo clientInfo : players.keySet()) {
+                    clientInfo.setReady(clientInfo.getKeeper().isAi());
+                }
                 for (AbstractLobbySessionImpl lobby : players.values()) {
                     lobby.onMapChanged(mapName);
                 }
