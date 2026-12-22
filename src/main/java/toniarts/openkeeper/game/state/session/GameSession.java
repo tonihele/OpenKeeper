@@ -123,6 +123,15 @@ public interface GameSession {
     public void getGold(int amount);
 
     /**
+     * Give gold to another keeper
+     *
+     * @param receiverId the keeper to give the gold to
+     * @param amount the amount of gold to give
+     */
+    @Asynchronous
+    public void giveGold(short receiverId, int amount);
+
+    /**
      * Take down the player's Call to Arms banner
      */
     @Asynchronous

@@ -121,7 +121,7 @@ public final class ShotsController implements IShotsController {
      * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
      * (0x4B02E0)
      */
-    private static final short CREATURE_JACK_ID = 46;
+    public static final short CREATURE_JACK_ID = 46;
 
     /**
      * How long, in seconds, an alarm lasts. No new alarm is raised for the

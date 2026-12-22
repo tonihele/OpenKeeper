@@ -189,6 +189,11 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void giveGold(short receiverId, int amount) {
+        getDelegate().giveGold(receiverId, amount);
+    }
+
+    @Override
     public void cancelCallToArms() {
         getDelegate().cancelCallToArms();
     }
@@ -385,6 +390,13 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onSetSystemMessages(boolean enabled) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onSetSystemMessages(enabled);
+            }
+        }
+
+        @Override
         public void onGameEnded(boolean win) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onGameEnded(win);
@@ -437,6 +449,13 @@ public final class GameClientService extends AbstractClientService
         public void onShowMessage(int textId) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onShowMessage(textId);
+            }
+        }
+
+        @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onGoldGiven(giverId, receiverId, amount);
             }
         }
 
