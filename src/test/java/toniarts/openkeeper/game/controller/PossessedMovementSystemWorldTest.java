@@ -56,7 +56,7 @@ class PossessedMovementSystemWorldTest {
 
     @Test
     void creatureWalksInTheGivenDirectionAtTheGivenSpeed() {
-        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(1, 0), 1.5f, 2f));
+        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(1, 0), 1.5f, 0f, 2f));
 
         system.processTick(0.5f);
 
@@ -67,7 +67,7 @@ class PossessedMovementSystemWorldTest {
 
     @Test
     void standingStillOnlyTurns() {
-        w.entityData.setComponent(creature, new PossessedMovement(Vector2f.ZERO, 0.7f, 2f));
+        w.entityData.setComponent(creature, new PossessedMovement(Vector2f.ZERO, 0.7f, 0f, 2f));
         float x = position().position.x;
 
         system.processTick(0.5f);
@@ -78,7 +78,7 @@ class PossessedMovementSystemWorldTest {
 
     @Test
     void wallsStopTheCreatureAtTheCentreOfItsTile() {
-        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(1, 1), 0f, 4f));
+        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(1, 1), 0f, 0f, 4f));
 
         for (int i = 0; i < 100; i++) {
             system.processTick(0.1f);
@@ -89,7 +89,7 @@ class PossessedMovementSystemWorldTest {
         assertTrue(position().position.z < 7.5f && position().position.z >= 7f, "z " + position().position.z);
 
         // Walking the other way works again
-        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(-1, 0), 0f, 1f));
+        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(-1, 0), 0f, 0f, 1f));
         system.processTick(1f);
         assertTrue(position().position.x < 7f);
     }
@@ -97,7 +97,7 @@ class PossessedMovementSystemWorldTest {
     @Test
     void entitiesWithoutAPositionAreSkipped() {
         w.entityData.removeComponent(creature, Position.class);
-        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(1, 0), 0f, 1f));
+        w.entityData.setComponent(creature, new PossessedMovement(new Vector2f(1, 0), 0f, 0f, 1f));
 
         system.processTick(1f);
 

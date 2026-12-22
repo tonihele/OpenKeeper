@@ -64,7 +64,7 @@ class PossessionCameraStateTest {
     private static final short CREATURE = 3;
     private static final java.util.concurrent.atomic.AtomicInteger COUNTER = new java.util.concurrent.atomic.AtomicInteger();
 
-    private record Sent(Vector2f direction, float rotation, byte speedMode) {
+    private record Sent(Vector2f direction, float rotation, float pitch, byte speedMode) {
     }
 
     private final Map<String, Object> things = new HashMap<>();
@@ -119,7 +119,7 @@ class PossessionCameraStateTest {
                 GameSessionClientService.class.getClassLoader(), new Class<?>[]{GameSessionClientService.class},
                 (p, m, a) -> {
                     if (m.getName().equals("setPossessedMovement")) {
-                        sent.add(new Sent(((Vector2f) a[0]).clone(), (float) a[1], (byte) a[2]));
+                        sent.add(new Sent(((Vector2f) a[0]).clone(), (float) a[1], (float) a[2], (byte) a[3]));
                     }
                     return null;
                 });

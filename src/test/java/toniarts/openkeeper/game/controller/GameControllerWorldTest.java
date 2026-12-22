@@ -57,7 +57,7 @@ class GameControllerWorldTest {
             playerCalls.add(method.getName() + (args == null ? "" : java.util.Arrays.deepToString(args)));
             return Boolean.FALSE;
         });
-        game = new GameController(w.kwd, null, w.entityData, w.settings, playerService);
+        game = new GameController(w.kwd, null, false, w.entityData, w.settings, playerService);
     }
 
     @Test

@@ -43,7 +43,7 @@ class GameControllerSetupWorldTest {
         w.settings.put(MiscType.MAX_NUMBER_OF_THINGS_IN_HAND, VariableFixtures.miscVariable(MiscType.MAX_NUMBER_OF_THINGS_IN_HAND, 8));
         w.settings.put(MiscType.MAXIMUM_MANA_THRESHOLD, VariableFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 1000));
         PlayerService playerService = WorldHarness.proxy(PlayerService.class, (method, args) -> Boolean.FALSE);
-        return new GameController(w.kwd, null, w.entityData, w.settings, playerService);
+        return new GameController(w.kwd, null, false, w.entityData, w.settings, playerService);
     }
 
     @Test

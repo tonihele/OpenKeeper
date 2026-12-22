@@ -147,7 +147,8 @@ class PlayerSystemsWorldTest {
     void spellbookChangingOwnerMovesTheResearch() {
         w.playerControllers.get(KEEPER).getSpellControl().setTypeAvailable(spell, true, false);
         w.playerControllers.get(RIVAL).getSpellControl().setTypeAvailable(spell, true, false);
-        PlayerSpellbookSystem system = new PlayerSpellbookSystem(w.entityData, w.kwd, w.playerControllers.values());
+        PlayerSpellbookSystem system = new PlayerSpellbookSystem(w.entityData, w.kwd, w.playerControllers.values(),
+                w.world.getObjectsController());
         EntityId book = book(KEEPER);
         system.processTick(0.1f);
         ResearchableEntity keepers = w.playerControllers.get(KEEPER).getSpellControl().getTypes().get(spell);

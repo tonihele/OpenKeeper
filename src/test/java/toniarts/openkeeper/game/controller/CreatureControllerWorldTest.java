@@ -212,22 +212,22 @@ class CreatureControllerWorldTest {
         knight.setPossession(true);
         float walk = 2f * 2f; // the creature speed times the multiplier
 
-        knight.setPossessedMovement(new Vector2f(0, 1), 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
+        knight.setPossessedMovement(new Vector2f(0, 1), 0f, 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
         assertEquals(walk, speed(), 0.001f);
 
-        knight.setPossessedMovement(new Vector2f(0, 1), 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_RUN);
+        knight.setPossessedMovement(new Vector2f(0, 1), 0f, 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_RUN);
         assertEquals(4f * 2f, speed(), 0.001f);
 
-        knight.setPossessedMovement(new Vector2f(0, 1), 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_CREEP);
+        knight.setPossessedMovement(new Vector2f(0, 1), 0f, 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_CREEP);
         assertEquals(1f * 2f, speed(), 0.001f);
 
-        knight.setPossessedMovement(new Vector2f(0, -1), 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
+        knight.setPossessedMovement(new Vector2f(0, -1), 0f, 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
         assertEquals(walk * 0.5f, speed(), 0.001f, "Backwards");
 
-        knight.setPossessedMovement(new Vector2f(1, 0), 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
+        knight.setPossessedMovement(new Vector2f(1, 0), 0f, 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
         assertEquals(walk * 0.667f, speed(), 0.001f, "Strafing");
 
-        knight.setPossessedMovement(Vector2f.ZERO, 1f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
+        knight.setPossessedMovement(Vector2f.ZERO, 1f, 0f, toniarts.openkeeper.game.component.PossessedMovement.SPEED_WALK);
         assertEquals(Vector2f.ZERO, w.entityData.getComponent(entity, toniarts.openkeeper.game.component.PossessedMovement.class).direction);
     }
 
@@ -237,16 +237,16 @@ class CreatureControllerWorldTest {
 
     @Test
     void possessedAttackIsHeldUntilItIsReleased() {
-        knight.setPossessedAttack(true);
+        knight.setPossessedAttack(true, 0);
         assertNull(w.entityData.getComponent(entity, toniarts.openkeeper.game.component.Possessed.class), "Not possessed, nothing happens");
 
         knight.setPossession(true);
-        knight.setPossessedAttack(true);
+        knight.setPossessedAttack(true, 0);
         toniarts.openkeeper.game.component.Possessed pressed = w.entityData.getComponent(entity, toniarts.openkeeper.game.component.Possessed.class);
         assertTrue(pressed.attackHeld);
         assertTrue(pressed.isAttackPending());
 
-        knight.setPossessedAttack(false);
+        knight.setPossessedAttack(false, 0);
         assertFalse(w.entityData.getComponent(entity, toniarts.openkeeper.game.component.Possessed.class).attackHeld);
     }
 

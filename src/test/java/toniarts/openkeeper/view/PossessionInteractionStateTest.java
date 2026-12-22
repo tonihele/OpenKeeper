@@ -237,8 +237,8 @@ class PossessionInteractionStateTest {
         input(new MouseButtonEvent(MouseInput.BUTTON_RIGHT, false, 10, 20));
         input(new MouseButtonEvent(MouseInput.BUTTON_MIDDLE, false, 10, 20));
 
-        assertEquals(List.of("setPossessedAttack [true]", "setPossessedAttack [false]", "setPossessedAttack [true]",
-                "endPossession"), server);
+        assertEquals(List.of("setPossessedAttack [true, 0]", "setPossessedAttack [false, 0]",
+                "setPossessedAttack [true, 0]", "endPossession"), server);
     }
 
     @Test
@@ -261,11 +261,18 @@ class PossessionInteractionStateTest {
             assertEquals(choice[1], possession.getAction());
         }
 
-        // Only the melee attack is done, but letting go always is
+        // The abilities are not done yet, but letting go always is
+        release(key(Settings.Setting.POSSESSED_SELECT_ABILITY_1));
+        input(new KeyInputEvent(key(Settings.Setting.USE_ATTACK), ' ', true, false));
+        input(new KeyInputEvent(key(Settings.Setting.USE_ATTACK), ' ', false, false));
+        assertEquals(List.of("setPossessedAttack [false, 0]"), server);
+
+        // A spell is cast
+        server.clear();
         release(key(Settings.Setting.POSSESSED_SELECT_SPELL_1));
         input(new KeyInputEvent(key(Settings.Setting.USE_ATTACK), ' ', true, false));
         input(new KeyInputEvent(key(Settings.Setting.USE_ATTACK), ' ', false, false));
-        assertEquals(List.of("setPossessedAttack [false]"), server);
+        assertEquals(List.of("setPossessedAttack [true, 1]", "setPossessedAttack [false, 1]"), server);
 
         // Pressing does not choose, and other keys do nothing
         input(new KeyInputEvent(key(Settings.Setting.POSSESSED_SELECT_GROUP), '\0', true, false));
