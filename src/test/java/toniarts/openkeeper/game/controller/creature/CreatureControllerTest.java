@@ -212,6 +212,28 @@ class CreatureControllerTest {
     }
 
     @Test
+    void workerAlreadyInPlaceTurnsToItsTargetBeforeItStarts() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, workerComponent());
+            f.faceTarget = new Point(3, 5);
+            f.startWork(TaskType.DIG_TILE);
+
+            // Dropped where it can dig, it turns on the spot first (DK II 0x4654F0)
+            Navigation turn = f.data.getComponent(f.entity, Navigation.class);
+            assertEquals(new Point(3, 5), turn.faceTarget);
+            assertTrue(turn.navigationPath.isEmpty());
+            f.tick();
+            assertEquals(0, f.executions);
+
+            // The steering ends the turn once it faces the tile, then it digs
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.tick();
+            assertEquals(1, f.executions);
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    @Test
     void workerPicksUpTheLooseGoldAtItsFeet() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.entity, workerComponent());
@@ -1365,6 +1387,7 @@ class CreatureControllerTest {
             f.tasks.put(-1L, proxy(Task.class, (method, args) -> switch (method) {
                 case "getTarget" -> new Vector2f(3, 5);
                 case "getWorkPosition" -> new Vector2f(3.3f, 4);
+                case "isFaceTarget" -> false;
                 default -> throw new UnsupportedOperationException(method);
             }));
 
@@ -1514,7 +1537,9 @@ class CreatureControllerTest {
         int lairSearches;
         int oldJobUnassignments;
         int targetQueries;
+        int executions;
         Vector2f workPosition;
+        Point faceTarget;
         double time;
 
         Fixture(int timeSleep) {
@@ -1557,7 +1582,7 @@ class CreatureControllerTest {
                     objectiveAttempts.add(time);
                     yield false;
                 }
-                case "isTaskAvailable", "assignGoldToTreasuryTask" -> false;
+                case "isTaskAvailable", "assignGoldToTreasuryTask", "assignDugFloorOnTheWay" -> false;
                 case "assignClosestRoomTask" -> {
                     lairSearches++;
                     yield false;
@@ -1689,7 +1714,13 @@ class CreatureControllerTest {
                     yield new Vector2f(3, 4);
                 }
                 case "getWorkPosition" -> workPosition;
-                case "getTaskTarget", "getTaskLocation", "executeTask" -> null;
+                case "isFaceTarget" -> faceTarget != null;
+                case "getFaceLocation" -> faceTarget;
+                case "executeTask" -> {
+                    executions++;
+                    yield null;
+                }
+                case "getTaskTarget", "getTaskLocation" -> null;
                 case "unassign" -> { oldJobUnassignments++; yield null; }
                 default -> throw new UnsupportedOperationException(method);
             });

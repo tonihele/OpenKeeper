@@ -64,9 +64,13 @@ class FurnitureMovementTest {
         set(object, "width", .6f);
         Creature definition = new Creature();
         set(definition.getAttributes(), "width", .2f);
-        set(definition, "unk3cc", .5f);
+        set(definition, "turningRate", 2048);
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (p, m, args) -> m.getName().equals("getObject") ? object : definition);
+                (p, m, args) -> switch (m.getName()) {
+                    case "getObject" -> object;
+                    case "getGameLevel" -> CreatureSleepFixtures.level(4);
+                    default -> definition;
+                });
         obstacle(5, 5);
         float[] positions = new float[3];
         for (int allow = 0; allow < 3; allow++) {
@@ -234,11 +238,12 @@ class FurnitureMovementTest {
         }
         Creature definition = new Creature();
         set(definition.getAttributes(), "width", creatureWidth);
-        set(definition, "unk3cc", .5f);
+        set(definition, "turningRate", 2048);
         IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (p, m, args) -> switch (m.getName()) {
                     case "getObject" -> extraDefinitions.getOrDefault(((Number) args[0]).shortValue(), bookcase);
                     case "getCreature" -> definition;
+                    case "getGameLevel" -> CreatureSleepFixtures.level(4);
                     default -> throw new AssertionError(m.getName());
                 });
         IMapInformation map = (IMapInformation) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(), new Class<?>[]{IMapInformation.class},

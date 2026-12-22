@@ -46,12 +46,16 @@ class MovementSystemTest {
     void movingCreatureTurnsAtItsAuthoredRateInsteadOfSnapping() throws Exception {
         EntityData entities = new DefaultEntityData();
         var definition = new toniarts.openkeeper.tools.convert.map.Creature();
-        var field = definition.getClass().getDeclaredField("unk3cc");
+        var field = definition.getClass().getDeclaredField("turningRate");
         field.setAccessible(true);
-        field.setFloat(definition, .125f); // Synthetic 90 degrees per second.
+        field.setInt(definition, 512); // Synthetic 90 degrees per second.
         var level = (toniarts.openkeeper.tools.convert.map.IKwdFile) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[]{toniarts.openkeeper.tools.convert.map.IKwdFile.class},
-                (proxy, method, args) -> method.getName().equals("getCreature") ? definition : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreature" -> definition;
+                    case "getGameLevel" -> toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.level(4);
+                    default -> null;
+                });
         EntityId id = entities.createEntity();
         var creature = new toniarts.openkeeper.game.component.CreatureComponent();
         creature.creatureId = 7;
@@ -148,9 +152,18 @@ class MovementSystemTest {
     void aWalkReplacingATurnOnTheSameTileFollowsItsPath() throws Exception {
         EntityData entities = new DefaultEntityData();
         var definition = new toniarts.openkeeper.tools.convert.map.Creature();
+
+        // A quarter turn a tick, so the half turn is still going on when the walk replaces it
+        var field = definition.getClass().getDeclaredField("turningRate");
+        field.setAccessible(true);
+        field.setInt(definition, 2048);
         var level = (toniarts.openkeeper.tools.convert.map.IKwdFile) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[]{toniarts.openkeeper.tools.convert.map.IKwdFile.class},
-                (proxy, method, args) -> method.getName().equals("getCreature") ? definition : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreature" -> definition;
+                    case "getGameLevel" -> toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.level(4);
+                    default -> null;
+                });
         EntityId id = entities.createEntity();
         entities.setComponents(id, new toniarts.openkeeper.game.component.CreatureComponent(),
                 new Position((float) Math.PI, new Vector3f(3, 0, 3)), new Mobile(false, false, false, 1),

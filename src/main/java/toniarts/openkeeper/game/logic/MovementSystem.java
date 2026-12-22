@@ -65,8 +65,6 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class MovementSystem implements IGameLogicUpdatable {
     
-    private final static boolean INDEPENDENT_FACING = false;
-    
     /**
      * A creature pushed away from a taken end point stops this close to it.
      * DK II plans the walk again when it makes no headway (0x4D3C40).
@@ -212,7 +210,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steeringOutput.linear.limit(maxForce);
 
             // Apply steering acceleration
-            applySteering(entityId, steerableEntity, steeringOutput, tpf);
+            applySteering(entityId, steerableEntity, steeringBehavior, steeringOutput, tpf);
         }
 
         for (Entity entity : creatures) {
@@ -448,7 +446,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         float radius = creature != null && creature.getAttributes().getWidth() > 0 ? CreatureSizing.getBodyRadius(creature) : DEFAULT_RADIUS;
         ISteerableEntity steerableEntity = new SteerableEntity(entity.getId(), mobile.maxSpeed, radius, position.position.x, position.position.z, -position.rotation);
         if (creature != null) {
-            steerableEntity.setMaxAngularSpeed(creature.getTurnSpeed());
+            steerableEntity.setMaxAngularSpeed(SteeringUtils.angularSpeed(creature.getTurningRate(), level.getGameLevel().getTicksPerSec()));
         }
         EntitySteeringBehavior steeringBehavior = EntitySteeringFactory.navigateToPoint(navigation.navigationPath, navigation.faceTarget, steerableEntity, navigation.target,
                 this::getCrowd, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
@@ -557,60 +555,31 @@ public final class MovementSystem implements IGameLogicUpdatable {
         return false;
     }
 
-    private void applySteering(EntityId entityId, ISteerableEntity steerableEntity, SteeringAcceleration<Vector2> steering, float tpf) {
+    private void applySteering(EntityId entityId, ISteerableEntity steerableEntity, EntitySteeringBehavior behavior,
+            SteeringAcceleration<Vector2> steering, float tpf) {
 
-        // We are done
-        if (steering.isZero()
-                && steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold())
-                && isZeroAngular(steerableEntity.getAngularVelocity(), steerableEntity.getZeroLinearSpeedThreshold())) {
-            FollowWaypoints pathFollowing = steeringBehaviorsBySteerableEntity.get(steerableEntity).getPathFollowing();
-            // The factory creates no path follower for zero/one-point paths:
-            // those requests only face a target from the current position.
-            if (pathFollowing == null || pathFollowing.isFinished()) {
-                entityData.removeComponent(entityId, Navigation.class);
-            }
-            return;
-        }
-
-        // trim speed if have no forces
-        if (steering.linear.isZero() && !steerableEntity.getLinearVelocity().isZero()) {
-            steerableEntity.getLinearVelocity().scl((float) Math.pow(.8f, tpf * 60));
-        }
-        // apply linear
-        steerableEntity.getLinearVelocity().mulAdd(steering.linear, tpf).limit(steerableEntity.getMaxLinearSpeed());
-        Vector2 position = steerableEntity.getPosition();
-        movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
-                candidate -> canMoveTo(entityId, position, candidate));
-
-        // Update orientation and angular velocity. DK II's path following has turned a walker to its waypoint
-        // already (0x4D3C40)
-        FollowWaypoints walk = steeringBehaviorsBySteerableEntity.get(steerableEntity).getPathFollowing();
+        // The factory creates no path follower for zero/one-point paths: those requests only face a target from
+        // the current position
+        FollowWaypoints walk = behavior.getPathFollowing();
         boolean walking = walk != null && !walk.isFinished();
-        if (!walking && (INDEPENDENT_FACING
-                || steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold()))) {
+        boolean arrived = !walking && steering.linear.isZero()
+                && steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold());
+        if (!arrived) {
+
             // trim speed if have no forces
-            if (steering.angular == 0 && steerableEntity.getAngularVelocity() != 0) {
-                steerableEntity.setAngularVelocity(steerableEntity.getAngularVelocity()
-                        * (float) Math.pow(.7f, tpf * 60));
+            if (steering.linear.isZero() && !steerableEntity.getLinearVelocity().isZero()) {
+                steerableEntity.getLinearVelocity().scl((float) Math.pow(.8f, tpf * 60));
             }
-            // Update angular velocity. Velocity is trimmed to maximum speed
-            steerableEntity.setAngularVelocity(steerableEntity.getAngularVelocity()
-                    + limitAngular(steering.angular, steerableEntity.getMaxAngularAcceleration()) * tpf);
-            steerableEntity.setAngularVelocity(limitAngular(steerableEntity.getAngularVelocity(), steerableEntity.getMaxAngularSpeed()));
-            // apply
-            if (!isZeroAngular(steerableEntity.getAngularVelocity(), steerableEntity.getZeroLinearSpeedThreshold())) {
-                steerableEntity.setOrientation(steerableEntity.getOrientation() + steerableEntity.getAngularVelocity() * tpf);
-            }
-        } else if (!walking) {
-            float newOrientation = SteeringUtils.calculateVectorToAngle(steerableEntity.getLinearVelocity());
-            // DKII bounds body yaw independently of instantaneous movement
-            // direction. Convert the steering convention to body yaw for the
-            // circular turn, then convert back when applying the change.
-            float turn = -SteeringUtils.calculateTurnDelta(-steerableEntity.getOrientation(),
-                    -newOrientation, steerableEntity.getMaxAngularSpeed() * tpf);
-            steerableEntity.setAngularVelocity(tpf > 0 ? turn / tpf : 0);
-            steerableEntity.setOrientation((steerableEntity.getOrientation() + turn) % (float) (Math.PI * 2));
+            steerableEntity.getLinearVelocity().mulAdd(steering.linear, tpf).limit(steerableEntity.getMaxLinearSpeed());
+            Vector2 position = steerableEntity.getPosition();
+            movementCollision.move(position, steerableEntity.getLinearVelocity(), tpf,
+                    candidate -> canMoveTo(entityId, position, candidate));
         }
+
+        // DK II's path following has turned a walker to its waypoint already (0x4D3C40 calls 0x4B2AE0). Anything
+        // else turns to the way it moves, and to the facing asked for once it has stopped
+        boolean aligned = !walking && behavior.updateOrientation(tpf,
+                steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold()));
 
         // Also update the real components
         Position oldPosition = entityData.getComponent(entityId, Position.class);
@@ -620,6 +589,9 @@ public final class MovementSystem implements IGameLogicUpdatable {
             oldPosition.position.x = steerableEntity.getPosition().x;
             oldPosition.position.z = steerableEntity.getPosition().y;
             entityData.setComponent(entityId, new Position(-steerableEntity.getOrientation(), oldPosition.position));
+        }
+        if (arrived && aligned) {
+            entityData.removeComponent(entityId, Navigation.class);
         }
     }
 
@@ -653,21 +625,6 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
         // Like the path following, the push is a change of the velocity of a tick (0x4D4760)
         linear.add(separationPush.push.x / (tpf * tpf), separationPush.push.y / (tpf * tpf));
-    }
-
-    /**
-     * Limit angular speed or acceleration
-     *
-     * @param angular
-     * @param limit
-     * @return
-     */
-    public float limitAngular(float angular, float limit) {
-        return (Math.abs(angular) > limit) ? Math.copySign(limit, angular) : angular;
-    }
-
-    public boolean isZeroAngular(float angular, float threshold) {
-        return Math.abs(angular) < threshold;
     }
 
     @Override

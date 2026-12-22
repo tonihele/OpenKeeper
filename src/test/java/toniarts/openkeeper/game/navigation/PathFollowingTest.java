@@ -286,6 +286,7 @@ class PathFollowingTest {
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" -> creatures.get((Short) args[0]);
+            case "getGameLevel" -> ShotFixtures.gameLevel(4);
             default -> throw new UnsupportedOperationException(method.getName());
         });
     }
