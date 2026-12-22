@@ -43,6 +43,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -51,11 +52,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ForkJoinPool;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.BiConsumer;
 import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
@@ -105,6 +109,8 @@ public class HdTextures {
     /** How much bigger the HD textures are */
     public static final int SCALE = 4;
     private static final int PAD = 16;
+    /** The most threads the prepare and write steps use */
+    private static final int THREADS = 4;
     /** The record of the textures this tool wrote, kept next to them */
     public static final String MANIFEST_NAME = ".hd-textures.properties";
     private static final String PYTHON_MANIFEST_NAME = ".hd-textures.json";
@@ -317,8 +323,10 @@ public class HdTextures {
         List<String> textures = select(all, options.containsKey("--test-batch") ? TEST_BATCH
                 : options.containsKey("--gui-test-batch") ? GUI_TEST_BATCH
                 : options.containsKey("--3d") ? TEXTURES_3D : null);
+        long measureStart = System.nanoTime();
         System.out.println("Measuring detail");
         Map<String, Double> weights = detailWeights(source, all, textures);
+        System.out.println("Measured in " + seconds(measureStart) + " s");
 
         // A file in the destination is ours if the manifest lists it, otherwise it is left alone
         Properties manifest = loadManifest(dest);
@@ -347,32 +355,44 @@ public class HdTextures {
 
         long started = System.nanoTime();
         Path work = Files.createTempDirectory("hd-textures-");
-        List<String> failed = new ArrayList<>();
+        List<String> failed = Collections.synchronizedList(new ArrayList<>());
         try {
             Path workIn = Files.createDirectories(work.resolve("in"));
             Path workOut = Files.createDirectories(work.resolve("out"));
+            long prepareStart = System.nanoTime();
             System.out.println("Preparing");
-            for (int i = 0; i < todo.size(); i++) {
+
+            // The textures are independent, so these loops run on a few threads
+            forEachTexture(todo.size(), i -> {
                 if (weights.get(todo.get(i)) > 0) {
-                    Planes[] padded = prepare(read(source.resolve(todo.get(i))));
-                    write(padded[0], workIn.resolve(String.format("%05d_c.png", i)), false);
-                    if (padded[1] != null) {
-                        float[] alpha = padded[1].bands()[0];
-                        write(new Planes(padded[1].width(), padded[1].height(), new float[][]{alpha, alpha, alpha}),
-                                workIn.resolve(String.format("%05d_a.png", i)), false);
+                    try {
+                        Planes[] padded = prepare(read(source.resolve(todo.get(i))));
+                        write(padded[0], workIn.resolve(String.format("%05d_c.png", i)), false);
+                        if (padded[1] != null) {
+                            float[] alpha = padded[1].bands()[0];
+                            write(new Planes(padded[1].width(), padded[1].height(), new float[][]{alpha, alpha, alpha}),
+                                    workIn.resolve(String.format("%05d_a.png", i)), false);
+                        }
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
                     }
                 }
-            }
+            });
+            System.out.println("Prepared in " + seconds(prepareStart) + " s");
             try (Stream<Path> inputs = Files.list(workIn)) {
                 if (inputs.findAny().isPresent()) {
+                    long upscaleStart = System.nanoTime();
                     System.out.println("Upscaling with " + model);
                     runRealEsrgan(executable, workIn, workOut, model, options, done -> progress.accept(done, total));
+                    System.out.println("Upscaled in " + seconds(upscaleStart) + " s");
                 }
             }
 
+            long writeStart = System.nanoTime();
             System.out.println("Writing");
-            for (int i = 0; i < todo.size(); i++) {
-                progress.accept(upscaled + i, total);
+            AtomicInteger written = new AtomicInteger(upscaled);
+            forEachTexture(todo.size(), i -> {
+                progress.accept(written.getAndIncrement(), total);
                 String rel = todo.get(i);
                 double weight = weights.get(rel);
                 try {
@@ -394,11 +414,16 @@ public class HdTextures {
                     Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException | IllegalStateException e) {
                     failed.add(rel + ": " + e.getMessage());
-                    continue;
+                    return;
                 }
-                manifest.setProperty(rel, record(source.resolve(rel), weight, settings));
-            }
+                try {
+                    manifest.setProperty(rel, record(source.resolve(rel), weight, settings));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
             progress.accept(total, total);
+            System.out.println("Written in " + seconds(writeStart) + " s");
         } finally {
 
             // Saved now too, for when the game cleans up after a failure before it exits
@@ -411,10 +436,30 @@ public class HdTextures {
             }
         }
         System.out.println("Done: " + (todo.size() - failed.size()) + " textures in "
-                + (System.nanoTime() - started) / 1_000_000_000 + " s, written to " + dest);
+                + seconds(started) + " s, written to " + dest);
         if (!failed.isEmpty()) {
             throw new IllegalStateException(failed.size() + " failed:\n  " + String.join("\n  ", failed));
         }
+    }
+
+    /**
+     * Runs the action for each texture index on at most {@link #THREADS} threads. The tool runs
+     * inside the game, so this leaves the other cores free.
+     *
+     * @param count the number of textures
+     * @param action what to do with one texture index
+     */
+    private static void forEachTexture(int count, IntConsumer action) {
+        ForkJoinPool pool = new ForkJoinPool(Math.min(THREADS, Runtime.getRuntime().availableProcessors()));
+        try {
+            pool.submit(() -> IntStream.range(0, count).parallel().forEach(action)).join();
+        } finally {
+            pool.shutdown();
+        }
+    }
+
+    private static long seconds(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000_000;
     }
 
     private static void runRealEsrgan(Path executable, Path in, Path out, String model, Map<String, String> options,

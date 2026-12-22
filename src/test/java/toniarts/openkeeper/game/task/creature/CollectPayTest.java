@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.task.creature;
 
-import com.badlogic.gdx.ai.steer.SteeringAcceleration;
 import com.badlogic.gdx.math.Vector2;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
@@ -204,9 +203,8 @@ class CollectPayTest {
     private float turnOnTheSpot(CollectPay task, Vector2f position, float orientation) {
         SteerableEntity steerable = new SteerableEntity(goblin, 1, 0.25f, position.x, position.y, orientation);
         List<Vector2> path = List.of(new Vector2(6, 3), new Vector2(position.x, position.y));
-        SteeringAcceleration<Vector2> steering = new SteeringAcceleration<>(new Vector2());
-        EntitySteeringFactory.navigateToPoint(path, task.getTaskLocation(), steerable, task.getTaskLocation()).calculateSteering(steering);
-        return steering.angular;
+        EntitySteeringFactory.navigateToPoint(path, task.getTaskLocation(), steerable, task.getTaskLocation()).updateOrientation(1 / 60f, true);
+        return steerable.getOrientation() - orientation;
     }
 
     private CreaturePay pay() {
