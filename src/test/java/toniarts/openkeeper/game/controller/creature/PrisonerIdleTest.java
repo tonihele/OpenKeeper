@@ -40,9 +40,10 @@ import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
-import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
@@ -51,7 +52,7 @@ import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
-import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -74,10 +75,10 @@ class PrisonerIdleTest {
     private final EntityData entityData = new DefaultEntityData();
     private final EntityId prisoner = entityData.createEntity();
     private final Set<Point> prisonTiles = new HashSet<>();
-    private final Set<Point> cageTiles = new HashSet<>();
     private final Map<Point, List<EntityId>> thingsByTile = new HashMap<>();
     private final List<EntityId> eaten = new ArrayList<>();
-    private boolean hasAngryAnimation = true;
+    private PrisonController prison;
+    private boolean hasAngryAnimation = false;
     private double now = 0;
 
     PrisonerIdleTest() {
@@ -86,9 +87,6 @@ class PrisonerIdleTest {
         for (int x = 10; x < 15; x++) {
             for (int y = 10; y < 14; y++) {
                 prisonTiles.add(new Point(x, y));
-                if (x > 10 && x < 14 && y > 10 && y < 13) {
-                    cageTiles.add(new Point(x, y));
-                }
             }
         }
         entityData.setComponent(prisoner, new Owner((short) 1, (short) 3));
@@ -96,6 +94,8 @@ class PrisonerIdleTest {
 
     @Test
     void movesOnOneTickInTenToACageTileNextToItsOwn() {
+        hasAngryAnimation = true;
+
         List<Point> destinations = idleInTheCorner();
 
         // 400 moves expected, the deviation is 19
@@ -105,8 +105,6 @@ class PrisonerIdleTest {
 
     @Test
     void movesOnOneTickInFiveWithoutTheAngryAnimation() {
-        hasAngryAnimation = false;
-
         List<Point> destinations = idleInTheCorner();
 
         // 800 moves expected, the deviation is 25
@@ -115,11 +113,14 @@ class PrisonerIdleTest {
 
     private List<Point> idleInTheCorner() {
         CreatureController controller = createController();
+        Point corner = new Point(11, 11);
         List<Point> destinations = new ArrayList<>();
+
         for (int tick = 0; tick < TICKS; tick++) {
 
             // Back to the corner, and done with being angry
-            entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+            entityData.setComponents(prisoner, new Position(0, new Vector3f(corner.x, 1, corner.y)),
+                    new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
             controller.idleInPrison();
             Navigation navigation = entityData.getComponent(prisoner, Navigation.class);
             if (navigation != null) {
@@ -127,29 +128,26 @@ class PrisonerIdleTest {
                 entityData.removeComponent(prisoner, Navigation.class);
             }
         }
+
         return destinations;
     }
 
     @Test
     void isAngryTwoToFourTimesOverAndDoesNothingElseMeanwhile() {
+        hasAngryAnimation = true;
+
+        // A 3 x 3 Prison has only its middle tile in the cage, nowhere to walk
+        prisonTiles.removeIf(tile -> tile.x > 12 || tile.y > 12);
         CreatureController controller = createController();
-        cageTiles.removeIf(tile -> !tile.equals(new Point(12, 11)));
-        entityData.setComponents(prisoner, new Position(0, new Vector3f(12, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
         Set<Double> durations = new HashSet<>();
 
         for (int tick = 0; tick < TICKS; tick++) {
             now += 0.25;
-
-            // With nowhere to go it only moves if it rolls while it is angry, when the whole Prison is open to it
-            CreatureAi ai = entityData.getComponent(prisoner, CreatureAi.class);
-            if (now >= ai.stateStartTime + ai.stateDuration) {
-                cageTiles.removeIf(tile -> !tile.equals(new Point(12, 11)));
-            }
             controller.idleInPrison();
-            ai = entityData.getComponent(prisoner, CreatureAi.class);
+            CreatureAi ai = entityData.getComponent(prisoner, CreatureAi.class);
             if (ai.stateDuration > 0 && ai.stateStartTime == now) {
                 durations.add(ai.stateDuration);
-                cageTiles.addAll(prisonTiles);
             }
             assertNull(entityData.getComponent(prisoner, Navigation.class));
         }
@@ -159,10 +157,33 @@ class PrisonerIdleTest {
     }
 
     @Test
-    void staysPutWhereNoCageTileIsNextToIt() {
-        cageTiles.removeIf(tile -> !tile.equals(new Point(12, 11)));
+    void neverWalksOutOfTheCageThroughTheDoor() {
         CreatureController controller = createController();
-        entityData.setComponent(prisoner, new Position(0, new Vector3f(12, 1, 11)));
+        Point door = prison.getDoor();
+        Point belowDoor = new Point(door.x, door.y + 1);
+        Set<Point> destinations = new HashSet<>();
+
+        for (int tick = 0; tick < TICKS; tick++) {
+            entityData.setComponent(prisoner, new Position(0, new Vector3f(belowDoor.x, 1, belowDoor.y)));
+            controller.idleInPrison();
+            Navigation navigation = entityData.getComponent(prisoner, Navigation.class);
+            if (navigation != null) {
+                destinations.add(navigation.target);
+                entityData.removeComponent(prisoner, Navigation.class);
+            }
+        }
+
+        assertFalse(destinations.isEmpty());
+        assertTrue(destinations.stream().allMatch(prison::isCageTile), "Walked to " + destinations);
+    }
+
+    @Test
+    void staysPutWhereNoCageTileIsNextToIt() {
+
+        // A 3 x 3 Prison has only its middle tile in the cage
+        prisonTiles.removeIf(tile -> tile.x > 12 || tile.y > 12);
+        CreatureController controller = createController();
+        entityData.setComponent(prisoner, new Position(0, new Vector3f(11, 1, 11)));
 
         for (int tick = 0; tick < TICKS; tick++) {
             controller.idleInPrison();
@@ -289,13 +310,7 @@ class PrisonerIdleTest {
     }
 
     private CreatureController createController() {
-        RoomInstance roomInstance = new RoomInstance(new Room());
-        roomInstance.addCoordinates(prisonTiles);
-        IRoomController prison = proxy(IRoomController.class, (method, args) -> switch (method) {
-            case "isTileAccessible" -> cageTiles.contains((Point) args[0]) == cageTiles.contains((Point) args[1]);
-            case "getRoomInstance" -> roomInstance;
-            default -> null;
-        });
+        prison = createPrison();
         IMapController mapController = proxy(IMapController.class, (method, args) -> method.equals("getRoomControllerByCoordinates")
                 && prisonTiles.contains((Point) args[0]) ? prison : null);
         INavigationService navigationService = proxy(INavigationService.class, (method, args) -> {
@@ -325,6 +340,18 @@ class PrisonerIdleTest {
         return new CreatureController(prisoner, entityData, creature, navigationService, null, () -> now, Map.of(), null,
                 entityPositionLookup, mapController,
                 proxy(ILevelInfo.class, (method, args) -> method.equals("getLevelData") ? kwdFile : null), null, null, null);
+    }
+
+    private PrisonController createPrison() {
+        IObjectsController objectsController = proxy(IObjectsController.class,
+                (method, args) -> method.equals("loadObject") ? entityData.createEntity() : null);
+        RoomInstance roomInstance = new RoomInstance(RoomFixtures.room((short) 11,
+                List.of((short) 49, (short) 50, (short) 51, (short) 0, (short) 0, (short) 0)));
+        roomInstance.addCoordinates(prisonTiles);
+        PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, roomInstance,
+                objectsController, () -> 0);
+        room.construct();
+        return room;
     }
 
     @SuppressWarnings("unchecked")
