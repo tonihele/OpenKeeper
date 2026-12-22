@@ -45,6 +45,8 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -69,7 +71,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * levels' speed of 4915 / 4096 tiles a second, 4 ticks a second and a speed
  * to health ratio of 50 a whole boulder rolls 3684 / 4096 tiles a tick.
  * It runs over the creatures it touches and smashes doors, traps and the
- * objects boulders destroy (0x4A0930). Lava and water wear it (0x4A10E0)
+ * objects boulders destroy (0x4A0930). Lava and water wear it (0x4A10E0).
+ * Each of these is heard.
  */
 class BoulderSystemTest {
 
@@ -92,6 +95,7 @@ class BoulderSystemTest {
     private final Set<Point> waterTiles = new HashSet<>();
     private final Map<Point, List<EntityId>> entitiesByTile = new HashMap<>();
     private final List<EntityId> knockedDown = new ArrayList<>();
+    private final Map<EntityId, List<GameEventType>> heard = new HashMap<>();
     private final BoulderSystem system = createSystem();
 
     @Test
@@ -104,6 +108,7 @@ class BoulderSystemTest {
         assertEquals(5 + 3684f / 4096, position.x, DELTA);
         assertEquals(5, position.z, DELTA);
         assertNull(entityData.getComponent(boulder, Damage.class));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -132,6 +137,8 @@ class BoulderSystemTest {
         assertEquals(0, rolling.directionX, DELTA);
         assertEquals(-1, rolling.directionY, DELTA);
         assertEquals(HEALTH / 10, entityData.getComponent(boulder, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_TURNED),
+                heard.get(boulder));
 
         // Then it rolls on up the open side, a little slower
         system.processTick(TICK);
@@ -207,6 +214,7 @@ class BoulderSystemTest {
         assertEquals(300, entityData.getComponent(goblin, Damage.class).damage);
         assertEquals(200, entityData.getComponent(boulder, Damage.class).damage);
         assertEquals(List.of(goblin), knockedDown);
+        assertEquals(List.of(GameEventType.BOULDER_CRUSHED_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -218,6 +226,9 @@ class BoulderSystemTest {
 
         assertEquals(120, entityData.getComponent(goblin, Damage.class).damage);
         assertEquals(120, entityData.getComponent(boulder, Damage.class).damage);
+
+        // The goblin is still on its feet, that sounds different
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -254,6 +265,7 @@ class BoulderSystemTest {
         assertNull(entityData.getComponent(blueprint, Damage.class));
         assertNull(entityData.getComponent(doorAhead, Damage.class));
         assertEquals(500, entityData.getComponent(boulder, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_HIT_DOOR, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -301,6 +313,9 @@ class BoulderSystemTest {
         assertEquals(HEALTH / 6, entityData.getComponent(onLava, Damage.class).damage);
         assertEquals(HEALTH / 10, entityData.getComponent(inWater, Damage.class).damage);
         assertNull(entityData.getComponent(onDryGround, Damage.class));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_ON_LAVA), heard.get(onLava));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED, GameEventType.BOULDER_IN_WATER), heard.get(inWater));
+        assertEquals(List.of(GameEventType.BOULDER_ROLLED), heard.get(onDryGround));
     }
 
     private EntityId place(Point tile, Object... components) {
@@ -388,7 +403,10 @@ class BoulderSystemTest {
                 Map.of(MiscType.BOULDER_SPEED_TILES_PER_SECOND, VariableFixtures.miscVariable(MiscType.BOULDER_SPEED_TILES_PER_SECOND, 4915),
                         MiscType.BOULDER_SPEED_TO_HEALTH_RATIO, VariableFixtures.miscVariable(MiscType.BOULDER_SPEED_TO_HEALTH_RATIO, 50),
                         MiscType.BOULDER_TO_CREATURE_DAMAGE_PERCENTAGE, VariableFixtures.miscVariable(MiscType.BOULDER_TO_CREATURE_DAMAGE_PERCENTAGE, 50)),
-                mapController, positionLookup, creaturesController);
+                mapController, positionLookup, creaturesController, proxy(GameEventService.class, (method, args) -> {
+                    heard.computeIfAbsent((EntityId) args[1], key -> new ArrayList<>()).add((GameEventType) args[0]);
+                    return null;
+                }));
     }
 
     @SuppressWarnings("unchecked")
