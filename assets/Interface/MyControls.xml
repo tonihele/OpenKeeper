@@ -589,7 +589,7 @@
         <panel style="#mainPanel">
             <panel style="#chatPanel">
                 <panel style="#chatArea">
-                    <control id="#chatBox" name="listBox" vertical="optional" horizontal="off" selection="Disabled"
+                    <control id="#chatBox" name="listBox" vertical="on" horizontal="off" selection="Disabled"
                              displayItems="$lines" style="nifty-chat-control"
                              viewConverterClass="toniarts.openkeeper.gui.nifty.chat.ChatBoxViewConverter">
                         <control name="nifty-chat-line" chatLineHeight="$chatLineHeight"/>
