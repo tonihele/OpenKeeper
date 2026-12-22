@@ -72,6 +72,11 @@ public final class FiveByFiveRotatedController extends AbstractRoomController im
     public void construct() {
         super.construct();
 
+        // A heart that starts destroyed stores no gold (DKII.EXE 0x4F3C60, 0x4F4090) and makes no imps
+        if (isDestroyed()) {
+            return;
+        }
+
         addObjectControl(new RoomGoldControl(kwdFile, this, entityData, gameTimer, objectsController) {
 
             @Override
@@ -86,7 +91,7 @@ public final class FiveByFiveRotatedController extends AbstractRoomController im
         });
 
         // Init the spawn point, a loaded Dungeon Heart carries on with its spawn time
-        if (!isDestroyed() && getEntityComponent(ImpGenerator.class) == null) {
+        if (getEntityComponent(ImpGenerator.class) == null) {
             entityData.setComponent(entityId, new ImpGenerator(start, Double.MIN_VALUE));
         }
     }
