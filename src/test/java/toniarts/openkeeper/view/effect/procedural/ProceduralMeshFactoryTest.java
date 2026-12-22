@@ -18,9 +18,11 @@ package toniarts.openkeeper.view.effect.procedural;
 
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.tools.convert.KmfModelLoader;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -66,6 +68,25 @@ class ProceduralMeshFactoryTest {
                 assertTrue(Math.abs(mesh.getPoint(i).z) < 2 * ProceduralMeshFactory.LIGHTNING_SHOT_JITTER);
             }
         }
+    }
+
+    @Test
+    void staticPoseGivesItsBodyPointsToTheLightningArcs() {
+        Node creature = new Node();
+        Node standing = new Node();
+        standing.setLocalTranslation(0, 0.5f, 0);
+
+        // Out of order, with the head point (5000) that is no body point
+        standing.setUserData(KmfModelLoader.MESH_CONTROL_POINTS, List.of("1000 1.0 2.0 3.0", "5000 0.0 4.0 0.0", "0 0.5 1.0 0.0"));
+        Node hidden = new Node();
+        hidden.setUserData(KmfModelLoader.MESH_CONTROL_POINTS, List.of("2 9.0 9.0 9.0"));
+        hidden.setCullHint(Spatial.CullHint.Always);
+        creature.attachChild(standing);
+        creature.attachChild(hidden);
+
+        assertEquals(List.of(new ProceduralMeshFactory.ArcContact(0, new Vector3f(0.5f, 1.5f, 0)),
+                new ProceduralMeshFactory.ArcContact(1000, new Vector3f(1, 2.5f, 3))),
+                ProceduralMeshFactory.getBodyContacts(creature));
     }
 
 }

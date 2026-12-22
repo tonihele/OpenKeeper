@@ -33,8 +33,8 @@ import com.jme3.scene.control.Control;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
-import java.util.Map;
 import java.util.Random;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -91,7 +91,7 @@ public final class ProceduralMeshFactory {
     private static final int CHAIR_ARC_CONTROL_LIMIT = 5000;
     private static final String LIGHTNING_STRUCK_ARCS = "Lightning struck arcs";
 
-    private record ArcContact(int id, Vector3f position) {
+    record ArcContact(int id, Vector3f position) {
     }
 
     record ArcSpan(Vector3f start, Vector3f end, int rollBound) {
@@ -204,21 +204,38 @@ public final class ProceduralMeshFactory {
         arcs.getControl(ArcFlickerControl.class).showFor(duration);
     }
 
-    private static List<ArcContact> getBodyContacts(Node creature) {
-        return AnimationLoader.getControlPoints(creature, 0, BODY_ARC_CONTROL_LIMIT - 1).entrySet().stream()
-                .map(point -> new ArcContact(point.getKey(), point.getValue()))
-                .toList();
+    static List<ArcContact> getBodyContacts(Node creature) {
+        List<ArcContact> contacts = new ArrayList<>();
+        AnimationLoader.getControlPoints(creature, 0, BODY_ARC_CONTROL_LIMIT - 1)
+                .forEach((id, point) -> contacts.add(new ArcContact(id, point)));
+
+        // A pose that doesn't move is a static mesh. DK II hands its control points to the arcs the same way
+        // (0x59B880), so the arcs show also when the creature comes to a standstill
+        for (Spatial pose : creature.getChildren()) {
+            List<String> points = pose.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
+            if (points != null && pose.getCullHint() != Spatial.CullHint.Always) {
+                points.stream()
+                        .map(ProceduralMeshFactory::parseContact)
+                        .filter(contact -> contact.id() < BODY_ARC_CONTROL_LIMIT)
+                        .sorted(Comparator.comparingInt(ArcContact::id))
+                        .forEach(contact -> {
+                            pose.getLocalTransform().transformVector(contact.position(), contact.position());
+                            contacts.add(contact);
+                        });
+            }
+        }
+        return contacts;
     }
 
     private static boolean addArcControl(Node arcs, Node model, int minId, int maxId, int passes, AssetManager assetManager) {
-        Map<Integer, List<Vector3f>> points = model.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
+        List<String> points = model.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
         if (points == null) {
             return false;
         }
-        List<ArcContact> contacts = points.entrySet().stream()
-                .filter(entry -> entry.getKey() >= minId && entry.getKey() < maxId)
-                .sorted(Map.Entry.comparingByKey())
-                .flatMap(entry -> entry.getValue().stream().map(point -> new ArcContact(entry.getKey(), point)))
+        List<ArcContact> contacts = points.stream()
+                .map(ProceduralMeshFactory::parseContact)
+                .filter(contact -> contact.id() >= minId && contact.id() < maxId)
+                .sorted(Comparator.comparingInt(ArcContact::id))
                 .toList();
         List<ArcSpan> spans = findArcSpans(contacts);
         if (spans.isEmpty()) {
@@ -226,6 +243,12 @@ public final class ProceduralMeshFactory {
         }
         arcs.addControl(new ArcFlickerControl(() -> spans, passes, createArcMaterial(assetManager), ProceduralMeshFactory::createChairArcMesh));
         return true;
+    }
+
+    private static ArcContact parseContact(String point) {
+        String[] parts = point.split(" ");
+        return new ArcContact(Integer.parseInt(parts[0]),
+                new Vector3f(Float.parseFloat(parts[1]), Float.parseFloat(parts[2]), Float.parseFloat(parts[3])));
     }
 
     private static List<ArcSpan> findArcSpans(List<ArcContact> contacts) {
