@@ -42,11 +42,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class WorkstationOrientingTest {
 
     private static final float TPF = 1 / 60f;
-    /**
-     * Twice the 0.1 rad alignment tolerance of the steering: a slight
-     * overshoot is a settling creature, a swing past the facing is the bug
-     */
-    private static final float MAX_OVERSHOOT = 0.2f;
+    private static final float MAX_OVERSHOOT = 0.00001f;
 
     /**
      * Even the half turn of a creature that walked up with its back to the
@@ -114,6 +110,9 @@ class WorkstationOrientingTest {
         if (entityData.getComponent(creature, Navigation.class) != null) {
             return "still navigating after 10 seconds";
         }
+
+        float expected = (float) Math.atan2(FURNITURE.x - work.x, FURNITURE.y - work.y);
+        assertEquals(expected, entityData.getComponent(creature, Position.class).rotation, 0f);
 
         // How far the heading went past where it came to rest, before coming back
         float overshoot = heading >= headingAtArrival ? highest - heading : heading - lowest;
