@@ -20,8 +20,10 @@ import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.random.RandomGenerator;
 import toniarts.openkeeper.game.component.CombatPitSpectator;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
@@ -31,6 +33,8 @@ import toniarts.openkeeper.game.task.AbstractTask;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -41,7 +45,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * animation it steps to a free tile next to it or to a new place on its own
  * tile, and it leaves once no
  * fight was seen for a while. Nobody shares a tile: the one that finds company
- * on its tile moves on.
+ * on its tile moves on. Once a second the watching calms the spectator
+ * (0x47AA70).
  */
 public final class WatchCombatPit extends AbstractTask {
 
@@ -55,12 +60,17 @@ public final class WatchCombatPit extends AbstractTask {
      * (0x457F40)
      */
     private static final int IDLE_CHANCE = 31;
+    /**
+     * The angers the watching calms (0x47AA70)
+     */
+    private static final int[] ANGER_REASONS = {CreatureMood.REASON_OTHER, CreatureMood.REASON_GENERAL, CreatureMood.REASON_NO_WORK};
 
     private final CombatPitController pit;
     private final short playerId;
     private final EntityData entityData;
     private final IEntityPositionLookup entityPositionLookup;
     private final RandomGenerator random;
+    private final int angerPerSecond;
     private Point spot;
     private Vector2f place;
     private float animationEnd = -1;
@@ -78,10 +88,11 @@ public final class WatchCombatPit extends AbstractTask {
      * @param entityPositionLookup the entity lookup, for the other creatures
      * on the tiles round the pit
      * @param random the random number generator
+     * @param gameSettings the level variables
      */
     public WatchCombatPit(final INavigationService navigationService, final IMapController mapController,
             CombatPitController pit, Point spot, short playerId, EntityData entityData,
-            IEntityPositionLookup entityPositionLookup, RandomGenerator random) {
+            IEntityPositionLookup entityPositionLookup, RandomGenerator random, Map<MiscType, MiscVariable> gameSettings) {
         super(navigationService, mapController);
 
         this.pit = pit;
@@ -89,6 +100,7 @@ public final class WatchCombatPit extends AbstractTask {
         this.entityData = entityData;
         this.entityPositionLookup = entityPositionLookup;
         this.random = random;
+        angerPerSecond = (int) gameSettings.get(MiscType.MODIFY_ANGER_OF_PIT_SPECTATOR_PER_SECOND).getValue();
         standOn(spot);
     }
 
@@ -124,6 +136,15 @@ public final class WatchCombatPit extends AbstractTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+        if (isWorkStepDue(creature, executionDuration)) {
+            CreatureMood mood = entityData.getComponent(creature.getEntityId(), CreatureMood.class);
+            if (mood != null) {
+                for (int reason : ANGER_REASONS) {
+                    mood = mood.add(reason, angerPerSecond);
+                }
+                entityData.setComponent(creature.getEntityId(), mood);
+            }
+        }
 
         // Just got to the spot
         if (animationEnd < 0) {
