@@ -192,6 +192,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final RoomEffectContainer roomEffectContainer;
     private final PortalEffectState portalEffects;
     private final HaulingSoundState haulingSounds;
+    private final TortureWheelSoundState tortureWheelSounds;
     private final BurningSoundState burningSounds;
     private final ShotSoundState shotSounds;
     private final ShotModelContainer shotModelContainer;
@@ -282,6 +283,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         roomEffectContainer = new RoomEffectContainer(entityData);
         portalEffects = new PortalEffectState(kwdFile, entityData, rootNode, fogOfWarInformation);
         haulingSounds = new HaulingSoundState(kwdFile, entityData, fogOfWarInformation);
+        tortureWheelSounds = new TortureWheelSoundState(kwdFile, entityData, fogOfWarInformation);
         burningSounds = new BurningSoundState(kwdFile, entityData, fogOfWarInformation);
         shotSounds = new ShotSoundState(kwdFile, entityData, fogOfWarInformation);
         shotModelContainer = new ShotModelContainer(entityData);
@@ -315,6 +317,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         roomEffectContainer.start();
         stateManager.attach(portalEffects);
         stateManager.attach(haulingSounds);
+        stateManager.attach(tortureWheelSounds);
         stateManager.attach(burningSounds);
         stateManager.attach(shotSounds);
         shotModelContainer.start();
@@ -327,6 +330,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         super.setEnabled(enabled);
         portalEffects.setEnabled(enabled);
         haulingSounds.setEnabled(enabled);
+        tortureWheelSounds.setEnabled(enabled);
         burningSounds.setEnabled(enabled);
         shotSounds.setEnabled(enabled);
     }
@@ -486,6 +490,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         roomEffectContainer.stop();
         stateManager.detach(portalEffects);
         stateManager.detach(haulingSounds);
+        stateManager.detach(tortureWheelSounds);
         stateManager.detach(burningSounds);
         stateManager.detach(shotSounds);
         shotModelContainer.stop();

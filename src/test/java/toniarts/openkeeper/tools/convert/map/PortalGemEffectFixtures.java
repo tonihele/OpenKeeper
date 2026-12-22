@@ -18,7 +18,7 @@ public final class PortalGemEffectFixtures {
     private PortalGemEffectFixtures() {
     }
 
-    public static IKwdFile level() {
+    public static IKwdFile level(EffectElement.EffectElementFlag... flags) {
         Effect effect = effect("Gem dust sparkles");
 
         // The charge up starts 290 to 310 above its point, as in the data
@@ -31,8 +31,9 @@ public final class PortalGemEffectFixtures {
         fire.setGenerateIds(List.of(445));
         Effect frost = effect("Frost Ball");
         frost.setGenerateIds(List.of(445));
+        // The Horned Reaper's feet (268, 282, 292) are made the same way too
         Map<Integer, Effect> effects = Map.of(257, effect, 262, effect, 211, chargeUp, 88, fire, 27, frost,
-                135, effect("Vampire Drain Charge."), 283, effect("Lightning charge up effect"));
+                135, effect("Vampire Drain Charge."), 283, effect("Lightning charge up effect"), 268, effect, 282, effect, 292, effect);
         ArtResource art = new ArtResource();
         art.setName("TestGemTexture");
         art.setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
@@ -45,7 +46,7 @@ public final class PortalGemEffectFixtures {
         for (EffectElement each : List.of(element, rising)) {
             each.setName("Gem dust sparkle element");
             each.setArtResource(art);
-            each.setFlags(EnumSet.of(EffectElement.EffectElementFlag.FADE));
+            each.setFlags(EnumSet.of(EffectElement.EffectElementFlag.FADE, flags));
             each.setColor(new Color(180, 180, 250));
             each.setMinHp(40);
             each.setMaxHp(40);
@@ -101,9 +102,9 @@ public final class PortalGemEffectFixtures {
         };
     }
 
-    public static Creature creature() {
+    public static Creature creature(Creature.CreatureFlag... flags) {
         Creature creature = new Creature();
-        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.setFlags(flags.length == 0 ? EnumSet.noneOf(Creature.CreatureFlag.class) : EnumSet.copyOf(List.of(flags)));
         return creature;
     }
 }
