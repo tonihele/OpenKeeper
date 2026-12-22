@@ -531,7 +531,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private FightStyle fightStyle;
     private int meleeDamage; // f14
     private int unk3cb; // f1a
-    private float unk3cc; // f20
+    private int turningRate; // f20
     private int nameStringId;
     private int tooltipStringId;
     private int entranceEffectId; // f36
@@ -1183,12 +1183,15 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.unk3cb = unk3cb;
     }
 
-    public float getUnk3cc() {
-        return unk3cc;
+    /**
+     * Unsigned turning rate at 0xF20, in units per second (2048 units per revolution).
+     */
+    public int getTurningRate() {
+        return turningRate;
     }
 
-    protected void setUnk3cc(float unk3cc) {
-        this.unk3cc = unk3cc;
+    protected void setTurningRate(int turningRate) {
+        this.turningRate = turningRate;
     }
 
     public int getNameStringId() {
