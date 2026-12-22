@@ -66,6 +66,7 @@ class RoomAttackMessagesTest {
     private final List<Float> seconds = new ArrayList<>();
     private final List<Float> tabSeconds = new ArrayList<>();
     private final List<Integer> graphics = new ArrayList<>();
+    private final List<EntityId> creatures = new ArrayList<>();
     private double gameTime = 100;
     private final PlayerService playerService = (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
             new Class<?>[]{PlayerService.class}, (proxy, method, args) -> {
@@ -74,6 +75,7 @@ class RoomAttackMessagesTest {
                     seconds.add((Float) args[4]);
                     tabSeconds.add((Float) args[5]);
                     graphics.add((Integer) args[6]);
+                    creatures.add((EntityId) args[7]);
                 }
                 return null;
             });
@@ -370,6 +372,9 @@ class RoomAttackMessagesTest {
         assertEquals(List.of("586@null>p" + KEEPER, "858@null>p" + KEEPER), messages);
         assertEquals(List.of(50f, 50f), seconds);
         assertEquals(List.of(2, 2), graphics);
+
+        // The messages lead to the creature, not to the place it was at
+        assertEquals(List.of(new EntityId(1), new EntityId(1)), creatures);
     }
 
     @Test
