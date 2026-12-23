@@ -578,7 +578,8 @@ public final class MainMenuState extends AbstractAppState {
      */
     public void playMovie(String movieFile) {
         try {
-            MovieState movieState = new MovieState(getDkIIFolder() + PathUtils.DKII_MOVIES_FOLDER + movieFile + ".TGQ") {
+            MovieState movieState = new MovieState(PathUtils.getRealFileName(getDkIIFolder(),
+                    PathUtils.DKII_MOVIES_FOLDER + movieFile + ".TGQ")) {
                 @Override
                 protected void onPlayingEnd() {
                     inputManager.setCursorVisible(true);
