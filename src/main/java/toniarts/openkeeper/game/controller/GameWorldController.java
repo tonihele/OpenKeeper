@@ -148,6 +148,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     private final RoomActionQueue roomActions = new RoomActionQueue();
     private final IGameTimer gameTimer;
     private final GameEventService gameEventService;
+    private final Consumer<Short> onCreaturePickedUp;
 
     private IMapController mapController;
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
@@ -165,6 +166,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         this.playerControllers = playerControllers;
         this.players = levelInfo.getPlayers();
         this.gameEventService = gameEventService;
+        this.onCreaturePickedUp = gameController::onCreaturePickedUp;
 
         this.createNewGame(gameController, levelInfo);
     }
@@ -1121,10 +1123,24 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
-        if (!playerHandControl.isFull() && canPickUpEntity(entity, playerId, entityData)) {
-            putToKeeperHand(playerHandControl, entity, playerId);
+        pickUpToHand(entityData, mapController, playerControllers, gameEventService,
+                onCreaturePickedUp, entity, playerId, gameTimer.getGameTime());
+    }
+
+    // The authoritative non-special pickup transition, isolated from world construction.
+    static boolean pickUpToHand(EntityData entityData, IMapController mapController,
+            Map<Short, IPlayerController> playerControllers, GameEventService gameEventService,
+            Consumer<Short> onCreaturePickedUp, EntityId entity, short playerId, double gameTime) {
+        PlayerHandControl hand = playerControllers.get(playerId).getHandControl();
+        if (hand.isFull() || !canPickUpEntity(entity, playerId, entityData, mapController)) {
+            return false;
         }
+        putToKeeperHand(entityData, mapController, playerControllers, gameEventService,
+                hand, entity, playerId, gameTime);
+        if (entityData.getComponent(entity, CreatureComponent.class) != null) {
+            onCreaturePickedUp.accept(playerId);
+        }
+        return true;
     }
 
     /**
@@ -1401,8 +1417,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         return new Vector2f(heartCenter.x + 2 * FastMath.sin(angle), heartCenter.y - 2 * FastMath.cos(angle));
     }
 
-    private void putToKeeperHand(PlayerHandControl playerHandControl, EntityId entity, short playerId) {
-        playerHandControl.push(entity, gameTimer.getGameTime());
+    private static void putToKeeperHand(EntityData entityData, IMapController mapController,
+            Map<Short, IPlayerController> playerControllers, GameEventService gameEventService,
+            PlayerHandControl playerHandControl, EntityId entity, short playerId, double gameTime) {
+        playerHandControl.push(entity, gameTime);
 
         /**
          * TODO: Basically here we can have a concurrency problem, especially visible with things that have
@@ -1444,7 +1462,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
     }
 
-    private boolean canPickUpEntity(EntityId entityId, short playerId, EntityData entityData) {
+    private static boolean canPickUpEntity(EntityId entityId, short playerId, EntityData entityData, IMapController mapController) {
         // TODO: Somewhere common shared static, can share the rules with the UI client
 
         // Check if picked up already
@@ -1549,6 +1567,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             IRoomController roomController = mapController.getRoomControllerByCoordinates(tile);
             if (entityData.getComponent(entity, CreatureComponent.class) != null) {
                 dropCreature(roomController, entity, tile, coordinates, playerId);
+                creaturesController.onCreatureDropped(playerId);
             } else {
 
                 // See if it is gold given to a creature or added to a room
@@ -1885,7 +1904,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             realAmount -= leftOverRequest;
             if (realAmount > 0) {
                 EntityId goldEntity = objectsController.addLooseGold(0, 0, realAmount, maxGold);
-                putToKeeperHand(playerHandControl, goldEntity, playerId);
+                putToKeeperHand(entityData, mapController, playerControllers, gameEventService,
+                        playerHandControl, goldEntity, playerId, gameTimer.getGameTime());
             }
         }
     }

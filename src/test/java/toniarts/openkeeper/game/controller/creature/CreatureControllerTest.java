@@ -45,6 +45,7 @@ import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Navigation;
@@ -1445,6 +1446,45 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void releasingAHauledCreatureNotifiesTheCarriersPlayerExactlyOnce() {
+        try (Fixture f = new Fixture(4)) {
+            EntityId carrier = f.data.createEntity();
+            f.data.setComponent(carrier, new Owner((short) 4, (short) 4));
+            f.data.setComponent(f.entity, new HauledBy(carrier));
+            f.controller.setHaulable(null);
+            f.controller.setHaulable(null);
+            assertEquals(List.of((short) 4), f.droppingPlayers);
+        }
+    }
+
+    @Test
+    void attachingToACarrierDoesNotGenerateADrop() {
+        try (Fixture f = new Fixture(4)) {
+            EntityId carrier = f.data.createEntity();
+            f.data.setComponent(carrier, new Owner((short) 4, (short) 4));
+            ICreatureController control = proxy(ICreatureController.class, (method, args) -> {
+                if (method.equals("getEntityId")) {
+                    return carrier;
+                }
+                throw new UnsupportedOperationException(method);
+            });
+            f.controller.setHaulable(control);
+            assertTrue(f.droppingPlayers.isEmpty());
+            f.controller.setHaulable(null);
+            assertEquals(List.of((short) 4), f.droppingPlayers);
+        }
+    }
+
+    @Test
+    void anUnknownCarrierDoesNotInventADroppingPlayer() {
+        try (Fixture f = new Fixture(4)) {
+            f.data.setComponent(f.entity, new HauledBy(f.data.createEntity()));
+            f.controller.setHaulable(null);
+            assertTrue(f.droppingPlayers.isEmpty());
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         final EntityData data = new DefaultEntityData();
         final EntityId entity = data.createEntity();
@@ -1466,6 +1506,7 @@ class CreatureControllerTest {
         final HealthSystem healthSystem;
         final CreatureFallSystem fall;
         final List<GameEventType> events = new java.util.ArrayList<>();
+        final List<Short> droppingPlayers = new java.util.ArrayList<>();
         final ICreaturesController creatures;
         boolean clearSight = true;
         final List<Object[]> effects = new java.util.ArrayList<>();
@@ -1604,6 +1645,10 @@ class CreatureControllerTest {
             });
             ICreaturesController[] creaturesController = new ICreaturesController[1];
             creaturesController[0] = proxy(ICreaturesController.class, (method, args) -> switch (method) {
+                case "onCreatureDropped" -> {
+                    droppingPlayers.add((Short) args[0]);
+                    yield null;
+                }
                 case "isValidEntity" -> data.getComponent((EntityId) args[0], Position.class) != null;
                 case "createController" -> proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
                     case "getEntityId" -> args[0];
