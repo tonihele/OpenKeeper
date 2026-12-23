@@ -346,6 +346,27 @@ public final class GameClientState extends AbstractPauseAwareState {
         GameClientState.this.app.setViewProcessors();
     }
 
+    /**
+     * The map could not be built. We are on the render thread. Give up the
+     * game, the loading would never finish, and return to the main menu.
+     */
+    private void onMapLoadFailed() {
+        logger.log(Level.ERROR, "Leaving the game, the map failed to load");
+
+        // Drop the loading screen, detaching this also releases the partially
+        // built states and closes the connections
+        if (loadingState != null) {
+            stateManager.detach(loadingState);
+            loadingState = null;
+        }
+        detach();
+
+        MainMenuState mainMenuState = stateManager.getState(MainMenuState.class);
+        if (mainMenuState != null) {
+            mainMenuState.setEnabled(true);
+        }
+    }
+
     private void onGameLoad() {
         try {
 
@@ -430,6 +451,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         private final Object mapDataLoadingObject = new Object();
         private volatile boolean mapDataLoaded = false;
+        private volatile boolean mapDataLoadFailed = false;
 
         @Override
         public void onGameDataLoaded(Collection<Keeper> players) {
@@ -451,10 +473,23 @@ public final class GameClientState extends AbstractPauseAwareState {
 
                 playerMapViewState = new PlayerMapViewState(app, kwdFile, app.getAssetManager(), players, gameClientService.getEntityData(), playerId,
                         true, // Built, but hidden until the viewer possesses a creature
-                        () -> {
-                            synchronized (mapDataLoadingObject) {
-                                mapDataLoaded = true;
-                                mapDataLoadingObject.notifyAll();
+                        new PlayerMapViewState.ILoadCompleteNotifier() {
+
+                            @Override
+                            public void onLoadComplete() {
+                                synchronized (mapDataLoadingObject) {
+                                    mapDataLoaded = true;
+                                    mapDataLoadingObject.notifyAll();
+                                }
+                            }
+
+                            @Override
+                            public void onLoadFailed(Throwable cause) {
+                                synchronized (mapDataLoadingObject) {
+                                    mapDataLoadFailed = true;
+                                    mapDataLoadingObject.notifyAll();
+                                }
+                                onMapLoadFailed();
                             }
                         }, (entityId) -> {
                             app.enqueue(() -> {
@@ -514,12 +549,16 @@ public final class GameClientState extends AbstractPauseAwareState {
                 // Wait until loaded
                 if (!mapDataLoaded) {
                     synchronized (mapDataLoadingObject) {
-                        if (!mapDataLoaded) {
+                        while (!mapDataLoaded && !mapDataLoadFailed) {
                             try {
                                 mapDataLoadingObject.wait();
                             } catch (InterruptedException ex) {
                                 logger.log(Level.ERROR, "Map data loading interrupted!", ex);
+                                break;
                             }
+                        }
+                        if (mapDataLoadFailed) {
+                            return;
                         }
                     }
                 }
