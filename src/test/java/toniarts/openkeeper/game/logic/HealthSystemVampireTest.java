@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
@@ -35,6 +36,7 @@ import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -100,16 +102,28 @@ class HealthSystemVampireTest {
     @Test
     void imprisonedVampireComesBackFree() {
         EntityId vampire = createVampire(2, new Owner(KEEPER, ENEMY));
-        entityData.setComponents(vampire, new CreatureImprisoned(0, 0), new Stored(prison, AbstractRoomController.ObjectType.PRISONER),
+        entityData.setComponents(vampire, new CreatureImprisoned(0, 0), new PrisonEscape(), new Stored(prison, AbstractRoomController.ObjectType.PRISONER),
                 new Damage(500));
 
         createHealthSystem().processTick(0.25f);
 
         assertEquals(List.of(List.of(vampire, 1, 0)), levelChanges);
         assertNull(entityData.getComponent(vampire, CreatureImprisoned.class));
+        assertNull(entityData.getComponent(vampire, PrisonEscape.class));
         assertNull(entityData.getComponent(vampire, Stored.class));
         assertEquals(List.of(vampire), releasedPrisoners);
         assertEquals(KEEPER, entityData.getComponent(vampire, Owner.class).controlId);
+    }
+
+    @Test
+    void vampireBeatenInTheCombatPitIsNoFighterAnymore() {
+        EntityId vampire = createVampire(3, new Owner(KEEPER, ENEMY));
+        entityData.setComponents(vampire, new CombatPitFighter(entityData.createEntity()), new Damage(500));
+
+        createHealthSystem().processTick(0.25f);
+
+        assertEquals(List.of(List.of(vampire, 2, 0)), levelChanges);
+        assertNull(entityData.getComponent(vampire, CombatPitFighter.class));
     }
 
     @Test

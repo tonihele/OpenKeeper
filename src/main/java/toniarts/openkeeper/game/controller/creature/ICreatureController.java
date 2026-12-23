@@ -41,17 +41,6 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     /** Move to the authored end position after a completed Portal entrance animation. */
     public void completeDungeonEntrance();
 
-    /**
-     * Plays the sound a rising creature makes, one every 3 seconds from the
-     * start of the state (DKII.EXE 0x45A200). Earlier sounds are not stopped.
-     */
-    public void playRisingSound();
-
-    /**
-     * The creature has risen, drop what the rising kept.
-     */
-    public void endRising();
-
     public boolean shouldFleeOrAttack();
 
     /**

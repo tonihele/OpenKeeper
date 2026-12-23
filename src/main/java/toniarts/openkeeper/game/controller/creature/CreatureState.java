@@ -518,8 +518,8 @@ public enum CreatureState implements State<ICreatureController> {
 
     },
     /**
-     * A creature rising from its grave plays its entrance animation, with a
-     * sound every 3 seconds, before it does anything else (DKII.EXE 0x45A200).
+     * A creature rising from its grave plays its entrance animation before it
+     * does anything else (DKII.EXE 0x45A200).
      */
     RISING {
 
@@ -531,10 +531,7 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
             if (entity.isStateTimeExceeded()) {
-                entity.endRising();
                 entity.getStateMachine().changeState(IDLE);
-            } else {
-                entity.playRisingSound();
             }
         }
 
