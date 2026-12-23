@@ -1049,15 +1049,14 @@ public final class MapController extends Container implements IMapController {
 
     @Override
     public void setGoldDensity(int goldDensity) {
+        if (goldDensity != 0 && goldDensity != 2) {
+            return; // The normal gold, a mined seam keeps its maximum
+        }
 
         // DK II (0x50C800) changes the gold of the Gold terrain alone, the gems stay as they are
         for (IMapTileController tile : mapData) {
             if (tile.getTerrainId() == GOLD_TERRAIN_ID) {
-                int gold = switch (goldDensity) {
-                    case 0 -> tile.getGold() / 2;
-                    case 2 -> tile.getGold() * 2;
-                    default -> tile.getGold();
-                };
+                int gold = goldDensity == 0 ? tile.getGold() / 2 : tile.getGold() * 2;
                 entityData.setComponent(tile.getEntityId(), new Gold(gold, gold));
             }
         }
