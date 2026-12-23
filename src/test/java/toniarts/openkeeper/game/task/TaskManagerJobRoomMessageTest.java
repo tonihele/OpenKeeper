@@ -17,17 +17,21 @@
 package toniarts.openkeeper.game.task;
 
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
@@ -118,13 +122,38 @@ class TaskManagerJobRoomMessageTest {
         // DKII.EXE 0x485240
         buildable = List.of(room("Training Room", (short) 7));
         settings = Map.of(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 4),
-                MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, 8));
+                MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, 8),
+                MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, -100));
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(Player.KEEPER1_ID), new Gold(100, Integer.MAX_VALUE));
         level = 4;
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.TRAIN));
         assertEquals(List.of(), speeches);
 
         level = 3;
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.TRAIN));
+        assertEquals(List.of(1509), speeches);
+    }
+
+    @Test
+    void aKeeperThatCanNotPayForTrainingIsNotToldOfTheTrainingRoom() {
+
+        // DKII.EXE 0x485240
+        buildable = List.of(room("Training Room", (short) 7));
+        settings = Map.of(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 4),
+                MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, -100));
+        EntityId keeperEntity = entityData.createEntity();
+        entityData.setComponents(keeperEntity, new KeeperComponent(Player.KEEPER1_ID), new Gold(99, Integer.MAX_VALUE));
+        TaskManager taskManager = createTaskManager();
+
+        // Neither that one is needed nor that it is too small
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
+        libraries.add(library(true));
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
+        assertEquals(List.of(), speeches);
+
+        libraries.clear();
+        entityData.setComponent(keeperEntity, new Gold(100, Integer.MAX_VALUE));
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
         assertEquals(List.of(1509), speeches);
     }
 
@@ -198,6 +227,8 @@ class TaskManagerJobRoomMessageTest {
                 keeper;
             case "getRoomControl" ->
                 roomControl;
+            case "getGoldControl" ->
+                new PlayerGoldControl(keeper, entityData);
             default ->
                 RoomTileWorld.defaultValue(proxy, method);
         });
