@@ -343,6 +343,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         } else if (state.selectedLevel instanceof CampaignLevel lvl && lvl.getType().equals(LevelType.MPD)) {
             goToScreen("myPetDungeon");
         } else if (state.selectedLevel != null) {
+            returningFromCampaignBriefing =
+                    "briefing".equals(screen.getScreenId());
             doTransition("254", "selectCampaignLevel", null);
         } else {
             // Skirmish / multiplayer debriefing, return to the single player screen
@@ -423,10 +425,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         return handlers;
     }
 
+    private boolean returningFromCampaignBriefing;
+
     private void showSelectCampaignLevelScreen() {
         state.inputManager.addRawInputListener(state.listener);
         state.refreshCampaignMap();
         state.showArrows();
+
+        if (!returningFromCampaignBriefing) {
+            state.playCampaignTransitionNarration();
+        }
+        returningFromCampaignBriefing = false;
     }
 
     private void showCutsceneScreen() {
@@ -551,6 +560,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         switch (nifty.getCurrentScreen().getScreenId()) {
             case "selectCampaignLevel":
+                state.clearCampaignTransitionNarration();
                 state.inputManager.removeRawInputListener(state.listener);
                 state.hideArrows();
                 break;
