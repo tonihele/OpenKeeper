@@ -47,18 +47,21 @@ public final class PlayerManaControl {
      * The gain is limited to the maximum mana gain per second, raised by the
      * owned tiles (mana vaults), and the loose is paid after the limit
      * (DKII.EXE 0x4C10E0; a tile changing owner moves its raise in 0x4559D0).<br>
-     * The possession and Call to Arms upkeep is in the loose, but DKII.EXE
-     * also adds it to the gain before the limit (0x4C10E0, the loss from
-     * 0x4C17A0). So it only costs the part of it that pushes the gain over the
-     * limit. The imp and trap upkeep is paid in full after the limit.<br>
+     * The possession, Call to Arms and Horned Reaper upkeep is in the loose,
+     * but DKII.EXE also adds it to the gain before the limit (0x4C10E0, the
+     * loss from 0x4C17A0). So it only costs the part of it that pushes the
+     * gain over the limit. The imp and trap upkeep is paid in full after the
+     * limit.<br>
      * The mana spent at once since the last update leaves the loose here, like
      * DKII.EXE clears it before the update (0x4C10E0)
      *
      * @param gain mana gain
-     * @param loose mana loose, with the possession and Call to Arms upkeep
+     * @param loose mana loose, with the possession, Call to Arms and Horned Reaper
+     * upkeep
      * @param maxGainIncrease how much the owned mana sources raise the gain
      * limit
-     * @param spellUpkeep the possession and Call to Arms upkeep per second
+     * @param spellUpkeep the possession, Call to Arms and Horned Reaper upkeep
+     * per second
      */
     public void updateMana(int gain, int loose, int maxGainIncrease, int spellUpkeep) {
 
