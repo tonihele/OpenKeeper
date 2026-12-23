@@ -1762,7 +1762,7 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Finds the nearest enemy Dungeon Heart we sense and can get next to
+     * Finds the nearest enemy Dungeon Heart we see and can get next to
      *
      * @param maxDistance the heart needs to be nearer than this
      * @return the heart, or {@code null} if there is none
@@ -1770,9 +1770,9 @@ public final class CreatureController extends EntityController implements ICreat
     private EntityId getNearestEnemyHeart(float maxDistance) {
         EntityId nearestHeart = null;
         float nearestDistance = maxDistance;
-        for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
+        for (EntityId entity : getEntitiesInNoticeRange()) {
             if (DungeonHeartTarget.isDungeonHeart(entityData, entity) && isHeartToAttack(entity)
-                    && getHeartAttackTile(entity) != null) {
+                    && isHeartInSight(entity) && getHeartAttackTile(entity) != null) {
                 float distance = getDistanceToCreature(entity);
                 if (distance < nearestDistance) {
                     nearestDistance = distance;
@@ -1782,6 +1782,25 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         return nearestHeart;
+    }
+
+    /**
+     * Whether we see the centre of the heart. DK II sees it up to the sight
+     * distance in a straight line over the map (0x45CB00), with no wall and no
+     * door but a Barricade in between (0x4512F0, 0x4511A0). A heart is never
+     * heard.
+     */
+    private boolean isHeartInSight(EntityId heart) {
+        Senses senses = entityData.getComponent(entityId, Senses.class);
+        if (senses == null) {
+            return true; // Only the position lookup limits what it notices
+        }
+        Vector3f ourPosition = getPosition();
+        Vector3f heartPosition = getPosition(entityData, heart);
+        float distance = WorldUtils.vector3fToVector2f(ourPosition).distance(WorldUtils.vector3fToVector2f(heartPosition));
+        return distance <= senses.distanceCanSee * WorldUtils.TILE_WIDTH
+                && entityPositionLookup.hasLineOfSight(heartPosition, ourPosition, door -> !door.blueprint
+                && !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE));
     }
 
     private float getMeleeRange() {

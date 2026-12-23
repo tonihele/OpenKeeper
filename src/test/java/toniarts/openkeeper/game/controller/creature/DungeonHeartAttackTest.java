@@ -32,11 +32,13 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -47,11 +49,14 @@ import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.logic.PositionSystem;
 import toniarts.openkeeper.game.map.IMapData;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.HeartAttackFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -72,6 +77,8 @@ class DungeonHeartAttackTest {
     private static final short HERO = Player.GOOD_PLAYER_ID;
     private static final short KEEPER = Player.KEEPER1_ID;
     private static final Point HEART_TILE = new Point(10, 10);
+    private static final short WOODEN_DOOR = 1;
+    private static final short BARRICADE = 2;
 
     private EntityData entityData;
     private Map<Short, Creature> creatures;
@@ -101,6 +108,44 @@ class DungeonHeartAttackTest {
         sensed.put(hero, Set.of(heart));
 
         assertEquals(heart, createController(hero).getAttackTarget().getEntityId());
+    }
+
+    @Test
+    void creatureSeesTheHeartInAStraightLineUpToItsSightDistance() {
+        EntityId heart = createHeart(KEEPER);
+
+        // 3.6 tiles straight, 5 in steps along the map axes
+        assertEquals(heart, getTargetInSight(new Point(12, 13)));
+        // DK II still sees it at exactly the sight distance (0x45CB00)
+        assertEquals(heart, getTargetInSight(new Point(10, 14)));
+        assertNull(getTargetInSight(new Point(13, 13)));
+    }
+
+    @Test
+    void creatureDoesNotSeeTheHeartBehindAWall() {
+        createHeart(KEEPER);
+        solidTiles.add(new Point(12, 12));
+
+        assertNull(getTargetInSight(new Point(12, 13)));
+    }
+
+    @Test
+    void creatureSeesTheHeartOverABarricadeButNotPastADoor() {
+        EntityId heart = createHeart(KEEPER);
+        EntityId door = entityData.createEntity();
+        entityData.setComponents(door, new DoorComponent(BARRICADE, false, false), new Owner(KEEPER, KEEPER),
+                new Position(0, new Vector3f(12, 0, 12)));
+        assertEquals(heart, getTargetInSight(new Point(12, 13)));
+
+        entityData.setComponent(door, new DoorComponent(WOODEN_DOOR, false, false));
+        assertNull(getTargetInSight(new Point(12, 13)));
+    }
+
+    private EntityId getTargetInSight(Point tile) {
+        EntityId hero = createCreature(HERO, FIGHTER, tile);
+        entityData.setComponent(hero, new Senses(4, 4));
+        var target = createController(hero).getAttackTarget();
+        return target != null ? target.getEntityId() : null;
     }
 
     @Test
@@ -355,6 +400,8 @@ class DungeonHeartAttackTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getCreature" -> creatures.get((Short) args[0]);
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            case "getDoorById" -> (Integer) args[0] == BARRICADE
+                    ? DoorFixtures.door(BARRICADE, 0, Door.DoorFlag.IS_BARRICADE) : DoorFixtures.door(WOODEN_DOOR, 0);
             default -> null;
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
@@ -363,8 +410,6 @@ class DungeonHeartAttackTest {
             default -> null;
         });
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? 10.0 : null);
-        IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
-                (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : null);
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
             case "isValidEntity" -> entityData.getComponent((EntityId) args[0], CreatureComponent.class) != null;
             case "createController" -> createController((EntityId) args[0]);
@@ -392,19 +437,37 @@ class DungeonHeartAttackTest {
             }
             return reachable ? new DefaultGraphPath<>() : null;
         });
-        IMapData mapData = stub(IMapData.class, (name, args) -> "getTile".equals(name) && args.length == 1
-                ? stub(IMapTileController.class, (method, params) -> args[0]) : null);
+        IMapData mapData = stub(IMapData.class, (name, args) -> switch (name) {
+            case "getWidth", "getHeight" -> 30;
+            case "getTile" -> tile(args.length == 1 ? (Point) args[0] : new Point((int) args[0], (int) args[1]));
+            default -> null;
+        });
         IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
             case "getMapData" -> mapData;
             case "getTerrain" -> TerrainFixtures.terrain((short) 1, solidTiles.contains(((IMapTileController) args[0]).getLocation())
                     ? TerrainFixtures.flags(Terrain.TerrainFlag.SOLID) : TerrainFixtures.flags(), 0, 0, 0, (short) 0);
             default -> null;
         });
+        // The ones with senses look around on the real map
+        IEntityPositionLookup positionLookup = entityData.getComponent(entity, Senses.class) != null
+                ? new PositionSystem(mapController, entityData, null, null, null) : stub(IEntityPositionLookup.class,
+                (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : null);
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
 
         return new CreatureController(entity, entityData, creatures.get(creatureComponent.creatureId), navigationService,
                 null, gameTimer, Map.of(), creaturesController, positionLookup, mapController, levelInfo, objectsController, null,
                 stub(GameEventService.class, (name, args) -> null));
+    }
+
+    private static IMapTileController tile(Point point) {
+        return stub(IMapTileController.class, (name, args) -> switch (name) {
+            case "getX" -> point.x;
+            case "getY" -> point.y;
+            case "getLocation" -> point;
+            case "hashCode" -> point.hashCode();
+            case "equals" -> args[0] instanceof IMapTileController other && point.equals(other.getLocation());
+            default -> null;
+        });
     }
 
     @FunctionalInterface
