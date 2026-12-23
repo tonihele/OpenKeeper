@@ -1489,7 +1489,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public boolean assignTask(ICreatureController creature, Creature.JobType jobType) {
         boolean assigned = assignTask(creature, jobType, true);
         if (!assigned) {
-            tellJobRoomMissing(creature.getOwnerId(), jobType);
+            tellJobRoomMissing(creature, jobType);
         }
         return assigned;
     }
@@ -1501,12 +1501,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * build one, that the room is needed (message 0x29), and with every room
      * of the type full, that it is too small (message 0x2A). DK II's two other
      * reasons, a room that can't be reached (0x2B) and one that doesn't work
-     * yet (0x2C), are not told
+     * yet (0x2C), are not told. A creature that has outgrown the Training Room
+     * doesn't look for one (0x485240), so it doesn't ask for one
      *
-     * @param playerId the keeper
+     * @param creature the creature that wanted the job
      * @param jobType the job the creature wanted
      */
-    private void tellJobRoomMissing(short playerId, Creature.JobType jobType) {
+    private void tellJobRoomMissing(ICreatureController creature, Creature.JobType jobType) {
+        short playerId = creature.getOwnerId();
         RoomAttackMessages messages = gameWorldController.getRoomAttackMessages();
         ObjectType objectType = switch (jobType) {
             case RESEARCH -> ObjectType.RESEARCHER;
@@ -1516,7 +1518,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             case DRINK -> ObjectType.GAMBLER;
             default -> null;
         };
-        if (messages == null || objectType == null || !playerControllers.containsKey(playerId)) {
+        if (messages == null || objectType == null || !playerControllers.containsKey(playerId)
+                || (jobType == Creature.JobType.TRAIN
+                && creature.getLevel() >= gameSettings.get(Variable.MiscVariable.MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL).getValue())) {
             return;
         }
         List<IRoomController> rooms = mapController.getRoomsByFunction(objectType, playerId);

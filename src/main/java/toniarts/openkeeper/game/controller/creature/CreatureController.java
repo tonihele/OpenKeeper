@@ -105,6 +105,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
@@ -844,8 +845,10 @@ public final class CreatureController extends EntityController implements ICreat
         // No food left, or no way to it
         entityData.removeComponent(entityId, FoodHunt.class);
         if (nearest == null && mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_NO_FOOD,
-                    CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoFood())));
+            CreatureMood updatedMood = mood.add(CreatureMood.REASON_NO_FOOD,
+                    CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoFood()));
+            entityData.setComponent(entityId, updatedMood);
+            creaturesController.creatureMoodWorsened(entityId, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_FOOD);
         }
     }
 
@@ -1090,8 +1093,10 @@ public final class CreatureController extends EntityController implements ICreat
     private void addNoWorkAnger() {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         if (mood != null) {
-            entityData.setComponent(entityId, mood.add(CreatureMood.REASON_NO_WORK,
-                    CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoWork())));
+            CreatureMood updatedMood = mood.add(CreatureMood.REASON_NO_WORK,
+                    CreatureMood.toRuntimeValue(creature.getAttributes().getAngerNoWork()));
+            entityData.setComponent(entityId, updatedMood);
+            creaturesController.creatureMoodWorsened(entityId, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_WORK);
         }
     }
 
