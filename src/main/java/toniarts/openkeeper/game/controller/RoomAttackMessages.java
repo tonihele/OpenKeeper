@@ -53,8 +53,12 @@ public final class RoomAttackMessages {
      * speech (0x478B80)
      */
     public static final int MOOD_REASON_NO_LAIR = 0;
+    public static final int MOOD_REASON_NO_FOOD = 1;
     public static final int MOOD_REASON_NO_PAY = 2;
+    public static final int MOOD_REASON_NO_WORK = 3;
     public static final int MOOD_REASON_SLAPPED = 4;
+    public static final int MOOD_REASON_IN_HAND = 5;
+    public static final int MOOD_REASON_TORTURED = 8;
 
     /**
      * How many messages the queue holds, for all the keepers together
