@@ -1353,6 +1353,11 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         if (creatureMeleeAttack != null && isAttackRecharged(creatureMeleeAttack)) {
             entityData.setComponent(entityId, new CreatureMeleeAttack(creatureMeleeAttack, gameTimer.getGameTime()));
+
+            // The swing leads into the fight, which only sets the run speed when it doesn't come from a swing
+            if (!stateMachine.isInState(CreatureState.FIGHT)) {
+                setMovementSpeed(true);
+            }
             stateMachine.changeState(CreatureState.MELEE_ATTACK);
             setDamage(door, creatureMeleeAttack.damage);
         }

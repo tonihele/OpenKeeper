@@ -208,6 +208,30 @@ class CreatureStateTest {
     }
 
     @Test
+    void fighterKeepsItsSpeedFromOneSwingToTheNext() {
+        AtomicReference<CreatureState> previousState = new AtomicReference<>(CreatureState.MELEE_ATTACK);
+        List<Object> running = new ArrayList<>();
+        StateMachine<ICreatureController, CreatureState> stateMachine = (StateMachine<ICreatureController, CreatureState>) Proxy.newProxyInstance(
+                StateMachine.class.getClassLoader(), new Class<?>[]{StateMachine.class}, (proxy, method, args) -> method.getName().equals("getPreviousState")
+                ? previousState.get() : defaultValue(method.getReturnType()));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "setMovementSpeed" -> running.add(args[0]);
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        // Back from a swing, a web or a slap on it still counts
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(), running);
+
+        // Between two spells it runs again (0x45F030)
+        previousState.set(CreatureState.CAST_SPELL);
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(true), running);
+    }
+
+    @Test
     void knockedOutCreatureDropsItsGoldInOneToThreePiles() {
         assertEquals(List.of(800), dropGoldOnKnockout(800));
         assertEquals(List.of(1250, 1250), dropGoldOnKnockout(2500));
