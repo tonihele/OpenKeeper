@@ -199,7 +199,11 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final ShotModelContainer shotModelContainer;
     private final EventListener<GameEvent> gameEventListener = this::onGameEvent;
     private final EventListener<GeneratedEffect> generatedEffectListener = (type, effect) ->
-            stateManager.getApplication().enqueue(() -> showGeneratedEffect(effect));
+            stateManager.getApplication().enqueue(() -> {
+                if (isEnabled()) {
+                    showGeneratedEffect(effect);
+                }
+            });
 
     private final ILoader<ObjectViewState> objectLoader;
     private final ILoader<CreatureViewState> creatureLoader;
@@ -1012,6 +1016,11 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     private void onGameEvent(EventType<GameEvent> type, GameEvent event) {
+
+        // The main menu's view is still there during a level, but the events are the level's
+        if (!isEnabled()) {
+            return;
+        }
         if (event.type == GameEventType.CREATURE_LEVEL_UP && event.entity != null) {
 
             // The events come from the game loop's thread
