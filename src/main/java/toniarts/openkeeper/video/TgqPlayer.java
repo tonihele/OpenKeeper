@@ -209,7 +209,7 @@ public abstract class TgqPlayer {
                 if (localAudioHeader == null) {
                     synchronized (audioHeaderEvent) {
                         localAudioHeader = audioHeader;
-                        if (localAudioHeader == null) {
+                        if (localAudioHeader == null && !bufferingComplete) {
                             try {
                                 audioHeaderEvent.wait();
                                 localAudioHeader = audioHeader;
@@ -219,6 +219,10 @@ public abstract class TgqPlayer {
                             }
                         }
                     }
+                }
+                if (localAudioHeader == null) {
+                    logger.log(Level.WARNING, "No audio header found on file {0}!", file);
+                    return;
                 }
                 initAudio(localAudioHeader);
 
@@ -373,7 +377,7 @@ public abstract class TgqPlayer {
                                 } catch (InterruptedException ex) {
                                     return;
                                 }
-                            } else if (!decoderThread.isAlive()) {
+                            } else if (videoFrame == null) {
 
                                 // Decoder is dead already and no frames
                                 return;
@@ -461,6 +465,9 @@ public abstract class TgqPlayer {
                     bufferingComplete = true;
                     synchronized (bufferedEvent) {
                         bufferedEvent.notifyAll();
+                    }
+                    synchronized (audioHeaderEvent) {
+                        audioHeaderEvent.notifyAll();
                     }
                 }
             }
