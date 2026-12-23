@@ -56,7 +56,6 @@ public final class GraveyardController extends NormalRoomController {
 
     private final IGameTimer gameTimer;
     private final Set<Point> cryptTiles = new HashSet<>();
-    private RoomCorpseControl corpseControl;
 
     public GraveyardController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
             RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
@@ -69,7 +68,7 @@ public final class GraveyardController extends NormalRoomController {
     public void construct() {
         super.construct();
 
-        corpseControl = new RoomCorpseControl(kwdFile, this, entityData, gameTimer) {
+        RoomCorpseControl corpseControl = addObjectControl(new RoomCorpseControl(kwdFile, this, entityData, gameTimer) {
 
             @Override
             protected Collection<Point> getCoordinates() {
@@ -83,9 +82,8 @@ public final class GraveyardController extends NormalRoomController {
             protected int getNumberOfAccessibleTiles() {
                 return getCoordinates().size();
             }
-        };
-        addObjectControl(corpseControl);
-        takeOverBodies();
+        });
+        takeOverBodies(corpseControl);
     }
 
     /**
@@ -93,7 +91,7 @@ public final class GraveyardController extends NormalRoomController {
      * (0x4DD750, 0x4E6490): they all change owner, and those not in a room or
      * carried are laid to rest here as far as there is room.
      */
-    private void takeOverBodies() {
+    private void takeOverBodies(RoomCorpseControl corpseControl) {
         storeBodies(entityData, corpseControl,
                 claimBodies(entityData, roomInstance.getCoordinates(), roomInstance.getOwnerId()));
     }

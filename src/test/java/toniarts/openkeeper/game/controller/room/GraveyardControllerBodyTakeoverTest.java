@@ -24,6 +24,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.HauledBy;
@@ -31,9 +32,12 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -101,6 +105,31 @@ class GraveyardControllerBodyTakeoverTest {
             }
         }
         assertEquals(1, stored);
+    }
+
+    @Test
+    void bodyUnderAnExtensionOfTheRoomIsTakenOver() {
+        EntityData ed = new DefaultEntityData();
+        RoomInstance roomInstance = new RoomInstance(RoomFixtures.room("Graveyard", (short) 14, (short) 1, Room.TileConstruction.NORMAL));
+        roomInstance.setOwnerId(OWNER);
+        roomInstance.addCoordinate(new Point(4, 4));
+        IObjectsController objects = (IObjectsController) Proxy.newProxyInstance(IObjectsController.class.getClassLoader(),
+                new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> ed.createEntity());
+        GraveyardController graveyard = new GraveyardController(ed.createEntity(), ed, null, roomInstance, objects, () -> 0);
+        graveyard.construct();
+        EntityId body = body(ed, 1, new Point(5, 5));
+
+        for (int x = 4; x <= 6; x++) {
+            for (int y = 4; y <= 6; y++) {
+                if (x != 4 || y != 4) {
+                    roomInstance.addCoordinate(new Point(x, y));
+                }
+            }
+        }
+        graveyard.construct();
+
+        assertEquals(OWNER, ed.getComponent(body, Owner.class).ownerId);
+        assertEquals(graveyard.getEntityId(), ed.getComponent(body, Stored.class).room);
     }
 
     private static EntityId body(EntityData ed, int owner, Point tile) {
