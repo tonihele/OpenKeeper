@@ -392,8 +392,12 @@ public enum CreatureState implements State<ICreatureController> {
         public void enter(ICreatureController entity) {
             entity.unassingCurrentTask();
 
-            // A fight is run, not walked (DK II 0x45EB20 sets movement mode 1, the run speed: 0x4887D0)
-            entity.setMovementSpeed(true);
+            // A fight is run, not walked (DK II 0x45EB20 sets movement mode 1, the run speed: 0x4887D0). That is when it
+            // starts and between two spells (0x45F030). A swing is part of the same fight, so the speed stays as it is,
+            // changed by a web or a slap or not
+            if (entity.getStateMachine().getPreviousState() != MELEE_ATTACK) {
+                entity.setMovementSpeed(true);
+            }
         }
 
         @Override
