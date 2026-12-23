@@ -1501,8 +1501,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * build one, that the room is needed (message 0x29), and with every room
      * of the type full, that it is too small (message 0x2A). DK II's two other
      * reasons, a room that can't be reached (0x2B) and one that doesn't work
-     * yet (0x2C), are not told. A creature that has outgrown the Training Room
-     * doesn't look for one (0x485240), so it doesn't ask for one
+     * yet (0x2C), are not told. A creature that has outgrown the Training Room,
+     * or whose keeper has less gold than a second of training costs, doesn't
+     * look for one (0x485240), so it doesn't ask for one
      *
      * @param creature the creature that wanted the job
      * @param jobType the job the creature wanted
@@ -1520,7 +1521,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         };
         if (messages == null || objectType == null || !playerControllers.containsKey(playerId)
                 || (jobType == Creature.JobType.TRAIN
-                && creature.getLevel() >= gameSettings.get(Variable.MiscVariable.MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL).getValue())) {
+                && (creature.getLevel() >= gameSettings.get(Variable.MiscVariable.MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL).getValue()
+                || playerControllers.get(playerId).getGoldControl().getGold() < Math.abs(gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND).getValue())))) {
             return;
         }
         List<IRoomController> rooms = mapController.getRoomsByFunction(objectType, playerId);
