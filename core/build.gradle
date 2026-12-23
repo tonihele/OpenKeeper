@@ -1,0 +1,28 @@
+// The game logic, the server side. It must not depend on the client.
+plugins {
+    id 'java-library'
+    id 'java-test-fixtures'
+}
+
+dependencies {
+    api "org.jmonkeyengine:jme3-core:${rootProject.ext.jmonkeyengine_version}"
+    api "org.jmonkeyengine:jme3-networking:${rootProject.ext.jmonkeyengine_version}"
+    api "com.badlogicgames.gdx:gdx-ai:1.8.2"
+    api "javax.vecmath:vecmath:1.5.2"
+    api "com.simsilica:zay-es:1.6.0"
+    api "com.simsilica:zay-es-net:1.6.0"
+    api "com.simsilica:sio2:1.8.0"
+    api "com.simsilica:sim-ethereal:1.8.0"
+
+    // Raises the Log4j that SiO2 brings along to the version the client logs with
+    implementation platform("org.apache.logging.log4j:log4j-bom:${rootProject.ext.log4j_version}")
+
+    // The @Nullable and @Nonnull annotations, they came along with Nifty before the split
+    compileOnly "com.google.code.findbugs:jsr305:2.0.2"
+}
+
+// The test fixtures bring core's own jar onto the test class path. Core's class folders go first, so
+// the tests read the classes from the folders as they did before the split
+tasks.named("test", Test) {
+    classpath = sourceSets.main.output + classpath
+}
