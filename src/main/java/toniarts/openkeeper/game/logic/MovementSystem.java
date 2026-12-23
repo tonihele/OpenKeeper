@@ -615,7 +615,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         // held up by a step it can't take gives its walk up, for the AI to plan it again. Furniture never stops a
         // step, so a walker held up by it still walks through (see FollowWaypoints)
         EntitySteeringBehavior steering = steeringBehaviorsBySteerableEntity.get(steerableEntitiesByEntityId.get(id));
-        if (steering != null && steering.getPathFollowing() != null && steering.getPathFollowing().isThroughObstacles()) {
+        if (steering != null && steering.getPathFollowing() != null && steering.getPathFollowing().isHeldUp()) {
             entityData.removeComponent(id, Navigation.class);
         }
         return false;

@@ -220,12 +220,22 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
     }
 
     /**
-     * Whether the creature, held up too long, walks through the obstacles
+     * Whether the obstacles let the creature through: it is held up too long,
+     * or it is near the end of a walk that may end inside one
      *
      * @return true if the obstacles don't hold it
      */
     public boolean isThroughObstacles() {
-        return (throughObstacles || endInObstacle && isNearTheEnd()) && !finished;
+        return isHeldUp() || endInObstacle && isNearTheEnd() && !finished;
+    }
+
+    /**
+     * Whether the creature is held up too long, wherever on its walk
+     *
+     * @return true if it makes too little headway
+     */
+    public boolean isHeldUp() {
+        return throughObstacles && !finished;
     }
 
     private boolean isNearTheEnd() {

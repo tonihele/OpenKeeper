@@ -102,6 +102,34 @@ class FurnitureMovementTest {
     }
 
     @Test
+    void slidesAlongLavaNearAnEndInAnObstacle() throws Exception {
+        Creature definition = new Creature();
+        set(definition.getAttributes(), "width", .2f);
+        set(definition, "turningRate", 2048);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (p, m, args) -> m.getName().equals("getGameLevel") ? CreatureSleepFixtures.level(4) : definition);
+        var controller = (ICreatureController) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{ICreatureController.class},
+                (p, m, args) -> ((IMapTileInformation) args[1]).getY() < 5 ? null : 1f);
+        var controllers = (ICreaturesController) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{ICreaturesController.class},
+                (p, m, args) -> controller);
+
+        // The walk ends just inside the lava below, so it comes to its edge half way
+        EntityId id = data.createEntity();
+        data.setComponents(id, new CreatureComponent(), new Mobile(false, false, false, 1),
+                new Position((float) Math.PI / 2, new Vector3f(5, 0, 4.6f)),
+                new Navigation(new Point(6, 4), null, List.of(new Vector2(5, 4.6f), new Vector2(6, 4.4f)), true));
+        MovementSystem movement = new MovementSystem(data, accessMap(), level, null, controllers);
+        for (int tick = 0; tick < 40 && data.getComponent(id, Navigation.class) != null; tick++) {
+            movement.processTick(.25f);
+        }
+        movement.stop();
+
+        Vector3f end = data.getComponent(id, Position.class).position;
+        assertTrue(end.x > 5.9f, "gave up at the edge of the lava: " + end);
+        assertTrue(end.z >= 4.5f, "went into the lava: " + end);
+    }
+
+    @Test
     void crossesASingleObstacleHeadOn() throws Exception {
         obstacle(5, 5);
         trial("head-on", List.of(new Vector2(1, 5), new Vector2(9, 5)), null);
@@ -333,7 +361,7 @@ class FurnitureMovementTest {
                     case "getMapData" -> mapData;
                     case "isWater", "isLava" -> false;
                     case "getRoomControllerByCoordinates" -> null;
-                    case "isSolid" -> ((Point) args[0]).y < 5;
+                    case "isSolid" -> wallBelow && ((Point) args[0]).y < 5;
                     default -> throw new AssertionError(m.getName());
                 });
     }
