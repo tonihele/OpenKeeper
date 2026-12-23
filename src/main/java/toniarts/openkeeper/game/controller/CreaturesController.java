@@ -1032,6 +1032,15 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     @Override
+    public void creatureMoodWorsened(EntityId entityId, CreatureMood before, CreatureMood after, int reason) {
+        RoomAttackMessages messages = gameController.getGameWorldController().getRoomAttackMessages();
+        if (messages != null) {
+            messages.creatureMoodWorsened(entityId, entityData.getComponent(entityId, Owner.class).ownerId,
+                    kwdFile.getCreature(entityData.getComponent(entityId, CreatureComponent.class).creatureId), before, after, reason);
+        }
+    }
+
+    @Override
     public void stunImps(short playerId) {
         for (EntityId entityId : getPlayerEntities(playerId, CreatureComponent.class, Health.class)) {
 
