@@ -89,6 +89,13 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_PORTAL_UNIQUE_ARRIVAL, null);
             case CREATURE_REBELLED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MOODS004.getId(), null);
+            case CREATURE_ARRIVED -> { // The Horned Reaper has a sound of its own (0x4872A0)
+                Creature creature = kwdFile.getCreature((short) event.subjectId);
+                if (creature != null) {
+                    add(sounds, subject, creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                            ? ThingSounds.CREATURE_HORNY_ARRIVAL : ThingSounds.CREATURE_ENTRANCE, event.position);
+                }
+            }
             case CREATURE_LAND ->
                 add(sounds, subject, ThingSounds.CREATURE_LAND, event.position);
             case POSSESSED_DIG_BLOCKED ->
@@ -109,12 +116,16 @@ public final class GameEventSounds {
                     add(sounds, subject, ThingSounds.CREATURE_HIT, event.position);
                 }
             }
+            case JACK_EXPLODED ->
+                add(sounds, subject, GlobalType.CREATURE_JACKINBOX_FIREWORKS.getId(), event.position);
             case CREATURE_DIE ->
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
             case PRISON_SKELETON_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN004.getId(), null);
             case CREATURE_CLAIM_TILE ->
                 add(sounds, subject, ThingSounds.CREATURE_CLAIM, event.position);
+            case CREATURE_STANDING_GUARD ->
+                add(sounds, subject, ThingSounds.CREATURE_GUARD, event.position);
             case CREATURE_STORED_ITEM ->
                 add(sounds, subject, ThingSounds.CREATURE_STORE_ITEM, event.position);
             case CREATURE_REINFORCE_WALL ->
@@ -165,6 +176,8 @@ public final class GameEventSounds {
             }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
+            case RAISE_DEAD_HIT ->
+                add(sounds, subject, GlobalType.SPELL_HIT_CORPSE.getId(), event.position);
             case TRAP_FIRED -> // From the trap's own bank, the Magic Door's trap's too (0x4A80E0, 0x4A55F0)
                 add(sounds, kwdFile.getTrapById(event.subjectId).getSoundCategory(), ThingSounds.TRAP_TRIGGER, event.position);
             case IMPS_CREATED ->
@@ -212,6 +225,12 @@ public final class GameEventSounds {
             }
             case ROOM_SOLD ->
                 add(sounds, subject, ThingSounds.ROOM_SELL, event.position);
+            case MANA_VAULT_CLAIMED ->
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA004.getId(), null);
+            case MANA_VAULT_LOST ->
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA005.getId(), null);
+            case PAY_DAY -> // Message 0x2E
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC007.getId(), null);
             case ROOM_CAPTURED -> {
                 if (event.subjectKind == ThingFlag.ROOM) {
                     add(sounds, SoundCategory.SPEECH_MENTOR,

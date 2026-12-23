@@ -38,6 +38,30 @@ public final class LobbyUtils {
     }
 
     /**
+     * Can a player join a game. DK II only lets a game be joined while it has
+     * room and more than one player slot (DKII.EXE 0x54D370).
+     *
+     * @param occupied the number of players already in the game
+     * @param maxPlayers the player limit of the map
+     * @return {@code true} if joining is allowed
+     */
+    public static boolean canJoin(int occupied, int maxPlayers) {
+        return maxPlayers > 1 && occupied < maxPlayers;
+    }
+
+    /**
+     * Has the map a slot for every human player of the game. Computer players
+     * don't count, they are removed when the map is too small for them
+     *
+     * @param players the current player list
+     * @param maxPlayers the player limit of the map
+     * @return {@code true} if nobody has to leave for the map
+     */
+    public static boolean fitsHumanPlayers(Collection<ClientInfo> players, int maxPlayers) {
+        return players.stream().filter(c -> !c.getKeeper().isAi()).count() <= maxPlayers;
+    }
+
+    /**
      * Can the player be removed from the lobby. Like in DK II, the only
      * remaining computer player can't be removed (Button_kickPlayer,
      * DKII.EXE 0x545610).

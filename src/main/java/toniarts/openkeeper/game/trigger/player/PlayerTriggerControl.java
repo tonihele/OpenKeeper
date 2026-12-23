@@ -207,6 +207,10 @@ public class PlayerTriggerControl extends TriggerControl {
                 return compare(trigger, creaturesController.getAngryCreatureCount(playerId, trigger.getUserData("creatureId", short.class)),
                         trigger.getUserData("value", int.class));
 
+            case PLAYER_ROOM_SIZE:
+                return compare(trigger, getPlayerController(playerId).getRoomControl().getLargestRoomSize(trigger.getUserData("roomId", short.class)),
+                        trigger.getUserData("value", int.class));
+
             case PLAYER_KILLED:
                 // Has this player been defeated, by a certain player or by anyone (0)
                 return getPlayer().isKilledBy(trigger.getUserData("playerId", short.class));
@@ -220,6 +224,13 @@ public class PlayerTriggerControl extends TriggerControl {
                 }
                 // Many Prison counters can exceed float's exact integer range.
                 return compare(Integer.compare(target, value), trigger.getComparison(), 0);
+            }
+
+            case PLAYER_CREATURES_GROUPED: {
+
+                // Only a possessed creature has a group, and it is compared to a value only
+                int groupSize = creaturesController.getPossessedGroupSize(playerId);
+                return groupSize >= 0 && compare(trigger, groupSize, trigger.getUserData("value", int.class));
             }
 
             case GUI_TRANSITION_ENDS:
@@ -245,8 +256,6 @@ public class PlayerTriggerControl extends TriggerControl {
                 (pid, trigger) -> getRoomSlabsCount(pid, trigger.getUserData("roomId", short.class)));
         result.put(TriggerGeneric.TargetType.PLAYER_ROOMS,
                 (pid, trigger) -> getRoomCount(pid, trigger.getUserData("roomId", short.class)));
-        result.put(TriggerGeneric.TargetType.PLAYER_ROOM_SIZE,
-                (pid, trigger) -> getLargestRoomSize(pid, trigger.getUserData("roomId", short.class)));
         result.put(TriggerGeneric.TargetType.PLAYER_SLAPS, (pid, trigger) -> getSlapCount(pid));
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD, (pid, trigger) -> getPlayer(pid).getGold());
         result.put(TriggerGeneric.TargetType.PLAYER_GOLD_MINED, (pid, trigger) -> getPlayer(pid).getGoldMined());
@@ -280,10 +289,9 @@ public class PlayerTriggerControl extends TriggerControl {
         putStub(result, "The door and trap controls only know the availability, their count is a constant 0 and nothing tells blueprints from built",
                 TriggerGeneric.TargetType.PLAYER_DOORS, TriggerGeneric.TargetType.PLAYER_TRAPS);
 
-        // STUB: creatures by level / in the dying state / the size of the current creature group
+        // STUB: creatures by level / in the dying state
         putStub(result, "The player creature control only keeps the creature IDs by type, going through them for these needs the creature controller of every one of them",
-                TriggerGeneric.TargetType.PLAYER_CREATURES_AT_LEVEL, TriggerGeneric.TargetType.PLAYER_CREATURES_DYING,
-                TriggerGeneric.TargetType.PLAYER_CREATURES_GROUPED);
+                TriggerGeneric.TargetType.PLAYER_CREATURES_AT_LEVEL, TriggerGeneric.TargetType.PLAYER_CREATURES_DYING);
         return result;
     }
 
@@ -426,19 +434,6 @@ public class PlayerTriggerControl extends TriggerControl {
         } else {
             return getPlayerController(playerId).getRoomControl().getRoomSlabsCount(levelInfo.getLevelData().getRoomById(roomId));
         }
-    }
-
-    private int getLargestRoomSize(short playerId, short roomId) {
-        Room room = roomId == 0 ? null : levelInfo.getLevelData().getRoomById(roomId);
-        int size = 0;
-        for (Map.Entry<Room, Set<IRoomController>> entry : getPlayerController(playerId).getRoomControl().getRoomControllers().entrySet()) {
-            if (room == null || room.equals(entry.getKey())) {
-                for (IRoomController roomController : new ArrayList<>(entry.getValue())) {
-                    size = Math.max(size, roomController.getRoomInstance().getCoordinates().size());
-                }
-            }
-        }
-        return size;
     }
 
     private int getSlapCount(short playerId) {

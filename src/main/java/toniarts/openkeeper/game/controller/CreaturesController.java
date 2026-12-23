@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.component.CreatureTypePenalty;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
@@ -71,7 +72,10 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
 import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.logic.PortalCreatureChoice;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -90,6 +94,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -233,7 +238,6 @@ public final class CreaturesController implements ICreaturesController {
         short objectiveTargetPlayerId = 0;
         int objectiveTargetActionPointId = 0;
         boolean diesInstantly = false;
-        boolean jailBreaker = false;
         EnumSet<Thing.Creature.CreatureFlag> flags = null;
         if (creature instanceof Thing.GoodCreature goodCreature) {
             triggerId = goodCreature.getTriggerId();
@@ -246,8 +250,6 @@ public final class CreaturesController implements ICreaturesController {
             objectiveTargetActionPointId = goodCreature.getObjectiveTargetActionPointId();
             diesInstantly = goodCreature.getFlags2() != null
                     && goodCreature.getFlags2().contains(Thing.Creature.CreatureFlag2.DIES_INSTANTLY);
-            jailBreaker = goodCreature.getFlags() != null
-                    && goodCreature.getFlags().contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK);
         } else if (creature instanceof Thing.NeutralCreature neutralCreature) {
             triggerId = neutralCreature.getTriggerId();
             healthPercentage = neutralCreature.getInitialHealth();
@@ -264,12 +266,26 @@ public final class CreaturesController implements ICreaturesController {
             ownerId = deadBody.getPlayerId();
         }
 
+        return spawnCreature(creature.getCreatureId(), ownerId, level, position, healthPercentage, creature.getGoldHeld(),
+                triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly);
+    }
+
+    @Override
+    public EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position,
+            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly) {
+        return spawnCreature(creatureId, playerId, level, position, 100, 0, null, null, (short) 0, 0, flags, diesInstantly);
+    }
+
+    private EntityId spawnCreature(short creatureId, short ownerId, int level, Vector2f position, Integer healthPercentage, int money,
+            Integer triggerId, Thing.HeroParty.Objective objective, short objectiveTargetPlayerId, int objectiveTargetActionPointId,
+            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly) {
+
         // Only a creature set to act as dropped is taken in by a prison or a torture chamber it stands in
         boolean startsDying = flags != null && flags.contains(Thing.Creature.CreatureFlag.START_AS_DYING);
         SpawnType spawnType = !startsDying && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED) ? SpawnType.DROP : SpawnType.PLACE;
-        EntityId entityId = loadCreature(creature.getCreatureId(), ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, creature.getGoldHeld(),
-                triggerId != null && triggerId != 0 ? triggerId : null, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
-        if (jailBreaker) {
+        EntityId entityId = loadCreature(creatureId, ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, money,
+                triggerId, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
+        if (ownerId == Player.GOOD_PLAYER_ID && flags != null && flags.contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK)) {
             entityData.setComponent(entityId, new JailBreaker());
         }
 
@@ -298,6 +314,7 @@ public final class CreaturesController implements ICreaturesController {
         CreatureComponent creature = entityData.getComponent(entity, CreatureComponent.class);
         int remainingHealth = Math.min(health.health, health.maxHealth / 6);
         if (creature.diesInstantly || remainingHealth <= 0) {
+            PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
             entityData.removeComponent(entity, Health.class);
             entityData.removeComponent(entity, CreatureAi.class);
             entityData.removeComponent(entity, Regeneration.class);
@@ -330,8 +347,22 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     private EntityId loadCreature(EntityId entity, Creature creature, Integer healthPercentage, int money, int level, SpawnType spawnType, float x, float y, short ownerId, float rotation, Thing.HeroParty.Objective objective, short objectiveTargetPlayerId, int objectiveTargetActionPointId, Integer triggerId, boolean diesInstantly) {
-        String name = Utils.generateCreatureName();
-        String bloodType = Utils.generateBloodType();
+
+        // The name and the blood type are unique among the owner's creatures
+        Set<String> names = new HashSet<>();
+        Set<String> bloodTypes = new HashSet<>();
+        IPlayerController player = gameController.getPlayerController(ownerId);
+        if (player != null) {
+            for (Set<EntityId> ownedCreatures : player.getCreatureControl().getAllCreatures().values()) {
+                for (EntityId ownedCreature : ownedCreatures) {
+                    CreatureComponent creatureComponent = entityData.getComponent(ownedCreature, CreatureComponent.class);
+                    names.add(creatureComponent.name);
+                    bloodTypes.add(creatureComponent.bloodType);
+                }
+            }
+        }
+        String name = Utils.generateCreatureName(names);
+        String bloodType = Utils.generateBloodType(bloodTypes);
 
         return loadCreature(entity, creature, name, bloodType, healthPercentage, money, level, spawnType, x, y, ownerId, rotation, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, triggerId, diesInstantly);
     }
@@ -419,6 +450,16 @@ public final class CreaturesController implements ICreaturesController {
         // Visuals
         Creature.AnimationType animationType = getStartingAnimation(healthComponent, creatureState);
         entityData.setComponent(entity, new CreatureViewState(creatureId, gameTimer.getGameTime(), animationType));
+
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
+
+        // A new creature is heard where it appears, by its keeper only, and not the ones the level starts with:
+        // the game tick has to be 2 at least. The Horned Reaper always is, by everyone (DK II 0x4872A0)
+        boolean horny = creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
+        if (horny || Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec()) >= 2) {
+            gameController.getGameEventService().emitToPlayer(GameEventType.CREATURE_ARRIVED, entity,
+                    horny ? GameEventService.ALL_PLAYERS : ownerId);
+        }
 
         return entity;
     }
@@ -846,8 +887,7 @@ public final class CreaturesController implements ICreaturesController {
 
         // Like in DK II, the creature takes the gold it carries with it
         entityData.removeComponent(entityId, Gold.class);
-        createController(entityId).removePossession();
-        entityData.removeEntity(entityId);
+        createController(entityId).remove();
     }
 
     @Override
@@ -864,6 +904,7 @@ public final class CreaturesController implements ICreaturesController {
         // Remove the entity and create new one, it is the easiest solution for now
         // We could go through all the components via reflection, remove them, and code all controllers to be change aware...
         // But for now, create a new entity
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entityId);
         entityData.removeEntity(entityId);
         EntityId newEntityId = entityData.createEntity();
 
@@ -872,22 +913,40 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     @Override
+    public int getCreatureCount(short creatureId) {
+        Creature type = creatureId == 0 ? null : kwdFile.getCreature(creatureId);
+        int count = 0;
+        for (IPlayerController player : gameController.getPlayerControllers().values()) {
+            var creatures = player.getCreatureControl();
+            // The player's regular total excludes imps, but the level total includes them.
+            count += creatureId == 0 ? creatures.getTypeCount() + creatures.getImpCount() : creatures.getTypeCount(type);
+        }
+        return count;
+    }
+
+    @Override
 
     public int getAngryCreatureCount(short playerId, short creatureId) {
         int count = 0;
-        for (EntityId entityId : getPlayerEntities(playerId, CreatureComponent.class, Health.class, CreatureMood.class)) {
-            short type = entityData.getComponent(entityId, CreatureComponent.class).creatureId;
-            if (creatureId != 0 && type != creatureId) {
-                continue;
-            }
-            Creature creature = kwdFile.getCreature(type);
-            if (creature == null || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
+        IPlayerController player = gameController.getPlayerController(playerId);
+        if (player == null) {
+            return count;
+        }
+
+        // The player's record already has the living creatures by type, no need to search the entities for them
+        for (Map.Entry<Creature, Set<EntityId>> creatures : player.getCreatureControl().getTypes().entrySet()) {
+            Creature creature = creatures.getKey();
+            if ((creatureId != 0 && creature.getCreatureId() != creatureId)
+                    || creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER)) {
                 continue;
             }
             int unhappyThreshold = CreatureMood.toRuntimeThreshold(
                     creature.getAttributes().getUnhappyThreshold());
-            if (entityData.getComponent(entityId, CreatureMood.class).getState(unhappyThreshold) == 2) {
-                count++;
+            for (EntityId entityId : creatures.getValue()) {
+                CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+                if (mood != null && mood.getState(unhappyThreshold) == 2) {
+                    count++;
+                }
             }
         }
         return count;
@@ -990,6 +1049,17 @@ public final class CreaturesController implements ICreaturesController {
             }
         }
         return entities;
+    }
+
+    @Override
+    public int getPossessedGroupSize(short playerId) {
+        for (EntityId possessed : entityData.findEntities(null, Possessed.class)) {
+            Owner owner = entityData.getComponent(possessed, Owner.class);
+            if (owner != null && owner.ownerId == playerId) {
+                return entityData.findEntities(new FieldFilter<>(FollowTarget.class, "entityId", possessed), FollowTarget.class).size();
+            }
+        }
+        return -1;
     }
 
     private void setSpells(EntityId entityId, Creature creature, int level) {

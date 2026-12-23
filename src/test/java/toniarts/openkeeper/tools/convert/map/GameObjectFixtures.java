@@ -61,8 +61,7 @@ public final class GameObjectFixtures {
      * @return the object
      */
     public static GameObject objectWithEffect(short objectId, int miscEffectId) {
-        GameObject object = gameObject("Object " + objectId);
-        object.setObjectId(objectId);
+        GameObject object = gameObject(objectId, null);
         object.setMiscEffectId(miscEffectId);
         return object;
     }
