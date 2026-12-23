@@ -80,6 +80,18 @@ class ShotFlightControlTest {
     }
 
     @Test
+    void shotInTheAirKeepsUpWithTheGameSpeed() {
+        Node shot = shot(new Vector3f(4, 0, 0));
+        shot.getControl(ShotFlightControl.class).setGameSpeed(4);
+
+        // The server moves a tile in a quarter of the time now
+        serverMoves(shot, 1);
+        frames(shot, 1, 0.0625f);
+
+        assertEquals(1f, shot.getLocalTranslation().x, 1e-4f);
+    }
+
+    @Test
     void shotStandingStillGoesStraightToItsNewPosition() {
         Node shot = shot(new Vector3f());
 

@@ -140,6 +140,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private WatchedEntity possessedCreature;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
+    private EntitySet gameSpeeds;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
     private PossessionInteractionState.Action possessionAction = PossessionInteractionState.Action.MELEE;
 
@@ -295,6 +296,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
         if (spellCasts != null) {
             spellCasts.release();
             spellCasts = null;
+            gameSpeeds.release();
+            gameSpeeds = null;
         }
         spellRechargeLeft.clear();
         if (creatureCardManager != null) {
@@ -1305,6 +1308,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         // Keeper spell recharge, a cast that is already in the set is not tracked, the changes are
         spellCasts = entityData.getEntities(new FieldFilter(KeeperSpellCast.class, "keeperId", state.getPlayer().getId()), KeeperSpellCast.class);
+        gameSpeeds = entityData.getEntities(GameSpeed.class);
         // Rooms
 //        state.getRoomControl().addRoomAvailabilityListener(new PlayerRoomControl.IRoomAvailabilityListener() {
 //
@@ -1536,10 +1540,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 }
             }
         }
+
+        // It recharges as fast as the game runs
+        gameSpeeds.applyChanges();
+        float gameSpeed = gameSpeeds.isEmpty() ? 1 : gameSpeeds.iterator().next().get(GameSpeed.class).speed;
         boolean paused = state.isPaused();
         for (Iterator<Map.Entry<Short, Float>> it = spellRechargeLeft.entrySet().iterator(); it.hasNext();) {
             Map.Entry<Short, Float> entry = it.next();
-            float left = paused ? entry.getValue() : entry.getValue() - tpf;
+            float left = paused ? entry.getValue() : entry.getValue() - tpf * gameSpeed;
             setSpellRecharge(entry.getKey(), left);
             if (left <= 0) {
                 it.remove();

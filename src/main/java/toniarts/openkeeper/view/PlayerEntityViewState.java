@@ -390,7 +390,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     /**
-     * The creatures' animations keep up with the game
+     * The creatures' animations and the shots in the air keep up with the game
      */
     private void updateGameSpeed() {
         if (!gameSpeeds.applyChanges() || gameSpeeds.isEmpty()) {
@@ -400,6 +400,12 @@ public class PlayerEntityViewState extends AbstractAppState {
         for (IEntityViewControl control : entityViewControls.values()) {
             if (control instanceof CreatureViewControl creatureControl) {
                 creatureControl.setGameSpeed(gameSpeed);
+            }
+        }
+        for (Spatial shot : shotModelContainer.getModels()) {
+            ShotFlightControl flight = shot.getControl(ShotFlightControl.class);
+            if (flight != null) {
+                flight.setGameSpeed(gameSpeed);
             }
         }
     }
@@ -759,7 +765,9 @@ public class PlayerEntityViewState extends AbstractAppState {
         if (shotViewState.velocity != null) {
             Node flyingShot = new Node(result.getName());
             flyingShot.attachChild(result);
-            flyingShot.addControl(new ShotFlightControl(shotViewState.velocity.mult(gameSpeed)));
+            ShotFlightControl flight = new ShotFlightControl(shotViewState.velocity);
+            flight.setGameSpeed(gameSpeed);
+            flyingShot.addControl(flight);
             addShotTrail(e.getId(), kwdFile.getShotById(shotViewState.shotId), flyingShot);
             result = flyingShot;
         }
@@ -1461,6 +1469,10 @@ public class PlayerEntityViewState extends AbstractAppState {
                 trail.removeEffect();
             }
             removeModel(object, e);
+        }
+
+        Spatial[] getModels() {
+            return getArray();
         }
     }
 }

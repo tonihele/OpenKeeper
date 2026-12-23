@@ -36,12 +36,20 @@ public final class ShotFlightControl extends AbstractControl {
     private final Vector3f drawn = new Vector3f();
     private final Vector3f destination = new Vector3f();
     private boolean placed;
+    private float gameSpeed = 1;
 
     /**
      * @param velocity the shot's velocity, in tiles per second
      */
     public ShotFlightControl(Vector3f velocity) {
         this.speed = velocity.length();
+    }
+
+    /**
+     * @param gameSpeed how fast the game runs, the shot keeps up with it
+     */
+    public void setGameSpeed(float gameSpeed) {
+        this.gameSpeed = gameSpeed;
     }
 
     @Override
@@ -61,7 +69,7 @@ public final class ShotFlightControl extends AbstractControl {
 
         // A shot standing still, like an instant one, goes straight to its new position
         float distance = drawn.distance(destination);
-        float step = speed * tpf;
+        float step = speed * gameSpeed * tpf;
         if (speed == 0 || step >= distance) {
             drawn.set(destination);
         } else {

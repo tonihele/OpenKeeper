@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.fogofwar.FogOfWarRules;
@@ -81,6 +82,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
     private EntitySet imprisonedCreatures;
     private EntitySet deadCreatures;
     private EntitySet doorEntities;
+    private EntitySet gameSpeeds;
 
     private final Map<Point, Entity> doorsByPosition = new HashMap<>();
     private final Set<Point> closedDoorTiles = new HashSet<>();
@@ -139,6 +141,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
         imprisonedCreatures = entityData.getEntities(CreatureImprisoned.class);
         deadCreatures = entityData.getEntities(Death.class);
         doorEntities = entityData.getEntities(Position.class, DoorComponent.class, DoorViewState.class);
+        gameSpeeds = entityData.getEntities(GameSpeed.class);
     }
 
     public void stop() {
@@ -146,6 +149,7 @@ public final class FogOfWarController implements IFogOfWarInformation {
         imprisonedCreatures.release();
         deadCreatures.release();
         doorEntities.release();
+        gameSpeeds.release();
     }
 
     /**
@@ -499,9 +503,13 @@ public final class FogOfWarController implements IFogOfWarInformation {
      */
     private Set<Point> updateSightOfEvil(float tpf) {
         Set<Point> revealed = new HashSet<>();
+
+        // The spell lasts game ticks, they go by as fast as the game runs
+        gameSpeeds.applyChanges();
+        float gameSpeed = gameSpeeds.isEmpty() ? 1 : gameSpeeds.iterator().next().get(GameSpeed.class).speed;
         if (sightOfEvil != null) {
             boolean wasClosing = sightOfEvil.isClosingSoundDue(sightOfEvilElapsedTicks);
-            sightOfEvilElapsedTicks += tpf * kwdFile.getGameLevel().getTicksPerSec();
+            sightOfEvilElapsedTicks += tpf * gameSpeed * kwdFile.getGameLevel().getTicksPerSec();
             if (!wasClosing && sightOfEvil.isClosingSoundDue(sightOfEvilElapsedTicks)) {
                 onSightOfEvilClosing.accept(new Point(sightOfEvilCentre.x, sightOfEvilCentre.y));
             }
