@@ -37,17 +37,17 @@ import toniarts.openkeeper.cinematics.CameraSweepData;
 import toniarts.openkeeper.cinematics.CameraSweepDataEntry;
 import toniarts.openkeeper.cinematics.Cinematic;
 import toniarts.openkeeper.game.MapSelector;
-import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.controller.GameController;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.GeneralLevel;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.Setting;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
-import toniarts.openkeeper.game.sound.FrontEndSounds;
 import toniarts.openkeeper.game.sound.FrontEndGemHolderSoundState;
+import toniarts.openkeeper.game.sound.FrontEndSounds;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -221,18 +221,18 @@ public final class MainMenuState extends AbstractAppState {
         }
         mainMenuEntityViewState = new MainMenuEntityViewState(frontEndKwd, assetManager, mainMenuEntityData, Player.KEEPER1_ID, new TextParserService(gameController.getGameWorldController().getMapController(), null), menuNode);
         mainMenuEntityViewState.setEnabled(false);
-        app.getStateManager().attach(mainMenuEntityViewState);
 
         // Effects (currently just the hero gate's gem holder swirl, spawned
         // by PlayerEntityViewState/MainMenuEntityViewState's RoomEffectContainer
         // once HeroGateFrontEndController's RoomEffect component appears)
-        effectManagerState = new EffectManagerState(frontEndKwd, assetManager);
+        effectManagerState = new EffectManagerState(frontEndKwd, assetManager, getMainMenuStateId(EffectManagerState.class));
         // No PlayerMapViewState in the menu, the effects are lit by the menu map's own light rules
         effectManagerState.setLightRulesSupplier(() -> {
             MapViewController controller = mapViewController;
             return controller != null ? controller.getLightRules() : null;
         });
-        app.getStateManager().attach(effectManagerState);
+
+        app.getStateManager().attachAll(mainMenuEntityViewState, effectManagerState);
 
         // Init the skirmish and multiplayer maps selector
         mapSelector = new MapSelector();
@@ -577,7 +577,8 @@ public final class MainMenuState extends AbstractAppState {
      */
     public void playMovie(String movieFile) {
         try {
-            MovieState movieState = new MovieState(getDkIIFolder() + PathUtils.DKII_MOVIES_FOLDER + movieFile + ".TGQ") {
+            MovieState movieState = new MovieState(PathUtils.getRealFileName(getDkIIFolder(),
+                    PathUtils.DKII_MOVIES_FOLDER + movieFile + ".TGQ")) {
                 @Override
                 protected void onPlayingEnd() {
                     inputManager.setCursorVisible(true);
@@ -831,6 +832,11 @@ public final class MainMenuState extends AbstractAppState {
         return asset;
     }
 
+    private static String getMainMenuStateId(Class<?> stateClass) {
+        String className = stateClass.getCanonicalName().isBlank() ? stateClass.getName() : stateClass.getCanonicalName();
+        return "MainMenu: " + className.substring(className.lastIndexOf('.') + 1);
+    }
+
     private final class MainMenuConnectionErrorListener implements ConnectionErrorListener {
 
         @Override
@@ -853,7 +859,7 @@ public final class MainMenuState extends AbstractAppState {
             super(kwdFile, assetManager, entityData, playerId, textParser, rootNode);
 
             gemHolderSounds = new FrontEndGemHolderSoundState(kwdFile, entityData);
-            setId("MainMenu: " + playerId);
+            setId(MainMenuState.getMainMenuStateId(getClass()));
         }
 
         @Override
