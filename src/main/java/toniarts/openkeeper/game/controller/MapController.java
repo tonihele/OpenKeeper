@@ -142,24 +142,18 @@ public final class MapController extends Container implements IMapController {
 
         // The rooms placed in the editor first, they have settings of their own
         for (Thing.Room thing : kwdFile.getThings(Thing.Room.class)) {
-            loadRoom(new Point(thing.getPosX(), thing.getPosY()), thing);
+            loadRoom(new Point(thing.getPosX(), thing.getPosY()), thing, true);
         }
 
         // Go through the tiles and detect any rooms
         for (int y = 0; y < mapData.getHeight(); y++) {
             for (int x = 0; x < mapData.getWidth(); x++) {
-                loadRoom(new Point(x, y), null);
+                loadRoom(new Point(x, y), null, true);
             }
-        }
-
-        // DK II lines up the rooms without a long enough wall at the start of the level too (0x50B5B0)
-        for (IRoomController roomController : roomControllers.values()) {
-            Point alignment = roomController.getWallAlignment();
-            setWallAlignment(roomController, new Point(Math.max(alignment.x, 0), alignment.y < 0 ? 1 : alignment.y));
         }
     }
 
-    private void loadRoom(Point p, Thing.Room thing) {
+    private void loadRoom(Point p, Thing.Room thing, boolean levelStart) {
         IMapTileController mapTile = mapData.getTile(p);
         if (!kwdFile.getTerrain(mapTile.getTerrainId()).getFlags().contains(Terrain.TerrainFlag.ROOM)) {
             return;
@@ -189,6 +183,9 @@ public final class MapController extends Container implements IMapController {
 
         // Create a controller for it
         IRoomController roomController = RoomControllerFactory.constructRoom(entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, entityPositionLookup);
+        if (levelStart) {
+            setWallAlignment(roomController, WallSection.findStartWallAlignment(roomInstance, mapData, kwdFile));
+        }
         updateWallSections(roomController);
         roomController.construct();
         roomControllers.put(roomController.getEntityId(), roomController);
@@ -470,7 +467,7 @@ public final class MapController extends Container implements IMapController {
     @Override
     public void updateRooms(Point[] coordinates) {
         for (Point p : coordinates) {
-            loadRoom(p, null);
+            loadRoom(p, null, false);
         }
     }
 

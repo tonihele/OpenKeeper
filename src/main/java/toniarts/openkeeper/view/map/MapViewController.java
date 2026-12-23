@@ -567,7 +567,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      */
     public void queueTiles(Point... points) {
         for (Point point : points) {
-            if (isLookChanged(getMapData().getTile(point))) {
+            if (isLookChanged(getMapData().getTile(point)) || roomCoordinates.containsKey(point)) {
                 queuedTiles.add(point);
             }
         }
@@ -826,7 +826,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     }
 
     private boolean isLookChanged(IMapTileInformation tile) {
-        return !getTileLook(tile).equals(drawnTiles[tile.getIndex()]) || isRealigned(tile);
+        return !getTileLook(tile).equals(drawnTiles[tile.getIndex()]);
     }
 
     /**
@@ -2141,7 +2141,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         if (hasRoomWalls(roomInstance.getRoom())) {
             for (Point p : roomInstance.getCoordinates()) {
                 Point alignment = getRoomWallAlignment(getMapData().getTile(p));
-                if (!alignment.equals(RoomInstance.UNALIGNED)) {
+                if (alignment != null) {
                     roomInstance.setWallAlignment(alignment);
                     break;
                 }
@@ -2152,14 +2152,14 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
     /**
      * How the walls of the room on the tile are lined up, see
-     * {@link RoomInstance#getWallAlignment()}. If it isn't known, the walls
-     * themselves tell it
+     * {@link RoomInstance#getWallAlignment()}
      *
      * @param tile the tile
-     * @return the alignment
+     * @return the alignment, or null if it isn't known. The walls themselves
+     * tell it then
      */
     protected Point getRoomWallAlignment(IMapTileInformation tile) {
-        return RoomInstance.UNALIGNED;
+        return null;
     }
 
     /**
@@ -2171,8 +2171,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             return false;
         }
         Point alignment = getRoomWallAlignment(tile);
-        Point built = roomInstance.getWallAlignment();
-        return alignment.x >= 0 && alignment.x != built.x || alignment.y >= 0 && alignment.y != built.y;
+        return alignment != null && !alignment.equals(roomInstance.getWallAlignment());
     }
 
     /**

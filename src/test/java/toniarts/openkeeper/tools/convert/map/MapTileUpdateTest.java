@@ -41,6 +41,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
@@ -421,6 +422,11 @@ class MapTileUpdateTest {
         buildRoom(TILE.x, 5);
 
         assertEquals(List.of("Room7", "Room8", "Room7"), northWall(TILE.x + 1, TILE.x + 3));
+
+        // A new room on the same tiles, as when one of them is sold, isn't lined up yet
+        tiles.forEach(p -> roomAlignments.put(p, RoomInstance.UNALIGNED));
+        view.updateTiles(TILE);
+        assertEquals(List.of("Room8", "Room7", "Room8"), northWall(TILE.x + 1, TILE.x + 3));
     }
 
     @Test

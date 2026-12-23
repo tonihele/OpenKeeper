@@ -137,6 +137,44 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
     }
 
     /**
+     * Lines up the walls of a room at the start of a level. DK II loads the map
+     * tile by tile, row by row (0x51EC60), and looks for the first wall after
+     * each tile of the room. What isn't loaded yet counts as a wall, so the
+     * first three tiles in a row already line up the walls to the north and the
+     * south. A room that has no such tiles gets a default (0x50B5B0).
+     *
+     * @param roomInstance the room
+     * @param mapData the map data
+     * @param kwdFile the level
+     * @return the alignment, see {@link RoomInstance#getWallAlignment()}
+     */
+    public static Point findStartWallAlignment(RoomInstance roomInstance, IMapDataInformation<?> mapData,
+            IKwdFile kwdFile) {
+        int x = -1;
+        int y = -1;
+        for (Point p : roomInstance.getCoordinates()) {
+            if (x < 0 && roomInstance.hasCoordinate(new Point(p.x - 1, p.y))
+                    && roomInstance.hasCoordinate(new Point(p.x - 2, p.y))) {
+                x = (p.x - 1) & 1;
+            }
+            if (y < 0 && roomInstance.hasCoordinate(new Point(p.x, p.y - 1))
+                    && roomInstance.hasCoordinate(new Point(p.x, p.y - 2))
+                    && (isWall(p.x - 1, p.y - 2, mapData, kwdFile) && isWall(p.x - 1, p.y - 1, mapData, kwdFile)
+                    && isWall(p.x - 1, p.y, mapData, kwdFile)
+                    || isWall(p.x + 1, p.y - 2, mapData, kwdFile) && isWall(p.x + 1, p.y - 1, mapData, kwdFile))) {
+                y = (p.y - 1) & 1;
+            }
+        }
+        return new Point(Math.max(x, 0), y < 0 ? 1 : y);
+    }
+
+    private static boolean isWall(int x, int y, IMapDataInformation<?> mapData, IKwdFile kwdFile) {
+        Terrain terrain = kwdFile.getTerrain(mapData.getTile(x, y).getTerrainId());
+        return terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                && terrain.getFlags().contains(Terrain.TerrainFlag.ALLOW_ROOM_WALLS);
+    }
+
+    /**
      * The inner tiles of the straight walls, in the order DK II goes through
      * them
      */
@@ -207,10 +245,7 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
 
         // See if the starting point has a wall to the given direction
         Point wallPoint = getWallNeighbour(p, direction);
-        IMapTileInformation tile = mapData.getTile(wallPoint.x, wallPoint.y);
-        Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
-                || !terrain.getFlags().contains(Terrain.TerrainFlag.ALLOW_ROOM_WALLS)) {
+        if (!isWall(wallPoint.x, wallPoint.y, mapData, kwdFile)) {
             return Collections.emptyList();
         }
 

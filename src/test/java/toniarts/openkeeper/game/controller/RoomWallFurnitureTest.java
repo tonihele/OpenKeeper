@@ -74,6 +74,7 @@ class RoomWallFurnitureTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private short surroundingsId = WALL_ID;
+    private int firstColumn = 1;
     private final Room tortureChamber = tortureChamber();
     private final Terrain wall = TerrainFixtures.terrain(WALL_ID,
             flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.OWNABLE, Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 10, 10, WALL_ID);
@@ -174,8 +175,10 @@ class RoomWallFurnitureTest {
     @Test
     void aRoomWithoutWallsIsLinedUpAtTheStartOfTheLevel() {
         surroundingsId = PATH_ID;
+        firstColumn = 2;
 
-        assertEquals(new Point(0, 1), wallAlignment(mapController()));
+        // By the middle one of the first three tiles
+        assertEquals(new Point(1, 1), wallAlignment(mapController()));
     }
 
     /**
@@ -253,7 +256,7 @@ class RoomWallFurnitureTest {
         GameMap map = new GameMap(7, 7);
         for (int x = 0; x < 7; x++) {
             for (int y = 0; y < 7; y++) {
-                boolean inRoom = x > 0 && x < 6 && y > 0 && y < 6;
+                boolean inRoom = x >= firstColumn && x < 6 && y > 0 && y < 6;
                 short ownerId = x < 4 ? KEEPER_ID : eastOwnerId;
                 map.getTiles()[x][y] = new Tile() {
 

@@ -203,7 +203,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
             @Override
             protected Point getRoomWallAlignment(IMapTileInformation tile) {
                 IRoomInformation room = mapRoomContainer.getRoomInformation(tile.getRoomId());
-                return room != null ? room.getWallAlignment() : super.getRoomWallAlignment(tile);
+                return room != null ? room.getWallAlignment() : null;
             }
 
         };
