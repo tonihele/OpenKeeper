@@ -81,6 +81,7 @@ public final class MapTileTextParser {
         switch (parameter) {
             case HEALTH_PERCENTAGE:
                 return Integer.toString(mapTile.getHealthPercent());
+            case ROOM_USER_COUNT: // The mana value a tile produces per round
             case MANA_GAIN:
                 return Integer.toString(mapTile.getManaGain());
             case GOLD:

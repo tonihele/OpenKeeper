@@ -34,9 +34,11 @@ class BuildableLandTest {
 
     @Test
     void roomsCanBeBuiltOnClaimedPath() {
+
+        // Claimed floor generates mana of its own too (1 per round), not just the Mana Vault
         Terrain claimedPath = withMaxManaGain(terrain((short) 8, flags(TerrainFlag.OWNABLE, TerrainFlag.ATTACKABLE,
                 TerrainFlag.PLAYER_COLOURED_PATH, TerrainFlag.CONSTRUCTION_TYPE_QUAD, TerrainFlag.FILL_INABLE,
-                TerrainFlag.TERRAIN_LIGHT), 0, 0, 0, (short) 0), 0);
+                TerrainFlag.TERRAIN_LIGHT), 0, 0, 0, (short) 0), 1);
 
         assertTrue(MapInformation.isBuildableLand(claimedPath));
     }
