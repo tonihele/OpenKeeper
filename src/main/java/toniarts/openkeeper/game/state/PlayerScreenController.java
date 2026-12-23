@@ -2061,9 +2061,17 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         private void processAddedPlayerCreatureEntities(Set<Entity> entities) {
+            Set<Entity> added = new LinkedHashSet<>();
             for (Entity entity : entities) {
-                creatureEntities.put(entity.getId(), entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
-                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class}));
+                WatchedEntity watchedEntity = entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
+                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class});
+                creatureEntities.put(entity.getId(), watchedEntity);
+                added.add(watchedEntity);
+            }
+
+            // Count them right away, a creature that stands still does not change
+            if (!added.isEmpty()) {
+                processChangedPlayerCreatureEntities(added);
             }
         }
 
