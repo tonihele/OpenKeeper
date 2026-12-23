@@ -4535,8 +4535,9 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Lets go of the worker we carry, from where we hold it. It flies or falls
-     * down and takes damage as it lands (0x4833C0).
+     * Lets go of the worker we carry, from where we hold it, or short of a
+     * solid tile there: we can stand closer to a wall than we hold it. It
+     * flies or falls down and takes damage as it lands (0x4833C0).
      *
      * @param worker the worker we carry
      * @param thrown whether we throw it forward or just drop it
@@ -4550,7 +4551,15 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         Vector3f direction = new Vector3f(FastMath.sin(position.rotation), 0, FastMath.cos(position.rotation));
-        Vector3f start = position.position.add(direction.mult(POSSESSED_CARRY_DISTANCE));
+        Vector3f start = position.position.clone();
+        Vector3f step = direction.mult(POSSESSED_CARRY_DISTANCE / 4);
+        for (int i = 0; i < 4; i++) {
+            Point tile = WorldUtils.vectorToPoint(start.add(step));
+            if (mapController.getMapData().getTile(tile) == null || mapController.isSolid(tile)) {
+                break;
+            }
+            start.addLocal(step);
+        }
         start.y += creature.getAttributes().getHeight();
         Vector3f velocity = thrown ? direction.multLocal(THROWN_WORKER_SPEED).setY(THROWN_WORKER_LIFT) : new Vector3f();
 

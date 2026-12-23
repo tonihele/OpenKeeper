@@ -297,6 +297,21 @@ class PossessedAbilityTest {
     }
 
     @Test
+    void workerIsLetGoShortOfAWallWeStandAt() {
+        PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.PICK_UP_WORKERS, Creature.SpecialAbility.NONE);
+        entityData.setComponent(us, new Position(0, new Vector3f(10, 0, 2.3f)));
+        EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.4f));
+        solidTiles.add(new Point(10, 3));
+        CreatureController controller = createController();
+        controller.usePossessedAbility(1);
+
+        controller.usePossessedAbility(1);
+
+        assertEquals(new Point(10, 2), WorldUtils.vectorToPoint(entityData.getComponent(worker, Position.class).position));
+        assertNotNull(entityData.getComponent(worker, CreatureFall.class));
+    }
+
+    @Test
     void carriedWorkerFallsWhenThePossessionEnds() {
         PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.PICK_UP_WORKERS, Creature.SpecialAbility.NONE);
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.6f));

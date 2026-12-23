@@ -109,7 +109,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
                 continue;
             }
             Position newPosition = new Position(position.rotation, position.position);
-            if (creatureFall.velocity != null) {
+            if (creatureFall.thrown) {
                 fly(entity, creatureFall, newPosition.position, tpf * ticksPerSecond);
             } else {
                 newPosition.position.y = Math.max(newPosition.position.y - tpf * GRAVITY, floorHeight);
@@ -122,7 +122,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
                 if (creatureFall.damage > 0) {
                     EntityController.setDamage(entityData, entity.getId(), creatureFall.damage);
                 }
-                if (creatureFall.velocity != null) {
+                if (creatureFall.thrown) {
                     gameEventService.emitEffect(FOOT_DUST_EFFECT_ID, newPosition.position, 0);
                 }
 
