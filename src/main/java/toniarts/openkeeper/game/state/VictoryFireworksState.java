@@ -84,15 +84,8 @@ final class VictoryFireworksState extends AbstractAppState {
         // Focus before the end-game screen detaches the player camera and controls.
         PlayerCameraState camera = stateManager.getState(PlayerCameraState.class);
         if (camera != null && camera.isInitialized()) {
-            if (possessing) {
-                camera.getCamera().initialize();
-            }
             camera.setCameraLookAt(heart);
             camera.updateAudioListener();
-        }
-        if (possessing) {
-            gameState.setPossessedCreature(null);
-            gameState.setCeilingVisible(false);
         }
 
         int delayTicks = possessing ? POSSESSED_DELAY_TICKS : DELAY_TICKS;

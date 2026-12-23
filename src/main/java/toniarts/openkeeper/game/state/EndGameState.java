@@ -195,6 +195,9 @@ public final class EndGameState extends AbstractAppState implements RawInputList
                 stateManager.detach(this);
                 playerState.quitToDebriefing();
             } else if (evt.getKeyCode() == KeyInput.KEY_ESCAPE || evt.getKeyCode() == KeyInput.KEY_LCONTROL) {
+
+                // The key is used up, it must not open the pause menu that comes back here
+                evt.setConsumed();
                 playerState.setWideScreen(false);
                 playerState.setGeneralText(2901);
                 cleanup();
