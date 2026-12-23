@@ -1542,17 +1542,23 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private EntityId pickAttackTarget(EntityId current) {
         boolean hittingHeart = current != null && DungeonHeartTarget.isDungeonHeart(entityData, current);
-        EntityId fighter = getNearestEnemy(true);
-        if (fighter != null) {
-            return hittingHeart ? fighter : getNearestEnemy(false);
+        EntityId enemy = getNearestEnemy(false);
+        if (enemy != null) {
+            if (!creaturesController.createController(enemy).isWorker()) {
+                return enemy;
+            }
+
+            // Only a worker in the way needs a second look for the fighters behind it
+            EntityId fighter = getNearestEnemy(true);
+            if (fighter != null) {
+                return hittingHeart ? fighter : enemy;
+            }
+            if (hittingHeart && (isWithinAttackDistance(current) || getDistanceToCreature(enemy) >= getDistanceToHeart(current))) {
+                return current;
+            }
         }
-        EntityId worker = getNearestEnemy(false);
-        if (worker != null && hittingHeart
-                && (isWithinAttackDistance(current) || getDistanceToCreature(worker) >= getDistanceToHeart(current))) {
-            return current;
-        }
-        EntityId heart = getNearestEnemyHeart(worker != null ? getDistanceToCreature(worker) : Float.MAX_VALUE);
-        return heart != null ? heart : worker;
+        EntityId heart = getNearestEnemyHeart(enemy != null ? getDistanceToCreature(enemy) : Float.MAX_VALUE);
+        return heart != null ? heart : enemy;
     }
 
     /**
@@ -1635,7 +1641,6 @@ public final class CreatureController extends EntityController implements ICreat
                     && isEnemy(entity)
                     && !(isIncapacitated(entity) || isCaptive(entity) || isInvisible(entity))
                     && !(isFleeing(entity) && isBackingOff() && !isWithinAttackDistance(entity))
-                    && hasRoomForAttacker(entity)
                     && !(fightersOnly && creaturesController.createController(entity).isWorker())
                     && isNoticed(entity)
                     && hasRoomForAttacker(entity)

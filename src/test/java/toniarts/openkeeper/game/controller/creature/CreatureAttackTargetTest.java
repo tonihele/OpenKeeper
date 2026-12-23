@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller.creature;
 
 import com.jme3.math.Vector3f;
+import com.simsilica.es.ComponentFilter;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -24,6 +25,7 @@ import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
@@ -51,7 +53,15 @@ import static org.junit.jupiter.api.Assertions.assertNull;
  */
 class CreatureAttackTargetTest {
 
-    private final EntityData entityData = new DefaultEntityData();
+    private final AtomicInteger attackerCounts = new AtomicInteger();
+    private final EntityData entityData = new DefaultEntityData() {
+
+        @Override
+        public Set<EntityId> findEntities(ComponentFilter filter, Class... types) {
+            attackerCounts.incrementAndGet();
+            return super.findEntities(filter, types);
+        }
+    };
 
     @Test
     void aTargetWithNoWayToItIsDropped() {
@@ -73,6 +83,17 @@ class CreatureAttackTargetTest {
         createController(attacker, target, true).getAttackTarget();
 
         assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+    }
+
+    @Test
+    void pickingATargetCountsItsAttackersOnce() {
+        EntityId target = createCreature((short) 3, 14, 23);
+        EntityId attacker = createCreature((short) 1, 13, 22);
+
+        createController(attacker, target, true).getAttackTarget();
+
+        assertEquals(target, entityData.getComponent(attacker, AttackTarget.class).entityId);
+        assertEquals(1, attackerCounts.get());
     }
 
     @Test
