@@ -420,17 +420,19 @@ public final class KillPlayer extends AbstractObjectiveTask {
     }
 
     /**
-     * The tiles the hero can walk to the target from, on the map as it is
+     * The tiles the hero can walk to the target from, on the map as it is. The
+     * hero's own tile ends the search: it can walk then, and needs no tunnel
      */
     private Set<Point> getWalkableToTarget() {
         Set<Point> walkable = new HashSet<>();
+        Point heroTile = creature.getCreatureCoordinates();
         Deque<IMapTileInformation> open = new ArrayDeque<>();
         IMapTileInformation start = mapController.getMapData().getTile(target);
         if (start != null) {
             walkable.add(target);
             open.add(start);
         }
-        while (!open.isEmpty()) {
+        while (!open.isEmpty() && !walkable.contains(heroTile)) {
             IMapTileInformation tile = open.poll();
             for (Point direction : DIRECTIONS) {
                 IMapTileInformation neighbour = mapController.getMapData().getTile(tile.getX() + direction.x, tile.getY() + direction.y);

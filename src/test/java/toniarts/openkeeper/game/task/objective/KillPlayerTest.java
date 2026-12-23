@@ -45,6 +45,7 @@ import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -105,6 +106,7 @@ class KillPlayerTest {
             IMPENETRABLE, TerrainFixtures.terrain(IMPENETRABLE, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
                     Terrain.TerrainFlag.IMPENETRABLE), 0, 0, 0, (short) 0));
     private final Map<Point, Short> terrainIds = new HashMap<>();
+    private final Set<Point> lookedAt = new HashSet<>();
     private ICreatureController hero;
 
     @Test
@@ -131,6 +133,17 @@ class KillPlayerTest {
             "XXXXXX"}, true);
 
         assertTrue(task.getTaskQueue().isEmpty());
+    }
+
+    @Test
+    void searchForAWayEndsAtTheHero() {
+        createTask(new String[]{
+            "XXXXXXXXXXX",
+            "Xh.H......X",
+            "XXXXXXXXXXX"}, true);
+
+        assertTrue(lookedAt.contains(new Point(1, 1)));
+        assertFalse(lookedAt.contains(new Point(9, 1)), "the far end of the floor behind the heart");
     }
 
     /**
@@ -264,7 +277,10 @@ class KillPlayerTest {
             default -> null;
         });
         INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
-            case "isAccessible" -> !isSolid((IMapTileInformation) args[0]) && !isSolid((IMapTileInformation) args[1]);
+            case "isAccessible" -> {
+                lookedAt.add(((IMapTileInformation) args[0]).getLocation());
+                yield !isSolid((IMapTileInformation) args[0]) && !isSolid((IMapTileInformation) args[1]);
+            }
             default -> null;
         });
         hero = stub(ICreatureController.class, (name, args) -> switch (name) {
