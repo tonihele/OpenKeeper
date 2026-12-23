@@ -136,6 +136,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private final Map<Point, Thing.Room> roomThings = new HashMap<>();
     private final Map<RoomInstance, RoomConstructor> roomActuals = new HashMap<>(); // Rooms by room constructor
     private final Map<Point, EntityInstance<Terrain>> terrainBatchCoordinates = new HashMap<>(); // A quick glimpse whether terrain batch at specific coordinates is already "found"
+    private final Map<RoomInstance, float[]> roomShapes = new HashMap<>(); // How the terrain bent the rooms when they were built
     private final Map<RoomInstance, Set<Point>> roomPillars = new HashMap<>(); // The straight tiles of the rooms
     private TerrainDeformer deformer; // Bends the terrain and the rooms, null if turned off
     private boolean initialLoadDone; // Pillars changing after this leave already built neighbours stale
@@ -602,6 +603,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     public void updateTiles(Point... points) {
         Set<WallSection> oldWalls = getRoomWalls();
         Set<Point> pointsToUpdate = new HashSet<>();
+        Set<RoomInstance> roomsNextTo = new HashSet<>();
 
         // FIXME: This is really quite heavy and unneeded, just a quick "fix"
         // If this touches any rooms, reconstruct them and add the neighbouring tiles to update list
@@ -623,29 +625,45 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
 
             // The shape of the walls around the tile changes too
+            Point[] surroundingTiles = WorldUtils.getSurroundingTiles(getMapData(), point, true);
             if (deformer != null) {
                 deformer.invalidateTile(point.x, point.y);
             }
             ceilingOutdated = true;
+            pointsToUpdate.addAll(Arrays.asList(surroundingTiles));
             RoomInstance roomInstance = roomCoordinates.get(point);
             if (roomInstance != null) {
-                pointsToUpdate.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(getMapData(), point, true)));
                 for (Point roomCoordinate : roomInstance.getCoordinates()) {
                     pointsToUpdate.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(getMapData(), roomCoordinate, true)));
                     pointsToUpdate.add(roomCoordinate);
                 }
                 removeRoomInstances(roomInstance);
             } else {
-                Point[] surroundingTiles = WorldUtils.getSurroundingTiles(getMapData(), point, true);
-                pointsToUpdate.addAll(Arrays.asList(surroundingTiles));
 
                 // Also remove the surrounding rooms, if this room needs to be merged to other rooms
+                boolean newRoom = kwdFile.getTerrain(tile.getTerrainId()).getFlags().contains(Terrain.TerrainFlag.ROOM);
                 for (Point surroundingPoint : surroundingTiles) {
                     roomInstance = roomCoordinates.get(surroundingPoint);
-                    if (roomInstance != null) {
+                    if (roomInstance != null && newRoom) {
                         removeRoomInstances(roomInstance);
+                    } else if (roomInstance != null) {
+                        roomsNextTo.add(roomInstance);
                     }
                 }
+            }
+        }
+
+        // Claiming a tile rarely changes anything but the walls of the rooms next to it. They are
+        // only reconstructed if they are bent differently now
+        for (RoomInstance roomInstance : roomsNextTo) {
+            if (!roomActuals.containsKey(roomInstance)) {
+                continue; // Removed already
+            }
+            if (hasOwnWalls(roomInstance)
+                    || !Arrays.equals(roomShapes.get(roomInstance), getRoomShape(roomInstance))) {
+                removeRoomInstances(roomInstance);
+            } else {
+                updateRoomWalls(roomInstance);
             }
         }
 
@@ -733,6 +751,19 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         if (roomFlames != null) {
             roomFlames.retainRooms(roomNodes.keySet());
         }
+    }
+
+    private float[] getRoomShape(RoomInstance roomInstance) {
+        return deformer != null ? deformer.getShape(roomInstance.getCoordinates()) : null;
+    }
+
+    /**
+     * Only the hero gates do. Those walls reach past the tiles of the room, so
+     * they bend with the tiles around it. The walls of other rooms are built
+     * with the tiles they are on
+     */
+    private boolean hasOwnWalls(RoomInstance roomInstance) {
+        return roomNodes.get(roomInstance) instanceof Node roomNode && roomNode.getChild("Wall") != null;
     }
 
     private void rebuildTile(Point point, Node terrainNode, Set<BatchNode> nodesNeedBatching) {
@@ -1666,6 +1697,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             roomConstructor.setAmbient(getVertexAmbient(roomTerrain, roomInstance.getOwnerId()));
 
             Spatial roomNode = roomConstructor.construct(fogOfWarInformation, deformer);
+            roomShapes.put(roomInstance, getRoomShape(roomInstance));
             if (effectManager != null && kwdFile.getEffect(20) != null && RoomFlameControl.isEligible(roomInstance)) {
                 if (roomFlames == null) {
                     roomFlames = new RoomFlameManager(roomsNode, effectManager, fogOfWarInformation);
@@ -2090,6 +2122,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
 
             roomActuals.remove(instance);
+            roomShapes.remove(instance);
             releasePillars(instance);
             for (Point p : instance.getCoordinates()) {
                 roomCoordinates.remove(p);

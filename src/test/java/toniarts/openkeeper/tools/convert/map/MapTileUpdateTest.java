@@ -29,6 +29,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -66,6 +67,7 @@ class MapTileUpdateTest {
     private static final short ROCK_ID = 2;
     private static final short PATH_ID = 3;
     private static final short LAVA_ID = 4;
+    private static final short CLAIMED_PATH_ID = 8;
     private static final short WALL_ID = 9;
     private static final short ROOM_ID = 10;
     private static final int MAP_SIZE = 32;
@@ -79,6 +81,7 @@ class MapTileUpdateTest {
     private final Set<Point> hidden = new HashSet<>();
     private int health = 100;
 
+    private Terrain roomTerrain;
     private MapViewController view;
     private Node map;
 
@@ -104,13 +107,18 @@ class MapTileUpdateTest {
         Terrain path = TerrainFixtures.terrain(PATH_ID, TerrainFixtures.flags(), 0, 0, 0, PATH_ID);
         Terrain lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
                 Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
+        Terrain claimedPath = TerrainFixtures.terrain(CLAIMED_PATH_ID, TerrainFixtures.flags(), 0, 0, 0, CLAIMED_PATH_ID);
+        claimedPath.setWibbleH((short) 100);
         Terrain wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
                 Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 0, 0, WALL_ID);
-        Terrain roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
+        roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
         Room room = RoomFixtures.room("Treasury", ROOM_ID, ROOM_ID, Room.TileConstruction.QUAD, Room.RoomFlag.HAS_WALLS);
-        room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
+        for (Terrain terrain : List.of(rock, path, wall)) {
+            terrain.setWibbleH((short) 255);
+        }
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
-        for (Terrain terrain : List.of(rock, path, lava, wall)) {
+        room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
+        for (Terrain terrain : List.of(rock, path, lava, claimedPath, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
             terrain.setSideResource(model);
@@ -122,6 +130,8 @@ class MapTileUpdateTest {
                         rock;
                     case LAVA_ID ->
                         lava;
+                    case CLAIMED_PATH_ID ->
+                        claimedPath;
                     case WALL_ID ->
                         wall;
                     case ROOM_ID ->
@@ -210,32 +220,6 @@ class MapTileUpdateTest {
         terrainIds[TILE.x][TILE.y] = PATH_ID;
 
         assertEquals(square(TILE.x - 1, TILE.y - 1, TILE.x + 1, TILE.y + 1), rebuilt(() -> view.updateTiles(TILE)));
-    }
-
-    @Test
-    void aGrowingWallGetsTheRightPiecesAllAlong() {
-        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 6, TILE.y + 2);
-        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
-        view.updateTiles(tiles.toArray(Point[]::new));
-
-        // Reinforced tile by tile from the right, the pieces are counted from the left
-        for (int x = TILE.x + 6; x >= TILE.x; x--) {
-            terrainIds[x][TILE.y - 1] = WALL_ID;
-            view.updateTiles(new Point(x, TILE.y - 1));
-        }
-
-        Map<Point, List<Spatial>> models = models();
-        List<String> pieces = new ArrayList<>();
-        for (int x = TILE.x + 1; x < TILE.x + 6; x++) {
-            for (Spatial model : models.get(new Point(x, TILE.y - 1))) {
-                model.depthFirstTraversal(spatial -> {
-                    if (String.valueOf(spatial.getName()).contains("Room")) {
-                        pieces.add(spatial.getName().replaceAll(".*Room(\\d).*", "$1"));
-                    }
-                });
-            }
-        }
-        assertEquals(List.of("8", "7", "8", "7", "8"), pieces);
     }
 
     @Test
@@ -358,6 +342,103 @@ class MapTileUpdateTest {
         view.updateQueuedTiles(Vector3f.ZERO);
 
         assertNotNull(map.getChild("Lava"));
+    }
+
+    @Test
+    void aClaimedTileLeavesTheRoomNextToItAlone() {
+        List<Spatial> rooms = buildRoom();
+
+        terrainIds[TILE.x][TILE.y] = CLAIMED_PATH_ID;
+        assertTrue(rebuilt(() -> view.updateTiles(TILE)).contains(TILE));
+
+        assertEquals(rooms, rooms());
+    }
+
+    @Test
+    void aReinforcedWallGetsTheWallsOfTheRoomNextToIt() {
+        List<Spatial> rooms = buildRoom();
+        Point wall = new Point(TILE.x + 2, TILE.y - 1);
+
+        terrainIds[wall.x][wall.y] = WALL_ID;
+        view.updateTiles(wall);
+
+        assertEquals(rooms, rooms());
+        assertEquals(List.of("Room4", "Room5"), wallPieces(wall));
+    }
+
+    @Test
+    void aGrowingWallGetsTheRightPiecesAllAlong() {
+        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 6, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        view.updateTiles(tiles.toArray(Point[]::new));
+
+        // Reinforced tile by tile from the right, the pieces are counted from the left
+        for (int x = TILE.x + 6; x >= TILE.x; x--) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
+            view.updateTiles(new Point(x, TILE.y - 1));
+        }
+
+        List<String> pieces = new ArrayList<>();
+        for (int x = TILE.x + 1; x < TILE.x + 6; x++) {
+            pieces.addAll(wallPieces(new Point(x, TILE.y - 1)));
+        }
+        assertEquals(List.of("Room8", "Room7", "Room8", "Room7", "Room8"), pieces);
+    }
+
+    @Test
+    void aRoomIsBuiltAgainWhenATileJoinsIt() {
+        List<Spatial> rooms = buildRoom();
+
+        terrainIds[TILE.x][TILE.y] = ROOM_ID;
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
+    void aRoomIsBuiltAgainWhenItsEdgeBendsDifferently() {
+        roomTerrain.setWibbleH((short) 200);
+        List<Spatial> rooms = buildRoom();
+
+        terrainIds[TILE.x][TILE.y] = CLAIMED_PATH_ID; // Wibbles less than the room
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    /**
+     * A 3x3 room to the right of the tile, which becomes Dirt Path
+     */
+    private List<Spatial> buildRoom() {
+        terrainIds[TILE.x][TILE.y] = PATH_ID;
+        Set<Point> tiles = square(TILE.x + 1, TILE.y, TILE.x + 3, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        tiles.add(TILE);
+        view.updateTiles(tiles.toArray(Point[]::new));
+        assertEquals(1, rooms().size());
+        return rooms();
+    }
+
+    /**
+     * The models of the room in the wall on the tile
+     */
+    private List<String> wallPieces(Point tile) {
+        List<String> pieces = new ArrayList<>();
+        for (Spatial model : models().get(tile)) {
+            model.depthFirstTraversal(spatial -> {
+                if (String.valueOf(spatial.getName()).contains("Room")) {
+                    pieces.add(spatial.getName().replaceAll(".*(Room\\d).*", "$1"));
+                }
+            });
+        }
+        Collections.sort(pieces);
+        return pieces;
+    }
+
+    private List<Spatial> rooms() {
+        return List.copyOf(((Node) map.getChild("Rooms")).getChildren());
     }
 
     private Spatial ceiling() {
