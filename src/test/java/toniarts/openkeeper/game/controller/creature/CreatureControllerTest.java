@@ -1605,6 +1605,7 @@ class CreatureControllerTest {
             ICreaturesController[] creaturesController = new ICreaturesController[1];
             creaturesController[0] = proxy(ICreaturesController.class, (method, args) -> switch (method) {
                 case "isValidEntity" -> data.getComponent((EntityId) args[0], Position.class) != null;
+                case "creatureMoodWorsened" -> null;
                 case "createController" -> proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
                     case "getEntityId" -> args[0];
                     case "isWorker" -> false;
