@@ -28,6 +28,7 @@ import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
 import com.jme3.math.Vector2f;
+import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
@@ -61,7 +62,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     private InputManager inputManager;
 
     private EntityId target;
-    private Spatial cameraTransitionTarget;
+    /**
+     * Carries the camera in and out of the creature. Not the creature's model,
+     * that one goes at once if the creature dies without leaving a body
+     */
+    private final Node cameraTransitionNode = new Node("Possession camera transition");
     private RawInputListener inputListener;
     public Vector2f mousePosition = Vector2f.ZERO;
     private Action action;
@@ -109,11 +114,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 stateManager.getState(PossessionCameraState.class).setEnabled(true);
                 onEnter();
             } else {
-                cameraTransitionTarget = spatial;
-                spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
+                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
                     @Override
                     public void onExit() {
-                        cameraTransitionTarget = null;
+                        cancelCameraTransition();
                         if (PossessionInteractionState.this.isEnabled()) {
                             stateManager.getState(PossessionCameraState.class).setEnabled(true);
                             PossessionInteractionState.this.onEnter();
@@ -137,11 +141,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 onExit();
             } else {
                 pc.setLookAt(spatial.getWorldTranslation());
-                cameraTransitionTarget = spatial;
-                spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
+                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
                     @Override
                     public void onExit() {
-                        cameraTransitionTarget = null;
+                        cancelCameraTransition();
                         PossessionInteractionState.this.onExit();
                     }
                 });
@@ -150,11 +153,15 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
+    private void startCameraTransition(Spatial creature, PossessionCameraControl control) {
+        cameraTransitionNode.setLocalTransform(creature.getWorldTransform());
+        app.getRootNode().attachChild(cameraTransitionNode);
+        cameraTransitionNode.addControl(control);
+    }
+
     private void cancelCameraTransition() {
-        if (cameraTransitionTarget != null) {
-            cameraTransitionTarget.removeControl(PossessionCameraControl.class);
-            cameraTransitionTarget = null;
-        }
+        cameraTransitionNode.removeControl(PossessionCameraControl.class);
+        cameraTransitionNode.removeFromParent();
     }
 
     /**
