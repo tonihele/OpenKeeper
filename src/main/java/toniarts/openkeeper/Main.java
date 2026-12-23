@@ -478,7 +478,7 @@ public final class Main extends SimpleApplication {
                     guiXmls.add(Map.entry("Interface/MainMenu.xml", mainMenuUiXml));
                     guiXmls.add(Map.entry("Interface/GameHUD.xml", gameUiXml));
 
-                    // Validate the XML, great for debuging purposes
+                    // Validate the XML, great for debugging purposes
                     for (Map.Entry<String, byte[]> xml : guiXmls) {
                         try {
                             nifty.validateXml(new ByteArrayInputStream(xml.getValue()));
@@ -493,11 +493,8 @@ public final class Main extends SimpleApplication {
                     detailedProfilerState.setEnabled(false); // F6
                     getStateManager().getState(StatsAppState.class).toggleStats(); // F5
 
-                    getStateManager().attach(new SoundState(false));
+                    getStateManager().attachAll(new SoundState(false), mainMenuState, detailedProfilerState);
                     loadSounds();
-
-                    getStateManager().attach(mainMenuState);
-                    getStateManager().attach(detailedProfilerState);
 
                     // Eventually we are going to use Nifty, the XML files take some time to parse
                     nifty.addXml(new ByteArrayInputStream(mainMenuUiXml));

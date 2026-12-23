@@ -813,7 +813,7 @@ public final class CreaturesController implements ICreaturesController {
         }
         for (Thing.GoodCreature creature : partyController.getMembers()) {
             EntityId entityId = spawnCreature(creature, position);
-            entityData.setComponent(entityId, new Party(partyController.getId()));
+            entityData.setComponent(entityId, new Party(partyController.getId(), true));
             Mobile mobile = entityData.getComponent(entityId, Mobile.class);
             entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, partySpeed));
 
