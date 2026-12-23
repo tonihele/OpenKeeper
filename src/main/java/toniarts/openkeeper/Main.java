@@ -20,6 +20,7 @@ import com.jme3.app.DebugKeysAppState;
 import com.jme3.app.DetailedProfilerState;
 import com.jme3.app.SimpleApplication;
 import com.jme3.app.StatsAppState;
+import com.jme3.app.state.AppState;
 import com.jme3.app.state.ScreenshotAppState;
 import com.jme3.app.state.VideoRecorderAppState;
 import com.jme3.asset.AssetEventListener;
@@ -493,11 +494,22 @@ public final class Main extends SimpleApplication {
                     detailedProfilerState.setEnabled(false); // F6
                     getStateManager().getState(StatsAppState.class).toggleStats(); // F5
 
-                    getStateManager().attachAll(new SoundState(false), mainMenuState, detailedProfilerState);
+                    List<AppState> states = List.of(new SoundState(false), mainMenuState, detailedProfilerState);
+                    getStateManager().attachAll(states);
                     loadSounds();
 
                     // Eventually we are going to use Nifty, the XML files take some time to parse
                     nifty.addXml(new ByteArrayInputStream(mainMenuUiXml));
+
+                    // The start of the game needs the states, the render thread initializes them on its next update
+                    while (!states.stream().allMatch(AppState::isInitialized)) {
+                        try {
+                            Thread.sleep(100);
+                        } catch (InterruptedException e) {
+                            logger.log(Level.WARNING, "Interrupted while waiting for the states!", e);
+                            break;
+                        }
+                    }
                 } catch (Exception e) {
                     logger.log(Level.ERROR, "Failed to load the game!", e);
                     app.stop();

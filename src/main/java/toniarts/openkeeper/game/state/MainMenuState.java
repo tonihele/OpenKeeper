@@ -153,9 +153,7 @@ public final class MainMenuState extends AbstractAppState {
             throws IOException {
 
         listener = new MainMenuInteraction(this);
-
-        // Not shown before setEnabled(true), the intro comes first
-        super.setEnabled(false);
+        super.setEnabled(enabled);
 
         if (enabled) {
             loadMenuScene(null, assetManager, app);
@@ -270,11 +268,6 @@ public final class MainMenuState extends AbstractAppState {
         assetManager = this.app.getAssetManager();
         this.stateManager = this.app.getStateManager();
         inputManager = this.app.getInputManager();
-
-        // The start of the game can come before the first update after we were attached
-        if (isEnabled()) {
-            setEnabled(true);
-        }
     }
 
     /**
