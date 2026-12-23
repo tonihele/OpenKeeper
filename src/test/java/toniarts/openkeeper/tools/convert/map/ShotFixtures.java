@@ -258,6 +258,33 @@ public final class ShotFixtures {
         return creatureSpell;
     }
 
+    /**
+     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
+     * the original data
+     *
+     * @return the shot
+     */
+    public static Shot guidedBolt() {
+        Shot shot = fireball();
+        shot.setShotId(GUIDED_BOLT_ID);
+        shot.setProcessType(Shot.ProcessType.GUIDED);
+        shot.setSpeed(0.7f);
+
+        return shot;
+    }
+
+    public static Shot briefFlyingShot(short shotId, int effectId) {
+        Shot shot = shot(shotId, Shot.ProcessType.NONE, 1, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+        shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME, Shot.ShotFlag.MOVE_TOWARDS_TARGET));
+        shot.setSpeed(0.5f);
+        shot.setGeneralEffectId(effectId);
+        return shot;
+    }
+
+    public static void setGeneralEffect(Shot shot, int effectId) {
+        shot.setGeneralEffectId(effectId);
+    }
+
     public static CreatureSpell withSoundEvent(CreatureSpell spell, int event) {
         spell.setSoundEvent(event);
         return spell;
@@ -282,21 +309,6 @@ public final class ShotFixtures {
         shot.setCollideType(Shot.CollideType.NONE);
         shot.setDamageType(Shot.DamageType.NONE);
         shot.setFlags(EnumSet.of(Shot.ShotFlag.DIE_OVER_TIME));
-        return shot;
-    }
-
-    /**
-     * The Guided Bolt of the Dark Elf and the Elven Archer, with the values of
-     * the original data
-     *
-     * @return the shot
-     */
-    public static Shot guidedBolt() {
-        Shot shot = fireball();
-        shot.setShotId(GUIDED_BOLT_ID);
-        shot.setProcessType(Shot.ProcessType.GUIDED);
-        shot.setSpeed(0.7f);
-
         return shot;
     }
 

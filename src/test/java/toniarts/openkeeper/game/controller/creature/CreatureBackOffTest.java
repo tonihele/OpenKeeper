@@ -518,6 +518,7 @@ class CreatureBackOffTest {
             case "releaseCastShot" -> null;
             case "castSupportSpell", "hasPendingMeleeHit" -> false;
             case "releaseMeleeHit", "cancelMeleeHit" -> null;
+            case "hasWonCombatPitFight" -> false;
             default -> throw new UnsupportedOperationException(method);
         }));
         return self.get();
