@@ -20,6 +20,7 @@ import com.jme3.anim.AnimClip;
 import com.jme3.anim.AnimComposer;
 import com.jme3.anim.TransformTrack;
 import com.jme3.asset.AssetManager;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.simsilica.es.base.DefaultEntityData;
@@ -108,6 +109,21 @@ class TrapViewControlTest {
         control.setTargetState(new TrapViewState(TRAP_ID, false, true));
         assertSame(idle, root.getChild(IDLE));
         assertEquals(phase, composer(IDLE).getTime(), 0.001);
+    }
+
+    @Test
+    void aTurningTrapKeepsItsModelAndAnimation() {
+        start(false);
+        var idle = root.getChild(IDLE);
+        advance(0.4f);
+        double time = composer(IDLE).getTime();
+
+        // A turning trap sends its unchanged view state with every new position
+        root.setLocalRotation(new Quaternion().fromAngles(0, 1, 0));
+        control.setTargetState(new TrapViewState(TRAP_ID, false));
+        assertSame(idle, root.getChild(IDLE));
+        assertEquals(time, composer(IDLE).getTime(), 0.001);
+        assertEquals(new Quaternion().fromAngles(0, 1, 0), root.getLocalRotation());
     }
 
     @Test

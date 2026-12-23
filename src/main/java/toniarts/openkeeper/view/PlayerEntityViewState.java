@@ -57,6 +57,7 @@ import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -90,6 +91,7 @@ import toniarts.openkeeper.view.control.SpecialObjectViewControl;
 import toniarts.openkeeper.view.control.ShotFlightControl;
 import toniarts.openkeeper.view.control.TortureWheelSpinControl;
 import toniarts.openkeeper.view.control.TrapFlowerControl;
+import toniarts.openkeeper.view.control.TrapTurnControl;
 import toniarts.openkeeper.view.control.TrapViewControl;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
@@ -733,6 +735,9 @@ public class PlayerEntityViewState extends AbstractAppState {
             result = trapLoader.load(assetManager, trapViewState);
             EntityViewControl control = new TrapViewControl(e.getId(), entityData, trap, trapViewState, assetManager, textParser != null ? textParser.getTrapTextParser() : null);
             result.addControl(control);
+            if (trap.getFlags().contains(Trap.TrapFlag.TRACK_NEAREST_TARGET)) {
+                result.addControl(new TrapTurnControl(1f / kwdFile.getGameLevel().getTicksPerSec(), this::getTurnSpeed));
+            }
 
             TrapFlowerControl flowerControl = new TrapFlowerControl(e.getId(), entityData, trap, assetManager);
             result.addControl(flowerControl);
@@ -745,6 +750,14 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
         nodeTraps.attachChild(result);
         return result;
+    }
+
+    /**
+     * The speed the game runs at, zero while it is paused
+     */
+    private double getTurnSpeed() {
+        PlayerState playerState = stateManager.getState(PlayerState.class);
+        return playerState != null && playerState.isPaused() ? 0 : 1;
     }
 
     private Spatial createShotModel(Entity e) {
