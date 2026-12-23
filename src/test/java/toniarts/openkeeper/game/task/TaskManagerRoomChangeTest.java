@@ -171,6 +171,16 @@ class TaskManagerRoomChangeTest {
     }
 
     @Test
+    void creaturesInTheHandAreNotSentBackToChoose() {
+        entityData.removeComponent(walking, Position.class);
+
+        playerActions.onBuild(Player.KEEPER1_ID, List.of(new Point(1, 1)));
+        playerActions.onRoomSelectionComplete(Player.KEEPER1_ID, List.of(new Point(1, 1)));
+
+        assertEquals(List.of(), sentToIdle);
+    }
+
+    @Test
     void creaturesOnTheirWayToMakeTheirLairKeepGoing() {
         playerActions.onBuild(Player.KEEPER1_ID, List.of(new Point(1, 1)));
         playerActions.onRoomSelectionComplete(Player.KEEPER1_ID, List.of(new Point(1, 1)));
@@ -248,6 +258,7 @@ class TaskManagerRoomChangeTest {
     private EntityId createCreature(short ownerId, boolean atTarget, TaskType taskType, Point tile) {
         EntityId entityId = entityData.createEntity();
         entityData.setComponents(entityId, new Owner(ownerId, ownerId), new CreatureComponent(), new Health(100, 100),
+                new Position(0, new Vector3f(tile.x, 1, tile.y)),
                 new TaskComponent(entityId.getId(), null, new Point(5, 5), taskType, 0, false));
         atTaskTarget.put(entityId, atTarget);
         coordinates.put(entityId, tile);
@@ -269,7 +280,8 @@ class TaskManagerRoomChangeTest {
      */
     private EntityId createDeadIdleCreature(boolean worker, boolean standing) {
         EntityId entityId = entityData.createEntity();
-        entityData.setComponents(entityId, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new CreatureComponent());
+        entityData.setComponents(entityId, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new CreatureComponent(),
+                new Position(0, new Vector3f(1, 1, 1)));
         states.put(entityId, CreatureState.IDLE);
         workers.put(entityId, worker);
         stopped.put(entityId, standing);
