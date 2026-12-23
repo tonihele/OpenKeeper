@@ -144,6 +144,15 @@ class AudioDeviceLostTest {
         assertEquals(-1, music.getChannel());
     }
 
+    /**
+     * There is no OpenAL context here, like on a computer without a sound device
+     */
+    @Test
+    void gameWithoutAudioGoesOn() {
+        assertFalse(AudioOutput.apply(AudioOutputMode.HEADPHONES).applied());
+        assertFalse(AudioOutput.isDeviceReopened());
+    }
+
     private static SoundEvent event(int id, Set<SoundEventFlag> flags) {
         SoundArchive archive = new SoundArchive("Test", Set.of(), null, List.of("clip1.mp2"));
         SoundSample sample = new SoundSample(1, 100, 1000, 0, archive);

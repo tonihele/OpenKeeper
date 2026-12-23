@@ -62,10 +62,12 @@ public final class AudioOutput {
         try {
             long context = ALC10.alcGetCurrentContext();
             long device = context == 0 ? 0 : ALC10.alcGetContextsDevice(context);
-            // Marks this context, a new one starts with a factor of 1 again. Its address can be the same as the old
-            // one's. The sounds have no velocity, so the factor changes nothing else.
-            AL10.alDopplerFactor(0);
-            marked = true;
+            if (context != 0) {
+                // Marks this context, a new one starts with a factor of 1 again. Its address can be the same as the
+                // old one's. The sounds have no velocity, so the factor changes nothing else.
+                AL10.alDopplerFactor(0);
+                marked = true;
+            }
             status = apply(mode, new Device() {
                 public boolean supportsHrtf() {
                     return device != 0 && ALC10.alcIsExtensionPresent(device, "ALC_SOFT_HRTF");
