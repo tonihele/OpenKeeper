@@ -23,7 +23,9 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
@@ -33,6 +35,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -57,6 +60,7 @@ class CreatureDisturbedAtWorkTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Map<EntityId, StateMachine<ICreatureController, CreatureState>> stateMachines = new HashMap<>();
+    private final List<Integer> toldReasons = new ArrayList<>();
     private short roomId = LIBRARY;
     private double gameTime;
 
@@ -112,6 +116,7 @@ class CreatureDisturbedAtWorkTest {
         tick(system(), 1);
 
         assertEquals(70 / 4, entityData.getComponent(trainee, CreatureMood.class).noWork);
+        assertEquals(List.of(RoomAttackMessages.MOOD_REASON_NO_WORK), toldReasons);
     }
 
     @Test
@@ -214,6 +219,10 @@ class CreatureDisturbedAtWorkTest {
                 case "getStateMachine" -> stateMachines.computeIfAbsent((EntityId) args[0], id -> new DefaultStateMachine<>());
                 default -> throw new UnsupportedOperationException(creatureMethod.getName());
             });
+            case "creatureMoodWorsened" -> {
+                toldReasons.add((Integer) args[3]);
+                yield null;
+            }
             default -> throw new UnsupportedOperationException(method.getName());
         });
         return new CreatureDisturbanceSystem(entityData, kwdFile, mapController, creaturesController, () -> gameTime);

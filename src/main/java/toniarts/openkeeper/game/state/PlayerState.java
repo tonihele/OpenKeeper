@@ -801,10 +801,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     private void startPossession(EntityId target) {
 
-        // Disable states
+        // Disable states. The messages go on, DK II speaks them at once and holds them for after the possession (0x4C4600)
         for (AbstractAppState state : appStates) {
             if (state instanceof PossessionInteractionState
-                    || state instanceof PossessionCameraState) {
+                    || state instanceof PossessionCameraState
+                    || state instanceof SystemMessageState) {
                 continue;
             }
             state.setEnabled(false);
