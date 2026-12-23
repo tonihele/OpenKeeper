@@ -64,7 +64,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
             // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
             float floorHeight = creatureFall.fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
             Position position = entityData.getComponent(entity.getId(), Position.class);
-            if (position == null || position.position.y <= floorHeight || creatureFall.velocity != null) {
+            if (position == null || position.position.y <= floorHeight || creatureFall.thrown) {
 
                 // Down already, waiting for the game logic to land it, or thrown, the game logic flies it
                 continue;

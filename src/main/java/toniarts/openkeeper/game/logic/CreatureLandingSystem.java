@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -54,6 +55,13 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
      * The level's gravity constant is in 1/256 tiles per turn per turn
      */
     private static final float GRAVITY_CONSTANT_SCALE = 1 / 256f;
+
+    /**
+     * A thrown creature flies a turn in steps of at most this length, as long
+     * as there are no more than the most steps (0x4B2030)
+     */
+    private static final float MAX_FLIGHT_STEP = WorldUtils.TILE_WIDTH / 4;
+    private static final int MAX_FLIGHT_STEPS = 16;
 
     private final EntityData entityData;
     private final IMapInformation<?> mapInformation;
@@ -98,7 +106,7 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             if (position == null) {
                 continue;
             }
-            if (creatureFall.velocity != null && position.position.y > floorHeight) {
+            if (creatureFall.thrown && position.position.y > floorHeight) {
                 position = fly(entity.getId(), position, creatureFall);
             }
             if (position.position.y > floorHeight) {
@@ -110,7 +118,7 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             if (creatureFall.damage > 0) {
                 EntityController.setDamage(entityData, entity.getId(), creatureFall.damage);
             }
-            if (creatureFall.velocity != null) {
+            if (creatureFall.thrown) {
                 gameEventService.emitEffect(FOOT_DUST_EFFECT_ID, position.position, 0);
             }
 
@@ -126,16 +134,24 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
             // Preserve any requested AI target through landing and get-up.
             // The state, depending on the landing
             CreatureComponent creatureComponent = entity.get(CreatureComponent.class);
-            boolean stunned = fallType == CreatureFall.FallType.DROPPED && creatureComponent.stunDuration > 0f;
+            CreatureState state = fallType == CreatureFall.FallType.DROPPED && creatureComponent.stunDuration > 0f
+                    ? CreatureState.FALLEN : CreatureState.IDLE;
+            if (entityData.getComponent(entity.getId(), Unconscious.class) != null) {
+
+                // Knocked out while a possessed creature carried it, it doesn't get up
+                state = CreatureState.UNCONSCIOUS;
+            }
             CreatureAi ai = entityData.getComponent(entity.getId(), CreatureAi.class);
-            entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), stunned ? CreatureState.FALLEN : CreatureState.IDLE, creatureComponent.creatureId,
+            entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), state, creatureComponent.creatureId,
                     ai == null ? null : ai.getTargetState()));
         }
     }
 
     /**
      * Moves a thrown creature for a turn, the gravity pulls it down and a wall
-     * in the way turns it back with half its speed (0x4B2030)
+     * in the way turns it back with half its speed. It moves in steps of up to
+     * a quarter of a tile, 16 at most, so it doesn't pass through a wall
+     * (0x4B2030)
      *
      * @return where it is now
      */
@@ -143,15 +159,24 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
         Vector3f newPosition = position.position.clone();
         Vector3f velocity = creatureFall.velocity.clone();
         velocity.y -= gravity;
-        if (isSolid(newPosition.x + velocity.x, newPosition.z)) {
-            velocity.x = -velocity.x / 2;
-        } else {
-            newPosition.x += velocity.x;
-        }
-        if (isSolid(newPosition.x, newPosition.z + velocity.z)) {
-            velocity.z = -velocity.z / 2;
-        } else {
-            newPosition.z += velocity.z;
+        int stepsLeft = Math.min((int) (velocity.length() / MAX_FLIGHT_STEP) + 1, MAX_FLIGHT_STEPS);
+        for (int step = 1; step <= stepsLeft; step++) {
+            float x = newPosition.x + velocity.x / stepsLeft;
+            float z = newPosition.z + velocity.z / stepsLeft;
+            if (!isSolid(x, z)) {
+                newPosition.x = x;
+                newPosition.z = z;
+                continue;
+            }
+            if (isSolid(newPosition.x, z)) {
+                velocity.z = -velocity.z / 2;
+            } else {
+                velocity.x = -velocity.x / 2;
+            }
+
+            // The rest of the turn it goes the new way
+            stepsLeft -= step;
+            step = 0;
         }
         newPosition.y = Math.max(newPosition.y + velocity.y, WorldUtils.FLOOR_HEIGHT);
 

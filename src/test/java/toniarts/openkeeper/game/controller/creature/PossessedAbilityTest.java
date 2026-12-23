@@ -38,7 +38,9 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Disguised;
@@ -63,6 +65,7 @@ import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.HaulingSystem;
@@ -269,7 +272,7 @@ class PossessedAbilityTest {
         assertEquals(Creature.AnimationType.IN_HAND, entityData.getComponent(worker, CreatureViewState.class).state);
 
         // It is held half a tile in front, at the eye height of the Bile Demon, on the game logic tick (0x4831D0)
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
         haulingSystem.processTick(0.25f);
         assertEquals(new Vector3f(10, 0.37f, 2.5f), entityData.getComponent(worker, Position.class).position);
     }
@@ -281,7 +284,7 @@ class PossessedAbilityTest {
         PossessionFixtures.setEyeHeight(creature, 0.37f);
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.6f));
         CreatureController controller = createController();
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
         controller.usePossessedAbility(1);
         haulingSystem.processTick(0.25f);
 
@@ -299,18 +302,34 @@ class PossessedAbilityTest {
     }
 
     @Test
+    void workerIsLetGoShortOfAWallWeStandAt() {
+        PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.PICK_UP_WORKERS, Creature.SpecialAbility.NONE);
+        entityData.setComponent(us, new Position(0, new Vector3f(10, 0, 2.3f)));
+        EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.4f));
+        solidTiles.add(new Point(10, 3));
+        CreatureController controller = createController();
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
+        controller.usePossessedAbility(1);
+        haulingSystem.processTick(0.25f);
+
+        controller.usePossessedAbility(1);
+        haulingSystem.processTick(0.25f);
+
+        assertEquals(new Point(10, 2), WorldUtils.vectorToPoint(entityData.getComponent(worker, Position.class).position));
+        assertNotNull(entityData.getComponent(worker, CreatureFall.class));
+    }
+
+    @Test
     void carriedWorkerFallsWhenThePossessionEnds() {
         PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.PICK_UP_WORKERS, Creature.SpecialAbility.NONE);
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.6f));
         CreatureController controller = createController();
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
         controller.usePossessedAbility(1);
         haulingSystem.processTick(0.25f);
 
-        // It falls on the game logic tick, once its carrier is no longer possessed (0x4831D0)
+        // It falls at once: a carrier that died frozen is gone by the next game logic tick
         controller.setPossession(false);
-        assertNull(entityData.getComponent(worker, CreatureFall.class));
-        haulingSystem.processTick(0.25f);
 
         assertNull(entityData.getComponent(us, PossessedAbility.class));
         assertEquals(2.5f, entityData.getComponent(worker, Position.class).position.z);
@@ -335,10 +354,51 @@ class PossessedAbilityTest {
         assertEquals(HERO, entityData.getComponent(knight, Hypnotised.class).ownerId);
         assertEquals(KEEPER, entityData.getComponent(knight, Owner.class).ownerId);
 
-        // The creature's own tick starts the following, not this call from the render thread
+        // The creature's own tick starts the following
         assertEquals(us, entityData.getComponent(knight, FollowTarget.class).entityId);
         assertNull(states.get(knight));
         assertEquals(1, entityData.getEntities(Hypnotised.class).size());
+    }
+
+    @Test
+    void creaturesHeldCaptiveAreNotHypnotised() {
+        EntityId imprisoned = createCreature(HERO, (short) 13, new Vector3f(10, 0, 3));
+        entityData.setComponent(imprisoned, new CreatureImprisoned(0, 0));
+        EntityId tortured = createCreature(HERO, (short) 13, new Vector3f(10, 0, 3.5f));
+        entityData.setComponent(tortured, new CreatureTortured(0, 0, 0));
+        EntityId knight = createCreature(HERO, (short) 13, new Vector3f(10, 0, 4));
+
+        createController().usePossessedAbility(2);
+
+        assertEquals(Set.of(knight), entityData.findEntities(null, Hypnotised.class));
+        assertEquals(HERO, entityData.getComponent(imprisoned, Owner.class).ownerId);
+        assertEquals(HERO, entityData.getComponent(tortured, Owner.class).ownerId);
+    }
+
+    @Test
+    void hypnotisedCreatureIsInTheListOfTheKeeperItIsWith() {
+        EntityId knight = createCreature(HERO, (short) 13, new Vector3f(10, 0, 4));
+        Creature knightType = creatures.get((short) 13);
+        entityData.getComponent(us, CreatureComponent.class).creatureId = creature.getCreatureId();
+        PlayerCreatureControl ours = new PlayerCreatureControl(new Keeper(false, KEEPER), null, List.of(creature, knightType));
+        PlayerCreatureControl theirs = new PlayerCreatureControl(new Keeper(false, HERO), null, List.of(creature, knightType));
+        ours.start(entityData);
+        theirs.start(entityData);
+        try {
+            CreatureController controller = createController();
+            controller.usePossessedAbility(2);
+
+            assertEquals(Set.of(knight), ours.getAllCreatures().get(knightType));
+            assertEquals(Set.of(), theirs.getAllCreatures().get(knightType));
+
+            controller.usePossessedAbility(2);
+
+            assertEquals(Set.of(), ours.getAllCreatures().get(knightType));
+            assertEquals(Set.of(knight), theirs.getAllCreatures().get(knightType));
+        } finally {
+            ours.stop();
+            theirs.stop();
+        }
     }
 
     @Test
