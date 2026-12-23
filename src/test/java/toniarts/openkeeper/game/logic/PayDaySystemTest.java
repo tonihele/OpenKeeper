@@ -288,12 +288,27 @@ class PayDaySystemTest {
     @Test
     void prisonersAreNotPaid() {
         EntityId goblin = addCreature(KEEPER, GOBLIN, WAGE, false);
-        entityData.setComponent(goblin, new CreatureImprisoned(0, 0));
+        entityData.setComponents(goblin, new Owner(KEEPER, Player.GOOD_PLAYER_ID), new CreatureImprisoned(0, 0));
 
         tick(0);
         tick(FIRST_PAY_DAY);
 
         assertNull(entityData.getComponent(goblin, CreaturePay.class));
+    }
+
+    /**
+     * Only a room of somebody else keeps a creature from its pay (DKII.EXE
+     * 0x491A70)
+     */
+    @Test
+    void theKeepersOwnPrisonersArePaid() {
+        EntityId goblin = addCreature(KEEPER, GOBLIN, WAGE, false);
+        entityData.setComponent(goblin, new CreatureImprisoned(0, 0));
+
+        tick(0);
+        tick(FIRST_PAY_DAY);
+
+        assertEquals(WAGE, owed(goblin));
     }
 
     @Test
@@ -349,7 +364,7 @@ class PayDaySystemTest {
         payDaySystem.start();
         addCreature(KEEPER, GOBLIN, WAGE, false);
         EntityId prisoner = addCreature(KEEPER, GOBLIN, 300, false);
-        entityData.setComponent(prisoner, new CreatureImprisoned());
+        entityData.setComponents(prisoner, new Owner(KEEPER, Player.GOOD_PLAYER_ID), new CreatureImprisoned());
         addCreature(Player.GOOD_PLAYER_ID, GOBLIN, 200, false);
 
         tick(0);

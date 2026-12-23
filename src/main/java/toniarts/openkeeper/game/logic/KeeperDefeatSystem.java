@@ -264,7 +264,8 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     /**
      * Like in DK II (0x4DAA10), on every turn the creatures of a defeated
      * keeper are dealt with. The workers die, so that nobody claims his land
-     * back: each is dealt damage equal to its health. The others are sent out
+     * back: each is dealt damage equal to its health. His own creatures in his
+     * own Prison die the same way. The others are sent out
      * of the dungeon through the nearest portal, whatever they were doing. One
      * already on its way, held in a Prison or in a keeper's hand, or not in
      * control of itself is left alone. One that finds no portal to get to wanders about and tries again
@@ -277,10 +278,12 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     private void sendCreaturesAway(EntitySet creatures) {
         ICreaturesController creaturesController = gameController.getGameWorldController().getCreaturesController();
         for (EntityId entity : creatures.getEntityIds()) {
-            if (entityData.getComponent(entity, CreatureImprisoned.class) != null) {
+            boolean imprisoned = entityData.getComponent(entity, CreatureImprisoned.class) != null;
+            Owner owner = entityData.getComponent(entity, Owner.class);
+            if (imprisoned && owner.controlId != owner.ownerId) {
                 continue;
             }
-            if (entityData.getComponent(entity, CreatureComponent.class).worker) {
+            if (imprisoned || entityData.getComponent(entity, CreatureComponent.class).worker) {
                 Health health = entityData.getComponent(entity, Health.class);
                 if (health != null && health.health > 0) {
                     EntityController.setDamage(entityData, entity, health.health);
