@@ -925,6 +925,15 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             destroyRoomTile(point, destroyedInstances, updatableTiles, destroyedTilesByOwner);
         }
 
+        // Like in a sale, the beds on the other tiles stay (DKII.EXE 0x4C5DB0 does both)
+        List<EntityId> detachedLairs = new ArrayList<>();
+        for (EntityId instance : destroyedInstances) {
+            IRoomController roomController = mapController.getRoomController(instance);
+            if (roomController != null) {
+                detachedLairs.addAll(detachLairs(roomController));
+            }
+        }
+
         if (destroyedTilesByOwner.isEmpty()) {
             return;
         }
@@ -934,6 +943,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         mapController.updateRooms(updatableTiles.toArray(Point[]::new));
 
         restoreGoldCapacity(roomCoordinates);
+        reattachLairs(detachedLairs);
         notifyDestroyedTiles(destroyedTilesByOwner);
     }
 
