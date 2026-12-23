@@ -67,6 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -245,7 +246,12 @@ class HeroLairTest {
         assertEquals(368, data.getComponent(hero, Health.class).health);
         assertEquals(234, data.getComponent(keeperCreature, Health.class).health);
         assertEquals(100, data.getComponent(heroElsewhere, Health.class).health);
-        assertEquals(1000, data.getComponent(healthyHero, Health.class).health);
+        Health fullHealth = data.getComponent(healthyHero, Health.class);
+        assertEquals(1000, fullHealth.health);
+
+        // At full health there is nothing to write, the component goes to the clients
+        healthSystem.processTick(0.25f);
+        assertSame(fullHealth, data.getComponent(healthyHero, Health.class));
     }
 
     @Test

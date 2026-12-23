@@ -523,7 +523,7 @@ public final class HealthSystem extends GameTimeCounter {
 
         // The terrain under a creature hurts or heals it every turn. The Horned Reaper can't be hurt (DK II 0x4B2CE0)
         int terrainDamage = getTerrainDamage(entityId);
-        if (terrainDamage < 0 || (terrainDamage > 0 && !isHorny(entityId))) {
+        if ((terrainDamage < 0 && health.health != health.maxHealth) || (terrainDamage > 0 && !isHorny(entityId))) {
             delta -= terrainDamage;
         }
 
