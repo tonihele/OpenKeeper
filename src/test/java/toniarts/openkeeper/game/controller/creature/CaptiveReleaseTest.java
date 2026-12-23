@@ -28,6 +28,7 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Fearless;
@@ -47,6 +48,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTortureeControl;
+import toniarts.openkeeper.game.logic.CreatureTorturingSystem;
 import toniarts.openkeeper.game.logic.FreezeSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
@@ -54,6 +56,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -122,6 +125,34 @@ class CaptiveReleaseTest {
         freezeAndThaw(controller);
 
         assertEquals(0, torturees.getCurrentCapacity());
+    }
+
+    @Test
+    void frozenTortureVictimStaysFrozenUntilItThaws() {
+        torture();
+        entityData.setComponent(captive, new CreatureComponent());
+        ICreatureController controller = createController(CreatureState.TORTURED);
+        ICreaturesController creaturesController = proxy(ICreaturesController.class,
+                (method, args) -> method.equals("createController") ? controller : null);
+        RoomInstance roomInstance = new RoomInstance(RoomFixtures.room((short) 12, List.of()));
+        IRoomController chamber = proxy(IRoomController.class, (method, args) -> switch (method) {
+            case "hasObjectControl" -> args[0] == ObjectType.TORTUREE;
+            case "getObjectControl" -> torturees;
+            case "getRoomInstance" -> roomInstance;
+            default -> null;
+        });
+        CreatureTorturingSystem torturingSystem = new CreatureTorturingSystem(entityData, creaturesController,
+                proxy(IMapController.class, (method, args) -> method.equals("getRoomControllerByCoordinates") ? chamber : null), null,
+                Map.of(MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED,
+                        CreatureSleepFixtures.variable(MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED, 0)), 4);
+        torturingSystem.processTick(0.25f);
+
+        entityData.setComponent(captive, new Frozen(gameTime, FREEZE_TIME));
+        new FreezeSystem(entityData, creaturesController, () -> gameTime);
+        torturingSystem.processTick(0.25f);
+
+        assertEquals(CreatureState.STUNNED, controller.getStateMachine().getCurrentState());
+        assertOutOfTheRoom();
     }
 
     @Test

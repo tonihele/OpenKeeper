@@ -3298,6 +3298,12 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.removeComponent(entityId, PrisonEscape.class);
         entityData.removeComponent(entityId, FoodHunt.class);
         entityData.removeComponent(entityId, CreatureTortured.class);
+
+        // Written here and not at the end of the tick. The Torture Chamber lets a victim that is still in the tortured
+        // state without a device go idle, and a frozen one would be up before it thaws
+        CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
+        entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), stateMachine.getCurrentState(), creature.getId(),
+                creatureAi != null ? creatureAi.getTargetState() : null));
     }
 
     @Override
