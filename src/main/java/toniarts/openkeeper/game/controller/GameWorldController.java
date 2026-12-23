@@ -114,6 +114,7 @@ import java.util.Collection;
 import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -710,7 +711,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (!adjacentInstances.isEmpty()) {
             // Add the mergeable rooms to updatable tiles as well
             EntityId firstInstance = null;
-            List<EntityId> prisoners = new ArrayList<>();
+            Map<EntityId, Point> prisoners = new LinkedHashMap<>();
             for (EntityId instance : adjacentInstances) {
                 // Merge to the first found room instance
                 if (firstInstance == null) {
@@ -729,7 +730,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 // Remove the merged room
                 if (!firstInstance.equals(instance)) {
                     transferLairs(mapController.getRoomController(instance), mapController.getRoomController(firstInstance));
-                    prisoners.addAll(detachPrisoners(mapController.getRoomController(instance), List.of()));
+                    transferVictimsAndFighters(mapController.getRoomController(instance), mapController.getRoomController(firstInstance));
+                    prisoners.putAll(detachPrisoners(mapController.getRoomController(instance), List.of()));
                     removeRoomInstance(instance);
                     mapController.removeRoomInstances(instance);
                 }
@@ -773,7 +775,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        List<EntityId> prisoners = new ArrayList<>();
+        Map<EntityId, Point> prisoners = new LinkedHashMap<>();
         List<EntityId> detachedLairs = removeSoldRoomInstances(sale, prisoners);
         mapController.updateRooms(sale.updatableTiles.toArray(Point[]::new));
         reattachLairs(detachedLairs);
@@ -857,7 +859,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         sale.updatableTiles.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(mapController.getMapData(), p, true)));
     }
 
-    private List<EntityId> removeSoldRoomInstances(Sale sale, List<EntityId> prisoners) {
+    private List<EntityId> removeSoldRoomInstances(Sale sale, Map<EntityId, Point> prisoners) {
         List<EntityId> detachedLairs = new ArrayList<>();
         for (EntityId roomInstance : sale.soldInstances) {
             IRoomController roomController = mapController.getRoomController(roomInstance);
@@ -866,7 +868,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
             sale.roomCoordinates.addAll(roomController.getRoomInstance().getCoordinates());
             detachedLairs.addAll(detachLairs(roomController));
-            prisoners.addAll(detachPrisoners(roomController, sale.soldTiles));
+            prisoners.putAll(detachPrisoners(roomController, sale.soldTiles));
             removeRoomInstance(roomInstance);
         }
         mapController.removeRoomInstances(sale.soldInstances.toArray(EntityId[]::new));
@@ -956,7 +958,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
 
-        List<EntityId> prisoners = new ArrayList<>();
+        Map<EntityId, Point> prisoners = new LinkedHashMap<>();
         List<Point> roomCoordinates = removeDestroyedRoomInstances(destroyedInstances, updatableTiles, points, prisoners);
         mapController.removeRoomInstances(destroyedInstances.toArray(EntityId[]::new));
         mapController.updateRooms(updatableTiles.toArray(Point[]::new));
@@ -1008,7 +1010,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     private List<Point> removeDestroyedRoomInstances(Set<EntityId> destroyedInstances,
-            Set<Point> updatableTiles, Collection<Point> destroyedTiles, List<EntityId> prisoners) {
+            Set<Point> updatableTiles, Collection<Point> destroyedTiles, Map<EntityId, Point> prisoners) {
         List<Point> roomCoordinates = new ArrayList<>();
         for (EntityId roomInstance : destroyedInstances) {
             IRoomController roomController = mapController.getRoomController(roomInstance);
@@ -1019,7 +1021,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 updatableTiles.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(mapController.getMapData(), point, true)));
             }
             roomCoordinates.addAll(roomController.getRoomInstance().getCoordinates());
-            prisoners.addAll(detachPrisoners(roomController, destroyedTiles));
+            prisoners.putAll(detachPrisoners(roomController, destroyedTiles));
             removeRoomInstance(roomInstance);
         }
         return roomCoordinates;
@@ -1066,29 +1068,34 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
      *
      * @param roomController the room
      * @param lostTiles the tiles that are taken out of the room
-     * @return the prisoners to put back with
-     * {@link #reattachPrisoners(Collection)}
+     * @return the prisoners to put back with {@link #reattachPrisoners(Map)}
+     * and the tiles they stand on
      */
-    private Collection<EntityId> detachPrisoners(IRoomController roomController, Collection<Point> lostTiles) {
+    private Map<EntityId, Point> detachPrisoners(IRoomController roomController, Collection<Point> lostTiles) {
         if (!roomController.hasObjectControl(ObjectType.PRISONER)) {
-            return Collections.emptyList();
+            return Collections.emptyMap();
         }
+        Map<EntityId, Point> prisoners = new LinkedHashMap<>();
         RoomPrisonerControl prisonerControl = roomController.getObjectControl(ObjectType.PRISONER);
         for (EntityId prisoner : prisonerControl.getItems()) {
             Position position = entityData.getComponent(prisoner, Position.class);
             Point tile = position != null ? WorldUtils.vectorToPoint(position.position) : null;
             if (tile == null || lostTiles.contains(tile) || !roomController.getRoomInstance().hasCoordinate(tile)) {
                 prisonerControl.free(prisoner);
+            } else {
+                prisoners.put(prisoner, tile);
             }
         }
-        return prisonerControl.detachAllItems();
+        prisonerControl.detachAllItems();
+        return prisoners;
     }
 
-    private void reattachPrisoners(Collection<EntityId> prisoners) {
-        for (EntityId prisoner : prisoners) {
-            Point tile = WorldUtils.vectorToPoint(entityData.getComponent(prisoner, Position.class).position);
-            RoomPrisonerControl prisonerControl = mapController.getRoomControllerByCoordinates(tile).getObjectControl(ObjectType.PRISONER);
-            prisonerControl.addItem(prisoner, tile);
+    private void reattachPrisoners(Map<EntityId, Point> prisoners) {
+
+        // To the tiles they stood on, one that breaks out moves on in the meantime
+        for (Map.Entry<EntityId, Point> entry : prisoners.entrySet()) {
+            RoomPrisonerControl prisonerControl = mapController.getRoomControllerByCoordinates(entry.getValue()).getObjectControl(ObjectType.PRISONER);
+            prisonerControl.addItem(entry.getKey(), entry.getValue());
         }
     }
 
@@ -1131,6 +1138,22 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             } else {
                 removeLair(lair);
             }
+        }
+    }
+
+    /**
+     * Like in DK II, what goes on in a room that is joined to another one goes
+     * on in the joined room: the victims of a Torture Chamber are tortured on
+     * (DKII.EXE 0x4F1FB0) and the fighters of a Combat Pit fight on (0x4D7E00,
+     * 0x458270)
+     */
+    private static void transferVictimsAndFighters(IRoomController source, IRoomController destination) {
+        if (source.hasObjectControl(ObjectType.TORTUREE)) {
+            RoomTortureeControl destinationControl = destination.getObjectControl(ObjectType.TORTUREE);
+            destinationControl.takeVictims(source.getObjectControl(ObjectType.TORTUREE));
+        }
+        if (source instanceof CombatPitController pit) {
+            pit.moveFighters((CombatPitController) destination);
         }
     }
 
