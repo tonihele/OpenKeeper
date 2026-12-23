@@ -96,4 +96,6 @@ public interface IGameController {
      */
     public void setPossession(EntityId target, short playerId);
 
+    /** Queues a creature release for delivery on the simulation thread. */
+    void onCreatureDropped(short playerId);
 }

@@ -57,6 +57,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -80,6 +81,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     private EffectGeneratorsController effectGenerators;
     private TriggerControl triggerControl = null;
+    private final ConcurrentLinkedQueue<Short> creatureDropEvents = new ConcurrentLinkedQueue<>();
     private PlayerTriggerLogicController playerTriggers;
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
@@ -117,6 +119,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             }
         }
         createNewGame();
+    }
+
+    @Override
+    public void onCreatureDropped(short playerId) {
+        creatureDropEvents.add(playerId);
     }
 
     @Override
@@ -312,6 +319,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // Advance game timers
         for (GameTimer timer : levelInfo.timers.getArray()) {
             timer.update(tpf);
+        }
+
+        Short droppingPlayer;
+        while ((droppingPlayer = creatureDropEvents.poll()) != null) {
+            playerTriggers.onCreatureDropped(droppingPlayer);
         }
 
         if (triggerControl != null) {
