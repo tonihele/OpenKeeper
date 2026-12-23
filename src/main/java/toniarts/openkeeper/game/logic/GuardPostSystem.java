@@ -24,6 +24,8 @@ import com.simsilica.es.EntitySet;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Navigation;
@@ -173,7 +175,11 @@ public final class GuardPostSystem implements IGameLogicUpdatable {
             for (int y = postTile.y - reportingDistance; y <= postTile.y + reportingDistance; y++) {
                 for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
                     Owner owner = entityData.getComponent(entityId, Owner.class);
+
+                    // A captive can't be attacked, so it isn't reported (0x45A8B0)
                     if (owner != null && keeper.isEnemy(owner.ownerId) && isStanding(entityId)
+                            && entityData.getComponent(entityId, CreatureImprisoned.class) == null
+                            && entityData.getComponent(entityId, CreatureTortured.class) == null
                             && isWithin(entityId, postPosition, reportingDistance)
                             && entityPositionLookup.hasLineOfSight(postPosition, entityData.getComponent(entityId, Position.class).position)) {
                         return entityId;

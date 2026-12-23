@@ -32,6 +32,8 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -132,6 +134,23 @@ class GuardPostSystemTest {
         sight = false;
         tick();
         assertTrue(sent.isEmpty());
+    }
+
+    @Test
+    void enemyInOurPrisonOrTortureChamberIsNotReported() {
+        addGuardRoom(GUARD_ROOM);
+        createPost(GUARD_POST_ID, false);
+        EntityId guard = createGuard(GUARD_ROOM, 90);
+        entityData.setComponent(createCreature(ENEMY, new Point(22, 20), 100), new CreatureImprisoned(0, 0));
+        entityData.setComponent(createCreature(ENEMY, new Point(22, 21), 100), new CreatureTortured(0, 0, 0));
+
+        tick();
+        assertTrue(sent.isEmpty());
+
+        // One that is free is still reported
+        createCreature(ENEMY, ENEMY_TILE, 100);
+        tick();
+        assertEquals(List.of(guard), sent);
     }
 
     @Test
