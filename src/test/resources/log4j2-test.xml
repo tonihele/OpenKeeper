@@ -7,6 +7,8 @@
         </Console>
     </Appenders>
     <Loggers>
+        <!-- There are no converted assets, so no need to warn about each one that is missing -->
+        <Logger name="toniarts.openkeeper.utils.PathUtils" level="error"/>
         <Root level="info">
             <AppenderRef ref="Console"/>
         </Root>
