@@ -2921,7 +2921,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         pickUpLooseGold();
-        // Hypnotised on the render thread, we start following here. Outside FOLLOW only a creature that was
+        // Hypnotised by the keeper's key, we start following here. Outside FOLLOW only a creature that was
         // just hypnotised has its hypnotiser as the follow target, FOLLOW drops it on the way out
         FollowTarget followTarget = entityData.getComponent(entityId, FollowTarget.class);
         if (followTarget != null && followTarget.entityId.equals(getHypnotiser())
@@ -4270,20 +4270,20 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         entityData.setComponent(nearestCreature, new Hypnotised(entityId, entityData.getComponent(nearestCreature, Owner.class).ownerId));
-        entityData.setComponent(nearestCreature, new Owner(getOwnerId(), getOwnerId()));
+        changeOwner(nearestCreature, getOwnerId());
         entityData.removeComponent(nearestCreature, AttackTarget.class);
         Variable.MiscVariable manaDrain = gameSettings.get(Variable.MiscVariable.MiscType.HYPNOTISM_MANA_DRAIN_PER_SECOND);
         if (manaDrain != null && manaDrain.getValue() > 0) {
             entityData.setComponent(nearestCreature, new Mana(-(int) manaDrain.getValue()));
         }
 
-        // This runs on the render thread, the creature starts following us on its own tick
+        // The creature starts following us on its own tick
         entityData.setComponent(nearestCreature, new FollowTarget(entityId));
     }
 
     private boolean canBeHypnotised(EntityId entity) {
         return !entityId.equals(entity) && creaturesController.isValidEntity(entity) && isEnemy(entity) && !isIncapacitated(entity)
-                && entityData.getComponent(entity, Possessed.class) == null
+                && !isCaptive(entity) && entityData.getComponent(entity, Possessed.class) == null
                 && getCreature(entity).getFlags().contains(Creature.CreatureFlag.CAN_BE_HYPNOTIZED);
     }
 
@@ -4326,7 +4326,7 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.removeComponent(hypnotised, Hypnotised.class);
         entityData.removeComponent(hypnotised, Mana.class);
         entityData.removeComponent(hypnotised, AttackTarget.class);
-        entityData.setComponent(hypnotised, new Owner(ownerId, ownerId));
+        changeOwner(hypnotised, ownerId);
 
         // Without the follow target the creature goes back to idle on its own tick
         FollowTarget followTarget = entityData.getComponent(hypnotised, FollowTarget.class);

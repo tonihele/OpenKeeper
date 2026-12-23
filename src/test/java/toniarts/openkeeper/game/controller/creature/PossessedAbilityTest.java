@@ -37,7 +37,9 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.FollowTarget;
@@ -55,6 +57,7 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.HealthSystem;
@@ -289,10 +292,51 @@ class PossessedAbilityTest {
         assertEquals(HERO, entityData.getComponent(knight, Hypnotised.class).ownerId);
         assertEquals(KEEPER, entityData.getComponent(knight, Owner.class).ownerId);
 
-        // The creature's own tick starts the following, not this call from the render thread
+        // The creature's own tick starts the following
         assertEquals(us, entityData.getComponent(knight, FollowTarget.class).entityId);
         assertNull(states.get(knight));
         assertEquals(1, entityData.getEntities(Hypnotised.class).size());
+    }
+
+    @Test
+    void creaturesHeldCaptiveAreNotHypnotised() {
+        EntityId imprisoned = createCreature(HERO, (short) 13, new Vector3f(10, 0, 3));
+        entityData.setComponent(imprisoned, new CreatureImprisoned(0, 0));
+        EntityId tortured = createCreature(HERO, (short) 13, new Vector3f(10, 0, 3.5f));
+        entityData.setComponent(tortured, new CreatureTortured(0, 0, 0));
+        EntityId knight = createCreature(HERO, (short) 13, new Vector3f(10, 0, 4));
+
+        createController().usePossessedAbility(2);
+
+        assertEquals(Set.of(knight), entityData.findEntities(null, Hypnotised.class));
+        assertEquals(HERO, entityData.getComponent(imprisoned, Owner.class).ownerId);
+        assertEquals(HERO, entityData.getComponent(tortured, Owner.class).ownerId);
+    }
+
+    @Test
+    void hypnotisedCreatureIsInTheListOfTheKeeperItIsWith() {
+        EntityId knight = createCreature(HERO, (short) 13, new Vector3f(10, 0, 4));
+        Creature knightType = creatures.get((short) 13);
+        entityData.getComponent(us, CreatureComponent.class).creatureId = creature.getCreatureId();
+        PlayerCreatureControl ours = new PlayerCreatureControl(new Keeper(false, KEEPER), null, List.of(creature, knightType));
+        PlayerCreatureControl theirs = new PlayerCreatureControl(new Keeper(false, HERO), null, List.of(creature, knightType));
+        ours.start(entityData);
+        theirs.start(entityData);
+        try {
+            CreatureController controller = createController();
+            controller.usePossessedAbility(2);
+
+            assertEquals(Set.of(knight), ours.getAllCreatures().get(knightType));
+            assertEquals(Set.of(), theirs.getAllCreatures().get(knightType));
+
+            controller.usePossessedAbility(2);
+
+            assertEquals(Set.of(), ours.getAllCreatures().get(knightType));
+            assertEquals(Set.of(knight), theirs.getAllCreatures().get(knightType));
+        } finally {
+            ours.stop();
+            theirs.stop();
+        }
     }
 
     @Test
