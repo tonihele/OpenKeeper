@@ -192,6 +192,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             updatePossessionHealth();
             updateCallToArms();
+            if (screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())) {
+                updatePossessionActiveAbilities();
+            }
             if (state != null && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId())) {
                 updateWorkshopAvailability();
             }
@@ -273,7 +276,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         updatePossessionAbilityActive(2, isPossessionAbilityActive(target, possessedCreatureHypnotised, creature.getFirstPersonSpecialAbility2()));
     }
 
-    private void updatePossessionAbilityActive(int index, boolean active) {
+    void updatePossessionAbilityActive(int index, boolean active) {
         Element icon = screen.findElementById("creature-ability_" + index);
         if (icon == null) {
             return;
@@ -1879,7 +1882,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
     }
 
-    private ImageBuilder createCreatureAbilityIcon(final String name, final int index) {
+    ImageBuilder createCreatureAbilityIcon(final String name, final int index) {
 
         return new ImageBuilder() {
             {
@@ -1897,6 +1900,15 @@ public final class PlayerScreenController implements IPlayerScreenController {
                         effectParameter("filename", AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER
                                 + File.separator + "GUI/Icons/selected-creature.png"));
                         post(true);
+                    }
+                });
+                onCustomEffect(new EffectBuilder("imageOverlay") {
+                    {
+                        customKey(ABILITY_ACTIVE_EFFECT_KEY);
+                        effectParameter("filename", AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER
+                                + File.separator + "GUI/Icons/selected-creature.png"));
+                        post(true);
+                        effectParameter("neverStopRendering", "true");
                     }
                 });
             }
