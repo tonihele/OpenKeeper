@@ -754,6 +754,43 @@ class CreatureControllerTest {
         assertNull(workerStateWithEnemyAt(6, true, false)); // Out of reach
     }
 
+    /**
+     * The enemy Imp it fought is gone, but an enemy fighter stands next to it (0x45CB00, 0x45BDF0)
+     */
+    @Test
+    void workerInAFightAwayFromItsHeartLeavesAFighterAfterSomeoneElseAlone() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorkerWhoseEnemyIsGone(f, 23);
+            f.data.setComponent(hero, new AttackTarget(f.data.createEntity()));
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+            assertNull(f.data.getComponent(f.entity, AttackTarget.class));
+        }
+
+        // Near its heart it takes the fighter on
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorkerWhoseEnemyIsGone(f, 3);
+            f.data.setComponent(hero, new AttackTarget(f.data.createEntity()));
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.FIGHT, f.state());
+            assertEquals(hero, f.data.getComponent(f.entity, AttackTarget.class).entityId);
+        }
+
+        // And anywhere the one that attacks it
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorkerWhoseEnemyIsGone(f, 23);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            assertEquals(hero, f.controller.getAttackTarget().getEntityId());
+        }
+    }
+
+    private static EntityId heroNextToWorkerWhoseEnemyIsGone(Fixture f, int heartX) {
+        EntityId hero = heroNextToWorker(f, 3.5f, heartX);
+        f.data.setComponent(f.entity, new AttackTarget(f.data.createEntity()));
+        f.controller.getStateMachine().changeState(CreatureState.FIGHT);
+        return hero;
+    }
+
     private static CreatureState workerStateWithEnemyAt(float x, boolean imp, boolean fleeing) {
         Creature definition = CreatureSleepFixtures.worker();
         try (Fixture f = new Fixture(definition)) {

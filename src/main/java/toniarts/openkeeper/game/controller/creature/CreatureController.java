@@ -498,10 +498,8 @@ public final class CreatureController extends EntityController implements ICreat
      * @return the enemy Imp to fight, or {@code null} if there is none
      */
     private IEntityController getEnemyImpInReach() {
-        short impId = levelInfo.getLevelData().getImp().getCreatureId();
         for (EntityId entity : getEntitiesInNoticeRange()) {
-            CreatureComponent other = entityData.getComponent(entity, CreatureComponent.class);
-            if (other != null && other.creatureId == impId && creaturesController.isValidEntity(entity)
+            if (isImp(entity) && creaturesController.isValidEntity(entity)
                     && isEnemy(entity) && !(isIncapacitated(entity) || isCaptive(entity))
                     && isNoticed(entity) && isInRange(WorldUtils.TILE_WIDTH, entity)) {
                 setAttackTarget(entity);
@@ -509,6 +507,21 @@ public final class CreatureController extends EntityController implements ICreat
             }
         }
         return null;
+    }
+
+    private boolean isImp(EntityId entity) {
+        CreatureComponent other = entityData.getComponent(entity, CreatureComponent.class);
+        return other != null && other.creatureId == levelInfo.getLevelData().getImp().getCreatureId();
+    }
+
+    /**
+     * A non-fighter picks only an enemy that already attacks it or one within a
+     * tile of it, and away from its own heart that one has to be an Imp (0x45CB00,
+     * 0x45BDF0)
+     */
+    private boolean isPickedByFightStyle(EntityId enemy) {
+        return creature.getFightStyle() != Creature.FightStyle.NON_FIGHTER || isAttacking(enemy, entityId)
+                || isInRange(WorldUtils.TILE_WIDTH, enemy) && (isNearOwnHeart() || isImp(enemy));
     }
 
     /**
@@ -1634,6 +1647,7 @@ public final class CreatureController extends EntityController implements ICreat
         for (EntityId entity : getEntitiesInNoticeRange()) {
             if (creaturesController.isValidEntity(entity)
                     && isEnemy(entity)
+                    && isPickedByFightStyle(entity)
                     && !(isIncapacitated(entity) || isCaptive(entity) || isInvisible(entity))
                     && !(isFleeing(entity) && isBackingOff() && !isWithinAttackDistance(entity))
                     && isNoticed(entity)

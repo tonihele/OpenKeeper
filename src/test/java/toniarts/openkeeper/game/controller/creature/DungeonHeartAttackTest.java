@@ -382,6 +382,8 @@ class DungeonHeartAttackTest {
         EntityId imp = createCreature(KEEPER, IMP, new Point(10, 20));
         EntityId target = createCreature(HERO, FIGHTER, new Vector3f(10.4f, 0, 20));
         EntityId nearer = createCreature(HERO, FIGHTER, new Vector3f(10.1f, 0, 20));
+        entityData.setComponent(target, new AttackTarget(imp));
+        entityData.setComponent(nearer, new AttackTarget(imp));
         sensed.put(imp, Set.of(target, nearer));
 
         entityData.setComponent(imp, new AttackTarget(target, 9.1, new Point(10, 20), Double.NaN));
