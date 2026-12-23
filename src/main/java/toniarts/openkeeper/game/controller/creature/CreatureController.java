@@ -1232,8 +1232,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // An enemy door in the way is not walked through, it is broken down
-        List<Point> tiles = new ArrayList<>(path.getCount());
-        path.forEach(tile -> tiles.add(tile.getLocation()));
+        List<Point> tiles = getTiles(path);
         int doorIndex = DoorAttackTarget.getDoorIndex(tiles, this::isDoorToBreak);
         if (doorIndex == DoorAttackTarget.ADJACENT_DOOR_INDEX) {
             attackDoor(getBlockingDoor(tiles.get(doorIndex)));
@@ -1252,6 +1251,20 @@ public final class CreatureController extends EntityController implements ICreat
         }
         entityData.setComponent(entityId, new Navigation(destination, faceTarget, navigationPath));
         return false;
+    }
+
+    private static List<Point> getTiles(GraphPath<IMapTileInformation> path) {
+        List<Point> tiles = new ArrayList<>(path.getCount());
+        path.forEach(tile -> tiles.add(tile.getLocation()));
+        return tiles;
+    }
+
+    /**
+     * Tells if our way to the tile leads through a door we need to break
+     */
+    private boolean isDoorToBreakOnTheWay(Point from, Point to) {
+        GraphPath<IMapTileInformation> path = navigationService.findPath(from, to, this);
+        return path != null && DoorAttackTarget.getDoorIndex(getTiles(path), this::isDoorToBreak) >= 0;
     }
 
     /**
@@ -2463,11 +2476,14 @@ public final class CreatureController extends EntityController implements ICreat
             return true;
         }
 
-        // Go to the banner, or mill about it when there
+        // Go to the banner, or mill about it when there. Near it we are not there yet when an enemy
+        // door is still in the way
         Point banner = WorldUtils.vectorToPoint(bannerPosition.position);
+        Point destination = getCallToArmsTile(banner);
         Point ourPosition = getCreatureCoordinates();
-        if (Math.max(Math.abs(ourPosition.x - banner.x), Math.abs(ourPosition.y - banner.y)) > 2) {
-            if (createNavigation(ourPosition, getCallToArmsTile(banner), null)) {
+        if (Math.max(Math.abs(ourPosition.x - banner.x), Math.abs(ourPosition.y - banner.y)) > 2
+                || isDoorToBreakOnTheWay(ourPosition, destination)) {
+            if (createNavigation(ourPosition, destination, null)) {
                 gameEventService.emitToPlayer(GameEventType.CALL_TO_ARMS_UNREACHABLE, getOwnerId());
                 return false;
             }
