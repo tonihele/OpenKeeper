@@ -68,9 +68,25 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void navigateToRandomPoint();
 
     /**
+     * The walk of a creature under the Chicken spell: to a random spot in the
+     * nearest Hatchery of its keeper that it can get to, and with no such
+     * Hatchery a step to a neighbouring tile that is not solid, water or lava
+     * (DKII.EXE 0x463BE0)
+     */
+    public void navigateAsChicken();
+
+    /**
      * Walks to a random tile in the Combat Pit we fight in, off its edge
      */
     public void navigateToRandomPointInCombatPit();
+
+    /**
+     * A prisoner with nothing to do. Now and then it walks to a tile of the
+     * cage next to the one it stands on. When it is hungry, or food was
+     * dropped into the cage, it eats the food in the Prison, the nearest
+     * first
+     */
+    public void idleInPrison();
 
     public IPartyController getParty();
 
@@ -122,6 +138,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isAtAssignedTaskTarget();
 
     public void dropGold();
+
+    /**
+     * Takes the creature off the map for good, as the level script action
+     * Remove From Map does (DKII.EXE 0x49AC80, type 0x23). The creature is
+     * neither killed nor does it drop its gold, it just ceases to exist.
+     */
+    public void removeFromMap();
 
     public boolean isWorkNavigationRequired();
 
@@ -433,6 +456,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public boolean isSlapped();
 
+    /**
+     * One tick of Jack out of its box: it loses 1 health and walks on to the
+     * tile diagonally past the middle of its keeper's Dungeon Heart, and once
+     * it stands there it loses 50 health a tick (DKII.EXE 0x46E820)
+     */
+    public void walkToHeartToDie();
+
     public boolean isPortalGemInPosession();
 
     /**
@@ -581,8 +611,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * The way out of a prisoner in a jail break, for a prisoner that was let
      * out: walks to the tile of the cage below the door of the Prison, then
      * onto the door, and is free once it stands on it
+     *
+     * @return true if the prisoner is in a jail break, false if it just stays in the Prison
      */
-    public void escapePrison();
+    public boolean escapePrison();
 
     /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.
@@ -607,13 +639,23 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void setPossession(boolean possessed);
 
     /**
+     * Selects the current AI movement speed from the creature runtime attributes.
+     * The current path and traversal capabilities are preserved. This is not a
+     * permanent override of subsequent movement commands or possessed input.
+     *
+     * @param running true for running, false for walking
+     */
+    void setMovementSpeed(boolean running);
+
+    /**
      * Sets the movement intent for a possessed creature, as steered by its keeper
      *
      * @param direction movement direction on the map plane, may be a zero vector
      * @param rotation the wanted rotation
+     * @param pitch the pitch of the view, positive looking up, in radians
      * @param speedMode one of {@link toniarts.openkeeper.game.component.PossessedMovement}'s speed constants
      */
-    public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode);
+    public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode);
 
     /**
      * Sets the attack intent for a possessed creature, as given by its keeper.
@@ -621,13 +663,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * {@link #executePossessedAttack()}.
      *
      * @param attacking whether the attack button is held down
+     * @param spell 0 for the melee attack, 1 to 3 for the creature's spells
      */
-    public void setPossessedAttack(boolean attacking);
+    public void setPossessedAttack(boolean attacking, int spell);
 
     /**
      * Swings the melee attack of a possessed creature, if it has recharged.
      * Hits the nearest creature in front of it on the tiles around it, or if
-     * there is none, a worker digs the tile it is facing.
+     * there is none, a worker digs the tile it is facing. Or casts the chosen
+     * spell, if the creature has it at its level and it has recharged.
      */
     public void executePossessedAttack();
 

@@ -123,6 +123,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     private EffectManagerState effectManagerState;
     private VictoryFireworksState victoryFireworksState;
     private TextParser textParser;
+    private volatile boolean systemMessagesEnabled = true;
     private GuardPostCounter guardPostCounter;
     private volatile EntitySet portalLimits;
 
@@ -414,6 +415,17 @@ public final class GameClientState extends AbstractPauseAwareState {
         return textParser;
     }
 
+    /**
+     * Are the automatic system messages (enemy sighted and such) shown. The
+     * level script can turn them off, the scripted speeches and texts are
+     * shown regardless. Every level starts with them on.
+     *
+     * @return true if the system messages are shown
+     */
+    public boolean isSystemMessagesEnabled() {
+        return systemMessagesEnabled;
+    }
+
     private final class GameSessionListenerImpl implements GameSessionListener {
 
         private final Object mapDataLoadingObject = new Object();
@@ -447,7 +459,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                         }, (entityId) -> {
                             app.enqueue(() -> {
                                 SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
-                                if (systemMessageState != null) {
+                                if (systemMessageState != null && isSystemMessagesEnabled()) {
                                     systemMessageState.addMessage(SystemMessageState.MessageType.FIGHT, "Enemy creature sighted!");
                                 }
                             });
@@ -475,6 +487,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                 guardPostCounter = new GuardPostCounter(gameClientService.getEntityData(), playerId,
                         trapId -> kwdFile.getTrapById(trapId).getFlags().contains(Trap.TrapFlag.GUARD_POST));
                 textParser.getRoomTextParser().setPatrolRouteCounter(owner -> guardPostCounter.getAsInt());
+                textParser.getCreatureTextParser().setLevel(kwdFile.getGameLevel().getTextTableId());
                 playerMapViewState.addFogOfWarTilesDirtyListener(playerModelViewState::onTilesDirty);
                 minimapPanelState = new MinimapPanelState(app, mapInformation, fogOfWarInformation, playerMapViewState.getRoomsInformation(),
                         gameClientService.getEntityData(), GameClientState.this.players.get(playerId),
@@ -679,7 +692,12 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onSetWidescreen(boolean enable) {
-            playerState.setWideScreen(enable);
+            app.enqueue(() -> playerState.setWideScreen(enable));
+        }
+
+        @Override
+        public void onSetSystemMessages(boolean enabled) {
+            systemMessagesEnabled = enabled;
         }
 
         @Override
@@ -697,15 +715,16 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onEffect(int effectId, Vector3f position, float yaw) {
-            EventBus.publish(ClientEvents.GENERATED_EFFECT, new GeneratedEffect(effectId, position, yaw));
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+            EventBus.publish(ClientEvents.GENERATED_EFFECT, new GeneratedEffect(effectId, position, yaw, entity, controlPointId));
         }
 
         @Override
         public void onEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId, EntityId entity, Point position) {
             GameEvent event = new GameEvent(type, subjectKind, subjectId, targetKind, targetId, entity, position);
             logger.log(Level.DEBUG, "Event {0} at {1}", event.type, event.position);
-            EventBus.publish(ClientEvents.GAME_EVENT, event);
+            // We are called from the game loops' threads (or the network), the listeners are view code
+            app.enqueue(() -> EventBus.publish(ClientEvents.GAME_EVENT, event));
         }
 
         @Override
@@ -760,40 +779,55 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onFlashButton(TriggerAction.MakeType buttonType, short targetId, TriggerAction.ButtonType targetButtonType, boolean enabled, int time) {
-            playerState.flashButton(buttonType, targetId, targetButtonType, enabled, time);
+            app.enqueue(() -> playerState.flashButton(buttonType, targetId, targetButtonType, enabled, time));
         }
 
         @Override
         public void onRotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-            playerState.rotateViewAroundPoint(point, relative, angle, time);
+            app.enqueue(() -> playerState.rotateViewAroundPoint(point, relative, angle, time));
         }
 
         @Override
         public void onShowMessage(int textId) {
-            playerState.showMessage(textId);
+            app.enqueue(() -> playerState.showMessage(textId));
+        }
+
+        @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
         }
 
         @Override
         public void onZoomViewToPoint(Vector3f point) {
-            playerState.zoomToPoint(point);
+            app.enqueue(() -> playerState.zoomToPoint(point));
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
         }
 
         @Override
         public void onTileFlash(List<Point> points, boolean enabled, short keeperId) {
-            PlayerMapViewState mapViewState = playerMapViewState;
-            if (mapViewState != null) {
-                mapViewState.onTileFlash(points, enabled, keeperId);
-            }
+
+            // The list may be the server's own, it is read later on the render thread
+            List<Point> flashed = List.copyOf(points);
+            app.enqueue(() -> {
+                PlayerMapViewState mapViewState = playerMapViewState;
+                if (mapViewState != null) {
+                    mapViewState.onTileFlash(flashed, enabled, keeperId);
+                }
+            });
         }
 
         @Override
         public void onZoomViewToEntity(EntityId entityId) {
-            playerState.zoomToEntity(entityId, true);
+            app.enqueue(() -> playerState.zoomToEntity(entityId, true));
         }
 
         @Override
         public void onShowUnitFlower(EntityId entityId, int interval) {
-            playerModelViewState.showUnitFlower(entityId, interval);
+            app.enqueue(() -> playerModelViewState.showUnitFlower(entityId, interval));
         }
 
         @Override
@@ -804,13 +838,16 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         private void setResearchableEntity(short keeperId, ResearchableEntity researchableEntity, Runnable notifier) {
-            Keeper keeper = getPlayer(keeperId);
-            setResearchableEntity(researchableEntity, getResearchableEntitiesList(keeper, researchableEntity));
 
-            // FIXME: See in what thread we are
-            if (notifier != null && playerState != null && playerState.getPlayerId() == keeperId) {
-                app.enqueue(notifier);
-            }
+            // The HUD reads the lists on the render thread, so they are changed there as well
+            app.enqueue(() -> {
+                Keeper keeper = getPlayer(keeperId);
+                setResearchableEntity(researchableEntity, getResearchableEntitiesList(keeper, researchableEntity));
+
+                if (notifier != null && playerState != null && playerState.getPlayerId() == keeperId) {
+                    notifier.run();
+                }
+            });
         }
 
         @Override

@@ -135,6 +135,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private Label tooltip;
     private boolean initHud = false;
     private String cinematicText;
+    private float cinematicTextTime;
+    private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
     private int battleIndex = -1;
@@ -148,6 +150,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private EntitySet keeperCreatures;
     private EntitySet keeperTraps;
     private String playerInformation;
+    private boolean possessedCreatureHealthShown;
+    private int possessedCreatureLevelShown;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
@@ -174,6 +178,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 tabs.refreshLayout();
             }
         }
+        updateCinematicTextScroll(tpf);
         updateSpellRecharge(tpf);
         lastUpdate += tpf;
 
@@ -196,13 +201,35 @@ public final class PlayerScreenController implements IPlayerScreenController {
             if (battles != null && battles.applyChanges()) {
                 showBattleButton();
             }
-            updatePossessionHealth();
+            updatePossessedCreature();
             updateCallToArms();
             if (state != null && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId())) {
                 updateWorkshopAvailability();
                 updatePlayerInformation();
             }
             lastUpdate = 0;
+        }
+    }
+
+    /**
+     * A speech text taller than its panel waits 8 s, then moves up one pixel
+     * every 200 ms until its end shows (DKII.EXE 0x40A3E0)
+     */
+    private void updateCinematicTextScroll(float tpf) {
+        if (screen == null || !SCREEN_CINEMATIC_ID.equals(screen.getScreenId())) {
+            return;
+        }
+        Element text = screen.findElementById("speechText");
+        if (text == null || text.getParent() == null || text.getHeight() == 0) {
+            return; // Not laid out yet
+        }
+        cinematicTextTime += tpf;
+        int overflow = Math.max(0, text.getHeight() - text.getParent().getHeight());
+        int scroll = (int) Math.min(Math.max(0, cinematicTextTime - 8f) / 0.2f, overflow);
+        if (scroll != cinematicTextScroll) {
+            cinematicTextScroll = scroll;
+            text.setConstraintY(SizeValue.px(-scroll));
+            text.getParent().layoutElements();
         }
     }
 
@@ -243,31 +270,47 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Sizes the possession HUD health bar by the possessed creature's health.
-     * The creature is watched for its health while the possession screen is
-     * up, and released when the possession ends. Called from the render
-     * thread, like the rest of the screen update.
+     * Watches the possessed creature while the possession screen is up, the
+     * client can't look its components up. Released when the possession ends.
+     *
+     * @return the possessed creature, or {@code null} if nothing is possessed
      */
-    private void updatePossessionHealth() {
+    private WatchedEntity watchPossessedCreature() {
         EntityId target = screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())
                 ? state.stateManager.getState(PossessionInteractionState.class).getTarget() : null;
         if (possessedCreature != null && !possessedCreature.getId().equals(target)) {
             possessedCreature.release();
             possessedCreature = null;
         }
-        if (target == null) {
+        if (target != null && possessedCreature == null) {
+            possessedCreature = entityData.watchEntity(target, Health.class, CreatureExperience.class);
+            possessedCreatureHealthShown = false;
+        }
+        return possessedCreature;
+    }
+
+    /**
+     * Sizes the possession HUD health bar by the possessed creature's health,
+     * and shows the spells of its level. The creature is watched while the
+     * possession screen is up, and released when the possession ends. Called
+     * from the render thread, like the rest of the screen update.
+     */
+    private void updatePossessedCreature() {
+        WatchedEntity target = watchPossessedCreature();
+        if (target == null || !target.applyChanges() && possessedCreatureHealthShown) {
             return;
         }
+        possessedCreatureHealthShown = true;
 
-        boolean watchStarted = possessedCreature == null;
-        if (watchStarted) {
-            possessedCreature = entityData.watchEntity(target, Health.class);
-        }
-        if (!possessedCreature.applyChanges() && !watchStarted) {
-            return;
+        // The creature may have gained a level, and with it a spell
+        CreatureExperience experience = target.get(CreatureExperience.class);
+        Creature creature = state.getPossessionCreature();
+        if (experience != null && creature != null && experience.level != possessedCreatureLevelShown) {
+            initPossessionAttacks(creature);
+            updatePossessionSelectedItem(possessionAction);
         }
 
-        Health health = possessedCreature.get(Health.class);
+        Health health = target.get(Health.class);
         Element bar = screen.findElementById("creature-health");
         if (health == null || bar == null || health.maxHealth <= 0) {
             return;
@@ -396,6 +439,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         } else if (type == Type.TRAP || type == Type.DOOR) {
             this.playButtonSound(GlobalCategory.GUI_BUTTON_TAB_WORKSHOP);
+        } else if (type == Type.QUERY) {
+            this.playButtonSound(GlobalCategory.GUI_BUTTON_INFO);
         }
         state.interactionState.setInteractionState(type, Integer.parseInt(id));
     }
@@ -436,22 +481,26 @@ public final class PlayerScreenController implements IPlayerScreenController {
         if (element.isVisible()) {
             element.hide();
         } else {
-            GameLevel gameLevel = state.stateManager.getState(GameClientState.class).getLevelData().getGameLevel();
-
-            Label mainObjective = element.findNiftyControl("mainObjective", Label.class);
-            mainObjective.setText(gameLevel.getMainObjective());
-
-            Label subObjective1 = element.findNiftyControl("subObjective1", Label.class);
-            subObjective1.setText(gameLevel.getSubObjective1());
-            Label subObjective2 = element.findNiftyControl("subObjective2", Label.class);
-            subObjective2.setText(gameLevel.getSubObjective2());
-            Label subObjective3 = element.findNiftyControl("subObjective3", Label.class);
-            subObjective3.setText(gameLevel.getSubObjective3());
-
-            element.layoutElements();
-            // skipcq: JAVA-W1062
-            element.show();
+            showObjective(element);
         }
+    }
+
+    private void showObjective(Element element) {
+        GameLevel gameLevel = state.stateManager.getState(GameClientState.class).getLevelData().getGameLevel();
+
+        Label mainObjective = element.findNiftyControl("mainObjective", Label.class);
+        mainObjective.setText(gameLevel.getMainObjective());
+
+        Label subObjective1 = element.findNiftyControl("subObjective1", Label.class);
+        subObjective1.setText(gameLevel.getSubObjective1());
+        Label subObjective2 = element.findNiftyControl("subObjective2", Label.class);
+        subObjective2.setText(gameLevel.getSubObjective2());
+        Label subObjective3 = element.findNiftyControl("subObjective3", Label.class);
+        subObjective3.setText(gameLevel.getSubObjective3());
+
+        element.layoutElements();
+        // skipcq: JAVA-W1062
+        element.show();
     }
 
     @Override
@@ -1039,14 +1088,25 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         for (Element element : contentPanel.getChildren()) {
-            element.markForRemoval();
+
+            // The new icon has the same id, it is only found when the old one is gone
+            element.markForRemoval(() -> updatePossessionSelectedItem(possessionAction));
         }
 
         createCreatureMeleeIcon(creature.getFirstPersonMeleeResource().getName()).build(contentPanel);
 
-        // TODO: creature spells, check creature level availiablity
-        //CreatureSpell cs = state.stateManager.getState(GameState.class).getLevelData().getCreatureSpellById(s.getCreatureSpellId());
-        //createCreatureSpellIcon(cs, index++).build(nifty, screen, contentPanel);
+        // The spells the creature has at its level, the keys pick them in the creature's order
+        WatchedEntity target = watchPossessedCreature();
+        CreatureExperience experience = target != null ? target.get(CreatureExperience.class) : null;
+        int level = experience != null ? experience.level : 1;
+        possessedCreatureLevelShown = level;
+        int index = 1;
+        for (Creature.Spell spell : creature.getSpells()) {
+            if (spell.getLevelAvailable() <= level) {
+                createCreatureSpellIcon(state.getKwdFile().getCreatureSpellById(spell.getCreatureSpellId()), index).build(contentPanel);
+            }
+            index++;
+        }
     }
 
     @Override
@@ -1144,6 +1204,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private void setCinematicText(String text) {
         Label label = nifty.getScreen(SCREEN_CINEMATIC_ID).findNiftyControl("speechText", Label.class);
+        if (!text.equals(cinematicText)) {
+            cinematicTextTime = 0; // Showing the same text again does not restart the scroll
+        }
         cinematicText = text;
         label.setText(cinematicText);
     }
@@ -1199,8 +1262,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * FIXME not applied when enter possession twice Focus active Action element
-     * on GUI
+     * Focus active Action element on GUI
      *
      * @param action
      */
@@ -1260,7 +1322,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         WorkerAmountControl workerAmountControl = element.getControl(WorkerAmountControl.class);
 
         // Player creatures, the controller
-        creatureCardManager = new CreatureCardManager(this, state.getKwdFile(), entityData, creaturePanel,
+        creatureCardManager = new CreatureCardManager(state.getKwdFile(), entityData, creaturePanel,
                 creatureTab.findControl("tab-creature-scroll", CreaturePortraitScrollControl.class),
                 workerAmountControl, hud, state.getPlayer().getId());
         if (payDayClocks != null) {
@@ -1315,6 +1377,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
 //        for (final Trap trap : state.getAvailableTraps()) {
 //            contentPanel.addElement(createTrapIcon(trap));
 //        }
+
+        // DK II opens the objective box by itself at the start of a level that sets this flag (0x419180)
+        GameLevel gameLevel = state.stateManager.getState(GameClientState.class).getLevelData().getGameLevel();
+        if (gameLevel.getLvlFlags().contains(GameLevel.LevFlag.AUTO_OBJECTIVE_BOX)) {
+            showObjective(hud.findElementById("objective"));
+        }
     }
 
     public void setGold(int gold) {
@@ -2053,9 +2121,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * Simple class to handle the population, methods and updates of the
      * creature cards and worker amounts
      */
-    private static final class CreatureCardManager {
+    private final class CreatureCardManager {
 
-        private final IPlayerScreenController playerScreenController;
         private final IKwdFile kwdFile;
         private final EntityData entityData;
         private final EntitySet playerCreatureEntities;
@@ -2072,8 +2139,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         private final Map<Short, CreatureCardControl> creatureCardControls = new LinkedHashMap<>();
         private final CreatureCardEventListener creatureCardEventListener = new EventListener();
 
-        public CreatureCardManager(IPlayerScreenController playerScreenController, IKwdFile kwdFile, EntityData entityData, Element creaturePanel, CreaturePortraitScrollControl portraitScroll, WorkerAmountControl workerAmountControl, Screen hud, short playerId) {
-            this.playerScreenController = playerScreenController;
+        public CreatureCardManager(IKwdFile kwdFile, EntityData entityData, Element creaturePanel, CreaturePortraitScrollControl portraitScroll, WorkerAmountControl workerAmountControl, Screen hud, short playerId) {
             this.kwdFile = kwdFile;
             this.entityData = entityData;
             this.creaturePanel = creaturePanel;
@@ -2367,7 +2433,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             public void zoomTo(short creatureId, CreatureUIState uiState) {
                 Entity entity = getNextCreature(creatureId, uiState);
                 if (entity != null) {
-                    playerScreenController.zoomToPosition(entity.get(Position.class).position);
+                    state.zoomToPosition(entity.get(Position.class).position, true);
                 }
             }
 
@@ -2375,7 +2441,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             public void pickUp(short creatureId, CreatureUIState uiState) {
                 Entity entity = getNextCreature(creatureId, uiState);
                 if (entity != null) {
-                    playerScreenController.pickUpEntity(entity.getId());
+                    pickUpEntity(entity.getId());
                 }
             }
 
