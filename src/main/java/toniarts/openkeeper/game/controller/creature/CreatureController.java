@@ -2963,7 +2963,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         pickUpLooseGold();
-        // Hypnotised on the render thread, we start following here. Outside FOLLOW only a creature that was
+        // Hypnotised by the keeper's key, we start following here. Outside FOLLOW only a creature that was
         // just hypnotised has its hypnotiser as the follow target, FOLLOW drops it on the way out
         FollowTarget followTarget = entityData.getComponent(entityId, FollowTarget.class);
         if (followTarget != null && followTarget.entityId.equals(getHypnotiser())
@@ -4392,20 +4392,20 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         entityData.setComponent(nearestCreature, new Hypnotised(entityId, entityData.getComponent(nearestCreature, Owner.class).ownerId));
-        entityData.setComponent(nearestCreature, new Owner(getOwnerId(), getOwnerId()));
+        changeOwner(nearestCreature, getOwnerId());
         entityData.removeComponent(nearestCreature, AttackTarget.class);
         Variable.MiscVariable manaDrain = gameSettings.get(Variable.MiscVariable.MiscType.HYPNOTISM_MANA_DRAIN_PER_SECOND);
         if (manaDrain != null && manaDrain.getValue() > 0) {
             entityData.setComponent(nearestCreature, new Mana(-(int) manaDrain.getValue()));
         }
 
-        // This runs on the render thread, the creature starts following us on its own tick
+        // The creature starts following us on its own tick
         entityData.setComponent(nearestCreature, new FollowTarget(entityId));
     }
 
     private boolean canBeHypnotised(EntityId entity) {
         return !entityId.equals(entity) && creaturesController.isValidEntity(entity) && isEnemy(entity) && !isIncapacitated(entity)
-                && entityData.getComponent(entity, Possessed.class) == null
+                && !isCaptive(entity) && entityData.getComponent(entity, Possessed.class) == null
                 && getCreature(entity).getFlags().contains(Creature.CreatureFlag.CAN_BE_HYPNOTIZED);
     }
 
@@ -4448,7 +4448,7 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.removeComponent(hypnotised, Hypnotised.class);
         entityData.removeComponent(hypnotised, Mana.class);
         entityData.removeComponent(hypnotised, AttackTarget.class);
-        entityData.setComponent(hypnotised, new Owner(ownerId, ownerId));
+        changeOwner(hypnotised, ownerId);
 
         // Without the follow target the creature goes back to idle on its own tick
         FollowTarget followTarget = entityData.getComponent(hypnotised, FollowTarget.class);
@@ -4620,9 +4620,10 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Teleports the possessed Imp to the middle of its keeper's dungeon heart,
-     * the one closest to it in DK II (0x514830, 0x4C61C0). Where it looks
-     * doesn't matter.
+     * Teleports the possessed Imp to the first tile of its keeper's dungeon
+     * heart, its top left corner, which can always be walked on. In DK II it's
+     * the heart closest to it (0x514830, 0x4C61C0). Where it looks doesn't
+     * matter.
      *
      * @param position the position of the Imp
      */
@@ -4630,7 +4631,8 @@ public final class CreatureController extends EntityController implements ICreat
         Keeper keeper = levelInfo.getPlayer(getOwnerId());
         Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
         if (heart != null) {
-            Vector3f destination = WorldUtils.pointToVector3f(heart);
+            Point corner = mapController.getRoomControllerByCoordinates(heart).getRoomInstance().getCoordinates().getFirst();
+            Vector3f destination = WorldUtils.pointToVector3f(corner).setY(WorldUtils.FLOOR_HEIGHT);
             gameEventService.emitEffect(IMP_TELEPORT_OUT_EFFECT, position.position, 0);
             gameEventService.emitEffect(IMP_TELEPORT_IN_EFFECT, destination, 0);
             entityData.setComponent(entityId, new Position(position.rotation, destination));
@@ -5053,6 +5055,9 @@ public final class CreatureController extends EntityController implements ICreat
 
     private void changeOwner(EntityId entity, short playerId) {
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
+
+        // It doesn't stay in the party or the possessed creature's group of its old side
+        entityData.removeComponent(entity, FollowTarget.class);
         entityData.setComponent(entity, new Owner(playerId, playerId));
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
