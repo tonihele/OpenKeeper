@@ -687,7 +687,8 @@ public final class ShotsController implements IShotsController {
         if (threat > 0) {
             entityData.setComponents(entityData.createEntity(), new Owner(request.playerId(), request.playerId()),
                     new Position(0, new Vector3f(request.position())), new Threat(threat, SCARE_RANGE - 1),
-                    new Decay(gameTimer.getGameTime(), 1.0 / kwdFile.getGameLevel().getTicksPerSec()));
+                    // Half a tick more than the tick, as the decay comes before the creatures look around
+                    new Decay(gameTimer.getGameTime(), 1.5 / kwdFile.getGameLevel().getTicksPerSec()));
         }
     }
 
