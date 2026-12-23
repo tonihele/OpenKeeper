@@ -23,6 +23,7 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -150,6 +151,12 @@ public final class MapController extends Container implements IMapController {
                 loadRoom(new Point(x, y), null);
             }
         }
+
+        // DK II lines up the rooms without a long enough wall at the start of the level too (0x50B5B0)
+        for (IRoomController roomController : roomControllers.values()) {
+            Point alignment = roomController.getWallAlignment();
+            setWallAlignment(roomController, new Point(Math.max(alignment.x, 0), alignment.y < 0 ? 1 : alignment.y));
+        }
     }
 
     private void loadRoom(Point p, Thing.Room thing) {
@@ -170,7 +177,6 @@ public final class MapController extends Container implements IMapController {
                 && (owner == null || owner.isDestroyed() || roomInstance.getInitialHealth() == 0));
         roomInstance.setOwnerId(mapTile.getOwnerId());
         findRoom(p, roomInstance);
-        roomInstance.setWallSections(WallSection.findWallSections(roomInstance, mapData, kwdFile));
         int health = 0;
         int maxHealth = 0;
         for (Point coordinate : roomInstance.getCoordinates()) {
@@ -183,6 +189,7 @@ public final class MapController extends Container implements IMapController {
 
         // Create a controller for it
         IRoomController roomController = RoomControllerFactory.constructRoom(entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, entityPositionLookup);
+        updateWallSections(roomController);
         roomController.construct();
         roomControllers.put(roomController.getEntityId(), roomController);
 
@@ -1118,9 +1125,9 @@ public final class MapController extends Container implements IMapController {
 
     @Override
     public void addRoomCoordinate(EntityId roomInstance, Collection<Point> points) {
-        RoomInstance instance = roomControllers.get(roomInstance).getRoomInstance();
-        instance.addCoordinates(points);
-        instance.setWallSections(WallSection.findWallSections(instance, mapData, kwdFile));
+        IRoomController roomController = roomControllers.get(roomInstance);
+        roomController.getRoomInstance().addCoordinates(points);
+        updateWallSections(roomController);
         for (Point point : points) {
             getMapData().getTile(point).setRoomId(roomInstance);
         }
@@ -1128,8 +1135,8 @@ public final class MapController extends Container implements IMapController {
 
     /**
      * A tile next to rooms has become a wall or stopped being one. Like in DK
-     * II (MyRooms_4ECDB0, 0x4ECDB0), the rooms next to it that have wall
-     * furniture lay out their furniture again.
+     * II (MyRooms_4ECDB0, 0x4ECDB0), the rooms next to it line up their walls
+     * if they haven't yet, and those that have wall furniture lay it out again.
      *
      * @param p the changed tile
      */
@@ -1137,14 +1144,31 @@ public final class MapController extends Container implements IMapController {
         Set<IRoomController> rooms = new HashSet<>();
         for (Point neighbour : WorldUtils.getSurroundingTiles(mapData, p, false)) {
             IRoomController roomController = getRoomControllerByCoordinates(neighbour);
-            if (roomController != null && roomController.getRoom().getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)) {
+            if (roomController != null) {
                 rooms.add(roomController);
             }
         }
         for (IRoomController roomController : rooms) {
-            RoomInstance instance = roomController.getRoomInstance();
-            instance.setWallSections(WallSection.findWallSections(instance, mapData, kwdFile));
-            roomController.construct();
+            updateWallSections(roomController);
+            if (roomController.getRoom().getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)) {
+                roomController.construct();
+            }
+        }
+    }
+
+    private void updateWallSections(IRoomController roomController) {
+        RoomInstance instance = roomController.getRoomInstance();
+        instance.setWallAlignment(roomController.getWallAlignment());
+        instance.setWallSections(WallSection.findWallSections(instance, mapData, kwdFile));
+        setWallAlignment(roomController, instance.getWallAlignment());
+    }
+
+    private void setWallAlignment(IRoomController roomController, Point alignment) {
+        roomController.getRoomInstance().setWallAlignment(alignment);
+        if (!alignment.equals(roomController.getWallAlignment())) {
+            RoomComponent roomComponent = new RoomComponent(entityData.getComponent(roomController.getEntityId(), RoomComponent.class));
+            roomComponent.wallAlignment = alignment;
+            entityData.setComponent(roomController.getEntityId(), roomComponent);
         }
     }
 }

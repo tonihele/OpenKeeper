@@ -101,6 +101,11 @@ public abstract class AbstractRoomInformation implements IRoomInformation {
     }
 
     @Override
+    public Point getWallAlignment() {
+        return getEntityComponent(RoomComponent.class).wallAlignment;
+    }
+
+    @Override
     public Casino.PayOut getCasinoPayOut() {
         Casino casino = getEntityComponent(Casino.class);
         return casino != null ? casino.payOut : null;
