@@ -56,6 +56,13 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
      */
     private static final float GRAVITY_CONSTANT_SCALE = 1 / 256f;
 
+    /**
+     * A thrown creature flies a turn in steps of at most this length, as long
+     * as there are no more than the most steps (0x4B2030)
+     */
+    private static final float MAX_FLIGHT_STEP = WorldUtils.TILE_WIDTH / 4;
+    private static final int MAX_FLIGHT_STEPS = 16;
+
     private final EntityData entityData;
     private final IMapInformation<?> mapInformation;
     private final float gravity;
@@ -142,7 +149,9 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
 
     /**
      * Moves a thrown creature for a turn, the gravity pulls it down and a wall
-     * in the way turns it back with half its speed (0x4B2030)
+     * in the way turns it back with half its speed. It moves in steps of up to
+     * a quarter of a tile, 16 at most, so it doesn't pass through a wall
+     * (0x4B2030)
      *
      * @return where it is now
      */
@@ -150,15 +159,24 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
         Vector3f newPosition = position.position.clone();
         Vector3f velocity = creatureFall.velocity.clone();
         velocity.y -= gravity;
-        if (isSolid(newPosition.x + velocity.x, newPosition.z)) {
-            velocity.x = -velocity.x / 2;
-        } else {
-            newPosition.x += velocity.x;
-        }
-        if (isSolid(newPosition.x, newPosition.z + velocity.z)) {
-            velocity.z = -velocity.z / 2;
-        } else {
-            newPosition.z += velocity.z;
+        int stepsLeft = Math.min((int) (velocity.length() / MAX_FLIGHT_STEP) + 1, MAX_FLIGHT_STEPS);
+        for (int step = 1; step <= stepsLeft; step++) {
+            float x = newPosition.x + velocity.x / stepsLeft;
+            float z = newPosition.z + velocity.z / stepsLeft;
+            if (!isSolid(x, z)) {
+                newPosition.x = x;
+                newPosition.z = z;
+                continue;
+            }
+            if (isSolid(newPosition.x, z)) {
+                velocity.z = -velocity.z / 2;
+            } else {
+                velocity.x = -velocity.x / 2;
+            }
+
+            // The rest of the turn it goes the new way
+            stepsLeft -= step;
+            step = 0;
         }
         newPosition.y = Math.max(newPosition.y + velocity.y, WorldUtils.FLOOR_HEIGHT);
 
