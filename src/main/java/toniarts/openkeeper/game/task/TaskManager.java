@@ -1216,7 +1216,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                     && !hasHatedCompany(creature, ObjectType.RESEARCHER, room)) {
                 Collection<Point> spots = room.getObjectControl(ObjectType.RESEARCHER).getAvailableCoordinates();
                 Point spot = spots.stream().filter(p -> room.isTileAccessible(null, p)).findFirst().orElse(null);
-                if (spot != null && navigationService.findPath(creature.getCreatureCoordinates(), spot, creature) != null) {
+                if (spot != null && navigationService.isReachable(creature.getCreatureCoordinates(), spot, creature)) {
                     return true;
                 }
             }

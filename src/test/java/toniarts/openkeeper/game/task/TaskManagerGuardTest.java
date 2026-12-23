@@ -16,7 +16,6 @@
  */
 package toniarts.openkeeper.game.task;
 
-import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -273,11 +272,9 @@ class TaskManagerGuardTest {
             case "getRoomsByFunction" -> rooms;
             default -> null;
         });
-        INavigationService navigation = stub(INavigationService.class, (proxy, method, args) -> switch (method.getName()) {
-            case "findPath" -> new DefaultGraphPath<>();
-            case "isReachable" -> true;
-            default -> null;
-        });
+
+        // A path is never searched for, the tasks are checked every tick
+        INavigationService navigation = stub(INavigationService.class, (proxy, method, args) -> "isReachable".equals(method.getName()) ? true : null);
         IKwdFile kwdFile = stub(IKwdFile.class, (proxy, method, args) -> "getGameLevel".equals(method.getName()) ? CreatureSleepFixtures.level(4) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (proxy, method, args) -> "getLevelData".equals(method.getName()) ? kwdFile : null);
         Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
