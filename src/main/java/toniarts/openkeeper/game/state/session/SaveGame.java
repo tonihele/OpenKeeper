@@ -124,7 +124,7 @@ public final class SaveGame {
      * and the file can then be written on another thread. One entity id is
      * used up to find the next free id.
      *
-     * @param level the level name
+     * @param level the level's file name, without the extension
      * @param campaignLevel the campaign level, or {@code null} for
      * non-campaign
      * @param gameTime the game time in seconds
@@ -172,6 +172,10 @@ public final class SaveGame {
         script.add("timers", timers);
         script.addProperty("timeLimit", levelInfo.getTimeLimit());
         script.addProperty("levelScore", levelInfo.getLevelScore());
+        script.addProperty("creatureMoodsEnabled", levelInfo.isCreatureMoodsEnabled());
+        script.addProperty("systemMessagesEnabled", levelInfo.isSystemMessagesEnabled());
+        script.addProperty("timerSpeechEnabled", levelInfo.isTimerSpeechEnabled());
+        script.add("disabledEffectGenerators", GSON.toJsonTree(levelInfo.getDisabledEffectGenerators()));
         json.add("levelInfo", script);
 
         JsonObject triggers = new JsonObject();
@@ -302,6 +306,12 @@ public final class SaveGame {
             script.get("timeLimit").getAsFloat();
         }
         script.get("levelScore").getAsInt();
+        if (script.has("systemMessagesEnabled")) {
+            script.get("creatureMoodsEnabled").getAsBoolean();
+            script.get("systemMessagesEnabled").getAsBoolean();
+            script.get("timerSpeechEnabled").getAsBoolean();
+            script.getAsJsonArray("disabledEffectGenerators").forEach(JsonElement::getAsShort);
+        }
 
         for (Map.Entry<String, JsonElement> state : json.getAsJsonObject("triggers").entrySet()) {
             Integer.parseInt(state.getKey());
@@ -574,6 +584,14 @@ public final class SaveGame {
             levelInfo.setTimeLimit(script.get("timeLimit").getAsFloat());
         }
         levelInfo.setLevelScore(script.get("levelScore").getAsInt());
+
+        // The first saves don't have the script's switches, they keep the values of a new game
+        if (script.has("systemMessagesEnabled")) {
+            levelInfo.setCreatureMoodsEnabled(script.get("creatureMoodsEnabled").getAsBoolean());
+            levelInfo.setSystemMessagesEnabled(script.get("systemMessagesEnabled").getAsBoolean());
+            levelInfo.setTimerSpeechEnabled(script.get("timerSpeechEnabled").getAsBoolean());
+            script.getAsJsonArray("disabledEffectGenerators").forEach(id -> levelInfo.getDisabledEffectGenerators().add(id.getAsShort()));
+        }
     }
 
     /**

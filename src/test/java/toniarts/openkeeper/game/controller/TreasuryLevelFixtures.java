@@ -59,10 +59,12 @@ import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
 public final class TreasuryLevelFixtures {
 
     public static final short KEEPER_ID = Player.KEEPER1_ID;
+    public static final short ENEMY_ID = Player.KEEPER2_ID;
     public static final short ROCK_ID = 1;
     public static final short TREASURY_ID = 2;
     public static final short PARTY_ID = 5;
-    public static final String LEVEL_NAME = "Treasury";
+    private static final String LEVEL_NAME = "Treasury";
+    public static final String LEVEL_FILE_NAME = "MyTreasury";
     public static final Map<MiscType, Variable.MiscVariable> SETTINGS = new EnumMap<>(MiscType.class);
     public static final Thing.HeroParty HERO_PARTY = HeroPartyFixtures.heroParty(PARTY_ID, HeroPartyFixtures.member(),
             HeroPartyFixtures.member(Thing.Creature.CreatureFlag.LEADER));
@@ -99,7 +101,7 @@ public final class TreasuryLevelFixtures {
         for (int tick = 0; tick < ticks; tick++) {
             controller.processTick(0.25f);
         }
-        new SaveGame(LEVEL_NAME, campaignLevel, controller.getGameTimer().getGameTime(), controller.getLevelInfo(),
+        new SaveGame(LEVEL_FILE_NAME, campaignLevel, controller.getGameTimer().getGameTime(), controller.getLevelInfo(),
                 controller.getPlayerControllers().values(), controller.getTriggerControls(), List.of(),
                 controller.getGameWorldController().getMapController().getRoomControllers(), entityData).write(file);
         return SaveGame.read(file);
@@ -145,11 +147,13 @@ public final class TreasuryLevelFixtures {
                     ((Number) args[0]).intValue() == ObjectsController.OBJECT_GOLD_PILE_ID
                     || ((Number) args[0]).intValue() == ObjectsController.OBJECT_GOLD_ID ? gold : pillar;
                 case "getPlayers" ->
-                    Map.of(KEEPER_ID, player);
+                    Map.of(KEEPER_ID, player, ENEMY_ID, player);
                 case "getPlayer" ->
                     player;
                 case "getGameLevel" ->
                     gameLevel;
+                case "getFileName" ->
+                    LEVEL_FILE_NAME;
                 case "getVariables" ->
                     SETTINGS;
                 case "getThings" ->

@@ -33,4 +33,11 @@ public final class EffectGeneratorFixtures {
         thing.setEffectIds(List.of(effects));
         return thing;
     }
+
+    public static Thing.EffectGenerator generatorAt(int id, int x, int y, Integer... effects) {
+        var thing = generator(id, 1, 0, 0, effects);
+        thing.setPosX(x);
+        thing.setPosY(y);
+        return thing;
+    }
 }

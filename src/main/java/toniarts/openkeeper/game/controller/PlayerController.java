@@ -75,7 +75,7 @@ public final class PlayerController implements IPlayerController {
             manaControl = new PlayerManaControl(keeper, gameSettings);
             handControl = new PlayerHandControl(keeper, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_NUMBER_OF_THINGS_IN_HAND).getValue(), entityData);
             researchControl = new PlayerResearchControl(keeper, kwdFile);
-            manufactureControl = new PlayerManufactureControl();
+            manufactureControl = new PlayerManufactureControl(keeper);
         } else {
             manaControl = null;
             handControl = null;
