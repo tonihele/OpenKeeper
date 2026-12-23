@@ -218,9 +218,9 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         // Like the other effect elements, a shrinking one goes from its largest size to its smallest over its life
         float age = 1 - particle.life / particle.startlife;
         if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            particle.size = element.getMaxScale() + (element.getMinScale() - element.getMaxScale()) * age;
+            particle.size = (element.getMaxScale() + (element.getMinScale() - element.getMaxScale()) * age) * sizeFactor;
         } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            particle.size = element.getMinScale() + (element.getMaxScale() - element.getMinScale()) * age;
+            particle.size = (element.getMinScale() + (element.getMaxScale() - element.getMinScale()) * age) * sizeFactor;
         } else {
             particle.size = appearance.size;
         }

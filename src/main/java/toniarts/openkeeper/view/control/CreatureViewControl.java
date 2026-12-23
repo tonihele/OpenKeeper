@@ -160,6 +160,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private PortalGemEffect portalGemEffect;
     private PortalGemEffect fireEffect;
     private PortalGemEffect chargeUpEffect;
+    private short chargeUpSpellId;
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
     private boolean markersRendered;
     private boolean unfinishedExtras;
@@ -570,6 +571,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             clearChargeUpEffect();
             return;
         }
+        if (chargeUpSpellId != castShot.creatureSpellId) {
+            clearChargeUpEffect();
+        }
         if (chargeUpEffect == null) {
             CreatureSpell spell = effectManager.getKwdFile().getCreatureSpellById(castShot.creatureSpellId);
             int effectId = CHARGE_UP_EFFECT_ID;
@@ -600,6 +604,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (effectManager.getKwdFile().getEffect(effectId) == null) {
                 return;
             }
+            chargeUpSpellId = castShot.creatureSpellId;
             chargeUpEffect = new PortalGemEffect(effectManager, effectId);
             chargeUpEffect.setSizeFactor(sizeFactor);
             chargeUpEffect.setSpeedFactor(speedFactor);

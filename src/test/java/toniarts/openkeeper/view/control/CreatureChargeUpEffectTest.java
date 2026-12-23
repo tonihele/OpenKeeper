@@ -32,6 +32,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
+import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.tools.convert.map.PortalGemEffectFixtures;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.PortalGemEffect;
@@ -105,7 +106,22 @@ class CreatureChargeUpEffectTest {
     }
 
     @Test
+    void newCastGetsItsOwnChargeUp() {
+        data.setComponent(id, new CastShot((short) 13, id, 5, 10));
+        control.update(0.05f);
+        assertEquals("Charge up Effect spiral", chargeUp().getName());
+
+        data.setComponent(id, new CastShot((short) 1, id, 6, 11));
+        control.update(0.05f);
+        assertEquals("Fire Flame Effect", chargeUp().getName());
+    }
+
+    @Test
     void chargeUpIsHandSized() {
+
+        // Nearly all of the charge up elements shrink in the data
+        control.setEffectManager(new EffectManagerState(PortalGemEffectFixtures.level(EffectElement.EffectElementFlag.SHRINK),
+                PortalGemEffectFixtures.assets()));
         data.setComponent(id, new CastShot((short) 13, id, 5, 10));
         control.update(0.05f);
         model.updateGeometricState();
@@ -113,6 +129,7 @@ class CreatureChargeUpEffectTest {
         control.update(0.05f);
         PortalGemEffect chargeUp = chargeUp();
         assertEquals(2, chargeUp.getNumVisibleParticles());
+        chargeUp.updateLogicalState(0.1f);
 
         // A fortieth of the element's size in the data, 0.1 to 0.15 in the fixture
         for (Particle particle : chargeUp.getParticles()) {
