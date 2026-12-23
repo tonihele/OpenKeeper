@@ -135,6 +135,11 @@ public final class KmfModelLoader implements AssetLoader {
      * follows.
      */
     public static final String ANIM_CONTROL_POINT = "AnimControlPoint";
+    /**
+     * User data key on a static mesh node, a list with "control point id x y z"
+     * for each of its control points. Strings, like the alternative textures: a
+     * j3o file has a single type for the items of all its user data lists
+     */
     public static final String MESH_CONTROL_POINTS = "MeshControlPoints";
     /**
      * User data key on an animation node, "geometry index, vertex index" of
@@ -278,13 +283,12 @@ public final class KmfModelLoader implements AssetLoader {
 
         KmfModelMarkers.addStatic(node, sourceMesh);
 
-        Map<Integer, List<Vector3f>> controlPoints = new HashMap<>();
+        List<String> controlPoints = new ArrayList<>();
         for (var control : sourceMesh.getControls()) {
             int vertex = control.getGeometryIndex();
             if (vertex >= 0 && vertex < sourceMesh.getGeometries().size()) {
                 var point = sourceMesh.getGeometries().get(vertex);
-                controlPoints.computeIfAbsent(control.getControlPointId(), id -> new ArrayList<>())
-                        .add(new Vector3f(point.x, -point.z, point.y));
+                controlPoints.add(control.getControlPointId() + " " + point.x + " " + -point.z + " " + point.y);
             }
         }
         if (!controlPoints.isEmpty()) {

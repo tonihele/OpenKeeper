@@ -18,7 +18,6 @@ package toniarts.openkeeper.view.control;
 
 import com.jme3.anim.AnimComposer;
 import com.jme3.asset.AssetManager;
-import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityComponent;
@@ -26,7 +25,6 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
 import java.util.List;
-import java.util.Map;
 import java.util.Objects;
 import java.util.ResourceBundle;
 import toniarts.openkeeper.game.component.TrapRecharging;
@@ -134,10 +132,10 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
 
     private Node findArcMesh() {
         for (Spatial child : ((Node) spatial).getChildren()) {
-            Map<Integer, List<Vector3f>> points = child.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
+            List<String> points = child.getUserData(KmfModelLoader.MESH_CONTROL_POINTS);
             if (child instanceof Node mesh && points != null && child.getCullHint() != Spatial.CullHint.Always) {
-                for (int id : points.keySet()) {
-                    if (ControlPointType.of(id) == ControlPointType.ELECTRIC_ARC) {
+                for (String point : points) {
+                    if (ControlPointType.of(Integer.parseInt(point.split(" ")[0])) == ControlPointType.ELECTRIC_ARC) {
                         return mesh;
                     }
                 }

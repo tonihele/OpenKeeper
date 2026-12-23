@@ -35,9 +35,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.TrapRecharging;
 import toniarts.openkeeper.game.component.TrapViewState;
@@ -152,9 +150,9 @@ class TrapViewControlTest {
     private void startWithPoints(boolean blueprint, int... ids) {
         TrapFiringFixtures.withIdleAnimation(trap, new ArtResource("synthetic-trap-points-" + ids.length,
                 ArtResource.ArtResourceType.MESH));
-        Map<Integer, List<Vector3f>> points = new HashMap<>();
+        List<String> points = new ArrayList<>();
         for (int id : ids) {
-            points.put(id, new ArrayList<>(List.of(new Vector3f(id % 10, id % 7, 0))));
+            points.add(id + " " + id % 10 + ".0 " + id % 7 + ".0 0.0");
         }
         AssetManager assets = new DesktopAssetManager(true) {
             @Override
