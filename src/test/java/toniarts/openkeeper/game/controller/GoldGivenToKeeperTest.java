@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.jme3.math.Vector2f;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -23,6 +24,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -53,14 +55,16 @@ class GoldGivenToKeeperTest {
     private static final short PATH_ID = 0;
     private static final short TREASURY_TERRAIN_ID = 20;
     private static final int GOLD_PER_TILE = 3000;
+    private static final int TREASURY_COST = 50;
     private static final List<Point> TREASURY_TILES = List.of(new Point(1, 1), new Point(3, 1), new Point(5, 1));
 
     private final Terrain path = TerrainFixtures.terrain(PATH_ID, flags(Terrain.TerrainFlag.OWNABLE), 0, 10, 10, PATH_ID);
     private final Terrain treasuryTerrain = TerrainFixtures.terrain(TREASURY_TERRAIN_ID,
             flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 10, 10, TREASURY_TERRAIN_ID);
-    private final Room treasury = RoomFixtures.room("Treasury", (short) 5, TREASURY_TERRAIN_ID, Room.TileConstruction.NORMAL,
-            Room.RoomFlag.PLACEABLE_ON_LAND);
+    private final Room treasury = RoomFixtures.withCost(RoomFixtures.room("Treasury", (short) 5, TREASURY_TERRAIN_ID,
+            Room.TileConstruction.NORMAL, Room.RoomFlag.PLACEABLE_ON_LAND, Room.RoomFlag.BUILDABLE), TREASURY_COST);
     private final Keeper keeper = new Keeper(false, KEEPER_ID);
+    private final PlayerStatsControl stats = new PlayerStatsControl();
     private final GameWorldController world = world();
 
     @Test
@@ -99,6 +103,16 @@ class GoldGivenToKeeperTest {
         assertEquals(0, world.addGold(KEEPER_ID, 2));
 
         assertEquals(List.of(2, 0, 0), stored());
+    }
+
+    @Test
+    void goldSpentOnBuildingIsCountedOnce() {
+        world.addGold(KEEPER_ID, 900);
+
+        world.build(new Vector2f(2, 1), new Vector2f(2, 1), KEEPER_ID, treasury.getRoomId());
+        world.processRoomActions();
+
+        assertEquals(TREASURY_COST, stats.getGoldSpentOnBuilding());
     }
 
     private List<Integer> stored() {
@@ -168,6 +182,8 @@ class GoldGivenToKeeperTest {
                         new PlayerRoomControl(keeper, List.of(treasury));
                     case "getGoldControl" ->
                         goldControl;
+                    case "getStatsControl" ->
+                        stats;
                     default ->
                         null;
                 })), null, proxy(GameEventService.class, (name, args) -> null));
