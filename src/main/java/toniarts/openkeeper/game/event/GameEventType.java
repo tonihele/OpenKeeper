@@ -26,6 +26,10 @@ public enum GameEventType {
     CREATURE_LEVEL_UP,
     CREATURE_LAND,
     /**
+     * A new creature appeared, only its keeper gets this. The Horned Reaper's goes to everyone.
+     */
+    CREATURE_ARRIVED,
+    /**
      * A creature turned on its keeper, only that keeper gets this
      */
     CREATURE_REBELLED,
@@ -52,6 +56,14 @@ public enum GameEventType {
      * A creature sulks in its lair
      */
     CREATURE_SULK,
+    /**
+     * A worker armed a trap with the crate it brought
+     */
+    CREATURE_ARM_TRAP,
+    /**
+     * A worker built a door with the crate it brought
+     */
+    CREATURE_BUILD_DOOR,
     /**
      * A creature put gold in a Treasury or its Dungeon Heart
      */
@@ -83,6 +95,10 @@ public enum GameEventType {
      * The subject is the shot type, the target is the victim
      */
     SHOT_HIT,
+    /**
+     * A trap or a Magic Door fired its shot, the subject is the trap type
+     */
+    TRAP_FIRED,
     IMPS_CREATED,
     /**
      * A Call to Arms banner calls its creatures, the entity is the banner
@@ -103,6 +119,18 @@ public enum GameEventType {
      * that keeper gets this
      */
     NOT_ENOUGH_GOLD,
+
+    // The Workshop
+    /**
+     * A trap or a door was made, the subject is the trap or door type, at its
+     * crate
+     */
+    WORKSHOP_ITEM_MADE,
+    /**
+     * A trap or a door was made, only the Workshop's keeper gets this. The
+     * subject is the object type of its crate
+     */
+    WORKSHOP_ITEM_MADE_MESSAGE,
 
     // The Torture Chamber
     /**
@@ -182,7 +210,7 @@ public enum GameEventType {
 
     /** A keeper's Dungeon Heart begins opening; delivered to that keeper at the Heart's tile. */
     DUNGEON_HEART_OPENING,
-    
+
     /** A chicken was killed by health depletion; the subject is its object type. */
     CHICKEN_KILLED,
 
@@ -196,5 +224,23 @@ public enum GameEventType {
     PORTAL_UNIQUE_ARRIVED,
 
     /** A worker reacted to gas at its position. */
-    CREATURE_REACTED_TO_GAS
+    CREATURE_REACTED_TO_GAS,
+
+    /** A Raise Dead shot hit a corpse, the subject is the shot type. */
+    RAISE_DEAD_HIT,
+
+    /** A creature begins the standing phase of Guard Room duty. */
+    CREATURE_STANDING_GUARD,
+
+    /** Jack explodes after leaving the Jack in the Box. */
+    JACK_EXPLODED,
+
+    /** Sent to the keeper who acquired a Mana Vault. */
+    MANA_VAULT_CLAIMED,
+
+    /** Sent to the keeper who lost a Mana Vault. */
+    MANA_VAULT_LOST,
+
+    /** Sent to the keeper whose pay day it is. */
+    PAY_DAY
 }

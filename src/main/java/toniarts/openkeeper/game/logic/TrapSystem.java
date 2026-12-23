@@ -258,6 +258,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
                 doorEntity.getId(), 0)) {
             notifyShotLaunch(trap, shotStart);
         }
+        gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), doorEntity.get(Position.class).position);
         entityData.setComponent(doorEntity.getId(), new TrapFiring(gameTime + trap.getRechargeTime(), TrapFiring.NOT_CHARGING, 0));
     }
 
@@ -291,7 +292,15 @@ public final class TrapSystem implements IGameLogicUpdatable {
             shotsController.createShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId,
                     trapPosition.clone(), target, null);
         }
+
+        // The trap makes its trigger sound (0x4A80E0), besides the shot's own launch cue
         notifyShotLaunch(trap, trapPosition);
+        gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), trapPosition);
+
+        // A trap that turns into its shot, like the Jack in the Box, is gone
+        if (entityData.getComponent(trapEntity.getId(), TrapComponent.class) == null) {
+            return true;
+        }
         if (trap.getFlags().contains(Trap.TrapFlag.REVEAL_WHEN_FIRED)) {
             reveal(trapEntity);
         }

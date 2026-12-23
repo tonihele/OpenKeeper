@@ -65,7 +65,7 @@ class ShotSystemTest {
     private final Shot cyclone = ShotFixtures.cyclone();
     private final Map<Short, Shot> shotsById = Map.of(ShotFixtures.FIREBALL_ID, fireball, ShotFixtures.RAISE_DEAD_ID, raiseDead, ShotFixtures.CYCLONE_ID, cyclone,
             ShotFixtures.GAS_MISSILE_ID, ShotFixtures.gasMissile(), ShotFixtures.GRENADE_ID, ShotFixtures.grenade(),
-            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm());
+            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm(), ShotFixtures.CREATE_CREATURE_ID, ShotFixtures.createCreature());
     private final Shot guidedBolt = ShotFixtures.guidedBolt();
     private final Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.noneOf(Creature.CreatureFlag.class),
             EnumSet.noneOf(Creature.CreatureFlag3.class));
@@ -76,6 +76,7 @@ class ShotSystemTest {
     private final List<Object[]> effects = new ArrayList<>();
     private final List<EntityId> areaDamages = new ArrayList<>();
     private final List<Object[]> childShots = new ArrayList<>();
+    private final List<Object[]> moments = new ArrayList<>();
     private ShotSystem shotSystem;
     private double gameTime = 0;
 
@@ -98,6 +99,10 @@ class ShotSystemTest {
                     }
                     if (method.getName().equals("fly")) {
                         turns.add(positionOf((EntityId) args[0]).clone());
+                        return null;
+                    }
+                    if (method.getName().equals("processAt")) {
+                        moments.add(args);
                         return null;
                     }
                     if (method.getName().equals("damageArea")) {
@@ -280,6 +285,19 @@ class ShotSystemTest {
     }
 
     @Test
+    void shotThatHitsAWallRunsItsHitSolidProcess() {
+        solidTiles.add(new Point(2, 1));
+        EntityId shot = createShot(new Vector3f(1, 1.3f, 1), new Vector3f(0.9f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(1, moments.size());
+        assertEquals(shot, moments.get(0)[0]);
+        assertEquals(Shot.ShotProcessFlag.HIT_SOLID, moments.get(0)[1]);
+        assertTrue(((Vector3f) moments.get(0)[2]).x < 2);
+    }
+
+    @Test
     void guidedShotTurnsTowardsItsTargetOnlyOnEveryEighthTurn() {
         EntityId target = createCreature(ENEMY_ID, new Vector3f(5, 1, 4));
         EntityId shot = createGuidedShot(new Vector3f(1, 1.25f, 1), new Vector3f(0.7f, 0, 0), target);
@@ -442,6 +460,18 @@ class ShotSystemTest {
 
         assertTrue(hits.isEmpty());
         assertChildShot(shot, ShotFixtures.HAIL_STORM_CLOUD_ID, new Vector3f(1, 1.3f, 1));
+        assertNull(positionOf(shot));
+    }
+
+    @Test
+    void shotDoesWhatItDoesAtItsEndWhenItDies() {
+
+        // The Create Creature a Skeleton Army shot left on its target (0x4AB180)
+        EntityId shot = createShot(ShotFixtures.CREATE_CREATURE_ID, new Vector3f(4, 1, 1), new Vector3f(), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(List.of(new Vector3f(4, 1, 1)), turns);
         assertNull(positionOf(shot));
     }
 

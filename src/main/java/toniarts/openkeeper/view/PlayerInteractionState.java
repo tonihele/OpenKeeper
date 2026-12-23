@@ -34,6 +34,7 @@ import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -160,6 +161,11 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private boolean inputListenerAdded = false;
     private final Set<Integer> keys = new HashSet<>();
     private IEntityViewControl interactiveControl;
+    /**
+     * The creature clicked with the Query Tool, its text stays in the tooltip
+     * until the tool is put away
+     */
+    private EntityId queriedCreature;
     private Label tooltip;
     private MapHoverHint fogHint;
     private KeeperHandState keeperHandState;
@@ -326,6 +332,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      */
     public void setInteractionState(Type type, int id) {
         interactionState.setState(type, id);
+        if (type != Type.QUERY) {
+            queriedCreature = null;
+        }
 
         // Call the update
         onInteractionStateChange(interactionState);
@@ -427,6 +436,15 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             tooltip.setText(getTileTooltip(p));
         }
 
+        // Like DK II (0x4242F0), the queried creature's text is shown instead, until the creature is gone
+        if (queriedCreature != null) {
+            if (playerEntityViewState.getEntityViewControl(queriedCreature) instanceof CreatureViewControl creatureControl) {
+                tooltip.setText(creatureControl.getQueryText(player.getPlayerId()));
+            } else {
+                queriedCreature = null;
+            }
+        }
+
         // If debug, show tile coordinate
         if (Main.isDebug() && (interactiveControl != null || isOnMap)) {
             if (interactiveControl != null) {
@@ -523,18 +541,13 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         playerEntityViewState.getRoot().collideWith(ray, results);
 
-        // See the results so we see what is going on
-        Node object;
         IEntityViewControl hit = null;
         for (int i = 0; i < results.size(); i++) {
-
-            // TODO: Now just creature control, but all interaction objects
-            object = results.getCollision(i).getGeometry().getParent().getParent();
-            IEntityViewControl control = object.getControl(IEntityViewControl.class);
+            IEntityViewControl control = findEntityViewControl(results.getCollision(i).getGeometry());
             if (control != null) {
 
                 // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
-                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(object);
+                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(control.getSpatial());
                 hit = victim != null ? victim : control;
                 break;
             }
@@ -548,6 +561,16 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             }
         }
         setInteractiveControl(hit);
+    }
+
+    static IEntityViewControl<?, ?> findEntityViewControl(Spatial hit) {
+        for (Spatial spatial = hit; spatial != null; spatial = spatial.getParent()) {
+            IEntityViewControl<?, ?> control = spatial.getControl(IEntityViewControl.class);
+            if (control != null) {
+                return control;
+            }
+        }
+        return null;
     }
 
     private void setInteractiveControl(IEntityViewControl interactiveControl) {
@@ -663,7 +686,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
                 // Play the reaction once, then fall through to normal cursor logic
                 inputManager.setMouseCursor(CursorFactory.getCursor(reactionCursor, assetManager));
-            } else if (isOnGui || isInteractable || interactionState.getType() == Type.SPELL) {
+            } else if (isOnGui || isInteractable || interactionState.getType() == Type.SPELL
+                    || interactionState.getType() == Type.QUERY) {
                 inputManager.setMouseCursor(CursorFactory.getCursor(CursorFactory.CursorType.POINTER, assetManager));
                 if (showSpellIcon) {
                     keeperHandState.setVisible(true);
@@ -762,7 +786,13 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
 
         private void onLeftMouseButtonPressed() {
-            if (interactionState.getType() == Type.SPELL) {
+            if (interactionState.getType() == Type.QUERY) {
+
+                // Like DK II (0x4075E0, interaction state 10), only a creature can be queried
+                if (interactiveControl instanceof CreatureViewControl) {
+                    queriedCreature = interactiveControl.getEntityId();
+                }
+            } else if (interactionState.getType() == Type.SPELL) {
                 castSpell(kwdFile.getKeeperSpellById(interactionState.getItemId()), interactiveControl, selectionHandler.getPointedTileIndex(), selectionHandler.getActualPointedPosition());
             } else if (interactionState.getType() == Type.TRAP) {
                 // Without the gold the server tells the keeper so, like DK II (0x4C3860)
@@ -1289,7 +1319,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
         public enum Type {
 
-            NONE, ROOM, SELL, SPELL, TRAP, DOOR, STUFF_IN_HAND
+            NONE, ROOM, SELL, SPELL, TRAP, DOOR, STUFF_IN_HAND, QUERY
         }
 
         private int itemId = 0;

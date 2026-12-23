@@ -64,7 +64,7 @@ class RoomSpecialTilesTest {
             var timer = (IGameTimer) Proxy.newProxyInstance(getClass().getClassLoader(),
                     new Class<?>[]{IGameTimer.class}, (proxy, method, args) -> 0.0);
             var controller = new HatcheryController(fixture.data.createEntity(), fixture.data, null,
-                    fixture.instance, fixture.objects, timer);
+                    fixture.instance, fixture.objects, timer, null);
             controller.construct();
             assertEquals(List.of(new Spawn((short) 901, 21, 31)), fixture.spawns);
             EntityId coop = controller.getFloorFurniture().iterator().next();
