@@ -17,21 +17,24 @@
 package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector3f;
-import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.GameEnded;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.RoomMessageShown;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
@@ -82,7 +85,7 @@ class RoomAttackMessagesTest {
             });
     private final IGameTimer gameTimer = (IGameTimer) Proxy.newProxyInstance(IGameTimer.class.getClassLoader(),
             new Class<?>[]{IGameTimer.class}, (proxy, method, args) -> method.getName().equals("getGameTime") ? gameTime : null);
-    private final EntityData entityData = new DefaultEntityData();
+    private final DefaultEntityData entityData = new DefaultEntityData();
     private final RoomAttackMessages roomAttackMessages = new RoomAttackMessages(entityData, playerService, gameTimer, 4);
     private final Room lair = room("Lair", 2);
     private final Room treasury = room("Treasury", 1);
@@ -385,6 +388,30 @@ class RoomAttackMessagesTest {
 
         // The messages lead to the creature, not to the place it was at
         assertEquals(List.of(new EntityId(1), new EntityId(1)), creatures);
+    }
+
+    @Test
+    void theCreaturesTellTheirOwnKeeper() {
+        Creature imp = CreatureMoodFixtures.creature((short) 1, "Imp", (short) 0, (short) 0, (short) 50, 585, 855);
+        IGameWorldController gameWorldController = stub(IGameWorldController.class, "getRoomAttackMessages", roomAttackMessages);
+        CreaturesController creaturesController = new CreaturesController((IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getCreature") ? imp : List.of()),
+                entityData, Map.of(), gameTimer, stub(IGameController.class, "getGameWorldController", gameWorldController), null, null);
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureComponent(), new Owner(KEEPER, KEEPER));
+        CreatureMood content = new CreatureMood();
+
+        creaturesController.creatureMoodWorsened(creature, content, content.add(CreatureMood.REASON_NO_WORK, 16383), RoomAttackMessages.MOOD_REASON_NO_WORK);
+
+        // "An Imp has become unhappy because it has no work"
+        assertEquals(List.of("589@null>p" + KEEPER), messages);
+        assertEquals(List.of(creature), creatures);
+    }
+
+    @SuppressWarnings("unchecked")
+    private static <T> T stub(Class<T> type, String getter, Object value) {
+        return (T) Proxy.newProxyInstance(type.getClassLoader(), new Class<?>[]{type},
+                (proxy, method, args) -> method.getName().equals(getter) ? value : null);
     }
 
     @Test
