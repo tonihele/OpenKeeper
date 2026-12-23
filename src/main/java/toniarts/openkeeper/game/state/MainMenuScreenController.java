@@ -1592,7 +1592,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             int hundredths = Math.round(((Number) value).floatValue() * 100);
             return String.format("%d.%02d", hundredths / 100, hundredths % 100);
         }
-        return value.toString();
+        return Integer.toString(((Number) value).intValue());
     }
 
     private static void setDebriefingValue(Screen screen, String id, Object value) {

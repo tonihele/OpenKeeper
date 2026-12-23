@@ -27,6 +27,8 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +52,7 @@ import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -90,7 +93,6 @@ class GameControllerPortalGemTest {
         set(controller, "positionSystem", new PositionSystem(gameWorldController.getMapController(), entityData, null, null, null));
         set(controller, "controllers", new ArrayList<IGameLogicUpdatable>());
         set(controller, "playerControllers", new HashMap<Short, IPlayerController>());
-        set(controller, "results", new HashMap<Short, GameResult>());
         Field playersField = levelInfo.getClass().getDeclaredField("players");
         playersField.setAccessible(true);
         SortedMap<Short, Keeper> players = (SortedMap<Short, Keeper>) playersField.get(levelInfo);
@@ -172,6 +174,21 @@ class GameControllerPortalGemTest {
     }
 
     @Test
+    void resultsOfTheKeepersWhoFinishedEarlierAreInTheEntities() throws Exception {
+        controller.endGame(LOSER_ID, false);
+
+        // A new controller on the same entities, as when the game is saved and loaded in between
+        setUp();
+        controller.endGame(WINNER_ID, true);
+
+        @SuppressWarnings("unchecked")
+        Map<Short, GameResult> players = (Map<Short, GameResult>) endedGames.get(1)[3];
+        assertEquals(Set.of(LOSER_ID, WINNER_ID), players.keySet());
+        assertFalse(players.get(LOSER_ID).isLevelWon());
+        assertTrue(players.get(WINNER_ID).isLevelWon());
+    }
+
+    @Test
     void aPlayersGameEndsOnlyOnceAndTheFirstResultStands() throws Exception {
         set(controller, "campaign", true);
         controller.endGame(WINNER_ID, true);
@@ -230,7 +247,7 @@ class GameControllerPortalGemTest {
 
                     // With the number of Reapers sent for the gem by then
                     endedGames.add(new Object[]{((GameResult) args[0]).isLevelWon(), args[1],
-                        entityData.findEntities(null, SummonedReaper.class).size()});
+                        entityData.findEntities(null, SummonedReaper.class).size(), ((GameResult) args[0]).getPlayers()});
                     return null;
                 });
     }

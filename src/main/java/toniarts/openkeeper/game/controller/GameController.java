@@ -21,6 +21,7 @@ import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
@@ -96,7 +97,6 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private GameEventService gameEventService;
 
     private GameResult gameResult = null;
-    private final Map<Short, GameResult> results = new HashMap<>();
     private TaskManager taskManager;
 
     /**
@@ -424,8 +424,13 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
 
         // Enable the end game state on the player (client), with every result so far for a skirmish's debriefing
-        results.put(playerId, result);
-        playerService.endGame(result.withPlayers(new HashMap<>(results)), playerId);
+        entityData.setComponent(entityData.createEntity(), new KeeperResult(playerId, result));
+        Map<Short, GameResult> results = new HashMap<>();
+        for (EntityId entity : entityData.findEntities(null, KeeperResult.class)) {
+            KeeperResult keeperResult = entityData.getComponent(entity, KeeperResult.class);
+            results.put(keeperResult.playerId, keeperResult.result);
+        }
+        playerService.endGame(result.withPlayers(results), playerId);
     }
 
     /**
