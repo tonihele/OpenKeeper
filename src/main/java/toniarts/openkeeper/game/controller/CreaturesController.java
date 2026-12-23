@@ -852,7 +852,7 @@ public final class CreaturesController implements ICreaturesController {
 
         // A member that has died and is gone gets a controller without an entity, as it has in the running game, so
         // the party triggers count it as dead
-        for (PartyController party : saveGame.getParties(heroParties, (entityId, member) -> isValidEntity(entityId)
+        for (PartyController party : saveGame.getParties(heroParties, entityData, (entityId, member) -> isValidEntity(entityId)
                 ? createController(entityId) : createCreatureController(entityId, member.getCreatureId()))) {
             creaturePartiesByPartyId.put(party.getPartyId(), party);
             creaturePartiesById.put(party.getId(), party);

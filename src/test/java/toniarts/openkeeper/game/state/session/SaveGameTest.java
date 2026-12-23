@@ -16,6 +16,8 @@
  */
 package toniarts.openkeeper.game.state.session;
 
+import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 import com.jme3.math.Quaternion;
@@ -62,6 +64,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -410,18 +413,46 @@ class SaveGameTest {
     @Test
     void testPartiesRoundTrip() throws Exception {
         Thing.HeroParty heroParty = HeroPartyFixtures.heroParty((short) 2, HeroPartyFixtures.member(),
-                HeroPartyFixtures.member(Thing.Creature.CreatureFlag.LEADER), HeroPartyFixtures.member());
+                HeroPartyFixtures.member(Thing.Creature.CreatureFlag.LEADER), HeroPartyFixtures.member(), HeroPartyFixtures.member());
         PartyController party = new PartyController(heroParty);
         party.setType(PartyType.INVASION_PARTY);
         party.create();
-        List<Thing.GoodCreature> members = heroParty.getHeroPartyMembers();
-        for (int i = 0; i < members.size(); i++) {
-            party.addMemberInstance(members.get(i), creature(new EntityId(10 + i)));
+        EntityData entityData = new DefaultEntityData();
+        List<EntityId> members = new ArrayList<>();
+        for (Thing.GoodCreature member : heroParty.getHeroPartyMembers()) {
+            EntityId entityId = entityData.createEntity();
+            entityData.setComponent(entityId, new Party(party.getId(), true));
+            entityData.setComponent(entityData.createEntity(), new Party(party.getId() + 1, true));
+            party.addMemberInstance(member, creature(entityId));
+            members.add(entityId);
         }
 
+        // The leader has died and is gone, the next one has been converted
+        entityData.removeEntity(members.get(1));
+        entityData.setComponent(members.get(2), new Party(party.getId(), false));
+
         Path file = folder.resolve("parties.json.gz");
-        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(party), List.of(), new DefaultEntityData()).write(file);
-        List<PartyController> loaded = SaveGame.read(file).getParties(Map.of(heroParty.getId(), heroParty), (entityId, member) -> creature(entityId));
+        new SaveGame("Test", null, 1, levelInfo(), List.of(), List.of(), List.of(party), List.of(), entityData).write(file);
+        assertParty(party, members, heroParty, file);
+
+        // The first version had a list of all the members, and no mark on the converted one
+        JsonObject json = readJson(file);
+        json.addProperty("version", 1);
+        JsonObject savedParty = json.getAsJsonArray("parties").get(0).getAsJsonObject();
+        savedParty.remove("goneMembers");
+        savedParty.add("members", new Gson().toJsonTree(members));
+        for (Map.Entry<String, JsonElement> member : json.getAsJsonObject("components").getAsJsonObject("Party").entrySet()) {
+            member.getValue().getAsJsonObject().remove("activeMember");
+        }
+        writeJson(file, json);
+        assertParty(party, members, heroParty, file);
+        assertTrue(SaveGame.read(file).createEntityData().getComponent(members.get(0), Party.class).activeMember);
+    }
+
+    private static void assertParty(PartyController party, List<EntityId> members, Thing.HeroParty heroParty, Path file) throws IOException {
+        SaveGame saveGame = SaveGame.read(file);
+        List<PartyController> loaded = saveGame.getParties(Map.of(heroParty.getId(), heroParty), saveGame.createEntityData(),
+                (entityId, member) -> creature(entityId));
 
         assertEquals(1, loaded.size());
         PartyController loadedParty = loaded.get(0);
@@ -429,9 +460,8 @@ class SaveGameTest {
         assertEquals(party.getId(), loadedParty.getId());
         assertEquals(heroParty.getId(), loadedParty.getPartyId());
         assertEquals(PartyType.INVASION_PARTY, loadedParty.getType());
-        assertEquals(new EntityId(11), loadedParty.getLeader().getEntityId());
-        assertEquals(List.of(new EntityId(10), new EntityId(11), new EntityId(12)),
-                loadedParty.getActualMembers().stream().map(ICreatureController::getEntityId).toList());
+        assertEquals(members.get(1), loadedParty.getLeader().getEntityId());
+        assertEquals(members, loadedParty.getActualMembers().stream().map(ICreatureController::getEntityId).toList());
 
         PartyController newParty = new PartyController(heroParty);
         newParty.create();
@@ -492,7 +522,7 @@ class SaveGameTest {
                 "no level score", json -> json.getAsJsonObject("levelInfo").remove("levelScore"),
                 "trigger state of the wrong type", json -> json.getAsJsonObject("triggers").addProperty("1", 5),
                 "room without its furniture", json -> json.getAsJsonObject("rooms").add("7", new JsonObject()),
-                "party without members", json -> json.getAsJsonArray("parties").add(party),
+                "party without its gone members", json -> json.getAsJsonArray("parties").add(party),
                 "player stats not an object", json -> json.getAsJsonObject("playerStats").addProperty("3", true)));
         for (Map.Entry<String, Consumer<JsonObject>> damage : damages.entrySet()) {
             JsonObject json = saved.deepCopy();

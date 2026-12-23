@@ -36,8 +36,12 @@ import java.util.Map;
 import java.util.zip.GZIPInputStream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.HauledBy;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.Storage;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -148,6 +152,33 @@ class LoadGameTest {
             ((IGameLogicUpdatable) loaded.getTaskManager()).processTick(0.25f);
         }
         assertEquals(2.0, loaded.getGameTimer().getGameTime());
+    }
+
+    @Test
+    void testLoadedPartyKnowsItsConvertedLeader() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
+        PartyController party = new PartyController(HERO_PARTY);
+        party.setType(PartyType.INVASION_PARTY);
+        party.create();
+        EntityId dead = entityData.createEntity();
+        EntityId converted = entityData.createEntity();
+        entityData.setComponents(converted, new CreatureComponent(), new Health(10, 10), new Owner(KEEPER_ID, KEEPER_ID),
+                new Party(party.getId(), false));
+        party.addMemberInstance(HERO_PARTY.getHeroPartyMembers().get(0), deadCreature(dead));
+        party.addMemberInstance(HERO_PARTY.getHeroPartyMembers().get(1),
+                game.getGameWorldController().getCreaturesController().createController(converted));
+        Path file = folder.resolve("party.json.gz");
+        save(game, entityData, List.of(party)).write(file);
+
+        SaveGame saveGame = SaveGame.read(file);
+        GameController loaded = new GameController(LEVEL, saveGame, saveGame.createEntityData(), SETTINGS, PLAYER_SERVICE);
+
+        IPartyController loadedParty = loaded.getGameWorldController().getCreaturesController().getParty(PARTY_ID);
+        assertEquals(List.of(dead, converted), loadedParty.getActualMembers().stream().map(ICreatureController::getEntityId).toList());
+        assertEquals(List.of(true, false), loadedParty.getActualMembers().stream().map(ICreatureController::isDead).toList());
+        assertEquals(converted, loadedParty.getLeader().getEntityId());
+        assertNull(loadedParty.getLeader().getParty(), "It has left the party");
     }
 
     @Test
