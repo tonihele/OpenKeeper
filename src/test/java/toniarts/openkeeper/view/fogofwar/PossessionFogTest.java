@@ -136,6 +136,33 @@ class PossessionFogTest {
     }
 
     @Test
+    void theTilesOfATemporaryRevealStayInViewWhenItEnds() {
+        Point ahead = new Point(START.x + 6, START.y);
+        controller.revealActionPointTiles(List.of(ahead), true);
+        dirtyTiles.clear();
+
+        controller.setPossessedCreature(creature);
+        assertFalse(dirtyTiles.contains(ahead), "Was in view already");
+
+        controller.revealActionPointTiles(List.of(ahead), false);
+        assertTrue(controller.isVisible(ahead));
+
+        controller.setPossessedCreature(null);
+        assertFalse(controller.isVisible(ahead));
+        assertTrue(dirtyTiles.contains(ahead));
+    }
+
+    @Test
+    void theFogStaysAwayWhenTheExplorationIsReset() {
+        controller.disableFogOfWar();
+        controller.setPossessedCreature(creature);
+
+        controller.resetToLevelStart();
+
+        assertTrue(controller.isVisible(new Point(START.x + 6, START.y)));
+    }
+
+    @Test
     void theFogComesBackExceptOverTheTilesExploredMeanwhile() {
         controller.setPossessedCreature(creature);
         moveTo(new Point(START.x + 10, START.y));

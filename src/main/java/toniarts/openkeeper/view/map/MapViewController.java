@@ -691,14 +691,14 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
         }
 
-        // A newly fog-revealed water/lava batch needs its merged surface rebuilt
-        waterOutdated |= waterBatches.size() != waterBatchesBefore;
-        lavaOutdated |= lavaBatches.size() != lavaBatchesBefore;
-
         // These cover the whole map and there's no incremental variant of them,
-        // so rebuild them just once if more tiles are on their way
-        if (queuedTiles.isEmpty()) {
-            refreshWaterAndLavaSurfaces(waterOutdated, lavaOutdated);
+        // so rebuild them just once if more tiles are on their way. Only a newly
+        // fog-revealed lake doesn't wait for its surface
+        boolean last = queuedTiles.isEmpty();
+        boolean refreshWater = waterBatches.size() != waterBatchesBefore || waterOutdated && last;
+        boolean refreshLava = lavaBatches.size() != lavaBatchesBefore || lavaOutdated && last;
+        refreshWaterAndLavaSurfaces(refreshWater, refreshLava);
+        if (last) {
             waterOutdated = false;
             lavaOutdated = false;
 
@@ -716,10 +716,14 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private void rebuildTile(Point point, Node terrainNode, Set<BatchNode> nodesNeedBatching) {
         IMapTileInformation tile = getMapData().getTile(point);
 
-        // A neighbour may have changed as well, before its own update. That one still
-        // has to be done, even if the tile has changed back by then
-        if (isLookChanged(tile)) {
-            drawnTiles[tile.getIndex()] = null;
+        // The tile is built from its neighbours too, and they may have changed before
+        // their own update. That one still has to be done, even if they have changed
+        // back by then
+        for (Point neighbour : WorldUtils.getSurroundingTiles(getMapData(), point, true)) {
+            IMapTileInformation neighbourTile = getMapData().getTile(neighbour);
+            if (isLookChanged(neighbourTile)) {
+                drawnTiles[neighbourTile.getIndex()] = null;
+            }
         }
 
         // Reconstruct and mark for patching

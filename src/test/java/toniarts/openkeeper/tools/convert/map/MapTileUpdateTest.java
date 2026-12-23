@@ -34,11 +34,16 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.logging.Level;
+import java.util.logging.Logger;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
+import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
@@ -60,8 +65,12 @@ class MapTileUpdateTest {
     private static final short VIEWER = Player.KEEPER1_ID;
     private static final short ROCK_ID = 2;
     private static final short PATH_ID = 3;
+    private static final short LAVA_ID = 4;
     private static final int MAP_SIZE = 32;
     private static final Point TILE = new Point(10, 10);
+
+    // Warns with a stack trace for every tile, there are no converted models
+    private static final Logger PATH_LOGGER = Logger.getLogger(PathUtils.class.getName());
 
     private final short[][] terrainIds = new short[MAP_SIZE][MAP_SIZE];
     private final Set<Point> tagged = new HashSet<>();
@@ -70,6 +79,16 @@ class MapTileUpdateTest {
 
     private MapViewController view;
     private Node map;
+
+    @BeforeAll
+    static void silenceMissingModels() {
+        PATH_LOGGER.setLevel(Level.OFF);
+    }
+
+    @AfterAll
+    static void restoreLogging() {
+        PATH_LOGGER.setLevel(null);
+    }
 
     @BeforeEach
     void setUp() {
@@ -81,17 +100,28 @@ class MapTileUpdateTest {
         Terrain rock = TerrainFixtures.terrain(ROCK_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID), 0, 0, 0, ROCK_ID);
         rock.setName("Rock");
         Terrain path = TerrainFixtures.terrain(PATH_ID, TerrainFixtures.flags(), 0, 0, 0, PATH_ID);
+        Terrain lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
+                Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
-        for (Terrain terrain : List.of(rock, path)) {
+        for (Terrain terrain : List.of(rock, path, lava)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
             terrain.setSideResource(model);
         }
         IKwdFile kwdFile = proxy(IKwdFile.class, (proxy, method, args) -> switch (method.getName()) {
             case "getTerrain" ->
-                (short) args[0] == ROCK_ID ? rock : path;
+                switch ((short) args[0]) {
+                    case ROCK_ID ->
+                        rock;
+                    case LAVA_ID ->
+                        lava;
+                    default ->
+                        path;
+                };
             case "getTerrainList" ->
-                List.of(rock, path);
+                List.of(rock, path, lava);
+            case "getTerrainBridge" ->
+                null;
             case "getThings" ->
                 List.of();
             case "getGameLevel" ->
@@ -180,6 +210,18 @@ class MapTileUpdateTest {
     }
 
     @Test
+    void aTileThatHasChangedBackSinceTheWallNextToItWasBuiltIsBuiltAgain() {
+        Point further = new Point(TILE.x + 2, TILE.y);
+        terrainIds[TILE.x][TILE.y] = PATH_ID;
+        terrainIds[further.x][further.y] = PATH_ID;
+        view.updateTiles(TILE);
+
+        terrainIds[further.x][further.y] = ROCK_ID;
+
+        assertTrue(rebuilt(() -> view.updateTiles(further)).contains(new Point(TILE.x + 1, TILE.y)));
+    }
+
+    @Test
     void aDoorStraightensTheWallsAroundIt() {
         assertEquals(square(TILE.x - 1, TILE.y - 1, TILE.x + 1, TILE.y + 1),
                 rebuilt(() -> view.setDoor(TILE.x, TILE.y, true)));
@@ -262,6 +304,19 @@ class MapTileUpdateTest {
             view.updateQueuedTiles(Vector3f.ZERO);
         }
         assertNotSame(ceiling, ceiling());
+    }
+
+    @Test
+    void aRevealedLakeDoesNotWaitForItsSurface() {
+        for (short[] column : terrainIds) {
+            Arrays.fill(column, PATH_ID);
+        }
+        terrainIds[4][4] = LAVA_ID;
+        view.queueTiles(square(0, 0, MAP_SIZE - 1, MAP_SIZE - 1).toArray(Point[]::new));
+
+        view.updateQueuedTiles(Vector3f.ZERO);
+
+        assertNotNull(map.getChild("Lava"));
     }
 
     private Spatial ceiling() {

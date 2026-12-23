@@ -338,20 +338,25 @@ public final class FogOfWarController implements IFogOfWarInformation {
      * ones it has left behind stay as they are until the possession ends
      */
     private void liftFogAround(Point centre) {
-        Set<Point> lifted = new HashSet<>();
+        Set<Point> lifted = new HashSet<>(possessionTiles);
+        List<Point> hidden = new ArrayList<>();
         for (int x = centre.x - POSSESSION_RADIUS; x <= centre.x + POSSESSION_RADIUS; x++) {
             for (int y = centre.y - POSSESSION_RADIUS; y <= centre.y + POSSESSION_RADIUS; y++) {
                 Point p = new Point(x, y);
-                if (mapData.getTile(p) != null && centre.distance(p) <= POSSESSION_RADIUS && !isVisible(p)) {
-                    lifted.add(p);
+                if (mapData.getTile(p) == null || centre.distance(p) > POSSESSION_RADIUS) {
+                    continue;
                 }
+                if (!isVisible(p)) {
+                    hidden.add(p);
+                }
+
+                // Even if it is in view already, that may be just for a while
+                lifted.add(p);
             }
         }
-        if (!lifted.isEmpty()) {
-            Point[] changed = lifted.toArray(new Point[0]);
-            lifted.addAll(possessionTiles);
-            possessionTiles = lifted;
-            fireTilesDirty(changed);
+        possessionTiles = lifted;
+        if (!hidden.isEmpty()) {
+            fireTilesDirty(hidden.toArray(new Point[0]));
         }
     }
 
