@@ -45,7 +45,8 @@ public final class CreatureFall implements EntityComponent {
     }
 
     public FallType fallType = FallType.DROPPED;
-    public Vector3f velocity; // Tiles per turn, null when just dropped
+    public boolean thrown; // Flies with its velocity, or just drops
+    public Vector3f velocity = new Vector3f(); // Tiles per turn. Never null, that can't be sent to the clients
     public int damage; // Taken on landing
 
     public CreatureFall() {
@@ -60,6 +61,7 @@ public final class CreatureFall implements EntityComponent {
      * @param damage the damage it takes as it lands
      */
     public CreatureFall(Vector3f velocity, int damage) {
+        this.thrown = true;
         this.velocity = velocity;
         this.damage = damage;
     }
