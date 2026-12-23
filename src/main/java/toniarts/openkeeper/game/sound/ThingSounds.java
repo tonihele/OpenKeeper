@@ -76,6 +76,9 @@ public final class ThingSounds {
     public static final int CREATURE_ARM_TRAP = 0x328;
     public static final int CREATURE_BUILD_DOOR = 0x327;
 
+    /** The corpse-owned buzzing voice from the OBJECT_FLIES category. */
+    public static final int CORPSE_FLIES = 0x152;
+
     // Hand
     public static final int TAG = 0xEC;
 
