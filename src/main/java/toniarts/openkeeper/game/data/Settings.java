@@ -648,12 +648,18 @@ public final class Settings {
         for (int i = 1; i < 6; i++) {
             CampaignLevel secretLevel = new CampaignLevel(Secret, i);
             setSetting(Setting.SECRET_LEVEL_STATUS.toString() + secretLevel.getLevel(), SecretLevelStatus.NOT_DISCOVED);
+            setSetting(getLevelAttemptsKey(secretLevel), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+        }
+
+        // Reset the attempts of the My Pet Dungeon levels, a new campaign clears all the counts (0x538B90)
+        for (int i = 1; i <= 6; i++) {
+            setSetting(getLevelAttemptsKey(new CampaignLevel(CampaignLevel.LevelType.MPD, i)), Setting.LEVEL_ATTEMPTS.getDefaultValue());
         }
     }
 
     private void resetCampaignLevel(CampaignLevel level) {
         setLevelStatus(level, LevelStatus.NOT_COMPLETED);
-        setSetting(Setting.LEVEL_ATTEMPTS.toString() + level.getLevel() + level.getVariation(), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+        setSetting(getLevelAttemptsKey(level), Setting.LEVEL_ATTEMPTS.getDefaultValue());
         setLevelEvilRating(level, 0);
     }
 }

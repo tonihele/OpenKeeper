@@ -96,4 +96,19 @@ class SettingsLevelResultTest {
         assertEquals(0, settings.getLevelAttempts(level1));
         assertEquals(0, settings.getOverallEvilRating());
     }
+
+    @Test
+    void newCampaignClearsTheAttemptsOfEveryKindOfLevel() {
+        CampaignLevel secret5 = new CampaignLevel(CampaignLevel.LevelType.Secret, 5);
+        CampaignLevel mpd6 = new CampaignLevel(CampaignLevel.LevelType.MPD, 6);
+        settings.recordLevelResult(level9, false, 10);
+        settings.recordLevelResult(secret5, false, 10);
+        settings.recordLevelResult(mpd6, false, 10);
+
+        settings.resetCampaignProgress();
+
+        assertEquals(0, settings.getLevelAttempts(level9));
+        assertEquals(0, settings.getLevelAttempts(secret5));
+        assertEquals(0, settings.getLevelAttempts(mpd6));
+    }
 }
