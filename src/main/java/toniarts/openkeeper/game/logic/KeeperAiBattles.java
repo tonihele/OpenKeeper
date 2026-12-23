@@ -124,7 +124,7 @@ final class KeeperAiBattles {
      */
     static final Set<CreatureState> HELPLESS = Set.of(CreatureState.DEAD, CreatureState.ENTERING_DUNGEON, CreatureState.PICKED_UP,
             CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.IMPRISONED, CreatureState.TORTURED, CreatureState.DRAGGED,
-            CreatureState.FALLEN, CreatureState.GETTING_UP, CreatureState.COMBAT_PIT);
+            CreatureState.FALLEN, CreatureState.GETTING_UP, CreatureState.COMBAT_PIT, CreatureState.COMBAT_PIT_VICTORY);
 
     /**
      * The states and tasks of a creature that looks for its Lair, goes to

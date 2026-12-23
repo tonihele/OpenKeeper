@@ -226,7 +226,7 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final float BIG_WINNER_CELEBRATION_SECONDS = 10f;
     /**
-     * How long the winner of a Combat Pit fight cheers, as in DK II (DKII.EXE 0x457CF0)
+     * How long the winner of a Combat Pit fight cheers in DK II's unused victory state (DKII.EXE 0x457CF0)
      */
     private static final float COMBAT_PIT_VICTORY_SECONDS = 4f;
     private static final int EAT_ATTEMPT_INTERVAL_TICKS = 4;
@@ -2755,18 +2755,6 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean isCombatPitFighter() {
         return entityData.getComponent(entityId, CombatPitFighter.class) != null;
-    }
-
-    @Override
-    public boolean hasWonCombatPitFight() {
-        CombatPitFighter pitFighter = entityData.getComponent(entityId, CombatPitFighter.class);
-        AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
-        CombatPitFighter beaten = attackTarget != null ? entityData.getComponent(attackTarget.entityId, CombatPitFighter.class) : null;
-        if (pitFighter == null || beaten == null || !pitFighter.pit.equals(beaten.pit) || !isIncapacitated(attackTarget.entityId)) {
-            return false;
-        }
-        setAttackTarget(null);
-        return true;
     }
 
     @Override

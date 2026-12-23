@@ -24,6 +24,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
@@ -46,6 +47,8 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.logic.CombatPitVictorySystem;
+import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.CombatPitFixtures;
@@ -57,9 +60,8 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CombatPitFightTest {
 
@@ -73,6 +75,7 @@ class CombatPitFightTest {
     private Map<MiscType, MiscVariable> gameSettings;
     private Map<EntityId, Set<EntityId>> sensed;
     private EntityId pit;
+    private Map<EntityId, CreatureController> controllers;
     private double gameTime;
 
     @BeforeEach
@@ -85,6 +88,7 @@ class CombatPitFightTest {
         gameSettings.put(MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT, CombatPitFixtures.pitVariable(MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT, 20));
         sensed = new HashMap<>();
         pit = entityData.createEntity();
+        controllers = new HashMap<>();
         gameTime = 10.0;
     }
 
@@ -174,45 +178,99 @@ class CombatPitFightTest {
     }
 
     @Test
-    void beatingTheOpponentIsAWinOnce() {
+    void theWinnerCheersForFourSecondsAndThenCheersUp() {
         EntityId us = createFighter(KEEPER, 1, 5, pit);
-        EntityId beaten = createFighter(ENEMY, 1, 6, pit);
-        entityData.setComponent(us, new AttackTarget(beaten));
-        entityData.setComponent(beaten, new Unconscious(10.0));
+        EntityId loser = createFighter(ENEMY, 1, 6, pit);
+        fight(us, loser);
+        HealthSystem healthSystem = createHealthSystem();
+        CombatPitVictorySystem victorySystem = new CombatPitVictorySystem(entityData, creaturesController(), () -> gameTime);
 
-        assertTrue(createController(us).hasWonCombatPitFight());
-        assertNull(entityData.getComponent(us, AttackTarget.class));
-        assertFalse(createController(us).hasWonCombatPitFight());
-    }
+        entityData.setComponent(loser, new Damage(1000));
+        healthSystem.processTick(0.25f);
+        victorySystem.processTick(0.25f);
+        assertNotNull(entityData.getComponent(loser, Unconscious.class));
+        assertNull(entityData.getComponent(loser, CombatPitFighter.class));
 
-    @Test
-    void theVictorCheersForFourSecondsAndThenCheersUp() {
-        gameSettings.put(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, CombatPitFixtures.pitVariable(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, -16400));
-        EntityId us = createFighter(KEEPER, 1, 5, pit);
-        entityData.setComponents(us, new CreatureMood(0, 0, 0, 0, 0, 20000),
-                new CreatureAi(gameTime, CreatureState.COMBAT_PIT_VICTORY, FIGHTER));
-        CreatureController controller = createController(us);
-        controller.getStateMachine().changeState(CreatureState.COMBAT_PIT_VICTORY);
+        createController(us).processTick(0.25f);
+        assertEquals(CreatureState.COMBAT_PIT_VICTORY, entityData.getComponent(us, CreatureAi.class).getCreatureState());
 
         gameTime += 3.9;
-        controller.getStateMachine().update();
-        assertEquals(CreatureState.COMBAT_PIT_VICTORY, controller.getStateMachine().getCurrentState());
+        victorySystem.processTick(0.25f);
+        createController(us).processTick(0.25f);
+        assertEquals(CreatureState.COMBAT_PIT_VICTORY, entityData.getComponent(us, CreatureAi.class).getCreatureState());
         assertEquals(20000, entityData.getComponent(us, CreatureMood.class).other);
 
         gameTime += 0.2;
-        controller.getStateMachine().update();
-        assertEquals(CreatureState.COMBAT_PIT, controller.getStateMachine().getCurrentState());
+        victorySystem.processTick(0.25f);
+        createController(us).processTick(0.25f);
+        assertEquals(CreatureState.COMBAT_PIT, entityData.getComponent(us, CreatureAi.class).getCreatureState());
         assertEquals(3600, entityData.getComponent(us, CreatureMood.class).other);
+        assertNotNull(entityData.getComponent(us, CombatPitFighter.class));
+    }
+
+    @Test
+    void withoutTheExtrasTheWinnerGetsNothing() {
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        EntityId loser = createFighter(ENEMY, 1, 6, pit);
+        fight(us, loser);
+
+        entityData.setComponent(loser, new Damage(1000));
+        createHealthSystem().processTick(0.25f);
+        createController(us).processTick(0.25f);
+
+        assertNotNull(entityData.getComponent(loser, Unconscious.class));
+        assertEquals(CreatureState.COMBAT_PIT, entityData.getComponent(us, CreatureAi.class).getCreatureState());
+        assertEquals(20000, entityData.getComponent(us, CreatureMood.class).other);
+        assertNotNull(entityData.getComponent(us, CombatPitFighter.class));
+    }
+
+    @Test
+    void nobodyCheersWhenBothAreKnockedOutAtOnce() {
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        EntityId opponent = createFighter(ENEMY, 1, 6, pit);
+        fight(us, opponent);
+        fight(opponent, us);
+        HealthSystem healthSystem = createHealthSystem();
+        CombatPitVictorySystem victorySystem = new CombatPitVictorySystem(entityData, creaturesController(), () -> gameTime);
+
+        entityData.setComponent(us, new Damage(1000));
+        entityData.setComponent(opponent, new Damage(1000));
+        healthSystem.processTick(0.25f);
+        victorySystem.processTick(0.25f);
+
+        assertEquals(CreatureState.UNCONSCIOUS, createController(us).getStateMachine().getCurrentState());
+        assertEquals(CreatureState.UNCONSCIOUS, createController(opponent).getStateMachine().getCurrentState());
     }
 
     @Test
     void opponentLeavingThePitIsNoWin() {
         EntityId us = createFighter(KEEPER, 1, 5, pit);
-        EntityId gone = createFighter(ENEMY, 1, 6, null);
-        entityData.setComponent(us, new AttackTarget(gone));
-        entityData.setComponent(gone, new Unconscious(10.0));
+        EntityId gone = createFighter(ENEMY, 1, 6, pit);
+        fight(us, gone);
+        CombatPitVictorySystem victorySystem = new CombatPitVictorySystem(entityData, creaturesController(), () -> gameTime);
 
-        assertFalse(createController(us).hasWonCombatPitFight());
+        entityData.removeComponent(gone, CombatPitFighter.class);
+        victorySystem.processTick(0.25f);
+
+        assertEquals(CreatureState.FIGHT, createController(us).getStateMachine().getCurrentState());
+    }
+
+    /**
+     * In a fight that started at game time 0, 10 seconds ago
+     */
+    private void fight(EntityId entity, EntityId opponent) {
+        gameSettings.put(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, CombatPitFixtures.pitVariable(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, -16400));
+        entityData.setComponents(entity, new CreatureMood(0, 0, 0, 0, 0, 20000), new CreatureAi(0, CreatureState.FIGHT, FIGHTER));
+        createController(entity).getStateMachine().changeState(CreatureState.FIGHT);
+        entityData.setComponent(entity, new AttackTarget(opponent));
+    }
+
+    private HealthSystem createHealthSystem() {
+        return new HealthSystem(entityData, null, Map.of(
+                MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CombatPitFixtures.pitVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),
+                MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
+                MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0)),
+                creaturesController(), levelInfo(), List.of(), null, () -> gameTime, stub(GameEventService.class, (name, args) -> null));
     }
 
     /**
@@ -236,25 +294,35 @@ class CombatPitFightTest {
     }
 
     private CreatureController createController(EntityId entity) {
+        return controllers.computeIfAbsent(entity, this::newController);
+    }
+
+    private ICreaturesController creaturesController() {
+        return stub(ICreaturesController.class, (name, args) -> switch (name) {
+            case "isValidEntity" -> true;
+            case "createController" -> createController((EntityId) args[0]);
+            default -> null;
+        });
+    }
+
+    private ILevelInfo levelInfo() {
         Map<Short, Keeper> keepers = Map.of(KEEPER, new Keeper(false, KEEPER), ENEMY, new Keeper(false, ENEMY));
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getCreature" -> creatures.get((Short) args[0]);
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> null;
         });
-        ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
+        return stub(ILevelInfo.class, (name, args) -> switch (name) {
             case "getLevelData" -> kwdFile;
             case "getPlayer" -> keepers.get((Short) args[0]);
             default -> null;
         });
+    }
+
+    private CreatureController newController(EntityId entity) {
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
                 (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : null);
-        ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
-            case "isValidEntity" -> true;
-            case "createController" -> createController((EntityId) args[0]);
-            default -> null;
-        });
         INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
             case "findPath" -> new DefaultGraphPath<>();
             case "isReachable" -> true;
@@ -262,7 +330,7 @@ class CombatPitFightTest {
         });
 
         return new CreatureController(entity, entityData, creatures.get(FIGHTER), navigationService,
-                null, gameTimer, gameSettings, creaturesController, positionLookup, null, levelInfo, null, null,
+                null, gameTimer, gameSettings, creaturesController(), positionLookup, null, levelInfo(), null, null,
                 stub(GameEventService.class, (name, args) -> null));
     }
 

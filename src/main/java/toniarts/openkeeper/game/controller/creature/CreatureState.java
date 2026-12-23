@@ -395,13 +395,6 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void update(ICreatureController entity) {
-
-            // The winner of a Combat Pit fight celebrates first (DK II 0x457CF0)
-            if (entity.hasWonCombatPitFight()) {
-                entity.getStateMachine().changeState(COMBAT_PIT_VICTORY);
-                return;
-            }
-
             IEntityController attackTarget = entity.getAttackTarget();
             if (attackTarget == null) {
                 entity.getStateMachine().changeState(entity.isCombatPitFighter() ? COMBAT_PIT : IDLE); // Nothing to do
@@ -973,7 +966,8 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // Cheer, then the win cheers us up and we fight on (DK II 0x457CF0)
+            // Cheer, then the win cheers us up and we fight on. DK II has this state (0x457CF0) but never enters it,
+            // CombatPitVictorySystem does with the unfinished extras on
             if (entity.isStateTimeExceeded()) {
                 entity.cheerUpCombatPitVictor();
                 entity.getStateMachine().changeState(COMBAT_PIT);
