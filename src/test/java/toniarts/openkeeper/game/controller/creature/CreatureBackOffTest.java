@@ -403,7 +403,7 @@ class CreatureBackOffTest {
     }
 
     @Test
-    void creatureWithNowhereToWithdrawToStaysInItsFightOrBackOff() {
+    void creatureWithNowhereToWithdrawToFightsOnAndGoesIdleOnceItsBackOffIsOver() {
         AtomicReference<CreatureState> state = new AtomicReference<>(CreatureState.FIGHT);
         AtomicReference<Boolean> scared = new AtomicReference<>(false);
         AtomicReference<Boolean> over = new AtomicReference<>(false);
@@ -419,15 +419,16 @@ class CreatureBackOffTest {
         CreatureState.FIGHT.update(creature);
         assertEquals(CreatureState.BACK_OFF, state.get());
 
-        // Backing off, its time up or with no way back, it stays backing off until it finds somewhere (0x4602E0)
-        over.set(true);
-        CreatureState.BACK_OFF.update(creature);
-        assertEquals(CreatureState.BACK_OFF, state.get());
-        over.set(false);
+        // Backing off with no way back it stays, but once its time is up it goes idle (0x4602E0 fails, so 0x476FC0
+        // makes it idle)
         canBackOff.set(false);
         CreatureState.BACK_OFF.update(creature);
         assertEquals(CreatureState.BACK_OFF, state.get());
+        over.set(true);
+        CreatureState.BACK_OFF.update(creature);
+        assertEquals(CreatureState.IDLE, state.get());
 
+        state.set(CreatureState.BACK_OFF);
         findsSomewhereToWithdrawTo.set(true);
         CreatureState.BACK_OFF.update(creature);
         assertEquals(CreatureState.FLEE, state.get());
