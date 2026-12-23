@@ -860,7 +860,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public IPartyController getParty() {
         Party party = entityData.getComponent(entityId, Party.class);
-        if (party != null) {
+        if (party != null && party.activeMember) {
             return creaturesController.getPartyById(party.partyId);
         }
         return null;
@@ -4495,7 +4495,10 @@ public final class CreatureController extends EntityController implements ICreat
 
         // Remove good player stuff. It leaves its hero party too (DKII.EXE 0x48D050)
         entityData.removeComponent(entityId, Objective.class);
-        entityData.removeComponent(entityId, Party.class);
+        Party party = entityData.getComponent(entityId, Party.class);
+        if (party != null) {
+            entityData.setComponent(entityId, new Party(party.partyId, false));
+        }
 
         // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);

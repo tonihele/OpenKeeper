@@ -48,6 +48,7 @@ import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
@@ -71,7 +72,7 @@ class CreatureConvertTest {
         IPartyController party = stub(IPartyController.class, "getPartyLeader", leader);
         EntityId hero = entityData.createEntity();
         entityData.setComponents(hero, new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID), new CreatureComponent(),
-                new Position(0, new Vector3f(5, 0, 4)), new Health(100, 100), new Fearless(), new Gold(0, 1000), new Party(1),
+                new Position(0, new Vector3f(5, 0, 4)), new Health(100, 100), new Fearless(), new Gold(0, 1000), new Party(1, true),
                 new Objective(Thing.HeroParty.Objective.KILL_PLAYER, Player.KEEPER1_ID, 0));
         CreatureController controller = new CreatureController(hero, entityData,
                 CreatureFlagFixtures.creature((short) 5, EnumSet.noneOf(Creature.CreatureFlag.class)), null,
@@ -85,6 +86,9 @@ class CreatureConvertTest {
 
         assertNotEquals(CreatureState.FOLLOW, controller.getStateMachine().getCurrentState());
         assertNull(controller.getParty());
+        Party left = entityData.getComponent(hero, Party.class);
+        assertEquals(1, left.partyId);
+        assertFalse(left.activeMember);
         assertNull(entityData.getComponent(hero, FollowTarget.class));
     }
 
