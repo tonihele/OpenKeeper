@@ -18,12 +18,14 @@ package toniarts.openkeeper.game.logic;
 
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
@@ -44,7 +46,17 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 class CreatureFallSystemTest {
 
-    private final DefaultEntityData entityData = new DefaultEntityData();
+    private final List<Class<?>> followed = new ArrayList<>();
+    private final DefaultEntityData entityData = new DefaultEntityData() {
+
+        @Override
+        public EntitySet getEntities(Class... types) {
+            for (Class<?> type : types) {
+                followed.add(type);
+            }
+            return super.getEntities(types);
+        }
+    };
     private final List<EntityId> left = new ArrayList<>();
     private final List<GameEventType> events = new ArrayList<>();
     private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData);
@@ -92,6 +104,13 @@ class CreatureFallSystemTest {
                 "it falls through the floor");
         assertNull(entityData.getComponent(creature, CreatureAi.class), "it doesn't get up");
         assertEquals(List.of(creature), left);
+    }
+
+    @Test
+    void fallsDontFollowEveryStepOfEveryCreature() {
+
+        // An entity set gets all changes of its components, a position changes with every step
+        assertFalse(followed.contains(Position.class));
     }
 
     private EntityId fall(CreatureFall creatureFall, float stunDuration) {

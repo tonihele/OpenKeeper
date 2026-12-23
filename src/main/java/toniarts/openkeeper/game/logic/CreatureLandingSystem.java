@@ -50,7 +50,9 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
         this.gameEventService = gameEventService;
         this.creaturesController = creaturesController;
 
-        fallEntities = entityData.getEntities(CreatureFall.class, Position.class, CreatureComponent.class);
+        // Position is not in the set, a set gets every change of its components, and Position changes with every step
+        // of every creature
+        fallEntities = entityData.getEntities(CreatureFall.class, CreatureComponent.class);
     }
 
     @Override
@@ -58,7 +60,10 @@ public final class CreatureLandingSystem implements IGameLogicUpdatable {
         fallEntities.applyChanges();
 
         for (Entity entity : fallEntities) {
-            Position position = entity.get(Position.class);
+            Position position = entityData.getComponent(entity.getId(), Position.class);
+            if (position == null) {
+                continue;
+            }
             CreatureFall.FallType fallType = entity.get(CreatureFall.class).fallType;
 
             // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
