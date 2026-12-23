@@ -73,6 +73,7 @@ public class SoundEngine {
     private int generationCounter = 1;
     private Point listener = new Point();
     private boolean paused;
+    private int musicPreviewHandle = NO_HANDLE;
 
     public SoundEngine(AudioBackend.AudioBackendFactory factory) {
         this.factory = factory;
@@ -103,13 +104,17 @@ public class SoundEngine {
      * @param property the property to match links against, {@code -1} for none
      */
     public synchronized int play(SoundCategory category, int eventId, @Nullable Point position, int property) {
-        if (category == null || paused) {
+        if (category == null) {
             return NO_HANDLE;
         }
         SoundEvent event = category.getEvent(eventId);
         if (event == null) {
             logger.log(Level.DEBUG, "Sound event 0x{0} is not defined in category {1}",
                     new Object[]{Integer.toHexString(eventId), category.getName()});
+            return NO_HANDLE;
+        }
+        // The pause menu can audition speech and music while gameplay sounds are suspended.
+        if (paused && !event.isSpeechPreview() && eventId != GlobalType.OPTIONS_MUSIC.getId()) {
             return NO_HANDLE;
         }
         if (!throttle.allow(eventId)) {
@@ -336,6 +341,14 @@ public class SoundEngine {
         return paused;
     }
 
+    /** Keep the level stream running silently while the music slider plays its own track. */
+    public synchronized float getLevelMusicGain() {
+        if (isPlaying(musicPreviewHandle)) {
+            return 0f;
+        }
+        return getMasterVolume() / 100f * getChannelVolume(SoundManager.CHANNEL_MUSIC) / 100f;
+    }
+
     public int getMasterVolume() {
         return getChannelVolume(0);
     }
@@ -428,7 +441,7 @@ public class SoundEngine {
      */
     static boolean chainsItself(SoundEvent event) {
         if (event.hasPropertyLinks()) {
-            return false;
+            return event.isSpeechPreview();
         }
 
         return switch (event.getBehaviour()) {
@@ -611,6 +624,9 @@ public class SoundEngine {
         backend.play();
         voice.setBackend(backend);
         voice.setRealised(true);
+        if (voice.getEvent().getId() == GlobalType.OPTIONS_MUSIC.getId()) {
+            musicPreviewHandle = voice.getHandle();
+        }
         voice.setGain(effectiveGain(voice));
         backend.setGain(voice.getGain());
         Behaviour behaviour = voice.getEvent().getBehaviour();

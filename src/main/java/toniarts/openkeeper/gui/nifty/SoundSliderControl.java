@@ -25,14 +25,13 @@ import de.lessvoid.nifty.elements.events.ElementHideEvent;
 import de.lessvoid.nifty.screen.Screen;
 import org.bushe.swing.event.EventTopicSubscriber;
 import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
 
 /** Settings slider feedback at mouse press/release, independent of value changes. */
 public final class SoundSliderControl extends SliderControl {
 
-    // TODO: Implement DKII's dedicated voice (0x345) and music (0x346)
-    // slider preview sounds, including playback for the duration of a drag.
     private static final int PARCHMENT_LOOP = 0x31D;
 
     private final EventTopicSubscriber<ElementDisableEvent> disableSubscriber =
@@ -50,7 +49,8 @@ public final class SoundSliderControl extends SliderControl {
         };
 
     private String soundCategory;
-    private boolean parchmentLoop;
+    private String dragCategory;
+    private int dragEvent;
     private int dragSound = SoundEngine.NO_HANDLE;
     private Nifty nifty;
     private Screen screen;
@@ -62,7 +62,18 @@ public final class SoundSliderControl extends SliderControl {
         super.bind(nifty, screen, element, parameter);
         this.nifty = nifty;
         this.screen = screen;
-        parchmentLoop = Boolean.parseBoolean(parameter.get("parchmentLoop"));
+        if ("voiceVolume".equals(element.getId())) {
+            dragCategory = GlobalCategory.OPTIONS_SPEECH;
+            dragEvent = GlobalType.OPTIONS_SPEECH.getId();
+        } else if ("musicVolume".equals(element.getId())) {
+            dragCategory = GlobalCategory.OPTIONS_MUSIC;
+            dragEvent = GlobalType.OPTIONS_MUSIC.getId();
+        } else if (Boolean.parseBoolean(parameter.get("parchmentLoop"))) {
+            dragCategory = GlobalCategory.OBJECT_FE_PARCHMENT;
+            dragEvent = PARCHMENT_LOOP;
+        } else {
+            dragCategory = null;
+        }
         soundCategory = parameter.get("soundCategory");
         if (soundCategory == null) {
             soundCategory = GlobalCategory.OBJECT_FE_PARCHMENT;
@@ -78,7 +89,7 @@ public final class SoundSliderControl extends SliderControl {
         arrowHeld = false;
 
         Element element = getElement();
-        if (parchmentLoop && element != null && element.getId() != null) {
+        if (dragCategory != null && element != null && element.getId() != null) {
             nifty.unsubscribe(element.getId(), disableSubscriber);
             nifty.unsubscribe(element.getId(), hideSubscriber);
 
@@ -95,7 +106,7 @@ public final class SoundSliderControl extends SliderControl {
         arrowHeld = false;
 
         Element element = getElement();
-        if (parchmentLoop && element != null && element.getId() != null) {
+        if (dragCategory != null && element != null && element.getId() != null) {
             nifty.unsubscribe(element.getId(), disableSubscriber);
             nifty.unsubscribe(element.getId(), hideSubscriber);
         }
@@ -127,8 +138,8 @@ public final class SoundSliderControl extends SliderControl {
         if (!dragging) {
             dragging = true;
             SoundManager.playSound(soundCategory, 0x304);
-            if (parchmentLoop) {
-                dragSound = SoundManager.playSound(GlobalCategory.OBJECT_FE_PARCHMENT, PARCHMENT_LOOP);
+            if (dragCategory != null) {
+                dragSound = SoundManager.playSound(dragCategory, dragEvent);
             }
         }
         super.mouseClick(mouseX, mouseY);
