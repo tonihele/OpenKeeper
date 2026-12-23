@@ -173,6 +173,23 @@ class LoadGameTest {
         assertEquals(0.0, game.getGameTimer().getGameTime());
     }
 
+    @Test
+    void testDestroyedRoomIsStillDestroyedAfterLoading() throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        GameController game = new GameController(LEVEL, List.of(new Keeper(false, KEEPER_ID)), false, entityData, SETTINGS, PLAYER_SERVICE);
+        IRoomController room = game.getGameWorldController().getMapController().getRoomControllers().iterator().next();
+        room.destroy();
+        Path file = folder.resolve("destroyed.json.gz");
+        save(game, entityData, List.of()).write(file);
+
+        SaveGame saveGame = SaveGame.read(file);
+        GameController loaded = new GameController(LEVEL, saveGame, saveGame.createEntityData(), SETTINGS, PLAYER_SERVICE);
+
+        IRoomController loadedRoom = loaded.getGameWorldController().getMapController().getRoomControllers().iterator().next();
+        assertEquals(room.getEntityId(), loadedRoom.getEntityId());
+        assertTrue(loadedRoom.isDestroyed());
+    }
+
     private static SaveGame save(GameController game, EntityData entityData, Collection<IPartyController> parties) {
         return new SaveGame("Test", null, game.getGameTimer().getGameTime(), game.getLevelInfo(), game.getPlayerControllers().values(),
                 game.getTriggerControls(), parties, game.getGameWorldController().getMapController().getRoomControllers(), entityData);
