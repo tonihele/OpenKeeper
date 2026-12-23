@@ -25,6 +25,8 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.DungeonHeart;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
@@ -46,7 +48,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * an enemy creature within the level's heart reporting distance of its centre,
  * 4 tiles in the original levels, and sends its keeper's creatures within the
  * heart's creature gathering distance, 7 tiles, to where that enemy is. Imps
- * go too (DKII.EXE 0x4D9690). Which creatures answer is up to
+ * go too (DKII.EXE 0x4D9690). A captive in a Prison or a Torture Chamber is no
+ * enemy to report (0x45A8B0). Which creatures answer is up to
  * {@link toniarts.openkeeper.game.controller.creature.ICreatureController#answerHeartCall(Point)}.
  */
 public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
@@ -107,7 +110,9 @@ public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
             Health health = entityData.getComponent(creature, Health.class);
             if (owner != null && keeper != null && keeper.isEnemy(owner.ownerId) && health != null && health.health > 0
                     && entityData.getComponent(creature, Unconscious.class) == null
-                    && entityData.getComponent(creature, InHand.class) == null) {
+                    && entityData.getComponent(creature, InHand.class) == null
+                    && entityData.getComponent(creature, CreatureImprisoned.class) == null
+                    && entityData.getComponent(creature, CreatureTortured.class) == null) {
                 enemyTile = WorldUtils.vectorToPoint(entityData.getComponent(creature, Position.class).position);
                 break;
             }
