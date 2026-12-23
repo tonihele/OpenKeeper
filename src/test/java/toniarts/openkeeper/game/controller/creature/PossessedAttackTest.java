@@ -500,6 +500,19 @@ class PossessedAttackTest {
     }
 
     @Test
+    void knockedOutFollowerLeavesTheGroup() {
+        List<String> calls = new ArrayList<>();
+        ICreatureController follower = stub(ICreatureController.class, (name, args) -> {
+            calls.add(name);
+            return name.equals("isInPossessedGroup") ? true : null;
+        });
+
+        CreatureState.UNCONSCIOUS.enter(follower);
+
+        assertTrue(calls.contains("resetFollowTarget"));
+    }
+
+    @Test
     void possessedWorkerDigsTheTileItFaces() {
         makeWorker();
         terrain.put(new Point(6, 5), DIRT);

@@ -29,6 +29,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
@@ -93,6 +94,16 @@ class HealthSystemDyingTest {
         runSeconds(DYING_SECONDS);
         assertNull(entityData.getComponent(creature, Death.class));
         assertEquals(List.of("emitEffect", "remove"), calls);
+    }
+
+    @Test
+    void deadCreatureFollowsNobody() {
+        entityData.setComponent(creature, new FollowTarget(entityData.createEntity()));
+
+        runSeconds(DYING_SECONDS + 1);
+
+        assertNotNull(entityData.getComponent(creature, Death.class));
+        assertNull(entityData.getComponent(creature, FollowTarget.class));
     }
 
     @Test

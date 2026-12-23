@@ -65,6 +65,17 @@ class PossessionWalkCycleTest {
     }
 
     @Test
+    void aFastWalkerThatStandsStillMakesNoSteps() {
+        PossessionWalkCycle imp = new PossessionWalkCycle(12, 1, 1, false, false);
+        imp.update(TPF, true);
+        imp.takeSteps();
+        for (int i = 0; i < 100; i++) {
+            imp.update(TPF, false);
+            assertEquals(0, imp.takeSteps());
+        }
+    }
+
+    @Test
     void aFlyerMakesNoSteps() {
         PossessionWalkCycle flyer = new PossessionWalkCycle(3, 1, 1, true, false);
         for (int i = 0; i < 500; i++) {

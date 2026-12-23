@@ -42,11 +42,17 @@ public final class PossessedAbility implements EntityComponent {
     public EntityId entity;
 
     /**
-     * The velocity the carried worker is let go with, {@code null} while it is
-     * held. Like DK II's flag 0x200 (0x516EC0), the keeper's throw only marks
-     * it and the game logic tick lets the worker go (0x4831D0)
+     * The keeper has thrown the carried worker. Like DK II's flag 0x200
+     * (0x516EC0), the throw only marks it and the game logic tick lets the
+     * worker go (0x4831D0)
      */
-    public Vector3f releaseVelocity;
+    public boolean thrown;
+
+    /**
+     * The velocity the carried worker is thrown with, zero while it is held.
+     * Never {@code null}, that can't be sent to the clients
+     */
+    public Vector3f releaseVelocity = new Vector3f();
 
     public PossessedAbility() {
         // For serialization
@@ -63,17 +69,17 @@ public final class PossessedAbility implements EntityComponent {
     }
 
     /**
-     * The creature lets go of the worker it carries on the next game logic
-     * tick
+     * The creature throws the worker it carries on the next game logic tick
      *
      * @param ability the ability
      * @param checkTime when the ability last did its work
      * @param entity the worker the creature carries
-     * @param releaseVelocity the velocity the worker is let go with, in tiles
+     * @param releaseVelocity the velocity the worker is thrown with, in tiles
      * per turn
      */
     public PossessedAbility(Creature.SpecialAbility ability, double checkTime, EntityId entity, Vector3f releaseVelocity) {
         this(ability, checkTime, entity);
+        this.thrown = true;
         this.releaseVelocity = releaseVelocity;
     }
 
