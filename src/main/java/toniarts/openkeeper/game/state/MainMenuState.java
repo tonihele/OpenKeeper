@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.data.Settings.Setting;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
 import toniarts.openkeeper.game.sound.FrontEndSounds;
+import toniarts.openkeeper.game.sound.FrontEndGemHolderSoundState;
 import toniarts.openkeeper.game.sound.SoundCategory;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -188,7 +189,7 @@ public final class MainMenuState extends AbstractAppState {
         // Attach the 3D Front end
         mainMenuEntityData = new DefaultEntityData();
         menuNode = new Node("Main menu");
-        gameController = new GameController(frontEndKwd, Collections.emptyList(), mainMenuEntityData, frontEndKwd.getVariables(), new MainMenuPlayerService());
+        gameController = new GameController(frontEndKwd, Collections.emptyList(), false, mainMenuEntityData, frontEndKwd.getVariables(), new MainMenuPlayerService());
         gameController.createNewGame();
 
         // Create the actual map
@@ -576,7 +577,8 @@ public final class MainMenuState extends AbstractAppState {
      */
     public void playMovie(String movieFile) {
         try {
-            MovieState movieState = new MovieState(getDkIIFolder() + PathUtils.DKII_MOVIES_FOLDER + movieFile + ".TGQ") {
+            MovieState movieState = new MovieState(PathUtils.getRealFileName(getDkIIFolder(),
+                    PathUtils.DKII_MOVIES_FOLDER + movieFile + ".TGQ")) {
                 @Override
                 protected void onPlayingEnd() {
                     inputManager.setCursorVisible(true);
@@ -846,10 +848,31 @@ public final class MainMenuState extends AbstractAppState {
      */
     private final class MainMenuEntityViewState extends PlayerEntityViewState {
 
+        private final FrontEndGemHolderSoundState gemHolderSounds;
+
         public MainMenuEntityViewState(IKwdFile kwdFile, AssetManager assetManager, EntityData entityData, short playerId, TextParser textParser, Node rootNode) {
             super(kwdFile, assetManager, entityData, playerId, textParser, rootNode);
 
+            gemHolderSounds = new FrontEndGemHolderSoundState(kwdFile, entityData);
             setId("MainMenu: " + playerId);
+        }
+
+        @Override
+        public void update(float tpf) {
+            super.update(tpf);
+            gemHolderSounds.update(tpf);
+        }
+
+        @Override
+        public void setEnabled(boolean enabled) {
+            super.setEnabled(enabled);
+            gemHolderSounds.setEnabled(enabled);
+        }
+
+        @Override
+        public void cleanup() {
+            gemHolderSounds.cleanup();
+            super.cleanup();
         }
 
         /**
@@ -923,6 +946,11 @@ public final class MainMenuState extends AbstractAppState {
         @Override
         public void setGamePaused(boolean paused) {
             throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void setSystemMessagesEnabled(boolean enabled) {
+            // The menu level has no system messages
         }
 
         @Override
