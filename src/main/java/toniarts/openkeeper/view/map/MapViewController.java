@@ -600,6 +600,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      * @param points tile coordinates to update
      */
     public void updateTiles(Point... points) {
+        Set<RoomInstance> oldRooms = new HashSet<>(roomNodes.keySet());
         Set<Point> pointsToUpdate = new HashSet<>();
 
         // FIXME: This is really quite heavy and unneeded, just a quick "fix"
@@ -669,6 +670,18 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         Node terrainNode = (Node) map.getChild(TERRAIN_NODE);
         for (Point point : pointsToUpdate) {
             rebuildTile(point, terrainNode, nodesNeedBatching);
+        }
+
+        // A removed room comes back with any of its explored tiles, but the ones that were
+        // rebuilt above may all be unexplored
+        oldRooms.removeAll(roomNodes.keySet());
+        for (RoomInstance roomInstance : oldRooms) {
+            for (Point point : roomInstance.getCoordinates()) {
+                Terrain terrain = getTerrain(getMapData().getTile(point));
+                if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
+                    handleRoom(point, kwdFile.getRoomByTerrain(terrain.getTerrainId()), null);
+                }
+            }
         }
 
         // The tiles around a pillar that was straightened (or released) while the above was going on were

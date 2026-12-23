@@ -66,6 +66,7 @@ class MapTileUpdateTest {
     private static final short ROCK_ID = 2;
     private static final short PATH_ID = 3;
     private static final short LAVA_ID = 4;
+    private static final short ROOM_ID = 10;
     private static final int MAP_SIZE = 32;
     private static final Point TILE = new Point(10, 10);
 
@@ -102,6 +103,9 @@ class MapTileUpdateTest {
         Terrain path = TerrainFixtures.terrain(PATH_ID, TerrainFixtures.flags(), 0, 0, 0, PATH_ID);
         Terrain lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
                 Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
+        Terrain roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
+        Room room = RoomFixtures.room("Treasury", ROOM_ID, ROOM_ID, Room.TileConstruction.QUAD, Room.RoomFlag.HAS_WALLS);
+        room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
         for (Terrain terrain : List.of(rock, path, lava)) {
             terrain.setCompleteResource(model);
@@ -115,11 +119,17 @@ class MapTileUpdateTest {
                         rock;
                     case LAVA_ID ->
                         lava;
+                    case ROOM_ID ->
+                        roomTerrain;
                     default ->
                         path;
                 };
             case "getTerrainList" ->
                 List.of(rock, path, lava);
+            case "getRoomByTerrain" ->
+                room;
+            case "getDungeonHeart", "getEffect" ->
+                null;
             case "getTerrainBridge" ->
                 null;
             case "getThings" ->
@@ -225,6 +235,21 @@ class MapTileUpdateTest {
     void aDoorStraightensTheWallsAroundIt() {
         assertEquals(square(TILE.x - 1, TILE.y - 1, TILE.x + 1, TILE.y + 1),
                 rebuilt(() -> view.setDoor(TILE.x, TILE.y, true)));
+    }
+
+    @Test
+    void aHalfExploredRoomStaysWhenATileNextToItsUnexploredPartIsRevealed() {
+        Set<Point> tiles = square(TILE.x + 1, TILE.y, TILE.x + 3, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        hidden.addAll(square(TILE.x, TILE.y, TILE.x + 2, TILE.y + 2));
+        view.updateTiles(tiles.toArray(Point[]::new));
+        Node rooms = (Node) map.getChild("Rooms");
+        assertEquals(1, rooms.getQuantity());
+
+        hidden.remove(TILE);
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms.getQuantity());
     }
 
     @Test
