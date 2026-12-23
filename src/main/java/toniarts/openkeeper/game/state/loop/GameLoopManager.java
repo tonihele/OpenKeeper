@@ -200,7 +200,7 @@ public final class GameLoopManager {
                 new BattleSystem(entityData, gameController.getGameTimer()),
                 new SpinSystem(entityData, gameController.getGameTimer()),
                 new LooseObjectSystem(entityData, gameWorldController.getMapController(), playerControllers, positionSystem),
-                new HaulingSystem(entityData, gameWorldController.getCreaturesController()),
+                new HaulingSystem(entityData, gameWorldController.getMapController(), gameWorldController.getCreaturesController()),
                 new SpecialIdleEffectSystem(entityData, gameController.getGameTimer(),
                         level.getGameLevel().getTicksPerSec(), gameWorldController.getMapController(), gameEventService),
                 new TrapSystem(entityData, level, gameController.getGameTimer(), positionSystem, playerControllers,

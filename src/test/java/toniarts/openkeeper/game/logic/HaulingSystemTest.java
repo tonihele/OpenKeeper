@@ -23,6 +23,8 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.HauledBy;
@@ -32,10 +34,14 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -53,7 +59,8 @@ class HaulingSystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Creature bileDemon = ShotFixtures.creature((short) 3, EnumSet.noneOf(Creature.CreatureFlag.class),
             EnumSet.noneOf(Creature.CreatureFlag3.class));
-    private final HaulingSystem haulingSystem = new HaulingSystem(entityData, (ICreaturesController) Proxy.newProxyInstance(
+    private final Set<Point> solidTiles = new HashSet<>();
+    private final HaulingSystem haulingSystem = new HaulingSystem(entityData, mapInformation(), (ICreaturesController) Proxy.newProxyInstance(
             ICreaturesController.class.getClassLoader(), new Class<?>[]{ICreaturesController.class},
             (proxy, method, args) -> Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
                     new Class<?>[]{ICreatureController.class}, (controller, controllerMethod, controllerArgs) -> "getCreature".equals(controllerMethod.getName()) ? bileDemon : null)));
@@ -128,6 +135,20 @@ class HaulingSystemTest {
     }
 
     @Test
+    void carriedWorkerIsHeldShortOfAWall() {
+        solidTiles.add(new Point(10, 3));
+        EntityId demon = entityData.createEntity();
+        EntityId worker = entityData.createEntity();
+        entityData.setComponents(demon, new Position(0, new Vector3f(10, 0, 2.3f)),
+                new PossessedAbility(Creature.SpecialAbility.PICK_UP_WORKERS, 0, worker));
+        entityData.setComponent(worker, new Position(0, new Vector3f(10, 0, 2.4f)));
+
+        haulingSystem.processTick(0.25f);
+
+        assertEquals(new Point(10, 2), WorldUtils.vectorToPoint(entityData.getComponent(worker, Position.class).position));
+    }
+
+    @Test
     void thrownWorkerIsLetGoFromWhereItIsHeld() {
         PossessionFixtures.setEyeHeight(bileDemon, BILE_DEMON_EYE_HEIGHT);
         EntityId demon = entityData.createEntity();
@@ -165,5 +186,15 @@ class HaulingSystemTest {
 
         assertNull(entityData.getComponent(demon, PossessedAbility.class));
         assertNull(entityData.getComponent(worker, CreatureFall.class));
+    }
+
+    private IMapInformation<?> mapInformation() {
+        FakeMapData mapData = new FakeMapData(20, 20);
+        return (IMapInformation<?>) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(),
+                new Class<?>[]{IMapInformation.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getMapData" -> mapData;
+            case "isSolid" -> solidTiles.contains((Point) args[0]);
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
     }
 }

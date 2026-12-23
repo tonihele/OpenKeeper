@@ -272,7 +272,7 @@ class PossessedAbilityTest {
         assertEquals(Creature.AnimationType.IN_HAND, entityData.getComponent(worker, CreatureViewState.class).state);
 
         // It is held half a tile in front, at the eye height of the Bile Demon, on the game logic tick (0x4831D0)
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
         haulingSystem.processTick(0.25f);
         assertEquals(new Vector3f(10, 0.37f, 2.5f), entityData.getComponent(worker, Position.class).position);
     }
@@ -284,7 +284,7 @@ class PossessedAbilityTest {
         PossessionFixtures.setEyeHeight(creature, 0.37f);
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.6f));
         CreatureController controller = createController();
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
         controller.usePossessedAbility(1);
         haulingSystem.processTick(0.25f);
 
@@ -308,9 +308,12 @@ class PossessedAbilityTest {
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.4f));
         solidTiles.add(new Point(10, 3));
         CreatureController controller = createController();
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
         controller.usePossessedAbility(1);
+        haulingSystem.processTick(0.25f);
 
         controller.usePossessedAbility(1);
+        haulingSystem.processTick(0.25f);
 
         assertEquals(new Point(10, 2), WorldUtils.vectorToPoint(entityData.getComponent(worker, Position.class).position));
         assertNotNull(entityData.getComponent(worker, CreatureFall.class));
@@ -321,14 +324,12 @@ class PossessedAbilityTest {
         PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.PICK_UP_WORKERS, Creature.SpecialAbility.NONE);
         EntityId worker = createWorker(KEEPER, new Vector3f(10, 0, 2.6f));
         CreatureController controller = createController();
-        HaulingSystem haulingSystem = new HaulingSystem(entityData, createCreaturesController());
+        HaulingSystem haulingSystem = new HaulingSystem(entityData, createMapController(), createCreaturesController());
         controller.usePossessedAbility(1);
         haulingSystem.processTick(0.25f);
 
-        // It falls on the game logic tick, once its carrier is no longer possessed (0x4831D0)
+        // It falls at once: a carrier that died frozen is gone by the next game logic tick
         controller.setPossession(false);
-        assertNull(entityData.getComponent(worker, CreatureFall.class));
-        haulingSystem.processTick(0.25f);
 
         assertNull(entityData.getComponent(us, PossessedAbility.class));
         assertEquals(2.5f, entityData.getComponent(worker, Position.class).position.z);
