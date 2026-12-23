@@ -18,14 +18,20 @@ package toniarts.openkeeper.game.controller.room;
 
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.utils.Point;
 import java.util.Collection;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.FoodHunt;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.PrisonStatus;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomPrisonerControl;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
 /**
@@ -60,6 +66,33 @@ public final class PrisonController extends DoubleQuadController {
      */
     public boolean isCageTile(Point tile) {
         return insideCoordinates.contains(tile);
+    }
+
+    /**
+     * Food was dropped into the Prison. Like in DK II, food that lands
+     * inside the cage sends every prisoner of the Prison after the food in
+     * it, hungry or not (DKII.EXE 0x49F550, 0x4E3230)
+     *
+     * @param tile the tile the food landed on
+     */
+    public void foodDropped(Point tile) {
+        if (!isCageTile(tile)) {
+            return;
+        }
+        for (EntityId prisoner : entityData.findEntities(new FieldFilter<>(Stored.class, "room", entityId),
+                Stored.class, CreatureImprisoned.class)) {
+            entityData.setComponent(prisoner, new FoodHunt());
+        }
+    }
+
+    /**
+     * The door of the Prison: the tile of the room above the first tile of
+     * the cage, as in DK II (DKII.EXE 0x4E32C0)
+     *
+     * @return the door tile, or {@code null} when the Prison has no cage
+     */
+    public Point getDoor() {
+        return door;
     }
 
     @Override
@@ -121,7 +154,23 @@ public final class PrisonController extends DoubleQuadController {
 
         // The Prison Door Bar opens and closes the Prison, like in DK II
         setOpen(!isPrisonOpen());
+        showDoorBar(furniture);
         return true;
+    }
+
+    /**
+     * Shows the Prison Door Bar down across the door of a closed Prison and up
+     * on an open one, like in DK II (DKII.EXE 0x4E3680, 0x4E32C0)
+     *
+     * @param doorBar the Prison Door Bar
+     */
+    private void showDoorBar(EntityId doorBar) {
+        ObjectViewState viewState = entityData.getComponent(doorBar, ObjectViewState.class);
+        if (viewState != null) {
+            entityData.setComponent(doorBar, new ObjectViewState(viewState.objectId,
+                    isPrisonOpen() ? GameObject.State.OPEN_PRISON_DOOR_BAR : GameObject.State.CLOSE_PRISON_DOOR_BAR,
+                    viewState.animState, viewState.visible));
+        }
     }
 
     @Override
@@ -132,7 +181,13 @@ public final class PrisonController extends DoubleQuadController {
         for (Point p : roomInstance.getCoordinates()) {
             if (door == null && insideCoordinates.contains(new Point(p.x, p.y + 1))) {
                 floorFurniture.add(objectsController.loadObject(OBJECT_DOOR_ID, roomInstance.getOwnerId(), p.x, p.y));
-                floorFurniture.add(objectsController.loadObject(OBJECT_DOORBAR_ID, roomInstance.getOwnerId(), p.x, p.y));
+                EntityId doorBar = objectsController.loadObject(OBJECT_DOORBAR_ID, roomInstance.getOwnerId(), p.x, p.y);
+                floorFurniture.add(doorBar);
+
+                // A Prison that was closed before it was rebuilt keeps its bar down
+                if (getEntityComponent(PrisonStatus.class) != null && !isPrisonOpen()) {
+                    showDoorBar(doorBar);
+                }
 
                 door = p;
                 break;

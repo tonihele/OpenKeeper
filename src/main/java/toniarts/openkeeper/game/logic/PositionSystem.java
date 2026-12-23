@@ -29,7 +29,9 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -38,6 +40,7 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.IEntityWrapper;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.door.IDoorController;
@@ -56,6 +59,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 public final class PositionSystem implements IGameLogicUpdatable, IEntityPositionLookup {
 
     private final EntityData entityData;
+    private final ILevelInfo levelInfo;
     private final IMapController mapController;
     private final IObjectsController objectsController;
     private final EntitySet positionedEntities;
@@ -67,7 +71,13 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
     private final Map<EntityId, Set<EntityId>> sensedEntitiesByEntity = new HashMap<>();
 
     public PositionSystem(IMapController mapController, EntityData entityData, ICreaturesController creaturesController, IDoorsController doorsController, IObjectsController objectsController) {
+        this(mapController, entityData, creaturesController, doorsController, objectsController, null);
+    }
+
+    public PositionSystem(IMapController mapController, EntityData entityData, ICreaturesController creaturesController,
+            IDoorsController doorsController, IObjectsController objectsController, ILevelInfo levelInfo) {
         this.entityData = entityData;
+        this.levelInfo = levelInfo;
         this.mapController = mapController;
         this.objectsController = objectsController;
         entityWrappers.put(ICreatureController.class, creaturesController);
@@ -329,6 +339,11 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
 
     @Override
     public EntityId getBlockingDoor(int x, int y, short playerId) {
+
+        // A creature by the edge of the map looks for doors on the tiles around it, some of them off the map
+        if (x < 0 || y < 0 || x >= obstaclesByMapTile.length || y >= obstaclesByMapTile[x].length) {
+            return null;
+        }
         Set<EntityId> entityIds = obstaclesByMapTile[x][y];
         if (entityIds.isEmpty()) {
             return null;
@@ -340,13 +355,20 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
                 continue;
             }
 
+            // A picked door stands open for anyone
+            if (entityData.getComponent(entityId, DoorPicked.class) != null) {
+                return null;
+            }
+
             if (doorComponent.locked) {
                 return entityId;
             }
 
             Owner owner = entityData.getComponent(entityId, Owner.class);
 
-            return owner == null || owner.ownerId != playerId ? entityId : null;
+            // Read live diplomacy so alliance changes do not leave a stale route.
+            boolean canOpen = owner != null && ILevelInfo.isAllied(levelInfo, owner.ownerId, playerId);
+            return canOpen ? null : entityId;
         }
 
         return null;
@@ -453,8 +475,9 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
      * beside the corner block it too (DKII.EXE 0x4512F0).
      */
     @Override
-    public boolean hasLineOfSight(Vector3f from, Vector3f to) {
+    public boolean hasLineOfSight(Vector3f from, Vector3f to, Predicate<DoorComponent> doorBlocksSight) {
         Point startTile = WorldUtils.vectorToPoint(from);
+        Point endTile = WorldUtils.vectorToPoint(to);
         int x = startTile.x;
         int y = startTile.y;
         float dx = to.x - from.x;
@@ -481,12 +504,21 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
                 y += stepY;
                 edgeY += WorldUtils.TILE_WIDTH / Math.abs(dz);
             }
-            if (blocksSenses(mapData.getTile(x, y))) {
+            Point entered = new Point(x, y);
+            if (blocksSenses(mapData.getTile(x, y))
+                    || !entered.equals(endTile) && hasSightBlockingDoor(entered, doorBlocksSight)) {
                 return false;
             }
         }
 
         return true;
+    }
+
+    private boolean hasSightBlockingDoor(Point tile, Predicate<DoorComponent> doorBlocksSight) {
+        return obstaclesByMapTile[tile.x][tile.y].stream().anyMatch(door -> {
+            DoorComponent doorComponent = entityData.getComponent(door, DoorComponent.class);
+            return doorComponent != null && doorBlocksSight.test(doorComponent);
+        });
     }
 
 }

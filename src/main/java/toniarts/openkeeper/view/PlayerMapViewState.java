@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
+import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.modelviewer.Debug;
@@ -58,6 +59,7 @@ import toniarts.openkeeper.view.map.MapTileEffectTracker;
 import toniarts.openkeeper.view.map.MapViewController;
 import toniarts.openkeeper.view.map.TerrainDeformer;
 
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
 import java.util.HashSet;
@@ -95,6 +97,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
     private final Set<Point> pendingTileUpdates = new HashSet<>();
+
+    // Scripted reveals/conceals (action point triggers) that arrive before the fog has been seeded
+    // would be wiped by the seeding, so they wait for it and are applied right after
+    private final Object fogSeedLock = new Object();
+    private boolean fogSeeded = false;
+    private final List<Runnable> pendingFogChanges = new ArrayList<>();
 
     // Takes in the map entities until the map is complete, see initialize()
     private final AppState mapEntityLoader = new AbstractAppState() {
@@ -135,7 +143,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
                 // Fog must be seeded before the initial geometry is built, since
                 // the renderer consults it while assembling the map
-                fogOfWarController.seedLevelStart();
+                synchronized (fogSeedLock) {
+                    fogOfWarController.seedLevelStart();
+                    fogSeeded = true;
+                    pendingFogChanges.forEach(Runnable::run);
+                    pendingFogChanges.clear();
+                }
 
                 // Snapshot terrain and ownership before rendering any transitions.
                 tileEffects = new MapTileEffectTracker(this, kwdFile, fogOfWarController,
@@ -171,14 +184,15 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapInformation = new MapInformation(mapTileContainer, kwdFile, players);
 
         fogOfWarController = new FogOfWarController(entityData, kwdFile, mapTileContainer, playerId,
-                this::updateTiles, enemySightedNotifier);
+                this::updateTiles, enemySightedNotifier, centre -> ThingSounds.play(
+                        ThingSounds.getSightOfEvilCategory(kwdFile), ThingSounds.SIGHT_OF_EVIL_CLOSE, centre));
 
         // Effect manager
         effectManager = new EffectManagerState(kwdFile, assetManager);
 
         // Create the actual map
-        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController, playerId,
-                Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
+        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController,
+                effectManager, playerId, Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
 
             @Override
             protected void updateProgress(float progress) {
@@ -295,6 +309,10 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapLoader.getLightRules().update(tpf, app.getCamera());
     }
 
+    public Node getWorldNode() {
+        return worldNode;
+    }
+
     public MapViewController getMapLoader() {
         return mapLoader;
     }
@@ -361,12 +379,19 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void onTilesChange(List<Point> updatedTiles) {
-        fogOfWarController.onTileOwnerChanged(updatedTiles);
+
+        // We are called from the game logic (or network) thread, the fog of
+        // war belongs to the render thread. In single player the list can be
+        // the room's own, which the logic thread may change before the render
+        // thread gets to it, so it is copied here
+        List<Point> tiles = List.copyOf(updatedTiles);
+        app.enqueue(() -> fogOfWarController.onTileOwnerChanged(tiles));
     }
 
     @Override
     public void onBuild(short keeperId, List<Point> tiles) {
-        fogOfWarController.onRoomBuilt(keeperId, tiles);
+        List<Point> built = List.copyOf(tiles);
+        app.enqueue(() -> fogOfWarController.onRoomBuilt(keeperId, built));
     }
 
     @Override
@@ -383,17 +408,26 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void onFogOfWarDisabled(short keeperId) {
-        fogOfWarController.disableFogOfWar();
+        app.enqueue(() -> fogOfWarController.disableFogOfWar());
     }
 
     @Override
     public void onFogOfWarReset(short keeperId) {
-        fogOfWarController.resetToLevelStart();
+        app.enqueue(() -> fogOfWarController.resetToLevelStart());
     }
 
     @Override
     public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
-        fogOfWarController.revealActionPointTiles(points, explore);
+        List<Point> revealed = List.copyOf(points);
+        app.enqueue(() -> {
+            synchronized (fogSeedLock) {
+                if (!fogSeeded) {
+                    pendingFogChanges.add(() -> fogOfWarController.revealActionPointTiles(revealed, explore));
+                    return;
+                }
+            }
+            fogOfWarController.revealActionPointTiles(revealed, explore);
+        });
     }
 
     @Override

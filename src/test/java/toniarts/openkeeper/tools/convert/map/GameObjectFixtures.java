@@ -61,8 +61,7 @@ public final class GameObjectFixtures {
      * @return the object
      */
     public static GameObject objectWithEffect(short objectId, int miscEffectId) {
-        GameObject object = gameObject("Object " + objectId);
-        object.setObjectId(objectId);
+        GameObject object = gameObject(objectId, null);
         object.setMiscEffectId(miscEffectId);
         return object;
     }
@@ -72,6 +71,17 @@ public final class GameObjectFixtures {
         animation.setData(ArtResource.KEY_FRAMES, frames);
         animation.setData(ArtResource.KEY_FPS, fps);
         return animation;
+    }
+
+    /**
+     * A gold pile with the three art resources a stored pile changes between
+     *
+     * @return the object
+     */
+    public static GameObject goldPile() {
+        GameObject object = gameObject("Gold pile", GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
+        object.setAdditionalResources(List.of(new ArtResource(), new ArtResource(), new ArtResource()));
+        return object;
     }
 
 }
