@@ -57,7 +57,11 @@ public class LobbyUtilsTest {
         assertTrue(LobbyUtils.canJoin(2, 4));
         assertFalse(LobbyUtils.canJoin(4, 4));
         assertFalse(LobbyUtils.canJoin(1, 1));
-        assertFalse(LobbyUtils.canJoin(0, 1));
+    }
+
+    @Test
+    public void theHostComesInBeforeAMapIsChosen() {
+        assertTrue(LobbyUtils.canJoin(0, 1));
     }
 
     @Test
