@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IShotsController;
@@ -79,7 +80,7 @@ class CombatPitFightTest {
     private static final short ENEMY = Player.KEEPER1_ID + 1;
     private static final int MAX_PIT_LEVEL = 8;
     private static final short FIREBALL_SPELL = 1;
-    private static final int FIREBALL_DAMAGE = 300;
+    private static final int PIT_SPELL_DAMAGE = 300 * 25 / 128;
 
     private EntityData entityData;
     private Map<Short, Creature> creatures;
@@ -87,6 +88,9 @@ class CombatPitFightTest {
     private Map<EntityId, Set<EntityId>> sensed;
     private EntityId pit;
     private IShotsController shotsController;
+    private EntityId us;
+    private EntityId other;
+    private Shot spellShot;
 
     @BeforeEach
     void setUp() {
@@ -95,7 +99,6 @@ class CombatPitFightTest {
         gameSettings = new HashMap<>();
         gameSettings.put(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CombatPitFixtures.pitVariable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, MAX_PIT_LEVEL));
         gameSettings.put(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, CombatPitFixtures.pitVariable(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, 100));
-        gameSettings.put(MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT, CombatPitFixtures.pitVariable(MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT, 20));
         sensed = new HashMap<>();
         pit = entityData.createEntity();
     }
@@ -170,7 +173,8 @@ class CombatPitFightTest {
 
         createController(us).executeAttack(other);
 
-        assertEquals(20, entityData.getComponent(other, Damage.class).damage);
+        // DK II counts in 128ths, so the 20 % are 25 of 128
+        assertEquals(19, entityData.getComponent(other, Damage.class).damage);
     }
 
     @Test
@@ -182,7 +186,7 @@ class CombatPitFightTest {
 
         createController(us).executeAttack(other);
 
-        assertEquals(30, entityData.getComponent(other, Damage.class).damage);
+        assertEquals(29, entityData.getComponent(other, Damage.class).damage);
     }
 
     @Test
@@ -213,51 +217,81 @@ class CombatPitFightTest {
 
     @Test
     void pitFightersShotHitsAFighterOfItsOwnKeeper() {
-        assertEquals(FIREBALL_DAMAGE / 5, castFireball(pit).damage);
+        cast(ShotFixtures.fireball(), pit);
+
+        assertEquals(PIT_SPELL_DAMAGE, entityData.getComponent(other, Damage.class).damage);
+        assertNull(entityData.getComponent(us, Damage.class));
     }
 
     @Test
     void shotOutsideThePitLeavesItsOwnKeepersCreaturesAlone() {
-        assertNull(castFireball(null));
+        cast(ShotFixtures.fireball(), null);
+
+        assertNull(entityData.getComponent(other, Damage.class));
+    }
+
+    @Test
+    void pitFightersBlastHurtsAllTheFightersInReachForTheirPart() {
+        cast(ShotFixtures.gasMissile(), pit);
+
+        // Also the one that fired it, a blast only spares the things of the shot's player
+        assertEquals(PIT_SPELL_DAMAGE, entityData.getComponent(other, Damage.class).damage);
+        assertEquals(PIT_SPELL_DAMAGE, entityData.getComponent(us, Damage.class).damage);
+    }
+
+    @Test
+    void blastOutsideThePitLeavesItsOwnKeepersCreaturesAlone() {
+        cast(ShotFixtures.gasMissile(), null);
+
+        assertNull(entityData.getComponent(other, Damage.class));
+        assertNull(entityData.getComponent(us, Damage.class));
+    }
+
+    @Test
+    void pitFightersInstantAttackHurtsForThePitsPart() {
+        cast(ShotFixtures.thunderbolt(), pit);
+
+        assertEquals(PIT_SPELL_DAMAGE, entityData.getComponent(other, Damage.class).damage);
     }
 
     /**
-     * A keeper's creature casts the Warlock's Fireball at another creature of
-     * its keeper, two tiles away, and the shot flies until it is gone
+     * One of our creatures casts a spell for 300 damage at another one, two
+     * tiles away. The shot flies until it is gone or hurts the caster. What it
+     * leaves where it hits is a blast of 3 tiles
      *
+     * @param shot the spell's shot
      * @param pitId the Combat Pit the two fight in, {@code null} for none
-     * @return the damage to the other creature
      */
-    private Damage castFireball(EntityId pitId) {
+    private void cast(Shot shot, EntityId pitId) {
+        spellShot = shot;
+        Shot blast = ShotFixtures.timeShot(ShotFixtures.GAS_MISSILE_CLOUD_ID, 8, 3);
         Creature warlock = ShotFixtures.caster(FIREBALL_SPELL, 0);
         ShotFixtures.setSize(warlock, 0.5f, 0.9f);
         creatures = Map.of(FIGHTER, warlock);
-        EntityId us = createFighter(KEEPER, 1, 5, pitId);
-        EntityId other = createFighter(KEEPER, 1, 7, pitId);
-        Shot fireball = ShotFixtures.fireball();
+        us = createFighter(KEEPER, 1, 5, pitId);
+        other = createFighter(KEEPER, 1, 7, pitId);
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
-            case "getShotById" -> fireball;
+            case "getShotById" -> (short) args[0] == ShotFixtures.GAS_MISSILE_CLOUD_ID ? blast : shot;
             case "getCreature" -> warlock;
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> null;
         });
         GameEventService gameEventService = stub(GameEventService.class, (name, args) -> null);
-        shotsController = new ShotsController(kwdFile, entityData, gameSettings, () -> 10.0, null, null, null, null, null, gameEventService);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> List.of(us, other).stream()
                 .filter(entity -> new Point((int) args[0], (int) args[1]).equals(WorldUtils.vectorToPoint(entityData.getComponent(entity, Position.class).position)))
                 .toList());
+        shotsController = new ShotsController(kwdFile, entityData, gameSettings, () -> 10.0,
+                stub(IGameController.class, (name, args) -> positionLookup), null, null, null, null, gameEventService);
         FakeMapData mapData = new FakeMapData(10, 10);
         ShotSystem shotSystem = new ShotSystem(entityData, kwdFile, gameEventService, shotsController, positionLookup,
                 stub(IMapInformation.class, (name, args) -> name.equals("getMapData") ? mapData : null), Map.of(), () -> 10.0);
 
         entityData.setComponent(us, new CastShot(FIREBALL_SPELL, other, 4, 10.0));
         createController(us).releaseCastShot();
-        for (int turn = 0; turn < 10; turn++) {
+        for (int turn = 0; turn < 10 && entityData.getComponent(us, Damage.class) == null; turn++) {
             shotSystem.processTick(0.25f);
         }
         shotSystem.stop();
-
-        return entityData.getComponent(other, Damage.class);
     }
 
     /**
@@ -275,7 +309,7 @@ class CombatPitFightTest {
                 new Position(0, new Vector3f(5, 0, z)), new CreatureMeleeAttack(0, 100, 1, 1.5f),
                 new CreatureExperience(level, 0, 1000, 10, 0));
         if (pitId != null) {
-            entityData.setComponent(entity, new CombatPitFighter(pitId));
+            entityData.setComponent(entity, new CombatPitFighter(pitId, 20));
         }
         return entity;
     }
@@ -286,7 +320,8 @@ class CombatPitFightTest {
             case "getCreature" -> creatures.get((Short) args[0]);
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
             case "getCreatureSpellById" -> ShotFixtures.creatureSpell(FIREBALL_SPELL, EnumSet.of(CreatureSpellFlag.IS_ATTACKING, CreatureSpellFlag.CAST_ON_OTHERS),
-                    AlternativeShot.NONE, ShotFixtures.FIREBALL_ID, FIREBALL_DAMAGE);
+                    AlternativeShot.NONE, ShotFixtures.FIREBALL_ID, 300);
+            case "getShotById" -> spellShot;
             default -> null;
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {

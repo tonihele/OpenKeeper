@@ -70,7 +70,7 @@ class CombatPitKnockOutTest {
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = FIGHTER;
         entityData.setComponents(fighter, creatureComponent, owner,
-                new Health(10, 100), new Damage(20), new CombatPitFighter(entityData.createEntity()));
+                new Health(10, 100), new Damage(20), new CombatPitFighter(entityData.createEntity(), 20));
 
         HealthSystem healthSystem = new HealthSystem(entityData, null, Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CombatPitFixtures.pitVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),

@@ -64,6 +64,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT;
 
 /**
  * A creature with nothing else to do watches a fight in its keeper's Combat
@@ -247,7 +248,8 @@ class WatchCombatPitTest {
             }
         }
         CombatPitController controller = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance,
-                objectsController, () -> gameTime[0]);
+                objectsController, Map.of(PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT,
+                        CombatPitFixtures.pitVariable(PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT, 20)), () -> gameTime[0]);
         controller.construct();
         return controller;
     }
