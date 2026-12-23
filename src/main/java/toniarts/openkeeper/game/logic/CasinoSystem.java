@@ -125,7 +125,11 @@ public final class CasinoSystem implements IGameLogicUpdatable {
     }
 
     private void startDisco(Entity bigWinner) {
-        creaturesController.createController(bigWinner.getId()).getStateMachine().changeState(CreatureState.CELEBRATING);
+
+        // The winner celebrates on the spot (DK II 0x456EC0), also when it has already set off to collect its winnings
+        ICreatureController winner = creaturesController.createController(bigWinner.getId());
+        winner.stopCreature();
+        winner.getStateMachine().changeState(CreatureState.CELEBRATING);
         gameEventService.emit(GameEventType.CASINO_JACKPOT, bigWinner.get(Position.class).position);
         gameEventService.emitToPlayer(GameEventType.CASINO_JACKPOT_ANNOUNCED, bigWinner.get(Owner.class).ownerId);
 

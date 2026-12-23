@@ -1245,8 +1245,12 @@ class CreatureControllerTest {
             f.startWork(TaskType.GAMBLE);
             f.time = 60;
             f.data.setComponent(f.entity, new CasinoBigWinner(240, 1000, 0));
+
+            // Its tick can come before the disco starts, then it is on its way to its winnings already
+            f.data.setComponent(f.entity, new Navigation(new Point(8, 4), null, List.of()));
             casinoSystem.processTick(.25f);
             assertEquals(CreatureState.CELEBRATING, f.state());
+            assertTrue(f.controller.isStopped());
 
             f.tick();
             assertEquals(CreatureState.CELEBRATING, f.state());
