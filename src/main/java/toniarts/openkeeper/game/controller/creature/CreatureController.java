@@ -399,8 +399,9 @@ public final class CreatureController extends EntityController implements ICreat
                 ? getAttackTarget() : null;
         if (fighterTarget != null) {
 
-            // With nowhere to withdraw to it fights on (0x45F030)
-            if (isBadlyHurt() && (stateMachine.isInState(CreatureState.FLEE) || flee())) {
+            // With nowhere to withdraw to it fights on (0x45F030). One that got to where it withdrew to and is
+            // still in danger withdraws again
+            if (isBadlyHurt() && (stateMachine.isInState(CreatureState.FLEE) && !isStopped() || flee())) {
                 return true;
             }
             if (!stateMachine.isInState(CreatureState.FIGHT)) {
@@ -3835,7 +3836,10 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
         Point tile = getCreatureCoordinates();
-        return Math.max(Math.abs(tile.x - heart.x), Math.abs(tile.y - heart.y)) > BADLY_HURT_HEART_DISTANCE;
+
+        // At its lair there is nowhere left to withdraw to: the withdraw is over and it fights back (state 0xCA, 0x45F030)
+        return Math.max(Math.abs(tile.x - heart.x), Math.abs(tile.y - heart.y)) > BADLY_HURT_HEART_DISTANCE
+                && !tile.equals(getLairLocation());
     }
 
     @Override
