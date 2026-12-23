@@ -94,7 +94,7 @@ public final class NavigationService implements INavigationService, IGameLogicUp
 
         // One walk in eight goes to a room instead (0x480A00)
         if (FastMath.rand.nextInt(8) == 0) {
-            Point p = findIdleWalkTileInRoom(navigable);
+            Point p = findIdleWalkTileInRoom(start, navigable);
             if (p != null) {
                 return p;
             }
@@ -116,7 +116,7 @@ public final class NavigationService implements INavigationService, IGameLogicUp
                 IMapTileInformation tile = mapController.getMapData().getTile(p);
                 if (tile != null && tile.getOwnerId() == navigable.getOwnerId()
                         && navigable.getCost(null, tile, mapController, entityPositionLookup) != null
-                        && !isDungeonHeart(p)) {
+                        && !isDungeonHeart(p) && isReachable(start, p, navigable)) {
                     return p;
                 }
             }
@@ -132,9 +132,10 @@ public final class NavigationService implements INavigationService, IGameLogicUp
      * without drawing a random number. So it always ends on the last of them
      * in the keeper's list, where a new room is put first (0x4E3800): the
      * oldest one. The creature walks to a random tile of it that it can stand
-     * on (0x4E8430).
+     * on (0x4E8430). Only a tile it can get to counts, a neutral creature's
+     * land can be in caves apart.
      */
-    private Point findIdleWalkTileInRoom(INavigable navigable) {
+    private Point findIdleWalkTileInRoom(Point start, INavigable navigable) {
         IRoomController oldest = null;
         for (IRoomController room : mapController.getRoomControllers()) {
             if (room.getOwnerId() == navigable.getOwnerId() && IDLE_WALK_ROOM_IDS.contains(room.getRoomId())
@@ -148,7 +149,8 @@ public final class NavigationService implements INavigationService, IGameLogicUp
         List<Point> tiles = new ArrayList<>();
         for (Point p : oldest.getRoomInstance().getCoordinates()) {
             IMapTileInformation tile = mapController.getMapData().getTile(p);
-            if (tile != null && navigable.getCost(null, tile, mapController, entityPositionLookup) != null) {
+            if (tile != null && navigable.getCost(null, tile, mapController, entityPositionLookup) != null
+                    && isReachable(start, p, navigable)) {
                 tiles.add(p);
             }
         }

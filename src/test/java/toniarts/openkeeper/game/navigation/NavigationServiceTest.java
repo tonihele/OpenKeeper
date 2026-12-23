@@ -22,6 +22,7 @@ import com.simsilica.es.EntityId;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.function.ToIntFunction;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
@@ -31,6 +32,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.pathfinding.INavigable;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
@@ -90,6 +92,16 @@ class NavigationServiceTest {
         assertTrue(toTheRoom > 50 && toTheRoom < 150, "walks to the room: " + toTheRoom);
     }
 
+    @Test
+    void idleWalkOfANeutralCreatureStaysInItsOwnCave() {
+
+        // Unclaimed floor all round, but a wall two tiles out shuts the creature in
+        NavigationService navigation = navigation(p -> Player.NEUTRAL_PLAYER_ID, List.of(), p -> distance(p) == 2);
+        for (int i = 0; i < 50; i++) {
+            assertEquals(1, distance(navigation.findIdleWalkTile(START, neutralCreature())));
+        }
+    }
+
     private static IRoomController room(long entityId, int roomId, Point tile) {
         RoomInstance instance = new RoomInstance(RoomFixtures.room((short) roomId, 0));
         instance.addCoordinate(tile);
@@ -108,7 +120,12 @@ class NavigationServiceTest {
     }
 
     private static NavigationService navigation(ToIntFunction<Point> owners, List<IRoomController> rooms) {
+        return navigation(owners, rooms, p -> false);
+    }
+
+    private static NavigationService navigation(ToIntFunction<Point> owners, List<IRoomController> rooms, Predicate<Point> walls) {
         Terrain floor = TerrainFixtures.terrain((short) 1, TerrainFixtures.flags(), 0, 0, 0, (short) 0);
+        Terrain wall = TerrainFixtures.terrain((short) 2, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID), 0, 0, 0, (short) 0);
         IMapDataInformation<?> map = proxy(IMapDataInformation.class, (object, method, args) -> switch (method.getName()) {
             case "getWidth", "getHeight" -> 31;
             case "getTile" -> args.length == 1 ? tile((Point) args[0], owners) : tile(new Point((int) args[0], (int) args[1]), owners);
@@ -116,7 +133,7 @@ class NavigationServiceTest {
         });
         IMapController mapController = proxy(IMapController.class, (object, method, args) -> switch (method.getName()) {
             case "getMapData" -> map;
-            case "getTerrain" -> floor;
+            case "getTerrain" -> walls.test(((IMapTileInformation) args[0]).getLocation()) ? wall : floor;
             case "getRoomControllerByCoordinates" -> null;
             case "getRoomControllers" -> rooms;
             default -> throw new UnsupportedOperationException(method.getName());
@@ -143,6 +160,14 @@ class NavigationServiceTest {
     private static INavigable keepersCreature() {
         return proxy(INavigable.class, (object, method, args) -> switch (method.getName()) {
             case "getOwnerId" -> KEEPER;
+            case "canFly", "canWalkOnWater", "canWalkOnLava", "canMoveDiagonally" -> false;
+            default -> InvocationHandler.invokeDefault(object, method, args);
+        });
+    }
+
+    private static INavigable neutralCreature() {
+        return proxy(INavigable.class, (object, method, args) -> switch (method.getName()) {
+            case "getOwnerId" -> Player.NEUTRAL_PLAYER_ID;
             case "canFly", "canWalkOnWater", "canWalkOnLava", "canMoveDiagonally" -> false;
             default -> InvocationHandler.invokeDefault(object, method, args);
         });
