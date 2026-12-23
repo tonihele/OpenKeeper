@@ -359,11 +359,11 @@ public final class NavigationService implements INavigationService, IGameLogicUp
      * one that digs through rock say, is kept apart by its type
      */
     private record NavigableKey(Class<?> type, short ownerId, boolean canFly, boolean canWalkOnWater, boolean canWalkOnLava,
-            boolean canMoveDiagonally) {
+            boolean canMoveDiagonally, boolean escapingPrison) {
 
         NavigableKey(INavigable navigable) {
             this(navigable.getClass(), navigable.getOwnerId(), navigable.canFly(), navigable.canWalkOnWater(),
-                    navigable.canWalkOnLava(), navigable.canMoveDiagonally());
+                    navigable.canWalkOnLava(), navigable.canMoveDiagonally(), navigable.isEscapingPrison());
         }
 
     }

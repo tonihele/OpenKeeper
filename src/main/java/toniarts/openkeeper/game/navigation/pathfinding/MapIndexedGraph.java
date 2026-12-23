@@ -23,6 +23,7 @@ import com.badlogic.gdx.utils.Array;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Terrain;
@@ -184,6 +185,14 @@ public final class MapIndexedGraph implements IndexedGraph<IMapTileInformation> 
 
                 // Get room obstacles
                 IRoomController room = mapController.getRoomControllerByCoordinates(to.getLocation());
+
+                // Like in DK II, a creature that was set free in the cage of a Prison doesn't get out, and no enemy gets
+                // in. The way through the door is for a jail break and for the Imps with a prisoner (0x4EFDE0, 0x4C8BD0)
+                if (from != null && room instanceof PrisonController prison
+                        && prison.isCageTile(from.getLocation()) != prison.isCageTile(to.getLocation())
+                        && prison.getOwnerId() != navigable.getOwnerId() && !navigable.isEscapingPrison()) {
+                    return null;
+                }
                 return room.isTileAccessible(from != null ? from.getLocation() : null, to.getLocation()) ? DEFAULT_COST : null;
             } else if (navigable.canFly()) {
                 return DEFAULT_COST;

@@ -250,8 +250,11 @@ class JailBreakTest {
         Navigation wander = entityData.getComponent(prisoner, Navigation.class);
         assertTrue(wander == null || !BELOW_DOOR.equals(wander.target));
         entityData.removeComponent(prisoner, Navigation.class);
+        assertFalse(controller.isEscapingPrison());
 
+        // The door of the cage lets it through now
         entityData.setComponent(prisoner, new PrisonEscape());
+        assertTrue(controller.isEscapingPrison());
         CreatureState.IMPRISONED.update(controller);
         assertEquals(BELOW_DOOR, entityData.getComponent(prisoner, Navigation.class).target);
 
