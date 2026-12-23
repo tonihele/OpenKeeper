@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.task;
 
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.util.ArrayList;
 import java.util.List;
@@ -125,13 +126,38 @@ class TaskManagerJobRoomMessageTest {
         // DKII.EXE 0x485240
         buildable = List.of(room("Training Room", (short) 7));
         settings = Map.of(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 4),
-                MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, 8));
+                MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, 8),
+                MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, -100));
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(Player.KEEPER1_ID), new Gold(100, Integer.MAX_VALUE));
         level = 4;
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.TRAIN));
         assertEquals(List.of(), speeches);
 
         level = 3;
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.TRAIN));
+        assertEquals(List.of(1509), speeches);
+    }
+
+    @Test
+    void aKeeperThatCanNotPayForTrainingIsNotToldOfTheTrainingRoom() {
+
+        // DKII.EXE 0x485240
+        buildable = List.of(room("Training Room", (short) 7));
+        settings = Map.of(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 4),
+                MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, -100));
+        EntityId keeperEntity = entityData.createEntity();
+        entityData.setComponents(keeperEntity, new KeeperComponent(Player.KEEPER1_ID), new Gold(99, Integer.MAX_VALUE));
+        TaskManager taskManager = createTaskManager();
+
+        // Neither that one is needed nor that it is too small
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
+        libraries.add(library(true));
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
+        assertEquals(List.of(), speeches);
+
+        libraries.clear();
+        entityData.setComponent(keeperEntity, new Gold(100, Integer.MAX_VALUE));
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
         assertEquals(List.of(1509), speeches);
     }
 
@@ -177,13 +203,14 @@ class TaskManagerJobRoomMessageTest {
 
     @Test
     void aKeeperThatCanPayForTrainingOrHasNoRoomForItIsNotToldItCanNotAffordIt() {
-        assertFalse(trainingTaskManager(100).assignTask(creature, Creature.JobType.TRAIN));
+        TaskManager taskManager = trainingTaskManager(100);
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
         assertEquals(List.of(), speeches);
 
         // With the Training Room full the keeper hears that it is too small instead
         libraries.clear();
         libraries.add(jobRoom(trainingRoom, true));
-        assertFalse(trainingTaskManager(0).assignTask(creature, Creature.JobType.TRAIN));
+        assertFalse(taskManager.assignTask(creature, Creature.JobType.TRAIN));
         assertEquals(List.of(201), speeches);
     }
 
