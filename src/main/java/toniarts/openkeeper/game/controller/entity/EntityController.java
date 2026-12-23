@@ -241,7 +241,19 @@ public class EntityController implements IEntityController {
         }
     }
 
+    /**
+     * Deals damage to an entity, or heals it with a negative amount. It lands
+     * when the Health System runs next. Like in DK II, what is held in the hand
+     * can only be healed (DKII.EXE 0x4B2CE0)
+     *
+     * @param entityData the entity data
+     * @param entityId the entity that is hit
+     * @param damageAmount the damage dealt
+     */
     public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount) {
+        if (damageAmount > 0 && entityData.getComponent(entityId, InHand.class) != null) {
+            return;
+        }
         Damage damage = entityData.getComponent(entityId, Damage.class);
         int damageTotal = damage != null ? damage.damage : 0;
         entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount)));
