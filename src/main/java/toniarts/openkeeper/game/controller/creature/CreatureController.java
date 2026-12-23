@@ -3286,6 +3286,28 @@ public final class CreatureController extends EntityController implements ICreat
                 entityData.getComponent(entityId, CreatureAi.class).getTargetState()));
     }
 
+    @Override
+    public void leaveCaptivity() {
+        if (!isImprisoned() && !isTortured()) {
+            return;
+        }
+
+        // Its captor keeps its hold on it until it is idle again
+        removeFromRoomStrorage();
+        entityData.removeComponent(entityId, CreatureImprisoned.class);
+        entityData.removeComponent(entityId, PrisonEscape.class);
+        entityData.removeComponent(entityId, FoodHunt.class);
+        entityData.removeComponent(entityId, CreatureTortured.class);
+    }
+
+    @Override
+    public void returnToOwner() {
+        Owner owner = entityData.getComponent(entityId, Owner.class);
+        if (owner != null && owner.controlId != owner.ownerId && !isCaptive(entityId)) {
+            entityData.setComponent(entityId, new Owner(owner.ownerId, owner.ownerId));
+        }
+    }
+
     private boolean isAlly(EntityId entity) {
         Owner otherOwner = entityData.getComponent(entity, Owner.class);
         if (otherOwner != null) {
