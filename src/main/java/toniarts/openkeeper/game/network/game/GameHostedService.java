@@ -167,6 +167,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
+        conn.setAttribute(ATTRIBUTE_SESSION, session);
         players.put(clientInfo, session);
         playersByConnection.put(conn, clientInfo);
         playersInTransition.put(clientInfo, false);
@@ -203,7 +204,18 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
                 conn.setAttribute(ATTRIBUTE_PEER, null);
                 peerTimeouts.remove(peer);
             }
+
+            // The others may have been waiting for this player only
+            synchronized (loadLock) {
+                if (!player.clientInfo.isLoaded() && !players.isEmpty() && isEveryoneLoaded()) {
+                    startGame();
+                }
+            }
         }
+    }
+
+    private boolean isEveryoneLoaded() {
+        return players.keySet().stream().allMatch(ClientInfo::isLoaded);
     }
 
     @Override
@@ -564,18 +576,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
 
         @Override
         public void loadComplete() {
-            clientInfo.setLoaded(true);
-            boolean allLoaded = true;
             for (GameSessionImpl gameSession : players.values()) {
-                if (!gameSession.clientInfo.isLoaded()) {
-                    allLoaded = false;
-                }
                 gameSession.onLoadComplete(clientInfo.getKeeper().getId());
             }
 
             // Start the game if everyone has loaded
-            if (allLoaded) {
-                startGame();
+            synchronized (loadLock) {
+                clientInfo.setLoaded(true);
+                if (isEveryoneLoaded()) {
+                    startGame();
+                }
             }
         }
 
