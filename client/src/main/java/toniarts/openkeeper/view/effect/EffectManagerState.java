@@ -95,6 +95,20 @@ public class EffectManagerState extends AbstractAppState {
         super.cleanup();
     }
 
+    /**
+     * Removes the effects on a model that leaves the scene. Their particles
+     * only age in the scene, so without this they would never end
+     *
+     * @param model the model that leaves
+     */
+    public void removeEffects(Node model) {
+        for (VisualEffect visualEffect : activeEffects) {
+            if (visualEffect.getEffectNode().hasAncestor(model)) {
+                visualEffect.removeEffect();
+            }
+        }
+    }
+
     public void clearActiveEffects() {
         Iterator<VisualEffect> iterator = activeEffects.iterator();
         while (iterator.hasNext()) {
