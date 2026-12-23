@@ -5039,6 +5039,9 @@ public final class CreatureController extends EntityController implements ICreat
 
     private void changeOwner(EntityId entity, short playerId) {
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
+
+        // It doesn't stay in the party or the possessed creature's group of its old side
+        entityData.removeComponent(entity, FollowTarget.class);
         entityData.setComponent(entity, new Owner(playerId, playerId));
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
