@@ -22,12 +22,15 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
@@ -78,6 +81,7 @@ class TaskManagerCombatPitNeededTest {
         DestroyRoomsFixtures.setRoomId(combatPit, (short) 16);
         roomControl = new PlayerRoomControl(keeper, List.of(combatPit));
         roomControl.setTypeAvailable(combatPit, true, true);
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(Player.KEEPER1_ID), new Gold(0, 0));
     }
 
     @Test
@@ -150,13 +154,16 @@ class TaskManagerCombatPitNeededTest {
                 keeper;
             case "getRoomControl" ->
                 roomControl;
+            case "getGoldControl" ->
+                new PlayerGoldControl(keeper, entityData);
             default ->
                 RoomTileWorld.defaultValue(proxy, method);
         });
         return new TaskManager(entityData, gameWorldController, mapController, null, null, null, List.of(player),
                 RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)), null,
                 Map.of(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, CombatExperienceFixtures.miscVariable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, TRAINING_ROOM_MAX_LEVEL),
-                        MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CombatExperienceFixtures.miscVariable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, COMBAT_PIT_MAX_LEVEL)));
+                        MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CombatExperienceFixtures.miscVariable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, COMBAT_PIT_MAX_LEVEL),
+                        MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, CombatExperienceFixtures.miscVariable(MiscType.MODIFY_PLAYER_GOLD_WHILE_TRAINING_PER_SECOND, 0)));
     }
 
 }
