@@ -118,6 +118,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
     private boolean markersRendered;
 
+    private Creature.AnimationType interruptedBySlap;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -254,6 +255,56 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
     }
 
+    /**
+     * Play the confirmed slap once, independently of the creature's ongoing activity.
+     * The slap event already supplies the voice. Starting a normal recoil through
+     * setTargetState would also play the combat hit sound.
+     */
+    public void playSlapRecoil() {
+        if (spatial == null || spatial.getCullHint() == Spatial.CullHint.Always || targetState == null
+                || !canRecoil(targetState) || drawnAsChicken || isChicken() || getEntity().get(Death.class) != null) {
+            return;
+        }
+        ArtResource recoil = getDataObject().getAnimation(Creature.AnimationType.RECOIL_FORWARDS);
+        if (recoil == null || recoil.getType() != ArtResource.ArtResourceType.ANIMATING_MESH) {
+            return;
+        }
+        if (interruptedBySlap == null) {
+            interruptedBySlap = targetState;
+        }
+        playAnimation(Creature.AnimationType.RECOIL_FORWARDS);
+        // A missing model cannot signal the end of its animation.
+        if (getAnimComposer() == null) {
+            resumeAfterSlap();
+        }
+    }
+
+    private static boolean canRecoil(Creature.AnimationType state) {
+        return switch (state) {
+            case IN_HAND, DRAGGED, DIE, DEATH_POSE, FALLBACK, STUNNED, GET_UP,
+                    TORTURED_WHEEL, TORTURED_CHAIR, TORTURED_CHAIR_SKELETON -> false;
+            default -> true;
+        };
+    }
+
+    private static boolean isIdleOrMoving(Creature.AnimationType state) {
+        return switch (state) {
+            case STAND_STILL, IDLE_1, IDLE_2, IDLE_3, IDLE_4, IDLE_3_1, IDLE_4_1, DRUNKED_IDLE,
+                    WALK, RUN, DRUNKED_WALK, STEALTH_WALK, BACK_OFF -> true;
+            default -> false;
+        };
+    }
+
+    private void resumeAfterSlap() {
+        boolean unchanged = interruptedBySlap == targetState;
+        interruptedBySlap = null;
+        if (unchanged) {
+            playAnimation(targetState);
+        } else {
+            setTargetState(targetState);
+        }
+    }
+
     private void playAnimation(Creature.AnimationType animation) {
         AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
         if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
@@ -267,6 +318,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
+        if (interruptedBySlap != null && !isAnimationPlaying) {
+            resumeAfterSlap();
+        }
         markersRendered = false;
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
@@ -277,6 +331,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (nowChicken != drawnAsChicken) {
             ArtResource before = currentState != null ? getAnimationData(currentState) : null;
             drawnAsChicken = nowChicken;
+            if (interruptedBySlap != null) {
+                interruptedBySlap = null;
+                currentState = targetState;
+            }
             if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
@@ -637,6 +695,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public void setTargetState(Creature.AnimationType state) {
         super.setTargetState(state);
+        if (interruptedBySlap != null) {
+            // Work may give way to idling or walking on the same tick as the slap.
+            // New actions such as attacks, pickup and death take over immediately.
+            if (state == interruptedBySlap || isIdleOrMoving(state)) {
+                return;
+            }
+            interruptedBySlap = null;
+        }
 
         // Play immediately
         if (!Objects.equals(currentState, targetState)) {
