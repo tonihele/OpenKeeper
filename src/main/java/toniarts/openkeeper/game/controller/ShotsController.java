@@ -375,11 +375,11 @@ public final class ShotsController implements IShotsController {
         IShotProcessor processor = processors.get(processType);
         if (processor != null) {
             processor.process(request);
-            if (SCARING_PROCESSES.contains(processType)) {
-                scare(request);
-            }
         } else if (processType != Shot.ProcessType.NONE && unprocessedTypes.add(processType)) {
             logger.log(Logger.Level.WARNING, "Shot type {0} not implemented", processType);
+        }
+        if (SCARING_PROCESSES.contains(processType)) {
+            scare(request);
         }
     }
 

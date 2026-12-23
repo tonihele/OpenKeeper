@@ -1046,6 +1046,18 @@ class ShotsControllerTest {
     }
 
     @Test
+    void guidedBoltScaresTheEnemiesAroundToo() {
+        shotsById.put(ShotFixtures.GUIDED_BOLT_ID, TrapFiringFixtures.shot(ShotFixtures.GUIDED_BOLT_ID, Shot.ProcessType.GUIDED, Shot.DamageType.NONE, 60));
+        EntityId target = createCreature(ENEMY_ID, 10, 10);
+
+        shotsController.createShot(ShotFixtures.GUIDED_BOLT_ID, 100, 0, PLAYER_ID, new Vector3f(10, 1, 10), target, null);
+
+        // Its flight is steered elsewhere, it has no processor
+        Threat threat = entityData.getComponent(entityData.findEntity(null, Threat.class, Decay.class), Threat.class);
+        assertEquals(60, threat.threat);
+    }
+
+    @Test
     void hornedReaperDoesNotFreeze() {
         EntityId reaper = createCreature(ENEMY_ID, 10, 10);
         CreatureComponent creatureComponent = new CreatureComponent();
