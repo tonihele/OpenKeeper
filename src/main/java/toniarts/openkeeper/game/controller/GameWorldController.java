@@ -1417,8 +1417,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         entityData.removeComponent(entity, Position.class);
         entityData.removeComponent(entity, CreatureAi.class);
 
-        // The task component stays, the AI system gives the task up when it sees the AI go. Without that the
-        // task (a lair or guard post, a bench) stays reserved for a creature that is no longer there
+        // It stops what it was doing right here. The AI system does the same when it sees the AI gone for a tick,
+        // but a creature that is dropped again in the same tick, like the computer player does, has its AI back by then
+        if (entityData.getComponent(entity, CreatureComponent.class) != null) {
+            var creatureController = creaturesController.createController(entity);
+            creatureController.unassingCurrentTask();
+            creatureController.getStateMachine().changeState(null);
+        }
         entityData.removeComponent(entity, CreatureRecuperating.class);
         entityData.removeComponent(entity, CreatureTortured.class);
         entityData.removeComponent(entity, CreatureImprisoned.class);
