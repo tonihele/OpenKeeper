@@ -637,6 +637,11 @@ public enum CreatureState implements State<ICreatureController> {
             entity.stopCreature();
             entity.unassingCurrentTask();
 
+            // Knocked out, it leaves the group of the possessed creature for good
+            if (entity.isInPossessedGroup()) {
+                entity.resetFollowTarget();
+            }
+
             // A knocked out creature drops its gold at once, even if it is rescued later (0x4596D0)
             entity.dropLoot();
         }

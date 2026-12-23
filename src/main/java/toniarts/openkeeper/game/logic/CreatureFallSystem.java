@@ -92,7 +92,7 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
             // A vector of its own: the game logic lands the creature when it sees it on the floor, and that
             // must not be before the last velocity is written
             Position newPosition = new Position(position.rotation, position.position.clone());
-            if (creatureFall.velocity != null) {
+            if (creatureFall.thrown) {
                 fly(entity, creatureFall, newPosition.position, tpf * ticksPerSecond);
             } else {
                 newPosition.position.y = Math.max(newPosition.position.y - tpf * GRAVITY, floorHeight);
