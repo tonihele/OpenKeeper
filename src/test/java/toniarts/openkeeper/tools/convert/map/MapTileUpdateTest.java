@@ -66,6 +66,8 @@ class MapTileUpdateTest {
     private static final short ROCK_ID = 2;
     private static final short PATH_ID = 3;
     private static final short LAVA_ID = 4;
+    private static final short WALL_ID = 9;
+    private static final short ROOM_ID = 10;
     private static final int MAP_SIZE = 32;
     private static final Point TILE = new Point(10, 10);
 
@@ -102,8 +104,13 @@ class MapTileUpdateTest {
         Terrain path = TerrainFixtures.terrain(PATH_ID, TerrainFixtures.flags(), 0, 0, 0, PATH_ID);
         Terrain lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
                 Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
+        Terrain wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
+                Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 0, 0, WALL_ID);
+        Terrain roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
+        Room room = RoomFixtures.room("Treasury", ROOM_ID, ROOM_ID, Room.TileConstruction.QUAD, Room.RoomFlag.HAS_WALLS);
+        room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
-        for (Terrain terrain : List.of(rock, path, lava)) {
+        for (Terrain terrain : List.of(rock, path, lava, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
             terrain.setSideResource(model);
@@ -115,11 +122,19 @@ class MapTileUpdateTest {
                         rock;
                     case LAVA_ID ->
                         lava;
+                    case WALL_ID ->
+                        wall;
+                    case ROOM_ID ->
+                        roomTerrain;
                     default ->
                         path;
                 };
             case "getTerrainList" ->
                 List.of(rock, path, lava);
+            case "getRoomByTerrain" ->
+                room;
+            case "getDungeonHeart", "getEffect" ->
+                null;
             case "getTerrainBridge" ->
                 null;
             case "getThings" ->
@@ -195,6 +210,32 @@ class MapTileUpdateTest {
         terrainIds[TILE.x][TILE.y] = PATH_ID;
 
         assertEquals(square(TILE.x - 1, TILE.y - 1, TILE.x + 1, TILE.y + 1), rebuilt(() -> view.updateTiles(TILE)));
+    }
+
+    @Test
+    void aGrowingWallGetsTheRightPiecesAllAlong() {
+        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 6, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        view.updateTiles(tiles.toArray(Point[]::new));
+
+        // Reinforced tile by tile from the right, the pieces are counted from the left
+        for (int x = TILE.x + 6; x >= TILE.x; x--) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
+            view.updateTiles(new Point(x, TILE.y - 1));
+        }
+
+        Map<Point, List<Spatial>> models = models();
+        List<String> pieces = new ArrayList<>();
+        for (int x = TILE.x + 1; x < TILE.x + 6; x++) {
+            for (Spatial model : models.get(new Point(x, TILE.y - 1))) {
+                model.depthFirstTraversal(spatial -> {
+                    if (String.valueOf(spatial.getName()).contains("Room")) {
+                        pieces.add(spatial.getName().replaceAll(".*Room(\\d).*", "$1"));
+                    }
+                });
+            }
+        }
+        assertEquals(List.of("8", "7", "8", "7", "8"), pieces);
     }
 
     @Test
