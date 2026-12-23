@@ -149,13 +149,13 @@ public final class PossessionWalkCycle {
 
     /**
      * The footsteps the walk has come to since the last call. Each foot steps
-     * once a walk cycle, the two half a cycle apart, and a flyer makes none
-     * (0x40E910).
+     * once a walk cycle, the two half a cycle apart, and a flyer or a creature
+     * that stands still makes none (0x40E910).
      *
      * @return {@link #LEFT_STEP}, {@link #RIGHT_STEP}, both or 0
      */
     public int takeSteps() {
-        if (flying) {
+        if (flying || time == 0) {
             return 0;
         }
         float cycles = BASE_HZ * walkCycleScale * (time + STEP_LEAD_SECONDS);
