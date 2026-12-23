@@ -4282,6 +4282,9 @@ public final class CreatureController extends EntityController implements ICreat
     private void changeOwner(EntityId entity, short playerId) {
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
         entityData.setComponent(entity, new Owner(playerId, playerId));
+
+        // The job the last keeper dropped it into means nothing to the new one
+        entityData.removeComponent(entity, DroppedJob.class);
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
 
