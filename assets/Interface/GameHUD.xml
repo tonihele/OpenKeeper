@@ -235,29 +235,29 @@
                         <panel valign="center" backgroundImage="Textures/GUI/Map/map.png" childLayout="absolute-inside"
                                    imageMode="resize:0,112,0,0,0,112,0,110,0,112,0,0" filter="true">
                             <!-- Query pointer -->
-                            <panel id="query_0" x="0" y="0" width="64px" height="64px" visibleToMouse="true">
+                            <panel id="query_0" x="0" y="0" width="64px" height="64px" childLayout="center" visibleToMouse="true">
                                 <interact onClick="select(query,0)"/>
                                 <effect>
                                     <onHover name="imageOverlay" filename="Textures/GUI/Map/mapbf-00.png" post="true"/>
-                                    <onCustom name="imageOverlay" customKey="select" filename="Textures/GUI/Map/selected-mapbf-00.png" post="true" neverStopRendering="true"/>
                                     <onHover name="hint" hintText="${menu.1803}" hintDelay="200" />
                                     <onHover name="simpleHintEx" hintText="${menu.1804}" targetElement="tooltip" />
                                     <onEndHover name="simpleHintEx" hintText="" targetElement="tooltip" />
                                 </effect>
+                                <image id="#selector" filename="Textures/GUI/Map/selected-mapbf-00.png" width="100%" height="100%" visible="false" visibleToMouse="false" />
                             </panel>
 
                             <!--Sell-->
                             <panel x="100%" y="0" width="64px" height="64px" childLayout="center" id="tab-sell-content">
-                                <panel id="sell_0">
+                                <panel id="sell_0" childLayout="center">
                                     <interact onClick="select(sell,0)" />
                                     <effect>
                                         <onHover name="imageOverlay" filename="Textures/GUI/Map/mapbf-01.png" post="true" />
-                                        <onCustom name="imageOverlay" customKey="select" filename="Textures/GUI/Map/selected-mapbf-01.png" post="true" neverStopRendering="true" />
                                         <onCustom customKey="flash" name="imageOverlayPulsate" pulsateType="rectangle" period="500" filename="Textures/GUI/Map/mapbf-01.png" post="true" neverStopRendering="true" timeType="infinite" />
                                         <onHover name="hint" hintText="${menu.1805}" hintDelay="200" />
                                         <onHover name="simpleHintEx" hintText="${menu.1806}" targetElement="tooltip" />
                                         <onEndHover name="simpleHintEx" hintText="" targetElement="tooltip" />
                                     </effect>
+                                    <image id="#selector" filename="Textures/GUI/Map/selected-mapbf-01.png" width="100%" height="100%" visible="false" visibleToMouse="false" />
                                 </panel>
                             </panel>
                             <!--The menu-->

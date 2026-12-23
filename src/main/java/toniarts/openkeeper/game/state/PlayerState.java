@@ -632,7 +632,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     protected InteractionState getInteractionState() {
-        return interactionState.getInteractionState();
+
+        // The HUD builds its tabs before the player can interact
+        return interactionState != null ? interactionState.getInteractionState() : new InteractionState();
     }
 
     public void rotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {

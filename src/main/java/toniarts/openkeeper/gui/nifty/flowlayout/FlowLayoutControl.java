@@ -24,6 +24,7 @@ import de.lessvoid.nifty.controls.Parameters;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.input.NiftyInputEvent;
 import de.lessvoid.nifty.screen.Screen;
+import javax.annotation.Nullable;
 
 /**
  * Wraps a custom scroll panel container
@@ -74,6 +75,17 @@ public final class FlowLayoutControl extends AbstractController {
 
     public Element addElement(ControlBuilder controlBuilder) {
         return content.addElement(controlBuilder);
+    }
+
+    /**
+     * Finds one of the added elements
+     *
+     * @param id the id of the element
+     * @return the element, {@code null} if there is none, it was removed or the screen hasn't started yet
+     */
+    @Nullable
+    public Element findElement(String id) {
+        return content != null ? content.findElement(id) : null;
     }
 
     public void removeAll() {
