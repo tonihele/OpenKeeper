@@ -27,6 +27,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.DungeonHeart;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
@@ -88,6 +90,24 @@ class DungeonHeartCallSystemTest {
         tick();
 
         assertTrue(called.isEmpty());
+    }
+
+    @Test
+    void enemyInOurPrisonOrTortureChamberIsNotReported() {
+        createHeart(false);
+        EntityId prisoner = createCreature(ENEMY, 23, 20, new Health(100, 100));
+        entityData.setComponents(prisoner, new Owner(ENEMY, KEEPER), new CreatureImprisoned(0, 0));
+        EntityId victim = createCreature(ENEMY, 20, 23, new Health(100, 100));
+        entityData.setComponents(victim, new Owner(ENEMY, KEEPER), new CreatureTortured(0, 0, 0));
+        EntityId goblin = createCreature(KEEPER, 21, 21, new Health(100, 100));
+
+        tick();
+        assertTrue(called.isEmpty());
+
+        // One that is free is still reported
+        createCreature(ENEMY, 22, 20, new Health(100, 100));
+        tick();
+        assertEquals(Map.of(goblin, new Point(22, 20)), called);
     }
 
     @Test
