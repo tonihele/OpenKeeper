@@ -63,4 +63,16 @@ public final class CreatureMoodFixtures {
         return creature;
     }
 
+    /**
+     * Gives the creature its anger for being held in the hand
+     *
+     * @param creature the creature
+     * @param angerInHand the anger, as in the creature data
+     * @return the same creature
+     */
+    public static Creature withAngerInHand(Creature creature, short angerInHand) {
+        creature.getAttributes().setAngerInHand(angerInHand);
+        return creature;
+    }
+
 }

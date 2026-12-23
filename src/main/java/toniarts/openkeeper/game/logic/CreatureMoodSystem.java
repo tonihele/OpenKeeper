@@ -320,6 +320,9 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             return mood;
         }
         entityData.setComponent(entity.getId(), updatedMood);
+        if (messages != null) {
+            messages.creatureMoodWorsened(entity.getId(), entity.get(Owner.class).ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_IN_HAND);
+        }
         return updatedMood;
     }
 
@@ -419,6 +422,9 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             return mood;
         }
         entityData.setComponent(entity.getId(), updatedMood);
+        if (messages != null) {
+            messages.creatureMoodWorsened(entity.getId(), ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_FOOD);
+        }
         return updatedMood;
     }
 
