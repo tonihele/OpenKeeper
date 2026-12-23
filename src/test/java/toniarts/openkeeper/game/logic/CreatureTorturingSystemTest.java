@@ -22,6 +22,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -43,6 +44,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -79,6 +81,7 @@ class CreatureTorturingSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<EntityId> leftDevice = new ArrayList<>();
+    private final List<Integer> toldReasons = new ArrayList<>();
     private final Map<EntityId, Short> converted = new HashMap<>();
     private final Map<EntityId, CreatureState> states = new HashMap<>();
     private final RoomInstance chamberInstance = new RoomInstance(new Room());
@@ -181,6 +184,7 @@ class CreatureTorturingSystemTest {
         tick(3);
 
         assertEquals(3 * 1092, entityData.getComponent(victim, CreatureMood.class).get(CreatureMood.REASON_OTHER));
+        assertEquals(Collections.nCopies(3, RoomAttackMessages.MOOD_REASON_TORTURED), toldReasons);
     }
 
     @Test
@@ -483,6 +487,10 @@ class CreatureTorturingSystemTest {
         return (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
                 new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "createController" -> creature((EntityId) args[0]);
+                    case "creatureMoodWorsened" -> {
+                        toldReasons.add((Integer) args[3]);
+                        yield null;
+                    }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
