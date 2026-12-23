@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
@@ -53,6 +54,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ShotsController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -62,6 +64,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -302,16 +305,18 @@ class PossessedSpellTest {
     }
 
     @Test
-    void impTeleportsToTheMiddleOfTheHeart() {
+    void impTeleportsToTheFirstTileOfTheHeartOnTheFloor() {
         keeper.setDungeonHeartLocation(new Point(5, 15));
         possessImp();
 
         cast(createController(), 1);
 
-        assertEquals(WorldUtils.pointToVector3f(5, 15), entityData.getComponent(us, Position.class).position);
+        // The heart's centre 3x3 can't be walked on, its corner can
+        Vector3f corner = new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 13);
+        assertEquals(corner, entityData.getComponent(us, Position.class).position);
         assertEquals(gameTime, getSpell(TELEPORT).attactStartTime);
         assertEquals(Set.of(new Vector3f(10, 0, 2)), effectPositions(321));
-        assertEquals(Set.of(WorldUtils.pointToVector3f(5, 15)), effectPositions(322));
+        assertEquals(Set.of(corner), effectPositions(322));
         assertTrue(shotTargets.isEmpty());
         assertNull(entityData.getComponent(us, CreatureViewState.class));
     }
@@ -461,6 +466,20 @@ class PossessedSpellTest {
         return stub(IMapTileInformation.class, (name, args) -> "getLocation".equals(name) ? new Point(x, y) : null);
     }
 
+    /**
+     * The 5x5 dungeon heart round its keeper's heart location
+     */
+    private IRoomController getHeart() {
+        RoomInstance heart = new RoomInstance(new Room());
+        Point center = keeper.getDungeonHeartLocation();
+        for (int x = center.x - 2; x <= center.x + 2; x++) {
+            for (int y = center.y - 2; y <= center.y + 2; y++) {
+                heart.addCoordinate(new Point(x, y));
+            }
+        }
+        return stub(IRoomController.class, (name, args) -> "getRoomInstance".equals(name) ? heart : null);
+    }
+
     private CreatureController createController() {
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
@@ -472,6 +491,7 @@ class PossessedSpellTest {
         IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
             case "getMapData" -> mapData;
             case "isSolid" -> walls.contains((Point) args[0]);
+            case "getRoomControllerByCoordinates" -> getHeart();
             default -> null;
         });
         IShotsController shots = shotsController != null ? shotsController : stub(IShotsController.class, (name, args) -> {

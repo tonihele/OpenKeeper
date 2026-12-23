@@ -4382,9 +4382,10 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Teleports the possessed Imp to the middle of its keeper's dungeon heart,
-     * the one closest to it in DK II (0x514830, 0x4C61C0). Where it looks
-     * doesn't matter.
+     * Teleports the possessed Imp to the first tile of its keeper's dungeon
+     * heart, its top left corner, which can always be walked on. In DK II it's
+     * the heart closest to it (0x514830, 0x4C61C0). Where it looks doesn't
+     * matter.
      *
      * @param position the position of the Imp
      */
@@ -4392,7 +4393,8 @@ public final class CreatureController extends EntityController implements ICreat
         Keeper keeper = levelInfo.getPlayer(getOwnerId());
         Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
         if (heart != null) {
-            Vector3f destination = WorldUtils.pointToVector3f(heart);
+            Point corner = mapController.getRoomControllerByCoordinates(heart).getRoomInstance().getCoordinates().getFirst();
+            Vector3f destination = WorldUtils.pointToVector3f(corner).setY(WorldUtils.FLOOR_HEIGHT);
             gameEventService.emitEffect(IMP_TELEPORT_OUT_EFFECT, position.position, 0);
             gameEventService.emitEffect(IMP_TELEPORT_IN_EFFECT, destination, 0);
             entityData.setComponent(entityId, new Position(position.rotation, destination));
