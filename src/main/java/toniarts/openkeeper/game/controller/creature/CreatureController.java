@@ -2903,9 +2903,16 @@ public final class CreatureController extends EntityController implements ICreat
 
         pickUpLooseGold();
 
+        // A state given to us since the last tick starts now, or it would be timed from the start of the old one
+        updateCreatureAi();
         stateMachine.update();
+        updateCreatureAi();
+    }
 
-        // Also change our state component
+    /**
+     * Also change our state component, a new state starts now
+     */
+    private void updateCreatureAi() {
         CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
         if (creatureAi == null || stateMachine.getCurrentState() != creatureAi.getCreatureState()) {
             entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), stateMachine.getCurrentState(), creature.getId(),
