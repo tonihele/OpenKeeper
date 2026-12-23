@@ -518,8 +518,8 @@ public enum CreatureState implements State<ICreatureController> {
 
     },
     /**
-     * A creature rising from its grave plays its entrance animation before it
-     * does anything else (DKII.EXE 0x45A200).
+     * A new Vampire stands in its Graveyard and plays its first idle animation
+     * once before it does anything else (DKII.EXE state 0xC6, 0x45A200).
      */
     RISING {
 

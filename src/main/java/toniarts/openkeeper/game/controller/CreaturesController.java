@@ -565,7 +565,7 @@ public final class CreaturesController implements ICreaturesController {
         if (healthComponent == null) {
             return Creature.AnimationType.DEATH_POSE;
         }
-        if (creatureState == CreatureState.ENTERING_DUNGEON || creatureState == CreatureState.RISING) {
+        if (creatureState == CreatureState.ENTERING_DUNGEON) {
             return Creature.AnimationType.ENTRANCE;
         }
         if (creatureState == CreatureState.TORTURED) {
