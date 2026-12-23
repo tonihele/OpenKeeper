@@ -120,8 +120,7 @@ public final class RescueCreatureTask extends AbstractTileTask {
 
         // Assign carry to lair
         CarryCreatureToLairTask task = new CarryCreatureToLairTask(navigationService, mapController, this.creature, getLairLocation(), playerId);
-        taskManager.addTask(playerId, task);
-        task.assign(creature, true);
+        taskManager.assignTask(creature, task);
     }
 
     @Override

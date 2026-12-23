@@ -78,11 +78,25 @@ public final class FetchObjectTask extends AbstractTileTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
-        if (!gameObject.creaturePicksUp(creature)) {
 
-            // Object was not consumed in the process, haul the object to its rightful place
-            taskManager.assignClosestRoomTask(creature, gameObject.getType(), gameObject.getEntityId());
+        // Gold goes with the worker. Anything else is hauled to its rightful place, and only picked up once a spot there
+        // is found (DKII.EXE 0x46E480)
+        if (gameObject.isHaulable()
+                && !taskManager.assignClosestRoomTask(creature, gameObject.getType(), gameObject.getEntityId())) {
+            creature.unassingCurrentTask();
+            return;
         }
+        gameObject.creaturePicksUp(creature);
+    }
+
+    /**
+     * Like in DK II, a worker only sets off for an object when it can also get
+     * to a room with a free spot for it (DKII.EXE 0x46B9C0)
+     */
+    @Override
+    public boolean isReachable(ICreatureController creature) {
+        return super.isReachable(creature) && (!gameObject.isHaulable()
+                || taskManager.assignClosestRoomTask(creature, gameObject.getType(), gameObject.getEntityId(), false));
     }
 
     private boolean isPlayerCapacityFull() {

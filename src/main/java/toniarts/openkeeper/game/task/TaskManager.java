@@ -143,7 +143,6 @@ import java.util.Map.Entry;
 import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -449,8 +448,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 continue;
             }
 
+            // The creature let go of the old task before it took the new one. Doing it again would undo the start of the
+            // new one, like what it carries falling down
             Task task = tasksByIds.get(oldTaskId);
-            if (task != null && creature != null) {
+            if (task != null && creature != null
+                    && !(task instanceof AbstractTask oldTask && !oldTask.getAssignees().contains(creature))) {
                 task.unassign(creature);
             }
         }
@@ -862,6 +864,18 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
     }
 
+    /**
+     * Gives a creature a task that is meant for it alone, without putting it in
+     * the queue of its player
+     *
+     * @param creature the creature to assign to
+     * @param task the task
+     */
+    public void assignTask(ICreatureController creature, Task task) {
+        task.assign(creature, true);
+        tasksByIds.put(task.getId(), task);
+    }
+
     @Override
     public boolean assignGoldToTreasuryTask(ICreatureController creature) {
 
@@ -958,11 +972,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      *
      * @param creature the creature to assign to
      * @param objectType the type of room service
+     * @param targetEntity the entity target, i.e. creature or object you might
+     * be hauling
      * @param assign whether to actually assign the creature to the task or just
      * test
      * @return true if the task was assigned
      */
-    private boolean assignClosestRoomTask(ICreatureController creature, ObjectType objectType, EntityId targetEntity, boolean assign) {
+    public boolean assignClosestRoomTask(ICreatureController creature, ObjectType objectType, EntityId targetEntity, boolean assign) {
         return assignClosestRoomTask(creature, objectType, targetEntity, assign, room -> getFreeSpots(room, objectType));
     }
 
@@ -980,18 +996,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         if (rooms.isEmpty()) {
             EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(creature.getOwnerId(), objectType));
         }
-        Map<Integer, IRoomController> distancesToRooms = new TreeMap<>();
-        Map<Integer, IRoomController> distancesToRoomsWithHatedCompany = new TreeMap<>();
-        for (IRoomController room : rooms) {
 
-            // A destroyed room serves nobody, like a claimed ruined Dungeon Heart that no longer stores gold
-            if (!room.isDestroyed() && !spots.apply(room).isEmpty()) {
-                (hasHatedCompany(creature, objectType, room) ? distancesToRoomsWithHatedCompany : distancesToRooms)
-                        .put(getShortestDistance(currentPosition, room.getRoomInstance().getCoordinates().toArray(new Point[0])), room);
-            }
-        }
-        List<IRoomController> roomsInOrder = new ArrayList<>(distancesToRooms.values());
-        roomsInOrder.addAll(distancesToRoomsWithHatedCompany.values());
+        // A destroyed room serves nobody, like a claimed ruined Dungeon Heart that no longer stores gold
+        List<IRoomController> roomsInOrder = rooms.stream()
+                .filter(room -> !room.isDestroyed() && !spots.apply(room).isEmpty())
+                .sorted(Comparator.comparing((IRoomController room) -> hasHatedCompany(creature, objectType, room))
+                        .thenComparing(room -> getShortestDistance(currentPosition, room.getRoomInstance().getCoordinates().toArray(new Point[0]))))
+                .toList();
 
         // See that are they really accessible starting from the least distance one
         for (IRoomController room : roomsInOrder) {
@@ -1000,7 +1011,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             IRoomObjectControl control = room.getObjectControl(objectType);
             List<Point> coordinates = new ArrayList<>(spots.apply(room));
             Iterator<Point> iter = coordinates.iterator();
-            Map<Long, Point> taskPoints = roomTasks.get(room);
+            Map<Long, Point> taskPoints = getTaskPoints(room, objectType);
             while (iter.hasNext()) {
                 Point p = iter.next();
                 if (!room.isTileAccessible(null, p)) {
@@ -1053,12 +1064,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         return task.isValid(creature);
                     }
 
-                    if (task instanceof AbstractCapacityCriticalRoomTask abstractCapacityCriticalRoomTask) {
-                        if (taskPoints == null) {
-                            taskPoints = new HashMap<>();
-                        }
-                        taskPoints.put(abstractCapacityCriticalRoomTask.getId(), target);
-                        roomTasks.put(room, taskPoints);
+                    if (task instanceof AbstractCapacityCriticalRoomTask) {
+                        roomTasks.computeIfAbsent(room, r -> new HashMap<>()).put(task.getId(), target);
                     }
                     task.assign(creature, true);
                     tasksByIds.put(task.getId(), task);
@@ -1069,6 +1076,22 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
 
         return false;
+    }
+
+    /**
+     * The points of the room that other tasks of the same kind have. A creature
+     * working at a bookcase doesn't take the place of a book or a Special, DK II
+     * only looks at what is stored there (DKII.EXE 0x4E1A10)
+     */
+    private Map<Long, Point> getTaskPoints(IRoomController room, ObjectType objectType) {
+        Map<Long, Point> taskPoints = roomTasks.get(room);
+        if (taskPoints == null) {
+            return null;
+        }
+        boolean storing = objectType == ObjectType.SPECIAL || objectType == ObjectType.SPELL_BOOK || objectType == ObjectType.CRATE;
+        taskPoints = new HashMap<>(taskPoints);
+        taskPoints.keySet().removeIf(taskId -> storing != tasksByIds.get(taskId) instanceof CarryObjectToStorageTask);
+        return taskPoints;
     }
 
     /**
