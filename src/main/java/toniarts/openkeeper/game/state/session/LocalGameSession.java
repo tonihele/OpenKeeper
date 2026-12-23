@@ -222,6 +222,15 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void goldGiven(short giverId, short receiverId, int amount) {
+        if (giverId == PLAYER_ID || receiverId == PLAYER_ID) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToPoint(Vector3f point, short playerId) {
         if (playerId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
@@ -265,6 +274,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
             } else {
                 listener.onGameResumed();
             }
+        }
+    }
+
+    @Override
+    public void setSystemMessagesEnabled(boolean enabled) {
+        for (GameSessionListener listener : listeners.getArray()) {
+            listener.onSetSystemMessages(enabled);
         }
     }
 
@@ -385,6 +401,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void giveGold(short receiverId, int amount) {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onGiveGold(receiverId, amount, PLAYER_ID);
+        }
+    }
+
+    @Override
     public void cancelCallToArms() {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onCancelCallToArms(PLAYER_ID);
@@ -461,16 +484,16 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
+    public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
-            listener.onSetPossessedMovement(direction, rotation, speedMode, PLAYER_ID);
+            listener.onSetPossessedMovement(direction, rotation, pitch, speedMode, PLAYER_ID);
         }
     }
 
     @Override
-    public void setPossessedAttack(boolean attacking) {
+    public void setPossessedAttack(boolean attacking, int spell) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
-            listener.onSetPossessedAttack(attacking, PLAYER_ID);
+            listener.onSetPossessedAttack(attacking, spell, PLAYER_ID);
         }
     }
 
