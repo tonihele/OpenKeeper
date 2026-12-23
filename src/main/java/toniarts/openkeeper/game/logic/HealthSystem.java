@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
@@ -694,6 +695,7 @@ public final class HealthSystem extends GameTimeCounter {
         entityData.removeComponent(entityId, Unconscious.class);
         entityData.removeComponent(entityId, Mana.class);
         entityData.removeComponent(entityId, Hypnotised.class);
+        entityData.removeComponent(entityId, FollowTarget.class);
         entityData.removeComponent(entityId, CreatureImprisoned.class);
         entityData.removeComponent(entityId, CreatureTortured.class);
         entityData.removeComponent(entityId, CreatureMood.class);
