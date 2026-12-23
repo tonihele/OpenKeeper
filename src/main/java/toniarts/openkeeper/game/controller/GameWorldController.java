@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.FollowTarget;
@@ -64,6 +65,7 @@ import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
@@ -1474,6 +1476,16 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
 
+        // Damage lands a tick later here. DK II deals it at once (0x4B2CE0), and a creature that is dying
+        // can't be picked up (0x48E6A0), so one whose killing blow is on its way can't be saved by the hand
+        Damage damage = entityData.getComponent(entityId, Damage.class);
+        if (damage != null && damage.damage >= entityData.getComponent(entityId, Health.class).health) {
+            return false;
+        }
+        if (interaction.dieWhenSlapped && entityData.getComponent(entityId, Slapped.class) != null) {
+            return false;
+        }
+
         return EntityPickupValidator.isValidLocation(
                 objectComponent,
                 owner,
@@ -1490,6 +1502,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (entityData.getComponent(entity, CreatureComponent.class) != null) {
             if (canSlapCreature(entity, playerId)) {
                 entityData.setComponent(entity, new Slapped(gameTimer.getGameTime()));
+
+                // Dealt here and not in the Slap System, so that a pick up in the same tick knows about it
+                int damage = kwdFile.getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId).getAttributes().getSlapDamage();
+                if (damage != 0) {
+                    EntityController.setDamage(entityData, entity, damage);
+                }
                 notifySlap(entity, playerId);
             }
             return;
