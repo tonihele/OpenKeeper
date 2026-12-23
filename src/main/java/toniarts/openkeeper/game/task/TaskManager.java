@@ -1149,9 +1149,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     /**
      * The tile of the piece of furniture in a Workshop a creature works at, like
      * DK II (0x4F5BE0) the nearest piece nobody works at, or else the nearest
-     * piece nobody stands beside
+     * piece nobody stands beside. A full Workshop has none, it takes one
+     * creature more than it has pieces (0x4E53B0, 0x4E3ED0)
      */
     private List<Point> getWorkstationSpots(IRoomController room, ICreatureController creature) {
+        Map<Long, Point> tasks = roomTasks.get(room);
+        if (tasks != null && tasks.size() >= room.getObjectControl(ObjectType.MANUFACTURER).getMaxCapacity()) {
+            return List.of();
+        }
         Map<Point, EntityId> tiles = getWorkshopFurnitureTiles(room);
         WorkstationChooser.Choice choice = WorkstationChooser.choose(WorldUtils.pointToVector2f(creature.getCreatureCoordinates()),
                 tiles.values(), entityData, creature.getEntityId());

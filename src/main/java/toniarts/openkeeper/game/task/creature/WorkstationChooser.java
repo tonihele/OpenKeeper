@@ -20,9 +20,9 @@ import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import com.simsilica.es.EntitySet;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.List;
 import java.util.Optional;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.WorkstationUse;
@@ -59,9 +59,10 @@ public final class WorkstationChooser {
      * @return the piece, {@code null} if every place is taken
      */
     public static Choice choose(Vector2f from, Collection<EntityId> pieces, EntityData data, EntityId self) {
+        List<WorkstationUse> held = getHeldPlaces(data, self);
         for (boolean beside : new boolean[]{false, true}) {
             Optional<EntityId> piece = pieces.stream()
-                    .filter(p -> data.getComponent(p, Position.class) != null && !isHeld(data, p, beside, self))
+                    .filter(p -> data.getComponent(p, Position.class) != null && !isHeld(held, p, beside))
                     .min(Comparator.comparingDouble(p -> {
                         Vector3f position = data.getComponent(p, Position.class).position;
                         return from.distanceSquared(position.x, position.z);
@@ -83,18 +84,18 @@ public final class WorkstationChooser {
      * @return {@code true} if another creature has the place
      */
     public static boolean isHeld(EntityData data, EntityId piece, boolean beside, EntityId self) {
-        EntitySet users = data.getEntities(WorkstationUse.class);
-        try {
-            for (var user : users) {
-                WorkstationUse use = user.get(WorkstationUse.class);
-                if (!user.getId().equals(self) && use.furniture.equals(piece) && use.beside == beside) {
-                    return true;
-                }
-            }
-            return false;
-        } finally {
-            users.release();
-        }
+        return isHeld(getHeldPlaces(data, self), piece, beside);
+    }
+
+    private static boolean isHeld(List<WorkstationUse> held, EntityId piece, boolean beside) {
+        return held.stream().anyMatch(use -> use.furniture.equals(piece) && use.beside == beside);
+    }
+
+    private static List<WorkstationUse> getHeldPlaces(EntityData data, EntityId self) {
+        return data.findEntities(null, WorkstationUse.class).stream()
+                .filter(user -> !user.equals(self))
+                .map(user -> data.getComponent(user, WorkstationUse.class))
+                .toList();
     }
 
 }
