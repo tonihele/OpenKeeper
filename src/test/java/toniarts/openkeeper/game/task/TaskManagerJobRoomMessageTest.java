@@ -36,9 +36,12 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.task.hero.RoomTileWorld;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -59,9 +62,13 @@ class TaskManagerJobRoomMessageTest {
     private final Room temple = room("Temple", (short) 13);
     private final Keeper keeper = new Keeper(false, Player.KEEPER1_ID);
     private List<Room> buildable = List.of();
+    private Map<MiscType, MiscVariable> settings = Map.of();
+    private int level;
     private final ICreatureController creature = RoomTileWorld.stub(ICreatureController.class, (proxy, method, args) -> switch (method.getName()) {
         case "getOwnerId" ->
             Player.KEEPER1_ID;
+        case "getLevel" ->
+            level;
         case "getCreatureCoordinates" ->
             new Point(1, 1);
         default ->
@@ -103,6 +110,22 @@ class TaskManagerJobRoomMessageTest {
 
         assertFalse(createTaskManager().assignTask(creature, Creature.JobType.RESEARCH));
         assertEquals(List.of(210), speeches);
+    }
+
+    @Test
+    void aCreatureThatHasOutgrownTheTrainingRoomDoesNotAskForOne() {
+
+        // DKII.EXE 0x485240
+        buildable = List.of(room("Training Room", (short) 7));
+        settings = Map.of(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL, 4),
+                MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, CreatureSleepFixtures.variable(MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL, 8));
+        level = 4;
+        assertFalse(createTaskManager().assignTask(creature, Creature.JobType.TRAIN));
+        assertEquals(List.of(), speeches);
+
+        level = 3;
+        assertFalse(createTaskManager().assignTask(creature, Creature.JobType.TRAIN));
+        assertEquals(List.of(1509), speeches);
     }
 
     @Test
@@ -161,6 +184,8 @@ class TaskManagerJobRoomMessageTest {
                 mapData;
             case "getRoomsByFunction" ->
                 libraries;
+            case "getRoomControllers" ->
+                List.of();
             default ->
                 RoomTileWorld.defaultValue(proxy, method);
         });
@@ -177,7 +202,7 @@ class TaskManagerJobRoomMessageTest {
                 RoomTileWorld.defaultValue(proxy, method);
         });
         return new TaskManager(entityData, gameWorldController, mapController, null, null, null, List.of(player),
-                RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)), null, Map.of());
+                RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)), null, settings);
     }
 
 }
