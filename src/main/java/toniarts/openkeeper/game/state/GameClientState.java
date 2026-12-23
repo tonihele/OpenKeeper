@@ -275,6 +275,12 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         // Signal our exit & close all the connections
         gameClientService.exitGame();
+
+        // If we host the game, it ends with us
+        GameServerState gameServerState = stateManager.getState(GameServerState.class);
+        if (gameServerState != null) {
+            stateManager.detach(gameServerState);
+        }
         ConnectionState cs = stateManager.getState(ConnectionState.class);
         if (cs != null) {
             cs.disconnect();

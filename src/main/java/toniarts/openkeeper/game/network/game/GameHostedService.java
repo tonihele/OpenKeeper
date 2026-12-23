@@ -130,6 +130,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
+        conn.setAttribute(ATTRIBUTE_SESSION, session);
         players.put(clientInfo, session);
         playersByConnection.put(conn, clientInfo);
         playersInTransition.put(clientInfo, false);

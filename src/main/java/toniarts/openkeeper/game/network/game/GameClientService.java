@@ -44,6 +44,7 @@ import toniarts.openkeeper.view.ClientEntityData;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.List;
 
@@ -129,11 +130,15 @@ public final class GameClientService extends AbstractClientService
         // game is doing something screwy.
         if (delegate == null) {
             // Look it up
-            this.delegate = rmiService.getRemoteObject(GameSession.class);
-            logger.log(Level.DEBUG, "delegate:{0}", delegate);
-            if (delegate == null) {
+            GameSession session = rmiService.getRemoteObject(GameSession.class);
+            logger.log(Level.DEBUG, "delegate:{0}", session);
+            if (session == null) {
                 throw new RuntimeException("No game session found");
             }
+
+            // The connection may be lost while we are still in the level, the commands go nowhere then
+            delegate = (GameSession) Proxy.newProxyInstance(GameSession.class.getClassLoader(), new Class<?>[]{GameSession.class},
+                    (proxy, method, args) -> getClient().isConnected() ? method.invoke(session, args) : null);
         }
         return delegate;
     }
@@ -215,11 +220,7 @@ public final class GameClientService extends AbstractClientService
 
     @Override
     public void exitGame() {
-
-        // Connection might already be lost
-        if (getClient().isConnected()) {
-            getDelegate().exitGame();
-        }
+        getDelegate().exitGame();
     }
 
     @Override

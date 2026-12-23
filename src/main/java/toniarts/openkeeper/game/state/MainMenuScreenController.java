@@ -254,6 +254,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         messageLabel.setText(message);
     }
 
+    /**
+     * Shows an error once the start screen is there, a popup goes away with
+     * the screen it was opened on
+     */
+    protected void showErrorOnStartScreen(String title, String message) {
+        screenStartHandlers.put(SCREEN_START_ID, () -> {
+            screenStartHandlers.remove(SCREEN_START_ID);
+            showError(title, message);
+        });
+    }
+
     @Override
     public void multiplayerRefresh() {
         /*
