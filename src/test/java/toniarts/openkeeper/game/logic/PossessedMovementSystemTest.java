@@ -71,7 +71,7 @@ class PossessedMovementSystemTest {
         ICreaturesController creatures = stub(ICreaturesController.class, (name, args) -> navigable);
 
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new Possessed(0, 0, false, 0), new PossessedMovement(direction, 0, 1));
+        entityData.setComponents(creature, new Possessed(0, 0, false, 0), new PossessedMovement(direction, 0, 0, 1));
         entityData.setComponent(creature, new Position(0, new Vector3f(10, 0, 10)));
         PossessedMovementSystem system = new PossessedMovementSystem(entityData, map, null, creatures);
         for (int i = 0; i < 60; i++) {
