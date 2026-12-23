@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
@@ -65,6 +66,7 @@ import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
 class RoomRebuildKeepsContentsTest {
 
     private static final short KEEPER_ID = 3;
+    private static final short ENEMY_ID = 4;
     private static final short PATH_ID = 0;
     private static final short TREASURY_TERRAIN_ID = 20;
     private static final short PRISON_TERRAIN_ID = 21;
@@ -79,6 +81,8 @@ class RoomRebuildKeepsContentsTest {
     private final Room prison = RoomFixtures.room("Prison", (short) 11, PRISON_TERRAIN_ID, Room.TileConstruction.DOUBLE_QUAD,
             Room.RoomFlag.PLACEABLE_ON_LAND, Room.RoomFlag.BUILDABLE);
     private final Keeper keeper = new Keeper(false, KEEPER_ID);
+    private final PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+    private final PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(treasury, prison));
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final GameWorldController world = world();
 
@@ -105,6 +109,30 @@ class RoomRebuildKeepsContentsTest {
         assertEquals(1200, keeper.getGold());
         assertEquals(1200, stored(new Point(3, 1)));
         assertEquals(List.of(), looseGold());
+    }
+
+    /**
+     * DK II joins a room an Imp has claimed with the claimer's rooms next to it
+     * (DKII.EXE 0x497BF0, 0x4EC900)
+     */
+    @Test
+    void claimedTreasuryJoinsTheOwnOneNextToIt() {
+        world.getMapController().changeRoomOwner(new Point(4, 1), ENEMY_ID);
+        world.alterTerrain(new Point(3, 1), TREASURY_TERRAIN_ID, KEEPER_ID);
+        world.addGold(KEEPER_ID, new Point(3, 1), 500);
+
+        world.getMapController().applyClaimTile(new Point(4, 1), KEEPER_ID, null);
+
+        assertEquals(1, roomControl.getTypeCount(treasury));
+        assertEquals(4 * 3000, goldControl.getGoldMax());
+        assertEquals(500, stored(new Point(4, 1)));
+
+        sell(new Point(1, 1));
+
+        assertEquals(1, roomControl.getTypeCount(treasury));
+        assertEquals(3 * 3000, goldControl.getGoldMax());
+        assertEquals(500, keeper.getGold());
+        assertEquals(500, stored(new Point(4, 1)));
     }
 
     @Test
@@ -172,6 +200,8 @@ class RoomRebuildKeepsContentsTest {
         IKwdFile kwdFile = proxy(IKwdFile.class, (name, args) -> switch (name) {
             case "getMap" ->
                 map;
+            case "getGameLevel" ->
+                CreatureSleepFixtures.level(4);
             case "getTerrain" ->
                 (short) args[0] == PATH_ID ? path : (short) args[0] == PRISON_TERRAIN_ID ? prisonTerrain : treasuryTerrain;
             case "getRoomByTerrain" ->
@@ -197,14 +227,14 @@ class RoomRebuildKeepsContentsTest {
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
         Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> settings = Map.of(
+                Variable.MiscVariable.MiscType.CONVERT_ROOM_HEALTH,
+                VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.CONVERT_ROOM_HEALTH, 40),
                 Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE,
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE, 3000),
                 Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 9999),
                 Variable.MiscVariable.MiscType.ROOM_SELL_VALUE_PERCENTAGE_OF_COST,
                 VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.ROOM_SELL_VALUE_PERCENTAGE_OF_COST, 50));
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
-        PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(treasury, prison));
 
         // The traps listen to the tiles and look the map up through the game world
         GameWorldController[] worldHolder = new GameWorldController[1];

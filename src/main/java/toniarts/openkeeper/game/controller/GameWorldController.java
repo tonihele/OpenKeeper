@@ -236,6 +236,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             // Add the listeners, the gold follows the gold rooms when they are captured
             mapController.addListener(player.getId(), playerController.getRoomControl());
             mapController.addListener(player.getId(), playerController.getGoldControl());
+
+            // After those, the room count and the gold have to be right before the rooms are joined
+            if (player.getId() != Player.NEUTRAL_PLAYER_ID) {
+                mapController.addListener(player.getId(), this::joinCapturedRoom);
+            }
         }
     }
 
@@ -678,6 +683,26 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
         }
         return adjacentInstances;
+    }
+
+    /**
+     * Joins a captured room with the rooms of its type that the new owner has
+     * next to it, the way building does. DK II does this once an Imp has
+     * claimed the room (DKII.EXE 0x497BF0, 0x4EC900, 0x4ECB70)
+     *
+     * @param room the captured room, the others are merged to it
+     */
+    private void joinCapturedRoom(IRoomController room) {
+        Set<Point> surroundings = new HashSet<>();
+        for (Point p : room.getRoomInstance().getCoordinates()) {
+            surroundings.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(mapController.getMapData(), p, false)));
+        }
+        Set<EntityId> instances = new LinkedHashSet<>();
+        instances.add(room.getEntityId());
+        instances.addAll(findAdjacentRoomInstances(surroundings, room.getRoom(), room.getOwnerId()));
+        if (instances.size() > 1) {
+            mergeRoomInstances(instances, List.of(), new HashSet<>());
+        }
     }
 
     private void mergeRoomInstances(Set<EntityId> adjacentInstances, List<Point> instancePlots,

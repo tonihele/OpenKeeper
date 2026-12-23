@@ -25,12 +25,15 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
  */
 public interface RoomListener {
 
-    void onBuild(IRoomController room);
+    default void onBuild(IRoomController room) {
+    }
 
     void onCaptured(IRoomController room);
 
-    void onCapturedByEnemy(IRoomController room);
+    default void onCapturedByEnemy(IRoomController room) {
+    }
 
-    void onSold(IRoomController room);
+    default void onSold(IRoomController room) {
+    }
 
 }
