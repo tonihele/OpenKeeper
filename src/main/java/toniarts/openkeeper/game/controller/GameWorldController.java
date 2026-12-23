@@ -1987,6 +1987,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         Creature targetCreature = null;
         Short targetOwner = null;
         boolean targetChicken = false;
+        boolean targetCaptive = false;
         boolean targetFullHealth = false;
         if (target != null) {
             CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
@@ -1996,13 +1997,16 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             Owner ownerComponent = entityData.getComponent(target, Owner.class);
             if (ownerComponent != null) {
                 targetOwner = ownerComponent.controlId;
+                targetCaptive = ownerComponent.ownerId != ownerComponent.controlId
+                        || entityData.getComponent(target, CreatureTortured.class) != null
+                        || entityData.getComponent(target, CombatPitFighter.class) != null;
             }
             CreatureAi creatureAi = entityData.getComponent(target, CreatureAi.class);
             targetChicken = creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
             Health health = entityData.getComponent(target, Health.class);
             targetFullHealth = health != null && health.health == health.maxHealth;
         }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetFullHealth, manaCost)
+        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetCaptive, targetFullHealth, manaCost)
                 || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
             return;
         }

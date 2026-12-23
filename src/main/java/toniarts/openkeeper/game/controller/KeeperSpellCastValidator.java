@@ -111,6 +111,8 @@ public final class KeeperSpellCastValidator {
      * @param owner the keeper in control of the target, {@code null} if
      * there is no target or it has no owner
      * @param chicken whether the targeted creature is a chicken
+     * @param captive whether the targeted creature is held in a Prison, on a
+     * torture device or in a Combat Pit
      * @param fullHealth whether the targeted creature is at its full health
      * @param manaCost the mana the cast costs, see {@link KeeperSpellCost}
      * @return whether the cast is allowed
@@ -124,18 +126,19 @@ public final class KeeperSpellCastValidator {
             Creature creature,
             Short owner,
             boolean chicken,
+            boolean captive,
             boolean fullHealth,
             int manaCost) {
         return checkPlayerMana(manaCost, player)
                 && checkCastRule(kwdFile, mapInformation, mapTile, keeperSpell, player)
-                && checkTargetRule(creature, owner, chicken, fullHealth, keeperSpell, player);
+                && checkTargetRule(creature, owner, chicken, captive, fullHealth, keeperSpell, player);
     }
 
     private static boolean checkPlayerMana(int manaCost, Keeper player) {
         return manaCost <= player.getMana() - player.getManaLoose();
     }
 
-    private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {
+    private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, boolean captive, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {
         short playerId = player.getId();
 
         switch (keeperSpell.getTargetRule()) {
@@ -175,8 +178,9 @@ public final class KeeperSpellCastValidator {
             }
             case POSESSION -> {
 
-                // The Horned Reaper and a chicken can't be possessed
-                if (creature == null || owner == null || owner != playerId || chicken
+                // The Horned Reaper and a chicken can't be possessed. Nor can a prisoner, a torture victim or a
+                // pit fighter, whoever holds it (0x517AB0)
+                if (creature == null || owner == null || owner != playerId || chicken || captive
                         || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)) {
                     return false;
                 }

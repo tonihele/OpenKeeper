@@ -404,6 +404,7 @@ public final class ShotFixtures {
         keeperSpell.setCastRule(castRule);
         keeperSpell.setTargetRule(targetRule);
         keeperSpell.setManaCost(manaCost);
+        keeperSpell.setFlags(EnumSet.noneOf(KeeperSpell.KeeperSpellFlag.class));
         return keeperSpell;
     }
 
