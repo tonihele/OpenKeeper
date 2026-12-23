@@ -62,8 +62,10 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -260,8 +262,14 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
      */
     private void restore(SaveGame saveGame) {
         saveGame.restoreLevelInfo(levelInfo);
-        saveGame.restoreTriggers(triggerControls);
+        playerService.setSystemMessagesEnabled(levelInfo.isSystemMessagesEnabled());
+        for (short generatorId : levelInfo.getDisabledEffectGenerators()) {
+            effectGenerators.setEnabled(generatorId, false);
+        }
+
+        // The triggers look at the statistics
         saveGame.restorePlayerStats(playerControllers.values());
+        saveGame.restoreTriggers(triggerControls);
 
         // What the keepers hold in hand, the first one picked up has the highest index
         for (IPlayerController playerController : playerControllers.values()) {
@@ -476,6 +484,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     @Override
     public void setEffectGeneratorEnabled(short generatorId, boolean enabled) {
         effectGenerators.setEnabled(generatorId, enabled);
+        if (enabled) {
+            levelInfo.getDisabledEffectGenerators().remove(generatorId);
+        } else {
+            levelInfo.getDisabledEffectGenerators().add(generatorId);
+        }
     }
 
     @Override
@@ -646,6 +659,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private boolean creatureMoodsEnabled = false;
         private boolean systemMessagesEnabled = true; // The original turns them on at the start of every level
         private boolean timerSpeechEnabled = false;
+        private final Set<Short> disabledEffectGenerators = new HashSet<>();
 
         public LevelInfo(IKwdFile kwdFile) {
             this.kwdFile = kwdFile;
@@ -755,6 +769,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         @Override
         public void setTimerSpeechEnabled(boolean enabled) {
             this.timerSpeechEnabled = enabled;
+        }
+
+        @Override
+        public Set<Short> getDisabledEffectGenerators() {
+            return disabledEffectGenerators;
         }
 
         @Override

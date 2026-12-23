@@ -23,6 +23,7 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
@@ -104,8 +105,13 @@ public final class SlapSystem extends GameTimeCounter {
         creatureEntities = entityData.getEntities(Slapped.class, CreatureComponent.class, Owner.class);
         objectEntities = entityData.getEntities(Slapped.class, ObjectComponent.class, Interaction.class);
         speedChangeEntities = entityData.getEntities(SpeedChange.class, Mobile.class, CreatureComponent.class);
-        processAddedCreatureEntities(creatureEntities);
-        processAddedObjectEntities(objectEntities);
+
+        // The slaps of a loaded game have been handled already, only their time still runs
+        for (EntitySet slappedEntities : List.of(creatureEntities, objectEntities)) {
+            for (Entity entity : slappedEntities) {
+                slapStartTimesByEntityId.put(entity.getId(), entity.get(Slapped.class).startTime);
+            }
+        }
     }
 
     @Override

@@ -111,8 +111,11 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
 
             // The keeper's own entity for the portal numbers, for the limit and the tooltip
             short keeperId = player.getKeeper().getId();
-            EntityId limitEntity = entityData.createEntity();
-            entityData.setComponents(limitEntity, new Owner(keeperId, keeperId), new PortalCreatureLimit());
+            EntityId limitEntity = entityData.findEntity(new FieldFilter<>(Owner.class, "ownerId", keeperId), Owner.class, PortalCreatureLimit.class);
+            if (limitEntity == null) {
+                limitEntity = entityData.createEntity();
+                entityData.setComponents(limitEntity, new Owner(keeperId, keeperId), new PortalCreatureLimit());
+            }
             portalLimitEntities.put(keeperId, limitEntity);
 
             // Add initial rooms

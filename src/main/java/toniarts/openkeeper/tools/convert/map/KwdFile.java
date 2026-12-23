@@ -143,6 +143,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     private Creature imp;
     private Creature dwarf;
     private final String basePath;
+    private final String fileName;
     private GameObject levelGem;
 
     private final Object loadingLock = new Object();
@@ -179,6 +180,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             throw new RuntimeException("Failed to read the file " + file + "!", e);
         }
         this.basePath = PathUtils.fixFilePath(basePath);
+        this.fileName = file.getFileName().toString().replaceFirst("\\.[^.]*$", "");
 
         // See if we need to load the actual data
         if (load) {
@@ -3312,6 +3314,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     @Override
     public GameLevel getGameLevel() {
         return gameLevel;
+    }
+
+    @Override
+    public String getFileName() {
+        return fileName;
     }
 
     @Override

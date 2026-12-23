@@ -43,7 +43,7 @@ class SpawnCreaturesAtHeartTest {
         rooms.onBuild(stub(ICreatureEntrance.class, (method, args) -> switch (method) {
             case "isDungeonHeart", "isDestroyed" -> true;
             case "getRoomInstance" -> new RoomInstance(new Room());
-            case "getRoom" -> null;
+            case "getRoom" -> new Room();
             case "hashCode" -> 1;
             case "equals" -> args[0] == null;
             default -> throw new IllegalStateException(method);

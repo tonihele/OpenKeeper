@@ -158,7 +158,9 @@ public final class GameLoopManager {
      * @param saveGame the saved game
      */
     public GameLoopManager(IKwdFile level, GameSessionServerService gameService, SaveGame saveGame) {
-        this(level, gameService, null, saveGame.getCampaignLevel() != null, saveGame);
+        // Like in a new game, only a campaign level has no given players
+        this(level, gameService, saveGame.getCampaignLevel() == null ? saveGame.getPlayers() : null,
+                saveGame.getCampaignLevel() != null, saveGame);
     }
 
     private GameLoopManager(IKwdFile level, GameSessionServerService gameService, List<Keeper> players, boolean campaign, SaveGame saveGame) {
@@ -349,7 +351,7 @@ public final class GameLoopManager {
                     if (!saveGame.isDone()) {
                         try {
                             saveGame.complete(new SaveGame(
-                                    gameController.getLevelInfo().getLevelData().getGameLevel().getName(),
+                                    gameController.getLevelInfo().getLevelData().getFileName(),
                                     campaignLevel,
                                     gameController.getGameTimer().getGameTime(),
                                     gameController.getLevelInfo(),

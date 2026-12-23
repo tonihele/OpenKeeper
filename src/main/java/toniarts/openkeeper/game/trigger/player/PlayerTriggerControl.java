@@ -121,6 +121,22 @@ public class PlayerTriggerControl extends TriggerControl {
         fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
     }
 
+    /**
+     * What the player did before the game was saved is not an event any more,
+     * so the statistics must be restored before this
+     */
+    @Override
+    public void setState(State state) {
+        super.setState(state);
+
+        IPlayerController playerController = getPlayerController(playerId);
+        if (isPlayerScope() && playerController != null) {
+            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, new HashMap<>(playerController.getStatsControl().getPickUps()));
+            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED, new HashMap<>(playerController.getStatsControl().getDrops()));
+            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, new HashMap<>(playerController.getStatsControl().getSlaps()));
+        }
+    }
+
     @Override
     protected void pollEvents() {
         super.pollEvents();

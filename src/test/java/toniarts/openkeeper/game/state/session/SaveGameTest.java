@@ -69,6 +69,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.PartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
+import toniarts.openkeeper.game.controller.player.PlayerManufactureControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.CampaignLevel;
@@ -228,6 +229,34 @@ class SaveGameTest {
         assertFalse(loaded.getTimer(3).isActive());
         assertEquals(600, loaded.getTimeLimit());
         assertEquals(42, loaded.getLevelScore());
+    }
+
+    @Test
+    void testSaveWithoutTheScriptsSwitchesKeepsTheDefaults() throws Exception {
+        Path file = writeEdited("noSwitches.json.gz", json -> List.of("creatureMoodsEnabled", "systemMessagesEnabled", "timerSpeechEnabled",
+                "disabledEffectGenerators").forEach(json.getAsJsonObject("levelInfo")::remove));
+        ILevelInfo loaded = levelInfo();
+
+        SaveGame.read(file).restoreLevelInfo(loaded);
+
+        assertFalse(loaded.isCreatureMoodsEnabled());
+        assertTrue(loaded.isSystemMessagesEnabled());
+        assertFalse(loaded.isTimerSpeechEnabled());
+        assertTrue(loaded.getDisabledEffectGenerators().isEmpty());
+    }
+
+    @Test
+    void testPlayersResultAndItemInProductionAreKept() throws Exception {
+        Keeper keeper = new Keeper(false, (short) 3);
+        keeper.claimResult();
+        new PlayerManufactureControl(keeper).manufacture(120, 500);
+
+        Path file = folder.resolve("keeper.json.gz");
+        new SaveGame("Test", null, 1, levelInfo(keeper), List.of(), List.of(), List.of(), List.of(), new DefaultEntityData()).write(file);
+        Keeper loaded = SaveGame.read(file).getPlayers().get(0);
+
+        assertFalse(loaded.claimResult(), "The game has ended for the player already");
+        assertEquals(120, new PlayerManufactureControl(loaded).getProgress());
     }
 
     @Test
@@ -599,6 +628,8 @@ class SaveGameTest {
         GameTimer[] timers = new GameTimer[ILevelInfo.TIMER_COUNT];
         Arrays.setAll(timers, i -> new GameTimer());
         Object[] timeLimitAndScore = {null, 0};
+        Map<String, Object> switches = new HashMap<>(Map.of("CreatureMoodsEnabled", false, "SystemMessagesEnabled", true, "TimerSpeechEnabled", false));
+        Set<Short> disabledEffectGenerators = new HashSet<>();
         return (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(), new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> {
             switch (method.getName()) {
                 case "getLevelData" -> {
@@ -625,6 +656,14 @@ class SaveGameTest {
                 }
                 case "setLevelScore" ->
                     timeLimitAndScore[1] = args[0];
+                case "isCreatureMoodsEnabled", "isSystemMessagesEnabled", "isTimerSpeechEnabled" -> {
+                    return switches.get(method.getName().substring(2));
+                }
+                case "setCreatureMoodsEnabled", "setSystemMessagesEnabled", "setTimerSpeechEnabled" ->
+                    switches.put(method.getName().substring(3), args[0]);
+                case "getDisabledEffectGenerators" -> {
+                    return disabledEffectGenerators;
+                }
                 default ->
                     throw new UnsupportedOperationException(method.getName());
             }

@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.controller;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
@@ -115,5 +116,12 @@ public interface ILevelInfo {
     boolean isTimerSpeechEnabled();
 
     void setTimerSpeechEnabled(boolean enabled);
+
+    /**
+     * The effect generators the level triggers have turned off
+     *
+     * @return the effect generator ids, can be changed
+     */
+    Set<Short> getDisabledEffectGenerators();
 
 }

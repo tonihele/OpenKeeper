@@ -18,11 +18,13 @@ package toniarts.openkeeper.game.state.loop;
 
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Proxy;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
@@ -31,9 +33,15 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.TreasuryLevelFixtures;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
+import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.PlayerState;
+import toniarts.openkeeper.game.state.session.GameSessionListener;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.game.state.session.SaveGame;
 
@@ -44,8 +52,9 @@ import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.ENEMY_ID;
 import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.KEEPER_ID;
-import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.LEVEL_NAME;
+import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.LEVEL_FILE_NAME;
 import static toniarts.openkeeper.game.controller.TreasuryLevelFixtures.LEVEL;
 
 /**
@@ -79,7 +88,7 @@ class GameLoopManagerTest {
         saved.get(TIMEOUT, TimeUnit.SECONDS);
 
         SaveGame saveGame = SaveGame.read(file);
-        assertEquals(LEVEL_NAME, saveGame.getLevel());
+        assertEquals(LEVEL_FILE_NAME, saveGame.getLevel());
         assertEquals(0, saveGame.getGameTime());
         assertNull(saveGame.getCampaignLevel());
         assertNull(saveGame.removeClient(PlayerState.ClientSave.class));
@@ -93,7 +102,7 @@ class GameLoopManagerTest {
 
         game.save(file, null, null).get(TIMEOUT, TimeUnit.SECONDS);
 
-        assertEquals(LEVEL_NAME, SaveGame.read(file).getLevel());
+        assertEquals(LEVEL_FILE_NAME, SaveGame.read(file).getLevel());
     }
 
     @Test
@@ -121,7 +130,7 @@ class GameLoopManagerTest {
 
         assertTrue(saved.isDone());
         assertFalse(saved.isCompletedExceptionally());
-        assertEquals(LEVEL_NAME, SaveGame.read(file).getLevel());
+        assertEquals(LEVEL_FILE_NAME, SaveGame.read(file).getLevel());
     }
 
     @Test
@@ -174,7 +183,7 @@ class GameLoopManagerTest {
         }
 
         saved.get(TIMEOUT, TimeUnit.SECONDS);
-        assertEquals(LEVEL_NAME, SaveGame.read(file).getLevel());
+        assertEquals(LEVEL_FILE_NAME, SaveGame.read(file).getLevel());
     }
 
     @Test
@@ -186,6 +195,48 @@ class GameLoopManagerTest {
 
         assertEquals(0.75, saveGame.getGameTime());
         assertEquals(0.75, game.getGameController().getGameTimer().getGameTime());
+    }
+
+    @Test
+    void testLastKeeperStandingWinsALoadedSkirmish() throws Exception {
+        assertEquals(List.of(true), destroyTheEnemyHeartInALoadedGame(null));
+    }
+
+    @Test
+    void testDestroyingAnEnemyHeartDoesNotWinALoadedCampaignLevel() throws Exception {
+        assertEquals(List.of(), destroyTheEnemyHeartInALoadedGame(new CampaignLevel(CampaignLevel.LevelType.Level, 1, null)));
+    }
+
+    /**
+     * @return the results the player is told
+     */
+    private List<Boolean> destroyTheEnemyHeartInALoadedGame(CampaignLevel campaignLevel) throws Exception {
+        EntityData entityData = new DefaultEntityData();
+        ObjectComponent heartObject = new ObjectComponent();
+        heartObject.objectId = FiveByFiveRotatedController.OBJECT_HEART_ID;
+        EntityId heart = entityData.createEntity();
+        entityData.setComponents(heart, heartObject, new Owner(ENEMY_ID, ENEMY_ID), new Health(100, 100));
+        game = new GameLoopManager(LEVEL, new LocalGameSession(entityData),
+                List.of(new Keeper(false, KEEPER_ID), new Keeper(true, ENEMY_ID)), campaignLevel != null);
+        game.pause();
+        Path file = folder.resolve("hearts.json.gz");
+        game.save(file, campaignLevel, null).get(TIMEOUT, TimeUnit.SECONDS);
+        game.stop();
+
+        SaveGame saveGame = SaveGame.read(file);
+        EntityData loadedEntityData = saveGame.createEntityData();
+        loadedEntityData.setComponent(heart, new Health(0, 100));
+        List<Boolean> results = new ArrayList<>();
+        LocalGameSession session = new LocalGameSession(loadedEntityData);
+        session.addGameSessionListener((GameSessionListener) Proxy.newProxyInstance(GameSessionListener.class.getClassLoader(),
+                new Class<?>[]{GameSessionListener.class}, (proxy, method, args) -> {
+                    if ("onGameEnded".equals(method.getName())) {
+                        results.add((Boolean) args[0]);
+                    }
+                    return null;
+                }));
+        game = new GameLoopManager(LEVEL, session, saveGame);
+        return results;
     }
 
     private GameLoopManager newGame() {

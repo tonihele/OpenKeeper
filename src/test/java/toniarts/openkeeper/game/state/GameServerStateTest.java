@@ -98,7 +98,7 @@ class GameServerStateTest {
 
         assertTrue(saved.isDone());
         assertFalse(saved.isCompletedExceptionally());
-        assertEquals(TreasuryLevelFixtures.LEVEL_NAME, SaveGame.read(file).getLevel());
+        assertEquals(TreasuryLevelFixtures.LEVEL_FILE_NAME, SaveGame.read(file).getLevel());
     }
 
     @Test
