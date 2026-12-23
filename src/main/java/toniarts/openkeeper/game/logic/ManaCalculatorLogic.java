@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 
@@ -42,6 +43,7 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
     private final EntitySet manaEntities;
     private final EntitySet possessedEntities;
     private final EntitySet callToArmsEntities;
+    private final EntitySet reaperEntities;
     private final Map<EntityId, Short> ownerIdsByEntityId = new HashMap<>();
     private final Map<EntityId, Integer> manaGenerationByEntityId = new HashMap<>();
     private final Map<EntityId, Integer> maxManaGenerationByEntityId = new HashMap<>();
@@ -67,6 +69,7 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
         processAddedEntities(manaEntities);
         possessedEntities = entityData.getEntities(Possessed.class, Owner.class);
         callToArmsEntities = entityData.getEntities(CallToArms.class, Mana.class, Owner.class);
+        reaperEntities = entityData.getEntities(SummonedReaper.class, Owner.class);
     }
 
     @Override
@@ -74,9 +77,10 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
         tick += tpf;
         if (tick >= 1) {
 
-            // Right before the mana sources, so the possession and Call to Arms upkeep is in both the gain and the loss
+            // Right before the mana sources, so the possession, Call to Arms and Horned Reaper upkeep is in both the gain and the loss
             possessedEntities.applyChanges();
             callToArmsEntities.applyChanges();
+            reaperEntities.applyChanges();
             updateManaSources();
             updateManaControls();
             tick -= 1;
@@ -92,7 +96,8 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
 
     /**
      * The upkeep DKII.EXE also adds to the gain before the limit (0x4C17A0):
-     * the possession cost and the Call to Arms banner's drain
+     * the possession cost, the Call to Arms banner's drain and the upkeep of a
+     * summoned Horned Reaper once his free time is over
      */
     private int getSpellUpkeep(short playerId) {
         return possessedEntities.stream()
@@ -102,6 +107,10 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
                 - callToArmsEntities.stream()
                         .filter(entity -> entity.get(Owner.class).ownerId == playerId)
                         .mapToInt(entity -> entity.get(Mana.class).manaGeneration)
+                        .sum()
+                + reaperEntities.stream()
+                        .filter(entity -> entity.get(Owner.class).ownerId == playerId && entity.get(SummonedReaper.class).isPaying())
+                        .mapToInt(entity -> entity.get(SummonedReaper.class).manaDrain)
                         .sum();
     }
 
@@ -115,6 +124,7 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
         manaEntities.release();
         possessedEntities.release();
         callToArmsEntities.release();
+        reaperEntities.release();
     }
 
     private void updateManaSources() {
