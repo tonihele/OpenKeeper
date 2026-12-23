@@ -20,16 +20,17 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
+import com.simsilica.es.filter.FieldFilter;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.concurrent.ConcurrentHashMap;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreaturePay;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PayDay;
 import toniarts.openkeeper.game.component.PayDayClock;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -63,7 +64,8 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
  * away when the creature is paid in full.</li>
  * <li>The keeper's HUD shows the time left to the next pay day and what it
  * costs (DKII.EXE 0x415000, 0x4BE290). The system keeps these in a
- * {@link PayDayClock} for each keeper, updated once a second.</li>
+ * {@link PayDayClock} for each keeper, updated once a second. The times
+ * themselves are in the {@link PayDay} of the same entity.</li>
  * </ul>
  */
 public final class PayDaySystem implements IGameLogicUpdatable {
@@ -73,9 +75,6 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     private final IGameTimer gameTimer;
     private final GameEventService gameEventService;
     private final Map<Short, IPlayerController> keepers = new HashMap<>();
-    // Concurrent, the pay day can be called for from the cheat thread
-    private final Map<Short, Double> nextPayDays = new ConcurrentHashMap<>();
-    private final Map<Short, Double> lastPayDays = new HashMap<>();
     private final Map<Short, EntityId> payDayClocks = new HashMap<>();
     private double nextClockUpdate;
     private final double timeBeforeFirstPayDay;
@@ -123,10 +122,10 @@ public final class PayDaySystem implements IGameLogicUpdatable {
         }
 
         for (Map.Entry<Short, IPlayerController> keeper : keepers.entrySet()) {
-            Double nextPayDay = nextPayDays.get(keeper.getKey());
-            if (nextPayDay == null) {
+            PayDay payDay = getPayDay(keeper.getKey());
+            if (payDay == null) {
                 startPayDayClock(keeper.getKey(), gameTime);
-            } else if (gameTime >= nextPayDay) {
+            } else if (gameTime >= payDay.nextPayDay) {
                 payDay(keeper.getKey(), keeper.getValue(), gameTime);
             }
         }
@@ -144,14 +143,23 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     private void updatePayDayClocks(double gameTime) {
         for (Map.Entry<Short, EntityId> clock : payDayClocks.entrySet()) {
             short keeperId = clock.getKey();
-            Double nextPayDay = nextPayDays.get(keeperId);
-            PayDayClock payDayClock = nextPayDay == null ? new PayDayClock(0, 0, getPayDayCost(keeperId))
-                    : new PayDayClock((int) Math.ceil(nextPayDay - gameTime),
-                            (int) Math.round(nextPayDay - lastPayDays.get(keeperId)), getPayDayCost(keeperId));
+            PayDay payDay = getPayDay(keeperId);
+            PayDayClock payDayClock = payDay == null ? new PayDayClock(0, 0, getPayDayCost(keeperId))
+                    : new PayDayClock((int) Math.ceil(payDay.nextPayDay - gameTime),
+                            (int) Math.round(payDay.nextPayDay - payDay.lastPayDay), getPayDayCost(keeperId));
             if (!payDayClock.equals(entityData.getComponent(clock.getValue(), PayDayClock.class))) {
                 entityData.setComponent(clock.getValue(), payDayClock);
             }
         }
+    }
+
+    /**
+     * The keeper's pay days, {@code null} if the pay day clock hasn't started
+     * or the player isn't a keeper
+     */
+    private PayDay getPayDay(short playerId) {
+        EntityId clock = payDayClocks.get(playerId);
+        return clock != null ? entityData.getComponent(clock, PayDay.class) : null;
     }
 
     /**
@@ -180,8 +188,8 @@ public final class PayDaySystem implements IGameLogicUpdatable {
      * keeper's pay day isn't paid on it
      */
     private void skipPayDayIfTooLate(Entity entity, double gameTime) {
-        Double nextPayDay = nextPayDays.get(entity.get(Owner.class).ownerId);
-        if (nextPayDay != null && nextPayDay - gameTime < payDayCutOffTime
+        PayDay payDay = getPayDay(entity.get(Owner.class).ownerId);
+        if (payDay != null && payDay.nextPayDay - gameTime < payDayCutOffTime
                 && entityData.getComponent(entity.getId(), CreaturePay.class) == null) {
             entityData.setComponent(entity.getId(), new CreaturePay(0, 0, 0, true));
         }
@@ -190,8 +198,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     private void startPayDayClock(short keeperId, double gameTime) {
         for (Entity entity : creatureEntities) {
             if (entity.get(Owner.class).ownerId == keeperId && !entity.get(CreatureComponent.class).worker) {
-                nextPayDays.put(keeperId, gameTime + timeBeforeFirstPayDay);
-                lastPayDays.put(keeperId, gameTime);
+                entityData.setComponent(payDayClocks.get(keeperId), new PayDay(gameTime + timeBeforeFirstPayDay, gameTime));
                 nextClockUpdate = gameTime;
                 return;
             }
@@ -207,8 +214,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
             }
         }
         keeper.getStatsControl().payDay();
-        nextPayDays.put(keeperId, gameTime + payDayFrequency);
-        lastPayDays.put(keeperId, gameTime);
+        entityData.setComponent(payDayClocks.get(keeperId), new PayDay(gameTime + payDayFrequency, gameTime));
         nextClockUpdate = gameTime;
     }
 
@@ -272,14 +278,22 @@ public final class PayDaySystem implements IGameLogicUpdatable {
      * @param keeperId the keeper
      */
     public void payDayNow(short keeperId) {
-        nextPayDays.replace(keeperId, 0.0);
+        PayDay payDay = getPayDay(keeperId);
+        if (payDay != null) {
+            entityData.setComponent(payDayClocks.get(keeperId), new PayDay(0, payDay.lastPayDay));
+        }
     }
 
     @Override
     public void start() {
         for (short keeperId : keepers.keySet()) {
-            EntityId clock = entityData.createEntity();
-            entityData.setComponents(clock, new Owner(keeperId, keeperId), new PayDayClock(0, 0, 0));
+
+            // A loaded game has the clock already
+            EntityId clock = entityData.findEntity(new FieldFilter<>(Owner.class, "ownerId", keeperId), Owner.class, PayDayClock.class);
+            if (clock == null) {
+                clock = entityData.createEntity();
+                entityData.setComponents(clock, new Owner(keeperId, keeperId), new PayDayClock(0, 0, 0));
+            }
             payDayClocks.put(keeperId, clock);
         }
     }
@@ -287,8 +301,6 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         creatureEntities.release();
-        nextPayDays.clear();
-        lastPayDays.clear();
         payDayClocks.values().forEach(entityData::removeEntity);
         payDayClocks.clear();
     }

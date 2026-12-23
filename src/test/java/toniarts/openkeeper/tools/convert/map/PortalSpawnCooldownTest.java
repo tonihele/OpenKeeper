@@ -21,11 +21,13 @@ import com.simsilica.es.EntityId;
 import com.jme3.network.serializing.Serializer;
 import com.jme3.network.serializing.serializers.FieldSerializer;
 import java.nio.ByteBuffer;
+import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureGenerator;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.event.GameEventType;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -179,6 +181,13 @@ class PortalSpawnCooldownTest {
         f.entities.setComponent(f.attracted.get(0), new Death(0));
         f.tick(19);
         assertEquals(2, f.spawned.size());
+    }
+
+    @Test
+    void loadedGameKeepsItsPortalLimitEntity() {
+        Fixture f = new Fixture(0);
+        f.newSystem.get();
+        assertEquals(1, f.entities.findEntities(null, PortalCreatureLimit.class).size());
     }
 
     @Test
@@ -360,6 +369,7 @@ class PortalSpawnCooldownTest {
         final List<Short> spawned;
         final List<EntityId> attracted = new ArrayList<>();
         final ICreaturesController spawner;
+        final Supplier<CreatureSpawnSystem> newSystem;
         final CreatureSpawnSystem system;
         final ThreeByThreeController portal;
         final EntityId portalId;
@@ -445,7 +455,7 @@ class PortalSpawnCooldownTest {
             setting(settings, Variable.MiscVariable.MiscType.CREATURES_SUPPORTED_BY_FIRST_PORTAL, 10);
             setting(settings, Variable.MiscVariable.MiscType.CREATURES_SUPPORTED_PER_ADDITIONAL_PORTAL, 5);
             setting(settings, Variable.MiscVariable.MiscType.TIME_BEFORE_FREE_IMP_GENERATED_SECONDS, 30);
-            system = new CreatureSpawnSystem(entities, spawner, List.of(player), settings,
+            newSystem = () -> new CreatureSpawnSystem(entities, spawner, List.of(player), settings,
                     stub(ILevelInfo.class, (method, args) -> level), map,
                     stub(GameEventService.class, (method, args) -> {
                         if (args[0] == GameEventType.PORTAL_PREPARING) {
@@ -458,6 +468,7 @@ class PortalSpawnCooldownTest {
                         }
                         return null;
                     }));
+            system = newSystem.get();
             timer.processTick(initialTime);
             system.processTick(initialTime);
             RoomInstance room = new RoomInstance(portalDefinition);
