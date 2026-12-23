@@ -226,7 +226,17 @@ public final class MainMenuState extends AbstractAppState {
         // Effects (currently just the hero gate's gem holder swirl, spawned
         // by PlayerEntityViewState/MainMenuEntityViewState's RoomEffectContainer
         // once HeroGateFrontEndController's RoomEffect component appears)
-        effectManagerState = new EffectManagerState(frontEndKwd, assetManager);
+        effectManagerState = new EffectManagerState(frontEndKwd, assetManager) {
+
+            /**
+             * Detached while a level is played. The effects belong to the menu
+             * scene and wait there with it, they are only created once.
+             */
+            @Override
+            public void cleanup() {
+                initialized = false;
+            }
+        };
         // No PlayerMapViewState in the menu, the effects are lit by the menu map's own light rules
         effectManagerState.setLightRulesSupplier(() -> {
             MapViewController controller = mapViewController;
@@ -344,6 +354,7 @@ public final class MainMenuState extends AbstractAppState {
     private void initializeMainMenu() {
 
         // Set the processors & scene
+        stateManager.attach(effectManagerState);
         mainMenuEntityViewState.setEnabled(true);
         MainMenuState.this.app.setViewProcessors();
         rootNode.attachChild(menuNode);
@@ -425,6 +436,9 @@ public final class MainMenuState extends AbstractAppState {
             storedCamera = app.getCamera().clone();
 
             stateManager.getState(MainMenuEntityViewState.class).setEnabled(false);
+
+            // The level has its own effect manager, and the views look for the first one there is
+            stateManager.detach(effectManagerState);
             if (menuNode != null && rootNode != null) {
 
                 // Detach our start menu
