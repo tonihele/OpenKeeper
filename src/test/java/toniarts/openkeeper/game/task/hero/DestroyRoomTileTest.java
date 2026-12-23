@@ -152,6 +152,20 @@ class DestroyRoomTileTest {
         assertEquals(List.of(158, 96), world.mentorMessages);
     }
 
+    @Test
+    void theKeeperHearsOfTheAttackWhenOneBlowTakesTheTile() {
+
+        // DK II posts the attack (0x22) as the hero starts on the tile (0x466080), before any blow, so a tile worn
+        // down earlier is still news
+        world.health = 2000;
+        DestroyRoomTile task = createTask(RoomTileWorld.TICKS_PER_SEC);
+        task.assign(hero, false);
+
+        task.executeTask(hero, 0f);
+        assertEquals(List.of(RoomTileWorld.TILE), world.destroyedTiles);
+        assertEquals(List.of(158, 96), world.mentorMessages);
+    }
+
     private DestroyRoomTile createTask() {
         return createTask(RoomTileWorld.TICKS_PER_SEC);
     }
