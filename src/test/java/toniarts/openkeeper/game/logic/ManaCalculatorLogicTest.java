@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
@@ -129,6 +130,38 @@ class ManaCalculatorLogicTest {
         assertEquals(157, keeper.getManaLoose());
         assertEquals(7, keeper.getManaUpkeep());
         assertEquals(1343, keeper.getMana());
+    }
+
+    @Test
+    void summonedReapersUpkeepCostsWhatGoesOverTheGainLimit() {
+        keeper.setMana(5000);
+        addManaSource(100, 0);
+        addManaSource(-7, 0); // Imp, paid after the limit
+
+        // SummonedReaperSystem puts the upkeep in his Mana once his free time is over
+        EntityId reaper = addManaSource(-2000, 0);
+        entityData.setComponent(reaper, new SummonedReaper(0, 0, 2000, 50, SummonedReaper.NOT_YET));
+
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        logic.processTick(1f);
+
+        assertEquals(500, keeper.getManaGain());
+        assertEquals(2007, keeper.getManaLoose());
+        assertEquals(7, keeper.getManaUpkeep());
+        assertEquals(3493, keeper.getMana());
+    }
+
+    @Test
+    void summonedReaperInHisFreeTimeDoesNotRaiseTheGain() {
+        addManaSource(100, 0);
+        EntityId reaper = entityData.createEntity();
+        entityData.setComponents(reaper, new SummonedReaper(0, 0, 2000), new Owner(PLAYER_ID, PLAYER_ID));
+
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData);
+        logic.processTick(1f);
+
+        assertEquals(100, keeper.getManaGain());
+        assertEquals(100, keeper.getMana());
     }
 
     @Test
