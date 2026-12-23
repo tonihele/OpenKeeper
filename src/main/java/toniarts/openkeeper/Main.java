@@ -114,7 +114,8 @@ public final class Main extends SimpleApplication {
     private static Map<String, String> params;
     private static boolean debug;
 
-    private NiftyJmeDisplay niftyDisplay;
+    private HdImageNiftyJmeDisplay niftyDisplay;
+    private boolean restoreNiftyAtlases;
     private byte[] gameUiXml;
 
     private Main() {
@@ -390,6 +391,11 @@ public final class Main extends SimpleApplication {
      */
     @Override
     public void update() {
+        // LWJGL recreates the context before the next update, even if the resolution stays the same.
+        if (restoreNiftyAtlases) {
+            niftyDisplay.restoreTextureAtlases();
+            restoreNiftyAtlases = false;
+        }
         super.update();
 
         // The player camera sets the listener itself, it listens from where it looks at, not from where it hovers
@@ -666,6 +672,7 @@ public final class Main extends SimpleApplication {
         try {
             settings = Settings.getInstance().getAppSettings();
             super.restart();
+            restoreNiftyAtlases = niftyDisplay != null;
 
             // FIXME: This should go to handle error
             try {

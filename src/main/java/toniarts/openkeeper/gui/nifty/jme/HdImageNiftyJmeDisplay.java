@@ -38,8 +38,10 @@ import java.io.InputStream;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.Collections;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
 import java.util.WeakHashMap;
@@ -83,7 +85,7 @@ public class HdImageNiftyJmeDisplay extends NiftyJmeDisplay {
         this.h = viewport.getCamera().getHeight();
         this.soundDev = new SoundDeviceJme(assetManager, audioRenderer);
         this.inputSys = new InputSystemJme(inputManager);
-        this.batchRendererBackend = new JmeBatchRenderBackend(this);
+        this.batchRendererBackend = new AtlasBackend(this);
 
         nifty = new Nifty(new HdImageRenderDevice(batchRendererBackend, batchRenderConfiguration, readHdImages(assetManager)),
                 soundDev, inputSys, new AccurateTimeProvider());
@@ -93,6 +95,48 @@ public class HdImageNiftyJmeDisplay extends NiftyJmeDisplay {
         };
         nifty.getResourceLoader().removeAllResourceLocations();
         nifty.getResourceLoader().addResourceLocation(resourceLocation);
+    }
+
+    public void restoreTextureAtlases() {
+        ((AtlasBackend) batchRendererBackend).restoreTextureAtlases();
+    }
+
+    /**
+     * jME restores each atlas from its blank initial buffer after a context
+     * restart. The individual uploads only changed GPU memory, so replay them
+     * at the coordinates Nifty still uses (jMonkeyEngine issue #1013).
+     */
+    static final class AtlasBackend extends JmeBatchRenderBackend {
+
+        private record Slot(int atlas, int x, int y) {}
+
+        private final Map<Slot, Image> images = new HashMap<>();
+
+        AtlasBackend(NiftyJmeDisplay display) {
+            super(display);
+        }
+
+        @Override
+        public void addImageToAtlas(Image image, int x, int y, int atlas) {
+            super.addImageToAtlas(image, x, y, atlas);
+            images.put(new Slot(atlas, x, y), image);
+        }
+
+        @Override
+        public void removeImageFromAtlas(Image image, int x, int y, int w, int h, int atlas) {
+            super.removeImageFromAtlas(image, x, y, w, h, atlas);
+            images.remove(new Slot(atlas, x, y));
+        }
+
+        @Override
+        public void clearTextureAtlas(int atlas) {
+            super.clearTextureAtlas(atlas);
+            images.keySet().removeIf(slot -> slot.atlas() == atlas);
+        }
+
+        void restoreTextureAtlases() {
+            images.forEach((slot, image) -> super.addImageToAtlas(image, slot.x(), slot.y(), slot.atlas()));
+        }
     }
 
     /**
