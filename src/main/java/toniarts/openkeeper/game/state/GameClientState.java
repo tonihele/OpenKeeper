@@ -234,6 +234,12 @@ public final class GameClientState extends AbstractPauseAwareState {
             loadingObject.notifyAll();
         }
 
+        // The lines still waiting belong to this level
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.clearSpeechQueue();
+        }
+
         stateManager.detach(this);
         detachRelatedAppStates();
 
@@ -731,7 +737,7 @@ public final class GameClientState extends AbstractPauseAwareState {
             // TODO: Refactor these, we don't maybe want this logic here, borderline visuals
             stateManager.getState(SoundState.class).attachLevelSpeech(speechId, () -> {
                 SystemMessageState.addMessageIfAttached(stateManager, SystemMessageState.MessageType.INFO, String.format("${level.%d}", speechId - 1));
-                if (showText) {
+                if (showText && playerState != null) {
                     playerState.setText(speechId, introduction, pathId);
                 }
             });
