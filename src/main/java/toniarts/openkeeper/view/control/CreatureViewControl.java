@@ -29,6 +29,8 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
@@ -62,6 +64,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.PortalGemEffect;
@@ -81,6 +84,21 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private static final int FIRE_EFFECT_ID = 262;
     /**
+     * The Horned Reaper's "firey feet effect", and its "steaming feet" on water
+     */
+    private static final int FIERY_FEET_EFFECT_ID = 268;
+    private static final int STEAMING_FEET_EFFECT_ID = 282;
+    /**
+     * The "persistent fire step" a foot of the Horned Reaper leaves on the
+     * floor
+     */
+    private static final int FIRE_STEP_EFFECT_ID = 292;
+    /**
+     * How close to the floor a foot point has to be to leave a fire step, in
+     * tiles (0x5A3AA0)
+     */
+    private static final float FIRE_STEP_HEIGHT = 0.01f;
+    /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
      */
@@ -97,6 +115,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private Node portalGemNode;
     private PortalGemEffect portalGemEffect;
     private PortalGemEffect fireEffect;
+    private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
     private boolean markersRendered;
 
     private long nextInHandSound;
@@ -173,6 +192,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public void setSpatial(Spatial spatial) {
         clearPortalGemEffect();
         clearFireEffect();
+        clearFieryFeet();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -187,16 +207,35 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         digSound = SoundEngine.NO_HANDLE;
         clearPortalGemEffect();
         clearFireEffect();
+        clearFieryFeet();
         super.cleanup();
     }
 
     @Override
     public String getTooltip(short playerId) {
+        return getText(playerId, "2841");
+    }
+
+    /**
+     * The text the Query Tool shows of the creature, DK II's 0x48D340. Own
+     * creatures show their name, blood group, wage and the gold they hold
+     *
+     * @param playerId the player asking
+     * @return the text, empty for another keeper's creature
+     */
+    public String getQueryText(short playerId) {
+        return getText(playerId, "2409");
+    }
+
+    private String getText(short playerId, String ownCreatureTextId) {
 
         // Like DK II, only own creatures, heroes and neutral creatures have a tooltip, other keepers' creatures have none
         String tooltip;
         if (getOwnerId() == playerId) {
-            tooltip = Utils.getMainTextResourceBundle().getString("2841");
+
+            // The Horned Reaper has a text of its own (0x48D880, 0x48D340)
+            tooltip = Utils.getMainTextResourceBundle().getString(
+                    getDataObject().getFlags().contains(Creature.CreatureFlag.IS_HORNY) ? "2793" : ownCreatureTextId);
         } else if (getOwnerId() == Player.GOOD_PLAYER_ID) {
             tooltip = Utils.getMainTextResourceBundle().getString("2412");
         } else if (getOwnerId() == Player.NEUTRAL_PLAYER_ID) {
@@ -231,6 +270,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         markersRendered = false;
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
+        updateFieryFeet(tpf);
 
         // The Chicken spell changes the look, and back again when it wears off
         boolean nowChicken = isDrawnAsChicken();
@@ -325,10 +365,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
 
-    /** Supplies the level definitions for the carried portal gem's sparkles and the fire. */
+    /** Supplies the level definitions for the carried portal gem's sparkles, the fire and the fiery feet. */
     public void setEffectManager(EffectManagerState effectManager) {
         clearPortalGemEffect();
         clearFireEffect();
+        clearFieryFeet();
         this.effectManager = effectManager;
     }
 
@@ -388,6 +429,68 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    /**
+     * The Horned Reaper's feet burn all the time. DK II sets the flag for it
+     * from the creature's IS_HORNY flag (0x48BE50) and the renderer makes the
+     * effects at the feet points every time the creature is drawn (0x5A3AA0)
+     */
+    private void updateFieryFeet(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)
+                || getEntity().get(Death.class) != null
+                || currentState == Creature.AnimationType.DEATH_POSE
+                || currentState == Creature.AnimationType.IN_HAND) {
+            clearFieryFeet();
+            return;
+        }
+        if (fieryFeetEffects.isEmpty()) {
+            for (int effectId : new int[]{FIERY_FEET_EFFECT_ID, STEAMING_FEET_EFFECT_ID, FIRE_STEP_EFFECT_ID}) {
+                if (effectManager.getKwdFile().getEffect(effectId) != null) {
+                    PortalGemEffect effect = new PortalGemEffect(effectManager, effectId);
+                    // Animation changes hide model children; this attachment must survive them.
+                    effect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+                    node.attachChild(effect);
+                    fieryFeetEffects.put(effectId, effect);
+                }
+            }
+        }
+        for (PortalGemEffect effect : fieryFeetEffects.values()) {
+            effect.advance(tpf);
+        }
+    }
+
+    private void clearFieryFeet() {
+        for (PortalGemEffect effect : fieryFeetEffects.values()) {
+            effect.clear();
+            effect.removeFromParent();
+        }
+        fieryFeetEffects.clear();
+    }
+
+    /**
+     * Like DK II (0x5A3AA0), the feet give off the steaming feet on a water
+     * tile and the fiery feet elsewhere. Off water, every feet point at floor
+     * height also leaves a fire step
+     */
+    private void requestFieryFeet(Node root) {
+        boolean water = waterCheck.test(root.getWorldTranslation());
+        PortalGemEffect feet = fieryFeetEffects.get(water ? STEAMING_FEET_EFFECT_ID : FIERY_FEET_EFFECT_ID);
+        PortalGemEffect step = water ? null : fieryFeetEffects.get(FIRE_STEP_EFFECT_ID);
+
+        // The feet points follow each other from the first feet id
+        Vector3f footPoint = new Vector3f();
+        for (int id = ControlPointType.FIERY_FEET.getFirstId(); id <= ControlPointType.FIERY_FEET.getLastId()
+                && AnimationLoader.getControlPoint(root, id, footPoint) != null; id++) {
+            root.localToWorld(footPoint, footPoint);
+            if (feet != null) {
+                feet.request(footPoint);
+            }
+            if (step != null && Math.abs(footPoint.y - WorldUtils.FLOOR_HEIGHT) < FIRE_STEP_HEIGHT) {
+                step.request(footPoint);
+            }
+        }
+    }
+
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
         if (markersRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
@@ -405,6 +508,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                     && AnimationLoader.getControlPoint(root, id, firePoint) != null; id++) {
                 fireEffect.request(root.localToWorld(firePoint, firePoint));
             }
+        }
+        if (!fieryFeetEffects.isEmpty()) {
+            requestFieryFeet(root);
         }
         if (portalGemEffect == null) {
             return;
