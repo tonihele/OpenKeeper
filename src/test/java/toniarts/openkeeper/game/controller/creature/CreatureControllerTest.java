@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
@@ -42,7 +43,9 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -80,12 +83,14 @@ import toniarts.openkeeper.game.logic.CreatureSleepSystem;
 import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.game.task.creature.GoToSleep;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.CombatCreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
@@ -1445,6 +1450,24 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void aCallToArmsJustBehindAnEnemyDoorIsNotReachedYet() {
+        try (Fixture f = new Fixture(CombatCreatureFixtures.fighter((short) 6, Creature.FightStyle.BLITZER))) {
+            assertTrue(f.heedCallToArmsBehindDoor((short) 4));
+
+            assertNotNull(f.data.getComponent(f.door, Damage.class));
+        }
+    }
+
+    @Test
+    void aCallToArmsJustBehindOnesOwnDoorIsReached() {
+        try (Fixture f = new Fixture(CombatCreatureFixtures.fighter((short) 6, Creature.FightStyle.BLITZER))) {
+            assertTrue(f.heedCallToArmsBehindDoor((short) 3));
+
+            assertNull(f.data.getComponent(f.door, Damage.class));
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         final EntityData data = new DefaultEntityData();
         final EntityId entity = data.createEntity();
@@ -1453,6 +1476,9 @@ class CreatureControllerTest {
         final Map<Long, Task> tasks = new HashMap<>();
         final AtomicBoolean reachable = new AtomicBoolean(true);
         java.util.function.Predicate<Point> walkable = tile -> true;
+        List<Point> way = List.of(); // The tiles of every path found
+        EntityId door; // Blocks the doorTile
+        Point doorTile;
         List<IRoomController> rooms = List.of();
         final Creature definition;
         final Keeper keeper = new Keeper(false, (short) 3);
@@ -1578,7 +1604,8 @@ class CreatureControllerTest {
                 case "getSensedEntities" -> sensed;
                 case "hasLineOfSight" -> clearSight;
                 case "getEntityLocation" -> null; // Not on a Hero Lair
-                case "getBlockingDoor" -> null;
+                case "getBlockingDoor" -> doorTile != null && doorTile.equals(new Point((int) args[0], (int) args[1]))
+                        ? door : null;
                 case "getEntitiesInLocation" -> {
                     List<EntityId> here = new java.util.ArrayList<>(args.length == 1 ? onTile : List.of());
                     Point tile = args.length == 1 ? (Point) args[0] : new Point((int) args[0], (int) args[1]);
@@ -1623,7 +1650,7 @@ class CreatureControllerTest {
                 default -> throw new UnsupportedOperationException(method);
             });
             INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
-                case "findPath" -> walkable.test((Point) args[1]) ? new DefaultGraphPath<>() : null;
+                case "findPath" -> walkable.test((Point) args[1]) ? path(way) : null;
                 case "isReachable" -> walkable.test((Point) args[1]);
                 case "findRandomAccessibleTile" -> null;
                 default -> throw new UnsupportedOperationException(method);
@@ -1647,6 +1674,37 @@ class CreatureControllerTest {
             sleepSystem = new CreatureSleepSystem(data, kwd, () -> time);
             moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings, null);
             healthSystem = new HealthSystem(data, lookup, settings, null, null, List.of(), map, () -> time, eventService);
+        }
+
+        private DefaultGraphPath<IMapTileInformation> path(List<Point> tiles) {
+            DefaultGraphPath<IMapTileInformation> path = new DefaultGraphPath<>();
+            for (Point tile : tiles) {
+                path.add(proxy(IMapTileInformation.class, (method, args) -> switch (method) {
+                    case "getLocation" -> tile;
+                    default -> throw new UnsupportedOperationException(method);
+                }));
+            }
+            return path;
+        }
+
+        /**
+         * Puts a shut door of the given keeper between the creature at 3,4 and
+         * a Call to Arms banner at 3,2, and lets the creature heed it
+         */
+        boolean heedCallToArmsBehindDoor(short doorOwner) {
+            door = data.createEntity();
+            data.setComponents(door, new DoorComponent((short) 1, false, false), new Health(2000, 2000),
+                    new Owner(doorOwner, doorOwner));
+            doorTile = new Point(3, 3);
+            way = List.of(new Point(3, 4), doorTile, new Point(3, 2));
+            EntityId banner = data.createEntity();
+            data.setComponents(banner, new CallToArms(0, 0, 0, 0, CallToArms.UP),
+                    new Position(0, WorldUtils.pointToVector3f(3, 2)));
+            data.setComponents(entity, new FollowTarget(banner), new CreatureMeleeAttack(0, 30, 1.2f, 1));
+            time = 10;
+            roomHere = null;
+            controller.getStateMachine().changeState(CreatureState.CALL_TO_ARMS);
+            return controller.heedCallToArms();
         }
 
         Task task(long id, TaskType type) {
