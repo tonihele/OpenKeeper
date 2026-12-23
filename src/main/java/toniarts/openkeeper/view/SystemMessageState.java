@@ -226,7 +226,10 @@ public final class SystemMessageState extends AbstractPauseAwareState {
         // first and looks at the first 8 only. A message shows its tab until the
         // tab's time runs out or it is dismissed, but stays one of the 8 for as
         // long as it is held. So a newer message gets its tab once an older one
-        // is no longer held, if its own tab time hasn't run out by then
+        // is no longer held, if its own tab time hasn't run out by then. The row
+        // stands still while the keeper possesses a creature (0x4039A0), only
+        // the messages' time runs on (0x4C41E0)
+        boolean hudShown = systemMessagesQueue == null || systemMessagesQueue.getScreen() == systemMessagesQueue.getNifty().getCurrentScreen();
         int index = 0;
         for (Iterator<HeldMessage> iterator = heldMessages.iterator(); iterator.hasNext();) {
             HeldMessage message = iterator.next();
@@ -238,7 +241,7 @@ public final class SystemMessageState extends AbstractPauseAwareState {
             }
             if (message.age >= message.tabSeconds) {
                 removeTab(message);
-            } else if (index < MAX_TABS && !message.tabShown) {
+            } else if (index < MAX_TABS && !message.tabShown && hudShown) {
                 showTab(message);
             }
             index++;
