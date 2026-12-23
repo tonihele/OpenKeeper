@@ -117,4 +117,26 @@ public final class CreatureFixtures {
         return creature;
     }
 
+    /**
+     * A walking creature with footstep marks in its walk animation.
+     */
+    public static Creature walkingCreatureWithFootsteps() {
+        Creature creature = creatureWithAnimation(
+                Creature.AnimationType.WALK, 48, 20, 573);
+
+        ArtResource walk = creature.getAnimation(Creature.AnimationType.WALK);
+        walk.setName("Test-Walk");
+        walk.setType(ArtResource.ArtResourceType.ANIMATING_MESH);
+
+        Creature.Footstep walkSteps = new Creature.Footstep();
+        walkSteps.setLeft(6);
+        walkSteps.setRight(30);
+
+        creature.setFootstepFrames(new Creature.Footstep[]{
+            new Creature.Footstep(), walkSteps
+        });
+
+        return creature;
+    }
+
 }
