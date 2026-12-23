@@ -87,6 +87,19 @@ class CorpseTasksTest {
     }
 
     @Test
+    void corpseDroppedOnTheWayIsFetchedFromThere() {
+        EntityId corpse = createCorpse(ENEMY);
+        FetchCorpseTask task = createFetchTask(corpse);
+
+        entityData.setComponent(corpse, new Position(0, WorldUtils.pointToVector3f(7, 8)));
+        assertEquals(new Point(7, 8), task.getTaskLocation());
+
+        // In the keeper's hand it has no position
+        entityData.removeComponent(corpse, Position.class);
+        assertEquals(CORPSE_LOCATION, task.getTaskLocation());
+    }
+
+    @Test
     void noFetchingWithoutAGraveyardWithRoom() {
         EntityId corpse = createCorpse(PLAYER);
         FetchCorpseTask task = createFetchTask(corpse);

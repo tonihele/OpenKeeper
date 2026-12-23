@@ -414,6 +414,26 @@ class WorkerTaskAssignmentTest {
         assertEquals(new Point(15, 10), work.get().getTaskLocation());
     }
 
+    @Test
+    void objectDroppedOnTheWayIsFetchedFromThere() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        EntityId object = entityData.createEntity();
+        entityData.setComponents(object, new ObjectComponent((short) 1, ObjectType.GOLD), new Placeable(),
+                new Position(0, new Vector3f(5, 1, 10)));
+        taskManager.processTick(0.25f);
+
+        // An imp carried it a while and let go of it, it never left the map
+        entityData.setComponent(object, new Position(0, new Vector3f(15, 1, 10)));
+        taskManager.processTick(0.25f);
+        AtomicReference<Task> work = new AtomicReference<>();
+        taskManager.addToUnemployedWorkerQueue(walkingImp(new Point(10, 10), work), gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(new Point(15, 10), work.get().getTaskLocation());
+    }
+
     private void addLand(int fromX, int toX, int y) {
         for (int x = fromX; x <= toX; x++) {
             land.add(new Point(x, y));

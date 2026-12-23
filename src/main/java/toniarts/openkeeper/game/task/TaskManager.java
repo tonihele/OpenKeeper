@@ -560,8 +560,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private void processDeletedFreeObjectEntities(Set<Entity> entities) {
 
-        // Used up or in the keeper's hand. The task leads to the tile the object was on, so it gets a new one
-        // where the keeper drops it
+        // Used up or in the keeper's hand. It gets a new task where the keeper drops it, it may be on the land of
+        // another one
         if (!entities.isEmpty()) {
             taskQueues.values().forEach(this::removeObsoleteTileTasks);
         }
