@@ -5,6 +5,8 @@ import com.jme3.material.RenderState.BlendMode;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.tools.convert.map.PortalGemEffectFixtures;
 import static org.junit.jupiter.api.Assertions.*;
@@ -88,6 +90,22 @@ class PortalGemEffectTest {
         assertEquals(4, emitter.getNumVisibleParticles());
         emitter.advance(0.05f);
         assertEquals(4, emitter.getNumVisibleParticles());
+    }
+
+    @ParameterizedTest
+    @ValueSource(ints = {30, 60, 120})
+    void makesTheSameNumberOfElementsAtAnyFrameRate(int fps) {
+        var emitter = effect(new Node());
+        for (int frame = 0; frame < fps; frame++) {
+            emitter.advance(1f / fps);
+
+            // Two markers, both of them get their effects
+            emitter.request(Vector3f.ZERO);
+            emitter.request(Vector3f.UNIT_X);
+        }
+
+        // 30 drawings a second, 2 markers, 2 steps for each effect, 2 elements a step. The last effects aren't done yet
+        assertEquals(30 * 2 * 2 * 2, emitter.getNumVisibleParticles(), 20);
     }
 
     @Test

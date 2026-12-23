@@ -26,12 +26,21 @@ import toniarts.openkeeper.utils.AssetUtils;
 public final class PortalGemEffect extends EffectParticleEmitter {
     public static final int EFFECT_ID = 257;
     private static final float STEPS_PER_SECOND = 20;
+
+    /**
+     * DK II makes the effect each time it draws the model, so it gets denser
+     * the faster the game draws. This is the drawing rate we keep to at any
+     * frame rate
+     */
+    private static final float DRAW_INTERVAL = 1f / 30;
     private final Effect effect;
     private final EffectElement element;
     private final Map<Particle, Appearance> appearances = new IdentityHashMap<>();
     private final List<Generator> generators = new ArrayList<>();
     private final Vector3f origin = new Vector3f();
     private float stepRemainder;
+    private float drawTime = DRAW_INTERVAL;
+    private boolean drawing = true;
 
     private static final class Generator {
         final Vector3f position;
@@ -122,16 +131,40 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         return min + FastMath.nextRandomFloat() * (max - min);
     }
 
-    /** Called once for each visible marker during model submission, like DKII. */
+    /**
+     * Called for each visible marker every time the model is drawn. Only the
+     * frames that we take as DK II's drawings start an effect
+     *
+     * @param worldPosition where the marker is now
+     */
     public void request(Vector3f worldPosition) {
-        generators.add(new Generator(worldPosition, FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp())));
+        if (drawing) {
+            generators.add(new Generator(worldPosition, FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp())));
+        }
     }
 
-    /** Generation occurs before the parent effect's lifetime is decremented. */
+    /**
+     * Moves the effects on. Like in DK II (DKII.EXE 0x43B220), an effect makes
+     * its elements once in each 50 ms step and not in each frame, before its
+     * lifetime is decremented
+     *
+     * @param tpf the time since the last frame
+     */
     public void advance(float tpf) {
+        drawTime += tpf;
+
+        // Half a millisecond of leeway, so that a steady 30 or 60 fps doesn't miss a frame by a rounding error
+        drawing = drawTime >= DRAW_INTERVAL - 0.0005f;
+        if (drawing) {
+            drawTime = Math.max(0, drawTime - DRAW_INTERVAL) % DRAW_INTERVAL;
+        }
+
         stepRemainder += tpf * STEPS_PER_SECOND;
         int steps = (int) stepRemainder;
         stepRemainder -= steps;
+        if (steps == 0) {
+            return;
+        }
         for (var iterator = generators.iterator(); iterator.hasNext();) {
             Generator generator = iterator.next();
             if (generator.life > 0) {
