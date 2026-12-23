@@ -866,6 +866,33 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
     }
 
+    /**
+     * Where the gold of a sold tile that fits in no store is left. A keeper
+     * only gets hold of gold on own land and a sold bridge tile is nobody's, so
+     * it goes on the keeper's floor next to the sale
+     *
+     * @param sold the sold tile
+     * @param playerId the selling keeper
+     * @param sales all the sold tiles with their revenue
+     * @return the tile for the gold, the sold one if there is no other
+     */
+    private Point getRevenueTile(Point sold, short playerId, List<Map.Entry<Point, Integer>> sales) {
+        if (mapController.getMapData().getTile(sold).getOwnerId() == playerId) {
+            return sold;
+        }
+        for (Map.Entry<Point, Integer> sale : sales) {
+            for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), sale.getKey(), false)) {
+                IMapTileController tile = mapController.getMapData().getTile(p);
+                Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
+                if (tile.getOwnerId() == playerId && terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE)
+                        && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+                    return p;
+                }
+            }
+        }
+        return sold;
+    }
+
     private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint) {
         // Finally we have all the rooms and such, return the revenue to the player
         // Do it this point to avoid placing the profit to the actual room we were selling
@@ -874,7 +901,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             if (goldLeft > 0) {
 
                 // Add loose gold to this tile
-                objectsController.addLooseGold(moneyToReturn.getKey().x, moneyToReturn.getKey().y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
+                Point drop = getRevenueTile(moneyToReturn.getKey(), playerId, moneyToReturnByPoint);
+                objectsController.addLooseGold(drop.x, drop.y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
             }
         }
     }
@@ -958,8 +986,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * Gives a bridge tile back to the water or the lava under it, which gives
-     * its owner no mana anymore
+     * Gives a bridge tile back to the water or the lava under it, which belongs
+     * to nobody
      *
      * @param tile the bridge tile
      */
@@ -967,6 +995,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         Terrain liquid = tile.getBridgeTerrainType() == Tile.BridgeTerrainType.LAVA
                 ? kwdFile.getMap().getLava() : kwdFile.getMap().getWater();
         tile.setTerrainId(liquid.getTerrainId());
+        tile.setOwnerId(Player.NEUTRAL_PLAYER_ID);
         entityData.setComponent(tile.getEntityId(), new Mana(liquid.getManaGain()));
     }
 
