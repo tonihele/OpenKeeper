@@ -179,7 +179,7 @@ class GamblerAnimationTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
         creatureId = entityData.createEntity();
-        entityData.setComponents(creatureId, new CreatureViewState(CREATURE_ID, 0, AnimationType.WALK),
+        entityData.setComponents(creatureId, new CreatureViewState(CREATURE_ID, 0, AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()));
         system = new CreatureViewSystem(entityData, kwdFile);
     }
