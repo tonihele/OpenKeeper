@@ -29,6 +29,7 @@ import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.List;
+import java.util.Set;
 import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.KeeperDefeated;
@@ -45,6 +46,7 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
+import toniarts.openkeeper.game.controller.room.DoubleQuadController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -161,8 +163,9 @@ public final class ChickenController extends EntityController implements IChicke
     /**
      * A free-range chicken steps to one of the four tiles beside it on its
      * keeper's own land, trying them in turn from a random one. It keeps off
-     * rock and the tiles with a door or a trap, and refuses a room tile unless
-     * it is the last one it tries (DKII.EXE 0x4A26D0)
+     * rock and the tiles with a door or a trap, stays on the same kind of
+     * ground, and refuses a room tile unless it is the last one it tries
+     * (DKII.EXE 0x4A26D0)
      *
      * @param start where the chicken is
      * @param ownerId the chicken's keeper
@@ -176,6 +179,7 @@ public final class ChickenController extends EntityController implements IChicke
             IMapTileInformation tile = mapController.getMapData().getTile(p);
             if (tile == null || tile.getOwnerId() != ownerId || mapController.isSolid(p)
                     || (i < SIDE_TILES.length - 1 && mapController.getRoomControllerByCoordinates(p) != null)
+                    || !isSameGround(start, p)
                     || entityPositionLookup.getEntitiesInLocation(p).stream().anyMatch(entity
                             -> entityData.getComponent(entity, DoorComponent.class) != null || entityData.getComponent(entity, TrapComponent.class) != null)) {
                 continue;
@@ -184,6 +188,25 @@ public final class ChickenController extends EntityController implements IChicke
         }
 
         return null;
+    }
+
+    /**
+     * DK II marks the inside of a Combat Pit, a Prison and a Temple as ground
+     * of its own, and a chicken doesn't step over that edge, not even at the
+     * door (DKII.EXE 0x455000)
+     *
+     * @param start where the chicken is
+     * @param p the tile beside it
+     * @return true if the chicken can step from one to the other
+     */
+    private boolean isSameGround(Point start, Point p) {
+        IRoomController room = mapController.getRoomControllerByCoordinates(p);
+        if (room instanceof DoubleQuadController doubleQuad) {
+            Set<Point> inside = doubleQuad.getInsideCoordinates();
+            return inside.contains(start) == inside.contains(p);
+        }
+
+        return room == null || room.isTileAccessible(start, p);
     }
 
     @Override

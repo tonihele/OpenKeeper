@@ -26,6 +26,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
@@ -37,11 +38,15 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
+import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.CombatPitFixtures;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -112,6 +117,30 @@ class ChickenStepTest {
             }
         }
         assertTrue(intoTheRoom > 20 && intoTheRoom < 90, "about one try in four, was " + intoTheRoom);
+    }
+
+    @Test
+    void aFreeRangeChickenDoesNotStepOverTheEdgeOfACombatPit() {
+
+        // The room is 1..5, the pit itself 2..4, and one of the tiles north of it is the door
+        RoomInstance roomInstance = new RoomInstance(CombatPitFixtures.pitRoom());
+        roomInstance.setOwnerId(KEEPER);
+        CombatPitController pit = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance,
+                proxy(IObjectsController.class, (method, args) -> "loadObject".equals(method) ? entityData.createEntity() : null), null);
+        for (int x = 1; x <= 5; x++) {
+            for (int y = 1; y <= 5; y++) {
+                roomInstance.addCoordinate(new Point(x, y));
+                rooms.put(new Point(x, y), pit);
+            }
+        }
+        pit.construct();
+
+        for (int x = 2; x <= 4; x++) {
+            assertFalse(steps(new Point(x, 1), new Point(x, 2)));
+            assertFalse(steps(new Point(x, 2), new Point(x, 1)));
+        }
+        assertTrue(steps(new Point(2, 1), new Point(3, 1)));
+        assertTrue(steps(new Point(2, 2), new Point(3, 2)));
     }
 
     @Test
@@ -206,6 +235,22 @@ class ChickenStepTest {
                 new Owner(KEEPER, KEEPER));
     }
 
+    /**
+     * Does a chicken ever step to the tile beside it, the only one its keeper
+     * owns
+     */
+    private boolean steps(Point from, Point to) {
+        placeChicken(from.x, from.y);
+        own(to.x, to.y);
+        entityData.removeComponent(chickenId, Navigation.class);
+        for (int i = 0; i < 100; i++) {
+            chicken.navigateToRandomPoint();
+        }
+        mapData.getTile(to.x, to.y).ownerId = Player.NEUTRAL_PLAYER_ID;
+
+        return entityData.getComponent(chickenId, Navigation.class) != null;
+    }
+
     private void own(int x, int y) {
         mapData.getTile(x, y).ownerId = KEEPER;
     }
@@ -213,6 +258,7 @@ class ChickenStepTest {
     private static IRoomController room(EntityId id) {
         return proxy(IRoomController.class, (method, args) -> switch (method) {
             case "getEntityId" -> id;
+            case "isTileAccessible" -> true;
             case "hasObjectControl" -> args[0] == ObjectType.FOOD;
             default -> null;
         });
