@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Spin;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -114,6 +115,19 @@ class TrainingDummySystemTest {
         assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_1, dummyAnimation());
         tick(TICK);
         assertEquals(GameObjectAnimState.MESH_RESOURCE, dummyAnimation());
+    }
+
+    @Test
+    void everyBlowSpinsTheDummyOnce() {
+        trainee(AnimationType.MELEE_ATTACK);
+        tick(1);
+        assertEquals(GameObject.State.SPINNING, entityData.getComponent(dummy, ObjectViewState.class).state);
+
+        // The spin lasts 21 ticks (0x4A13F0), longer than the recoil, and the end of the recoil doesn't start it over
+        assertEquals(1 + 21 * TICK, entityData.getComponent(dummy, Spin.class).endTime);
+        tick(1);
+        assertEquals(GameObject.State.NONE, entityData.getComponent(dummy, ObjectViewState.class).state);
+        assertEquals(1 + 21 * TICK, entityData.getComponent(dummy, Spin.class).endTime);
     }
 
     @Test

@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.component.DummyRecoil;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Spin;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -45,7 +46,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * swings at the dummy one blow at a time, and the dummy plays its recoil, its
  * first additional resource, when the blow lands: the creature's shot delay
  * into the swing, as in a fight (0x498CA0). The melee recharge time plays no
- * part
+ * part. Every blow also spins the dummy about once round (0x4A13F0)
  */
 public final class TrainingDummySystem implements IGameLogicUpdatable {
 
@@ -124,10 +125,11 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
                 continue;
             }
 
-            // A new state each blow, so the recoil starts over
-            entityData.setComponent(furniture, new ObjectViewState(view.objectId, view.state,
-                    GameObjectAnimState.ADDITIONAL_RESOURCE_1, view.visible));
-            entityData.setComponent(furniture, new DummyRecoil(gameTime + getAnimationTime(recoil)));
+            // A new state each blow, so the recoil and the spin start over
+            entityData.setComponents(furniture,
+                    new ObjectViewState(view.objectId, GameObject.State.SPINNING, GameObjectAnimState.ADDITIONAL_RESOURCE_1, view.visible),
+                    new DummyRecoil(gameTime + getAnimationTime(recoil)),
+                    new Spin(gameTime + SpinSystem.SPIN_TICKS / (double) kwdFile.getGameLevel().getTicksPerSec()));
         }
     }
 
@@ -140,7 +142,9 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
 
             ObjectViewState view = recoil.get(ObjectViewState.class);
             entityData.removeComponent(recoil.getId(), DummyRecoil.class);
-            entityData.setComponent(recoil.getId(), new ObjectViewState(view.objectId, view.state,
+
+            // The dummy goes on spinning, a second SPINNING would start the spin over
+            entityData.setComponent(recoil.getId(), new ObjectViewState(view.objectId, GameObject.State.NONE,
                     GameObjectAnimState.MESH_RESOURCE, view.visible));
         }
     }
