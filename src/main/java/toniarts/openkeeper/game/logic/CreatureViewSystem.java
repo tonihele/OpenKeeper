@@ -68,6 +68,8 @@ public final class CreatureViewSystem extends GameTimeCounter {
      */
     private static final double ELECTROCUTION_TIME = 3;
 
+    private static final Set<Creature.AnimationType> WALK_ANIMATIONS = EnumSet.of(Creature.AnimationType.WALK,
+            Creature.AnimationType.RUN, Creature.AnimationType.DRUNKED_WALK);
     /**
      * How many times a gambler plays an animation before it picks the next
      */
@@ -136,6 +138,11 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 targetState = Creature.AnimationType.DIE;
             } else if (entityData.getComponent(entityId, Possessed.class) != null) {
                 targetState = getPossessedAnimation(entityId, state);
+            } else if (WALK_ANIMATIONS.contains(currentState) && !isStateNew(entityId, tpf)) {
+
+                // The walk ended in this turn and DK II stands the creature at once (0x48BE50). It starts what it came
+                // for in its next turn
+                targetState = Creature.AnimationType.STAND_STILL;
             } else {
                 TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
                 if (taskComponent != null && taskComponent.taskType == TaskType.GAMBLE) {
@@ -192,6 +199,14 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 entityData.setComponent(entityId, new CreatureViewState(state.creatureId, timeElapsed, targetState));
             }
         }
+    }
+
+    /**
+     * Has the creature's AI state begun in this turn
+     */
+    private boolean isStateNew(EntityId entityId, float tpf) {
+        CreatureAi aiState = entityData.getComponent(entityId, CreatureAi.class);
+        return aiState == null || aiState.stateStartTime > timeElapsed - tpf / 2;
     }
 
     private Creature.AnimationType getMovementAnimation(EntityId entityId, CreatureViewState state) {

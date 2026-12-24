@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -77,6 +78,11 @@ import toniarts.openkeeper.view.text.EntityTextParser;
  */
 public final class CreatureViewControl extends EntityViewControl<Creature, Creature.AnimationType> {
 
+    /**
+     * How near the end of its way a creature stops repeating its walk, squared
+     * (0x470C80)
+     */
+    private static final float WALK_END_DISTANCE_SQUARED = 0x200 / 4096f;
     private static final long IN_HAND_SOUND_INTERVAL_MS = 8000;
     private static final long DIG_SOUND_RETRY_MS = 250;
     /**
@@ -167,6 +173,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(OnFire.class);
         components.add(Death.class);
         components.add(Health.class);
+        components.add(Navigation.class);
         return components;
     }
 
@@ -250,6 +257,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public boolean isStopAnimation() {
+        if (isWalkEnding()) {
+            return true;
+        }
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
                 && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
     }
@@ -299,6 +309,28 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         playDigSound();
         playFootsteps();
         playWalk(tpf);
+
+        // It walks on after the end part when it got a new way in the meantime
+        if (currentState == Creature.AnimationType.WALK && !isAnimationPlaying && !isStopAnimation()) {
+            playAnimation(currentState);
+        }
+    }
+
+    /**
+     * Near the end of its way DK II lets a walking creature finish the cycle
+     * and play the end part of its walk (0x470C80). A prisoner walks through
+     * its cage in another state and never does.
+     */
+    private boolean isWalkEnding() {
+        Navigation navigation = getEntity().get(Navigation.class);
+        if (currentState != Creature.AnimationType.WALK || spatial == null || navigation == null
+                || navigation.navigationPath == null || navigation.navigationPath.isEmpty()) {
+            return false;
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        Vector3f position = spatial.getWorldTranslation();
+        return (creatureAi == null || creatureAi.getCreatureState() != CreatureState.IMPRISONED)
+                && navigation.navigationPath.getLast().dst2(position.x, position.z) < WALK_END_DISTANCE_SQUARED;
     }
 
     /**

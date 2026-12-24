@@ -457,7 +457,7 @@ class CreatureTorturingSystemTest {
         entityData.setComponent(device, new ObjectComponent(deviceObjectId, ObjectType.TORTUREE));
         EntityId victim = victim(HERO_ID, 100);
         entityData.setComponents(victim, new CreatureTortured(0, -1, 0, device),
-                new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new CreatureViewState((short) 1, 0, Creature.AnimationType.STAND_STILL),
                 new CreatureAi(0, CreatureState.TORTURED, (short) 1));
         return victim;
     }
