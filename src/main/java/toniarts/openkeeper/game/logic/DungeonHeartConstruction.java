@@ -151,6 +151,10 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
             return;
         }
 
+        // A heart that is destroyed meanwhile doesn't go on opening (0x4D9A60). Its steps and arches are gone then
+        dungeonHeartPositions.keySet().removeIf(entityId -> !dungeonHeartArches.get(entityId).isEmpty()
+                && dungeonHeartArches.get(entityId).stream().allMatch(arches -> entityData.getComponent(arches, ObjectViewState.class) == null));
+
         // While the level waits to begin, the plug crackles with static every game tick
         if (timeElapsed < delay) {
             if (timeElapsed >= nextPlugStaticTime) {
@@ -185,7 +189,7 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
 
         if (constructionTimeElapsed >= CONSTRUCTION_TIME) {
             triggerAtHearts(ARCHES_FADE_IN_EFFECT_ID);
-            for (EntityId entityId : dungeonHeartPlugs) {
+            for (EntityId entityId : dungeonHeartPositions.keySet()) {
                 showStepsAndArches(entityId);
             }
             done = true;

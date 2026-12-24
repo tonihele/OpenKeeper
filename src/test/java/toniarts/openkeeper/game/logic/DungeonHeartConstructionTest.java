@@ -227,6 +227,25 @@ class DungeonHeartConstructionTest {
         assertTrue(openingEvents.isEmpty());
     }
 
+    @Test
+    void aHeartThatIsDestroyedMeanwhileDoesNotStopTheOthers() {
+        EntityId otherPlug = createObject(FiveByFiveRotatedController.OBJECT_PLUG_ID);
+        EntityId otherArches = createObject(FiveByFiveRotatedController.OBJECT_ARCHES_ID);
+        entityData.setComponent(otherPlug, new Owner((short) 4, (short) 4));
+        entityData.setComponent(otherArches, new Owner((short) 4, (short) 4));
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
+        runFor(construction, 1f);
+
+        // The destroyed heart of keeper 4 loses all its objects but the heart
+        entityData.removeEntity(otherPlug);
+        entityData.removeEntity(otherArches);
+        runFor(construction, 6.1f);
+
+        assertTrue(isVisible(steps));
+        assertTrue(isVisible(arches));
+        assertEquals(1, countEffects(314));
+    }
+
     private int countEffects(int effectId) {
         int count = 0;
         for (Object[] effect : effects) {
