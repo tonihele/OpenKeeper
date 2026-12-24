@@ -19,9 +19,14 @@ package toniarts.openkeeper.view.effect;
 import com.jme3.effect.Particle;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import java.util.List;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.lighting.LightRules;
+import toniarts.openkeeper.view.lighting.LightSource;
+import toniarts.openkeeper.view.lighting.SceneLights;
 
 /**
  * A {@link ParticleEmitter} extended with the per-tick air friction and
@@ -41,9 +46,15 @@ public class EffectParticleEmitter extends ParticleEmitter {
      */
     private static final float DIRECTIONAL_FRICTION_DRIFT_AMPLITUDE = 0.2f;
 
+    // How far a particle may move in a frame, in tiles
+    private static final float LIGHT_MARGIN = 0.5f;
+
     private ParticleColorFade colorFade;
     // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
     private int alphaFadePercentage = 100;
+    // The light on the particles while the lights are not known, null = drawn in their own colour only
+    private ColorRGBA light;
+    private List<LightSource> lights;
 
     private final float airFriction;
     private final float elasticity;
@@ -74,6 +85,31 @@ public class EffectParticleEmitter extends ParticleEmitter {
      */
     void setAlphaFade(int fadePercentage) {
         alphaFadePercentage = fadePercentage;
+    }
+
+    /**
+     * DK II adds the light on a sprite to its own colour, except on the
+     * additive ones (0x57F7E0).
+     *
+     * @param light the light on all particles, until {@link #updateLights(LightRules)}
+     */
+    void setLight(ColorRGBA light) {
+        this.light = light;
+    }
+
+    /**
+     * Collects the lights around the particles. Each particle is lit at its own
+     * place, so those of one emitter can be bright near the floor and dark
+     * higher up.
+     */
+    void updateLights(LightRules lightRules) {
+        float distance = 0;
+        for (Particle particle : getParticles()) {
+            if (particle.life > 0) {
+                distance = Math.max(distance, particle.position.length());
+            }
+        }
+        lights = lightRules.getLightsNear(getWorldTranslation(), distance + LIGHT_MARGIN);
     }
 
     @Override
@@ -107,6 +143,13 @@ public class EffectParticleEmitter extends ParticleEmitter {
         super.updateParticle(p, tpf, min, max);
         if (colorFade != null) {
             colorFade.update(p, justSpawned);
+        }
+        if (light != null) {
+            ColorRGBA added = lights == null ? light
+                    : SceneLights.computeSpriteLight(localToWorld(p.position, null), lights);
+            p.color.r = Math.min(1f, p.color.r + added.r);
+            p.color.g = Math.min(1f, p.color.g + added.g);
+            p.color.b = Math.min(1f, p.color.b + added.b);
         }
         if (alphaFadePercentage < 100) {
             int life = Math.round(p.startlife * 20f);

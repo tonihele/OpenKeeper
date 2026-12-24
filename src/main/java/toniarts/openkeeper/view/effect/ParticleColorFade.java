@@ -31,33 +31,17 @@ final class ParticleColorFade {
     private final int red;
     private final int green;
     private final int blue;
-    // The channel value drawn at full brightness
-    private final float full;
     private final boolean fade;
     private final Map<Particle, State> states = new IdentityHashMap<>();
 
     /**
-     * Colour drawn as it is, for additive particles.
-     *
      * @param color the colour
      * @param fade whether the element fades
      */
     ParticleColorFade(ColorRGBA color, boolean fade) {
-        this(Math.round(color.r * 255f), Math.round(color.g * 255f), Math.round(color.b * 255f), 255, fade);
-    }
-
-    /**
-     * @param red authored red, 0-255
-     * @param green authored green, 0-255
-     * @param blue authored blue, 0-255
-     * @param full the channel value drawn at full brightness
-     * @param fade whether the element fades
-     */
-    ParticleColorFade(int red, int green, int blue, int full, boolean fade) {
-        this.red = red;
-        this.green = green;
-        this.blue = blue;
-        this.full = full;
+        red = Math.round(color.r * 255f);
+        green = Math.round(color.g * 255f);
+        blue = Math.round(color.b * 255f);
         this.fade = fade;
     }
 
@@ -80,7 +64,7 @@ final class ParticleColorFade {
             }
             state.step = step;
         }
-        particle.color.set(state.red / full, state.green / full, state.blue / full, 1f);
+        particle.color.set(state.red / 255f, state.green / 255f, state.blue / 255f, 1f);
     }
 
     private static final class State {
