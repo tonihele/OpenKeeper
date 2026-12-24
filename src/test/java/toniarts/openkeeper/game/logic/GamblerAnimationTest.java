@@ -52,9 +52,9 @@ class GamblerAnimationTest {
     private static final float TICK = 0.25f;
 
     private final EntityData entityData = new DefaultEntityData();
+    private IKwdFile kwdFile;
     private CreatureViewSystem system;
     private EntityId creatureId;
-    private IKwdFile kwdFile;
 
     @Test
     void gamblerPlaysItsResearchHappyOrIdleAnimation() {

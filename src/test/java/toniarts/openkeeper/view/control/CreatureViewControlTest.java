@@ -45,6 +45,37 @@ class CreatureViewControlTest {
     private static final float MISTRESS_START_DISTANCE = 573 / 4096f;
 
     @Test
+    void gamblerStaysOnTheLastFrameAfterFourPlays() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, new Point(2, 2), TaskType.GAMBLE, 0, true),
+                new CreatureViewState((short) 1, 5, Creature.AnimationType.HAPPY));
+        CreatureViewControl control = playing(entityData, creature, Creature.AnimationType.HAPPY);
+
+        assertPlays(4, control);
+
+        // The same animation picked again starts over
+        entityData.setComponent(creature, new CreatureViewState((short) 1, 12.5, Creature.AnimationType.HAPPY));
+        control.update(0);
+        assertPlays(4, control);
+    }
+
+    @Test
+    void bigWinnerDancesOnceAndDancersGoOn() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId winner = entityData.createEntity();
+        entityData.setComponent(winner, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
+        assertPlays(1, playing(entityData, winner, Creature.AnimationType.DANCE));
+
+        EntityId dancer = entityData.createEntity();
+        entityData.setComponent(dancer, new CreatureAi(0, CreatureState.DANCING, (short) 1));
+        CreatureViewControl control = playing(entityData, dancer, Creature.AnimationType.DANCE);
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+    }
+
+    @Test
     void creatureOfAnotherKeeperHasNoTooltip() {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
@@ -143,35 +174,11 @@ class CreatureViewControlTest {
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
     }
 
-    @Test
-    void gamblerStaysOnTheLastFrameAfterFourPlays() {
+    private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
-        entityData.setComponents(creature, new CreatureAi(0, CreatureState.WORK, (short) 1),
-                new TaskComponent(1, null, new Point(2, 2), TaskType.GAMBLE, 0, true),
-                new CreatureViewState((short) 1, 5, Creature.AnimationType.HAPPY));
-        CreatureViewControl control = playing(entityData, creature, Creature.AnimationType.HAPPY);
-
-        assertPlays(4, control);
-
-        // The same animation picked again starts over
-        entityData.setComponent(creature, new CreatureViewState((short) 1, 12.5, Creature.AnimationType.HAPPY));
-        control.update(0);
-        assertPlays(4, control);
-    }
-
-    @Test
-    void bigWinnerDancesOnceAndDancersGoOn() {
-        DefaultEntityData entityData = new DefaultEntityData();
-        EntityId winner = entityData.createEntity();
-        entityData.setComponent(winner, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
-        assertPlays(1, playing(entityData, winner, Creature.AnimationType.DANCE));
-
-        EntityId dancer = entityData.createEntity();
-        entityData.setComponent(dancer, new CreatureAi(0, CreatureState.DANCING, (short) 1));
-        CreatureViewControl control = playing(entityData, dancer, Creature.AnimationType.DANCE);
-        control.onAnimationCycleDone();
-        assertFalse(control.isStopAnimation());
+        Creature data = CreatureFixtures.creatureWithAnimation(animation, 48, 20, startDistance);
+        return new CreatureViewControl(creature, entityData, data, animation, null, null, null);
     }
 
     private static void assertPlays(int plays, CreatureViewControl control) {
@@ -187,13 +194,6 @@ class CreatureViewControlTest {
                 CreatureFixtures.creatureWithAnimation(animation, 97, 30), animation, null, null, null);
         control.setSpatial(new Node());
         return control;
-    }
-
-    private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
-        DefaultEntityData entityData = new DefaultEntityData();
-        EntityId creature = entityData.createEntity();
-        Creature data = CreatureFixtures.creatureWithAnimation(animation, 48, 20, startDistance);
-        return new CreatureViewControl(creature, entityData, data, animation, null, null, null);
     }
 
 }

@@ -120,6 +120,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
     private boolean markersRendered;
 
+    private double pickedAnimationTime;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -134,7 +135,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private int ticksPerSecond;
     private Vector3f walkedFrom;
     private int playsDone;
-    private double playedStateStartTime;
 
     /**
      * Creates a creature view control
@@ -256,30 +256,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public boolean isStopAnimation() {
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
-                && currentState != Creature.AnimationType.IN_HAND && (!isWorkAnimation() || isPlayedOut()));
-    }
-
-    @Override
-    public void onAnimationCycleDone() {
-        playsDone++;
-    }
-
-    /**
-     * A gambler plays its animation four times and the big winner its dance
-     * once. The next animation only comes on a game turn, until then they stay
-     * on the last frame instead of starting another play (DKII.EXE 0x496AA0)
-     */
-    private boolean isPlayedOut() {
-        TaskComponent task = getEntity().get(TaskComponent.class);
-        if (task != null && task.taskType == TaskType.GAMBLE) {
-            return playsDone >= CreatureViewSystem.GAMBLE_PLAYS;
-        }
-        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
-        return currentState == Creature.AnimationType.DANCE && creatureAi != null
-                && creatureAi.getCreatureState() == CreatureState.CELEBRATING && playsDone > 0;
+                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
     }
 
     private void playAnimation(Creature.AnimationType animation) {
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        pickedAnimationTime = viewState != null ? viewState.stateStartTime : 0;
         AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
         if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
@@ -288,8 +270,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         currentState = animation;
         previousStepTime = -1;
         playsDone = 0;
-        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
-        playedStateStartTime = viewState != null ? viewState.stateStartTime : 0;
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        playsDone++;
     }
 
     @Override
@@ -300,6 +285,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         updateFireEffect(tpf);
         updateFieryFeet(tpf);
 
+        // A gambler can pick the same animation again
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        if (viewState != null && viewState.state == currentState && viewState.stateStartTime != pickedAnimationTime) {
+            playAnimation(currentState);
+        }
+
         // The Chicken spell changes the look, and back again when it wears off
         boolean nowChicken = isDrawnAsChicken();
         if (nowChicken != drawnAsChicken) {
@@ -308,12 +299,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
-        }
-
-        // A gambler can pick the same animation again
-        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
-        if (viewState != null && viewState.state == currentState && viewState.stateStartTime != playedStateStartTime) {
-            playAnimation(currentState);
         }
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
@@ -755,7 +740,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private boolean isWorkAnimation() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
-        if (creatureAi != null) {
+        if (creatureAi != null && !isPlayedOut()) {
             CreatureState state = creatureAi.getCreatureState();
 
             // Dancing in the Casino, the jackpot celebration and sleeping go on until the state changes. DK II starts
@@ -764,6 +749,21 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                     || state == CreatureState.SLEEPING || state == CreatureState.RECUPERATING;
         }
         return false;
+    }
+
+    /**
+     * A gambler plays its animation four times and the big winner its dance
+     * once. The next animation only comes on a game turn, until then they stay
+     * on the last frame instead of starting another play (DKII.EXE 0x496AA0)
+     */
+    private boolean isPlayedOut() {
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (task != null && task.taskType == TaskType.GAMBLE) {
+            return playsDone >= CreatureViewSystem.GAMBLE_PLAYS;
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.DANCE && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.CELEBRATING && playsDone > 0;
     }
 
 }
