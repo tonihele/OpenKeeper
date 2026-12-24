@@ -102,13 +102,16 @@ class TrapViewControlTest {
 
     @Test
     void clampedAnimationStartsAgainFromItsFirstFrame() {
+        // Loaded models are cached by their name
+        String idle = "synthetic-clamped-idle";
+        TrapFiringFixtures.withIdleAnimation(trap, new ArtResource(idle, ArtResource.ArtResourceType.ANIMATING_MESH));
         frameFactorFunction = "CLAMP";
         start(false);
         for (int round = 0; round < 3; round++) {
             advance(0.5f);
-            double before = composer(IDLE).getTime();
+            double before = composer(idle).getTime();
             advance(0.2f);
-            assertEquals(before + 0.2, composer(IDLE).getTime(), 0.001, "Played backwards in round " + round);
+            assertEquals(before + 0.2, composer(idle).getTime(), 0.001, "Played backwards in round " + round);
             advance(0.3f);
         }
     }
