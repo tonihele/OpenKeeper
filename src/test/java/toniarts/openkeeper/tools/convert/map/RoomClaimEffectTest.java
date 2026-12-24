@@ -111,6 +111,20 @@ class RoomClaimEffectTest {
         assertEquals(new Spawn(1002, Player.NEUTRAL_PLAYER_ID, new Vector3f(0, 1, 1)), f.effects.spawns.getLast());
     }
 
+    @Test
+    void reinforcingAWallPlaysTheBurstOnTheFourTilesAroundIt() {
+        var f = new Fixture(Player.NEUTRAL_PLAYER_ID);
+        f.terrains[1][1] = 50;
+        f.tracker.update(new Point(1, 1));
+        f.terrains[1][1] = 9;
+        f.owners[1][1] = Player.KEEPER1_ID;
+        f.tracker.update(new Point(1, 1));
+        assertEquals(List.of(new Spawn(11, Player.KEEPER1_ID, new Vector3f(0, 1, 1)),
+                new Spawn(11, Player.KEEPER1_ID, new Vector3f(1, 1, 0)),
+                new Spawn(11, Player.KEEPER1_ID, new Vector3f(2, 1, 1)),
+                new Spawn(11, Player.KEEPER1_ID, new Vector3f(1, 1, 2))), f.effects.spawns);
+    }
+
     private record Spawn(int id, short owner, Vector3f position) { }
 
     private static final class RecordingEffects extends EffectManagerState {
@@ -137,8 +151,12 @@ class RoomClaimEffectTest {
             room.setMaxHealthEffectId(1001);
             room.setDestroyedTypeTerrainId((short) 40);
             room.setDestroyedEffectId(1002);
+            Terrain rock = terrain((short) 50, false);
+            rock.setMaxHealthTypeTerrainId((short) 9);
+            rock.setMaxHealthEffectId(11);
             Map<Short, Terrain> definitions = Map.of((short) 10, room, (short) 20, terrain((short) 20, false),
-                    (short) 30, terrain((short) 30, false), (short) 40, terrain((short) 40, false));
+                    (short) 30, terrain((short) 30, false), (short) 40, terrain((short) 40, false),
+                    (short) 50, rock, (short) 9, terrain((short) 9, false));
             IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                     (proxy, method, args) -> {
                         if (method.getName().equals("getTerrain")) return definitions.get((Short) args[0]);
