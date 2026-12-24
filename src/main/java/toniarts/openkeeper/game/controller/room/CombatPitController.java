@@ -21,9 +21,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.List;
-import java.util.Map;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CombatPitFight;
@@ -51,42 +49,11 @@ public final class CombatPitController extends DoubleQuadController {
 
     private final IGameTimer gameTimer;
 
-    /**
-     * The door that belongs to each tile the creatures fight on. A room can
-     * have several pits in it, each has a door of its own
-     */
-    private Map<Point, Point> doors = Map.of();
-
     public CombatPitController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
             RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController);
 
         this.gameTimer = gameTimer;
-    }
-
-    @Override
-    public void construct() {
-        super.construct();
-
-        // The door of a pit is the tile above its first tile, reading the map row by row
-        Map<Point, Point> newDoors = new HashMap<>();
-        for (Point p : roomInstance.getCoordinates()) {
-            setDoor(newDoors, p, new Point(p.x, p.y - 1));
-        }
-        doors = newDoors;
-    }
-
-    /**
-     * Sets the door for the tile and all the tiles of the pit it is in
-     */
-    private void setDoor(Map<Point, Point> newDoors, Point tile, Point door) {
-        if (!insideCoordinates.contains(tile) || newDoors.putIfAbsent(tile, door) != null) {
-            return;
-        }
-        setDoor(newDoors, new Point(tile.x, tile.y - 1), door);
-        setDoor(newDoors, new Point(tile.x + 1, tile.y), door);
-        setDoor(newDoors, new Point(tile.x, tile.y + 1), door);
-        setDoor(newDoors, new Point(tile.x - 1, tile.y), door);
     }
 
     @Override
@@ -96,7 +63,7 @@ public final class CombatPitController extends DoubleQuadController {
         if (fromX != null && fromY != null) {
             Point from = new Point(fromX, fromY);
             Point to = new Point(toX, toY);
-            if (to.equals(doors.get(from)) || from.equals(doors.get(to))) {
+            if (to.equals(getDoor(from)) || from.equals(getDoor(to))) {
                 return true;
             }
         }
@@ -115,21 +82,6 @@ public final class CombatPitController extends DoubleQuadController {
     }
 
     /**
-     * Are the two tiles in the same pit. The fighters stay in the pit they
-     * were dropped into, also when the room has another one. The edge goes
-     * with every pit, so a fighter that ends up on it gets back in
-     *
-     * @param tile the one tile
-     * @param other the other tile
-     * @return false if the tiles are in two different pits
-     */
-    public boolean isSamePit(Point tile, Point other) {
-        Point door = doors.get(tile);
-        Point otherDoor = doors.get(other);
-        return door == null || otherDoor == null || door.equals(otherDoor);
-    }
-
-    /**
      * Picks a tile in the pit itself, where a fighter without an opponent
      * walks to wait for one
      *
@@ -137,7 +89,7 @@ public final class CombatPitController extends DoubleQuadController {
      * @return a random tile of the same pit
      */
     public Point getRandomFightingTile(Point from) {
-        List<Point> tiles = insideCoordinates.stream().filter(tile -> isSamePit(tile, from)).toList();
+        List<Point> tiles = insideCoordinates.stream().filter(tile -> isSameInside(tile, from)).toList();
         return tiles.get(FastMath.nextRandomInt(0, tiles.size() - 1));
     }
 

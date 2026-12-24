@@ -96,9 +96,9 @@ class CombatPitControllerTest {
 
         for (int i = 0; i < 100; i++) {
             assertEquals(new Point(3, 5), pit.getRandomFightingTile(new Point(3, 5)));
-            assertTrue(pit.isSamePit(new Point(6, 2), pit.getRandomFightingTile(new Point(6, 2))));
+            assertTrue(pit.isSameInside(new Point(6, 2), pit.getRandomFightingTile(new Point(6, 2))));
         }
-        assertFalse(pit.isSamePit(new Point(6, 2), new Point(3, 5)));
+        assertFalse(pit.isSameInside(new Point(6, 2), new Point(3, 5)));
     }
 
     @Test

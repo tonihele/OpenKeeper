@@ -1528,7 +1528,7 @@ public final class CreatureController extends EntityController implements ICreat
         Vector3f theirPosition = getPosition(entityData, entity);
         return ourPosition != null && theirPosition != null
                 && mapController.getRoomController(pit) instanceof CombatPitController pitController
-                && pitController.isSamePit(WorldUtils.vectorToPoint(ourPosition), WorldUtils.vectorToPoint(theirPosition));
+                && pitController.isSameInside(WorldUtils.vectorToPoint(ourPosition), WorldUtils.vectorToPoint(theirPosition));
     }
 
     /**
