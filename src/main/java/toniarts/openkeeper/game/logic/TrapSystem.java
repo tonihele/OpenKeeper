@@ -51,6 +51,7 @@ import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
@@ -291,6 +292,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
         if (!fireFlyingShot(trapEntity, trap, ownerId, trapPosition, target)) {
             shotsController.createShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId,
                     trapPosition.clone(), target, null);
+            showCreationEffect(trap, trapPosition);
         }
 
         // The trap makes its trigger sound (0x4A80E0), besides the shot's own launch cue
@@ -320,6 +322,19 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
 
         return true;
+    }
+
+    /**
+     * Every shot shows its creation effect once where it is (0x4AB180), like
+     * the blood of the Spike Trap and the fire of the Fireburst Trap. A shot
+     * that hits at once leaves no entity for the view to show it with, all but
+     * the Lightning Trap's bolt
+     */
+    private void showCreationEffect(Trap trap, Vector3f position) {
+        Shot shot = kwdFile.getShotById(trap.getShotTypeId());
+        if (shot.getCreationEffectId() != 0 && shot.getProcessType() != Shot.ProcessType.LIGHTNING) {
+            gameEventService.emitEffect(shot.getCreationEffectId(), position, 0);
+        }
     }
 
     /** The shot's own launch cue, separate from the trap's activation sound. */
