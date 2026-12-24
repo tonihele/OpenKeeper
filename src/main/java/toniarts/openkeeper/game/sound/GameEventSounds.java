@@ -223,6 +223,12 @@ public final class GameEventSounds {
                     add(sounds, heart.getSoundCategory(), ThingSounds.OBJECT_CREATE, event.position);
                 }
             }
+            case DUNGEON_HEART_DESTROYED -> { // The explosion (0x4DAA10)
+                var heart = kwdFile.getDungeonHeart();
+                if (heart != null) {
+                    add(sounds, heart.getSoundCategory(), GlobalType.ROOM_DUNGEON_HEART_DESTROY.getId(), event.position);
+                }
+            }
             case ROOM_SOLD ->
                 add(sounds, subject, ThingSounds.ROOM_SELL, event.position);
             case MANA_VAULT_CLAIMED ->

@@ -53,6 +53,8 @@ import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -101,6 +103,7 @@ class KeeperDefeatSystemTest {
     private Map<Short, IPlayerController> playerControllers;
     private List<String> endings;
     private List<Point> ruinedHearts;
+    private List<String> events;
     private List<String> createdObjects;
     private GameLevel level;
     private List<IMapTileController> tiles;
@@ -123,6 +126,7 @@ class KeeperDefeatSystemTest {
         playerControllers = new HashMap<>();
         endings = new ArrayList<>();
         ruinedHearts = new ArrayList<>();
+        events = new ArrayList<>();
         createdObjects = new ArrayList<>();
         level = KeeperDefeatFixtures.level();
         tiles = new ArrayList<>();
@@ -502,6 +506,18 @@ class KeeperDefeatSystemTest {
     }
 
     @Test
+    void destroyedHeartIsHeardOnceAtItsTile() {
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        assertTrue(events.isEmpty());
+
+        entityData.removeEntity(hearts.get(RIVAL));
+        system.processTick(0.25f);
+        system.processTick(0.25f);
+
+        assertEquals(List.of(GameEventType.DUNGEON_HEART_DESTROYED + " at " + heartTile(RIVAL)), events);
+    }
+
+    @Test
     void campaignIsNotWonJustByDestroyingTheOtherKeepers() {
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
 
@@ -618,7 +634,13 @@ class KeeperDefeatSystemTest {
             return null;
         });
 
-        return new KeeperDefeatSystem(entityData, levelInfo, gameController, mapController, objectsController, skirmish);
+        GameEventService gameEventService = stub(GameEventService.class, (name, args) -> {
+            events.add(args[0] + " at " + args[1]);
+            return null;
+        });
+
+        return new KeeperDefeatSystem(entityData, levelInfo, gameController, mapController, objectsController,
+                gameEventService, skirmish);
     }
 
     /**

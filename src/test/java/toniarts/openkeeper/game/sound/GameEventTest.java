@@ -199,6 +199,16 @@ class GameEventTest {
     }
 
     @Test
+    void destroyedHeartExplodesFromTheRoomBank() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getDungeonHeart")
+                        ? SoundFixtures.room("HEART_ROOM_BANK") : null);
+        GameEvent event = new GameEvent(GameEventType.DUNGEON_HEART_DESTROYED, null, 0, null, 0, null, new Point(3, 4));
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 0xF4, new Point(3, 4))),
+                GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
     void missingHeartRoomDefinitionDoesNotFallBackToTheCoreObjectBank() {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> null);
