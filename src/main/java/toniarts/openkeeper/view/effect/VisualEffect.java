@@ -706,6 +706,7 @@ public class VisualEffect {
         }
         LightSource light = lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
                 LightConstants.EFFECT_LIGHT_INTENSITY, LightConstants.OBJECT_LIGHTS_PULSE);
+        light.setEffectLight(true);
         if (effect.getFadeDuration() <= 0 || effectLight.getFlags().contains(Light.LightFlag.PULSE)) {
             return;
         }

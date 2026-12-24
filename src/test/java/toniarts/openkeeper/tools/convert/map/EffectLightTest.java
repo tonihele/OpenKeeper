@@ -79,6 +79,11 @@ class EffectLightTest {
         assertTrue(light.getRed() >= 200);
     }
 
+    @Test
+    void reachesAModelByItsCentre() {
+        assertTrue(light(Effect.EffectFlag.FADE_OUT).isEffectLight());
+    }
+
     /**
      * Checks the light and lets half the fade pass
      */

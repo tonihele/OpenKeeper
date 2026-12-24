@@ -93,6 +93,7 @@ public final class LightSource {
     private boolean flickers;
     private boolean flickerCapable;
     private boolean objectLight;
+    private boolean effectLight;
     private boolean yieldsToTorches;
     private final Modulator modulator = new Modulator();
     private int lifetimeTicks = -1;
@@ -156,6 +157,18 @@ public final class LightSource {
 
     public void setObjectLight(boolean objectLight) {
         this.objectLight = objectLight;
+    }
+
+    /**
+     * @return whether this light belongs to an effect. It reaches a model as a
+     * whole or not at all, like the light of an object
+     */
+    public boolean isEffectLight() {
+        return effectLight;
+    }
+
+    public void setEffectLight(boolean effectLight) {
+        this.effectLight = effectLight;
     }
 
     public void setRadius(float radius) {
