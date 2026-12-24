@@ -68,14 +68,14 @@ public final class CreatureViewSystem extends GameTimeCounter {
      */
     private static final double ELECTROCUTION_TIME = 3;
 
+    private static final Set<Creature.AnimationType> WALK_ANIMATIONS = EnumSet.of(Creature.AnimationType.WALK,
+            Creature.AnimationType.RUN, Creature.AnimationType.DRUNKED_WALK);
     /**
      * How many times a gambler plays an animation before it picks the next
      */
     private static final int GAMBLE_PLAYS = 3;
     private static final Set<Creature.AnimationType> GAMBLE_ANIMATIONS = EnumSet.of(Creature.AnimationType.RESEARCHING,
             Creature.AnimationType.HAPPY, Creature.AnimationType.IDLE_1);
-    private static final Set<Creature.AnimationType> WALK_ANIMATIONS = EnumSet.of(Creature.AnimationType.WALK,
-            Creature.AnimationType.RUN, Creature.AnimationType.DRUNKED_WALK);
     private static final Set<Creature.AnimationType> DRINK_ANIMATIONS = EnumSet.of(Creature.AnimationType.DRINKING,
             Creature.AnimationType.DRUNKED_IDLE, Creature.AnimationType.IDLE_1);
     /**

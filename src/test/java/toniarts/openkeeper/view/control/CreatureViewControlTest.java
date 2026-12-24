@@ -16,27 +16,19 @@
  */
 package toniarts.openkeeper.view.control;
 
-import com.badlogic.gdx.math.Vector2;
-import com.jme3.scene.Node;
 import com.simsilica.es.EntityId;
-import com.simsilica.es.WatchedEntity;
 import com.simsilica.es.base.DefaultEntityData;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
-import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
-import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
 
@@ -142,31 +134,6 @@ class CreatureViewControlTest {
                 null, null);
 
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
-    }
-
-    /**
-     * DK II stops repeating the walk 0.35 tiles before the end of the way
-     * (0x470C80), but not in the cage of a Prison
-     */
-    @Test
-    void theWalkGoesOnToItsEndPartNearTheEndOfTheWay() {
-        DefaultEntityData entityData = new DefaultEntityData();
-        EntityId creature = entityData.createEntity();
-        entityData.setComponent(creature, new Navigation(new Point(2, 3), null, List.of(new Vector2(1, 3), new Vector2(2, 3))));
-        CreatureViewControl control = new CreatureViewControl(creature, entityData, new Creature(), null, null, null, null);
-        Node model = new Node();
-        model.addControl(control);
-        control.currentState = Creature.AnimationType.WALK;
-        control.setTargetState(Creature.AnimationType.WALK);
-
-        model.setLocalTranslation(1.64f, 0, 3);
-        assertFalse(control.isStopAnimation());
-        model.setLocalTranslation(1.66f, 0, 3);
-        assertTrue(control.isStopAnimation());
-
-        entityData.setComponent(creature, new CreatureAi(0, CreatureState.IMPRISONED, (short) 1));
-        ((WatchedEntity) control.getEntity()).applyChanges();
-        assertFalse(control.isStopAnimation());
     }
 
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {

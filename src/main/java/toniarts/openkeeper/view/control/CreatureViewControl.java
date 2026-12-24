@@ -257,25 +257,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public boolean isStopAnimation() {
-        return super.isStopAnimation() || isWalkEnding() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
-                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
-    }
-
-    /**
-     * Near the end of its way DK II lets a walking creature finish the cycle
-     * and play the end part of its walk (0x470C80). A prisoner walks through
-     * its cage in another state and never does.
-     */
-    private boolean isWalkEnding() {
-        Navigation navigation = getEntity().get(Navigation.class);
-        if (currentState != Creature.AnimationType.WALK || spatial == null || navigation == null
-                || navigation.navigationPath == null || navigation.navigationPath.isEmpty()) {
-            return false;
+        if (isWalkEnding()) {
+            return true;
         }
-        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
-        Vector3f position = spatial.getWorldTranslation();
-        return (creatureAi == null || creatureAi.getCreatureState() != CreatureState.IMPRISONED)
-                && navigation.navigationPath.getLast().dst2(position.x, position.z) < WALK_END_DISTANCE_SQUARED;
+        return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
+                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
     }
 
     private void playAnimation(Creature.AnimationType animation) {
@@ -328,6 +314,23 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (currentState == Creature.AnimationType.WALK && !isAnimationPlaying && !isStopAnimation()) {
             playAnimation(currentState);
         }
+    }
+
+    /**
+     * Near the end of its way DK II lets a walking creature finish the cycle
+     * and play the end part of its walk (0x470C80). A prisoner walks through
+     * its cage in another state and never does.
+     */
+    private boolean isWalkEnding() {
+        Navigation navigation = getEntity().get(Navigation.class);
+        if (currentState != Creature.AnimationType.WALK || spatial == null || navigation == null
+                || navigation.navigationPath == null || navigation.navigationPath.isEmpty()) {
+            return false;
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        Vector3f position = spatial.getWorldTranslation();
+        return (creatureAi == null || creatureAi.getCreatureState() != CreatureState.IMPRISONED)
+                && navigation.navigationPath.getLast().dst2(position.x, position.z) < WALK_END_DISTANCE_SQUARED;
     }
 
     /**
