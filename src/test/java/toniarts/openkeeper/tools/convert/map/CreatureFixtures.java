@@ -69,6 +69,7 @@ public final class CreatureFixtures {
         resource.setData("fps", fps);
 
         Creature creature = new Creature();
+        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
         creature.setAnimation(animation, resource);
         return creature;
     }

@@ -45,6 +45,7 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
+import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.FootstepSounds;
@@ -131,6 +132,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private boolean drawnAsChicken;
     private int ticksPerSecond;
     private Vector3f walkedFrom;
+    private int playsDone;
+    private double playedStateStartTime;
 
     /**
      * Creates a creature view control
@@ -251,7 +254,28 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public boolean isStopAnimation() {
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
-                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
+                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation() && !isAngryAgain());
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        playsDone++;
+    }
+
+    /**
+     * An angry prisoner plays the animation as many times as its state is
+     * long, and then stays on the last frame until the state is over (DKII.EXE
+     * 0x496AA0)
+     */
+    private boolean isAngryAgain() {
+        return isAngryPrisoner() && playsDone < Math.round(getEntity().get(CreatureAi.class).stateDuration
+                / CreatureController.getAnimationTime(getDataObject(), Creature.AnimationType.ANGRY));
+    }
+
+    private boolean isAngryPrisoner() {
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.ANGRY && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.IMPRISONED;
     }
 
     private void playAnimation(Creature.AnimationType animation) {
@@ -262,6 +286,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         isAnimationPlaying = true;
         currentState = animation;
         previousStepTime = -1;
+        playsDone = 0;
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        playedStateStartTime = creatureAi != null ? creatureAi.stateStartTime : 0;
     }
 
     @Override
@@ -280,6 +307,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
+        }
+
+        // A prisoner can get angry again on the very tick it was done with it
+        if (targetState == currentState && isAngryPrisoner() && getEntity().get(CreatureAi.class).stateStartTime != playedStateStartTime) {
+            playAnimation(currentState);
         }
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
