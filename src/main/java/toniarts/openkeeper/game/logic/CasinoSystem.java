@@ -139,13 +139,14 @@ public final class CasinoSystem implements IGameLogicUpdatable {
             gameEventService.emit(GameEventType.CASINO_DISCO_START, ThingFlag.ROOM, room.roomId, room.location);
 
             // As in DK II (0x4D6AA0), the keeper's other gamblers of the Casino start dancing at once, the tired ones too.
-            // One on the move stops where it is. The creatures that are not gambling here go on with what they do
+            // One on the move stops where it is, also on the way to its first table: it belongs to the Casino once it has
+            // come in (0x47ACB0). The creatures that are not gambling here go on with what they do
             for (Point p : casino.getRoomInstance().getCoordinates()) {
                 for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(p)) {
                     Owner owner = entityData.getComponent(entityId, Owner.class);
                     TaskComponent task = entityData.getComponent(entityId, TaskComponent.class);
                     if (!entityId.equals(bigWinner.getId()) && owner != null && owner.ownerId == bigWinner.get(Owner.class).ownerId
-                            && task != null && task.taskType == TaskType.GAMBLE && task.taskStarted
+                            && task != null && task.taskType == TaskType.GAMBLE
                             && casino.getRoomInstance().hasCoordinate(task.targetLocation)) {
                         ICreatureController creature = creaturesController.createController(entityId);
                         if (creature.goToDisco()) {
