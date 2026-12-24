@@ -261,6 +261,7 @@ class PossessedAttackTest {
 
         assertEquals(List.of(new Point(6, 5)), dugTiles);
         assertEquals(gameTime, entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(us, CreatureViewState.class).state);
     }
 
     @Test
