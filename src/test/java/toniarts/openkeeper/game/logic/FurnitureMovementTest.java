@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.logic;
 
 import com.badlogic.gdx.math.Vector2;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -167,6 +168,20 @@ class FurnitureMovementTest {
         creatureWidth = .185f;
         obstacle(5, 5);
         trial("anvil", List.of(new Vector2(x, 4.9f), new Vector2(5.26f, 5.26f)), null);
+    }
+
+    @Test
+    void aPushDoesNotEndTheWalkOutOfAnAnvil() throws Exception {
+        furnitureWidth = .55f;
+        creatureWidth = .185f;
+        obstacle(5, 5);
+        onFrame = frame -> {
+            for (EntityId id : data.findEntities(null, CreatureComponent.class)) {
+                data.setComponent(id, new SeparationPush(new Vector2f(.005f, 0)));
+            }
+        };
+        // Within the distance a push may end a walk at from the first tick on
+        trial("pushed-out-of-anvil", List.of(new Vector2(5, 5), new Vector2(5.132f, 5.343f)), null);
     }
 
     @ParameterizedTest

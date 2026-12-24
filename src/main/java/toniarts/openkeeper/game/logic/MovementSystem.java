@@ -625,7 +625,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     /**
      * Adds the separation push the logic tick worked out (see
      * {@link SeparationSystem}) to the path following. Near the end of its path
-     * a pushed creature stops where it is, since the end point is taken.
+     * a pushed creature stops where it is, since the end point is taken. In a
+     * piece of furniture it goes on, or it would work standing in it.
      *
      * @param entityId the creature
      * @param steerable its steering state
@@ -641,7 +642,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
         Navigation navigation = entityData.getComponent(entityId, Navigation.class);
         if (navigation != null && !navigation.navigationPath.isEmpty()
-                && steerable.getPosition().dst(navigation.navigationPath.getLast()) <= END_TOLERANCE) {
+                && steerable.getPosition().dst(navigation.navigationPath.getLast()) <= END_TOLERANCE
+                && (furnitureCollision == null || !furnitureCollision.isInsideOnTheWayOut(steerable, navigation.navigationPath.getLast()))) {
             linear.setZero();
             steerable.getLinearVelocity().setZero();
             if (pathFollowing != null) {
