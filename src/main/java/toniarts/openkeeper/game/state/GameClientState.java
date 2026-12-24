@@ -23,18 +23,14 @@ import com.jme3.cinematic.events.CinematicEvent;
 import com.jme3.cinematic.events.CinematicEventListener;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
-import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
-import com.simsilica.es.filter.FieldFilter;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
-import toniarts.openkeeper.game.controller.IPlayerController;
-import toniarts.openkeeper.game.controller.PlayerController;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
@@ -99,7 +95,6 @@ public final class GameClientState extends AbstractPauseAwareState {
     private final IKwdFile kwdFile;
 
     private final Map<Short, Keeper> players = new TreeMap<>();
-    private final Map<Short, IPlayerController> playerControllers = new TreeMap<>();
     private final Object loadingObject = new Object();
     private volatile boolean gameStarted = false;
 
@@ -130,6 +125,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     private volatile boolean systemMessagesEnabled = true;
     private GuardPostCounter guardPostCounter;
     private volatile EntitySet portalLimits;
+    private volatile EntitySet playerManas;
 
     /**
      * Single use game states
@@ -256,6 +252,26 @@ public final class GameClientState extends AbstractPauseAwareState {
             copyPortalLimits(portalLimits.getAddedEntities());
             copyPortalLimits(portalLimits.getChangedEntities());
         }
+        if (playerManas != null) {
+            playerManas.applyChanges();
+        }
+    }
+
+    /**
+     * Take in the keepers of the level and start following what the server
+     * keeps in the entities for them
+     *
+     * @param keepers the keepers of the level
+     */
+    void setupPlayers(Collection<Keeper> keepers) {
+        for (Keeper keeper : keepers) {
+            keeper.setPlayer(kwdFile.getPlayer(keeper.getId()));
+            players.put(keeper.getId(), keeper);
+        }
+        EntitySet limits = gameClientService.getEntityData().getEntities(Owner.class, PortalCreatureLimit.class);
+        copyPortalLimits(limits);
+        portalLimits = limits;
+        playerManas = gameClientService.getEntityData().getEntities(KeeperComponent.class, PlayerMana.class);
     }
 
     /**
@@ -275,6 +291,9 @@ public final class GameClientState extends AbstractPauseAwareState {
     public void cleanup() {
         if (portalLimits != null) {
             portalLimits.release();
+        }
+        if (playerManas != null) {
+            playerManas.release();
         }
 
         // Signal our exit & close all the connections
@@ -390,19 +409,17 @@ public final class GameClientState extends AbstractPauseAwareState {
      * @param playerId the player
      * @return the mana of the player, its maximum, gain and loose
      */
-    private PlayerMana getPlayerMana(short playerId) {
-        EntityData entityData = gameClientService.getEntityData();
-        EntityId keeperEntity = entityData.findEntity(new FieldFilter(KeeperComponent.class, "playerId", playerId), KeeperComponent.class);
-        PlayerMana mana = keeperEntity != null ? entityData.getComponent(keeperEntity, PlayerMana.class) : null;
-        return mana != null ? mana : new PlayerMana();
+    PlayerMana getPlayerMana(short playerId) {
+        for (Entity entity : playerManas) {
+            if (entity.get(KeeperComponent.class).playerId == playerId) {
+                return entity.get(PlayerMana.class);
+            }
+        }
+        return new PlayerMana(); // The good and neutral players have none
     }
 
     public Collection<Keeper> getPlayers() {
         return players.values();
-    }
-
-    public IPlayerController getPlayerController(short playerId) {
-        return playerControllers.get(playerId);
     }
 
     /**
@@ -454,14 +471,7 @@ public final class GameClientState extends AbstractPauseAwareState {
             // This might take awhile, don't block
             Thread loadingThread = new Thread(() -> {
                 AssetUtils.prewarmAssets(kwdFile, app.getAssetManager(), app);
-                for (Keeper keeper : players) {
-                    keeper.setPlayer(kwdFile.getPlayer(keeper.getId()));
-                    GameClientState.this.players.put(keeper.getId(), keeper);
-                    GameClientState.this.playerControllers.put(keeper.getId(), new PlayerController(kwdFile, keeper, kwdFile.getImp(), gameClientService.getEntityData(), kwdFile.getVariables()));
-                }
-                EntitySet limits = gameClientService.getEntityData().getEntities(Owner.class, PortalCreatureLimit.class);
-                copyPortalLimits(limits);
-                portalLimits = limits;
+                setupPlayers(players);
 
                 // Create player state
                 playerState = new PlayerState(playerId, kwdFile, gameClientService.getEntityData(), false, app, campaignLevel);
