@@ -201,8 +201,10 @@ public final class MovementSystem implements IGameLogicUpdatable {
                         new Vector2(steerableEntity.getLinearVelocity()).scl(tpf), steerableEntity.getBoundingRadius()), 1 / (tpf * tpf));
                 separate(entityId, steerableEntity, pathFollowing, steeringOutput.linear, tpf);
             }
+
+            // A walk that is over isn't pushed on along the furniture it ends at, DK II stops the creature there (0x470C80)
             if (furnitureCollision != null && entityData.getComponent(entityId, CreatureComponent.class) != null
-                    && navigation.navigationPath.size() > 1 && !pathFollowing.isThroughObstacles()) {
+                    && navigation.navigationPath.size() > 1 && !pathFollowing.isFinished() && !pathFollowing.isThroughObstacles()) {
                 furnitureCollision.constrain(steerableEntity, steeringOutput,
                         navigation.endInObstacle && steeringBehavior.isOnFinalPathSegment()
                                 ? navigation.navigationPath.getLast() : null, tpf);

@@ -166,7 +166,7 @@ class FurnitureMovementTest {
         furnitureWidth = .55f;
         creatureWidth = .185f;
         obstacle(5, 5);
-        trial("anvil", List.of(new Vector2(x, 4.9f), new Vector2(5.26f, 5.26f)), new Point(5, 5));
+        trial("anvil", List.of(new Vector2(x, 4.9f), new Vector2(5.26f, 5.26f)), null);
     }
 
     @ParameterizedTest
