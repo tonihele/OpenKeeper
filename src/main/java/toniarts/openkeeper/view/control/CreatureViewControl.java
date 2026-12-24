@@ -127,13 +127,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private float previousStepTime = -1;
     private boolean stepWarningLogged;
+    private double angryStartTime;
     private Predicate<Vector3f> waterCheck = position -> false;
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
     private int ticksPerSecond;
     private Vector3f walkedFrom;
     private int playsDone;
-    private double playedStateStartTime;
 
     /**
      * Creates a creature view control
@@ -257,38 +257,22 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation() && !isAngryAgain());
     }
 
-    @Override
-    public void onAnimationCycleDone() {
-        playsDone++;
-    }
-
-    /**
-     * An angry prisoner plays the animation as many times as its state is
-     * long, and then stays on the last frame until the state is over (DKII.EXE
-     * 0x496AA0)
-     */
-    private boolean isAngryAgain() {
-        return isAngryPrisoner() && playsDone < Math.round(getEntity().get(CreatureAi.class).stateDuration
-                / CreatureController.getAnimationTime(getDataObject(), Creature.AnimationType.ANGRY));
-    }
-
-    private boolean isAngryPrisoner() {
-        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
-        return currentState == Creature.AnimationType.ANGRY && creatureAi != null
-                && creatureAi.getCreatureState() == CreatureState.IMPRISONED;
-    }
-
     private void playAnimation(Creature.AnimationType animation) {
         AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
         if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        angryStartTime = creatureAi != null ? creatureAi.stateStartTime : 0;
         isAnimationPlaying = true;
         currentState = animation;
         previousStepTime = -1;
         playsDone = 0;
-        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
-        playedStateStartTime = creatureAi != null ? creatureAi.stateStartTime : 0;
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        playsDone++;
     }
 
     @Override
@@ -310,7 +294,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
 
         // A prisoner can get angry again on the very tick it was done with it
-        if (targetState == currentState && isAngryPrisoner() && getEntity().get(CreatureAi.class).stateStartTime != playedStateStartTime) {
+        if (targetState == currentState && isAngryPrisoner() && getEntity().get(CreatureAi.class).stateStartTime != angryStartTime) {
             playAnimation(currentState);
         }
 
@@ -741,6 +725,22 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public boolean isChicken() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+    }
+
+    /**
+     * An angry prisoner plays the animation as many times as its state is
+     * long, and then stays on the last frame until the state is over (DKII.EXE
+     * 0x496AA0)
+     */
+    private boolean isAngryAgain() {
+        return isAngryPrisoner() && playsDone < Math.round(getEntity().get(CreatureAi.class).stateDuration
+                / CreatureController.getAnimationTime(getDataObject(), Creature.AnimationType.ANGRY));
+    }
+
+    private boolean isAngryPrisoner() {
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.ANGRY && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.IMPRISONED;
     }
 
     /**

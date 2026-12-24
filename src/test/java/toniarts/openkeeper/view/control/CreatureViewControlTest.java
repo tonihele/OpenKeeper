@@ -66,6 +66,52 @@ class CreatureViewControlTest {
     }
 
     @Test
+    void anAngryPrisonerPlaysTheAnimationForAsLongAsItsStateLasts() {
+
+        // The Giant's angry animation is 23 frames at 30 a second, the state is three times that
+        double animationTime = 23 / 30d;
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IMPRISONED, (short) 1, null, 3 * animationTime));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+
+        // Then it holds the last frame, not a fourth round cut short by the end of the state
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+
+        // Angry again at once, twice this time
+        entityData.setComponent(creature, new CreatureAi(7.5, CreatureState.IMPRISONED, (short) 1, null, 2 * animationTime));
+        control.update(0);
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    @Test
+    void otherAngryCreaturesPlayTheAnimationOnce() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IDLE, (short) 1, null, 10));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    private static CreatureViewControl angryGiant(DefaultEntityData entityData, EntityId creature) {
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(Creature.AnimationType.ANGRY, 23, 30), Creature.AnimationType.ANGRY, null, null, null);
+        control.setSpatial(new Node());
+        return control;
+    }
+
+    @Test
     void walkPlaysAtItsFrameRateAtTheStartDistanceSpeed() {
         CreatureViewControl control = mistress(Creature.AnimationType.WALK, 573);
 
@@ -137,52 +183,6 @@ class CreatureViewControlTest {
                 null, null);
 
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
-    }
-
-    @Test
-    void anAngryPrisonerPlaysTheAnimationForAsLongAsItsStateLasts() {
-
-        // The Giant's angry animation is 23 frames at 30 a second, the state is three times that
-        double animationTime = 23 / 30d;
-        DefaultEntityData entityData = new DefaultEntityData();
-        EntityId creature = entityData.createEntity();
-        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IMPRISONED, (short) 1, null, 3 * animationTime));
-        CreatureViewControl control = angryGiant(entityData, creature);
-
-        control.onAnimationCycleDone();
-        assertFalse(control.isStopAnimation());
-        control.onAnimationCycleDone();
-        assertFalse(control.isStopAnimation());
-
-        // Then it holds the last frame, not a fourth round cut short by the end of the state
-        control.onAnimationCycleDone();
-        assertTrue(control.isStopAnimation());
-
-        // Angry again at once, twice this time
-        entityData.setComponent(creature, new CreatureAi(7.5, CreatureState.IMPRISONED, (short) 1, null, 2 * animationTime));
-        control.update(0);
-        control.onAnimationCycleDone();
-        assertFalse(control.isStopAnimation());
-        control.onAnimationCycleDone();
-        assertTrue(control.isStopAnimation());
-    }
-
-    @Test
-    void otherAngryCreaturesPlayTheAnimationOnce() {
-        DefaultEntityData entityData = new DefaultEntityData();
-        EntityId creature = entityData.createEntity();
-        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IDLE, (short) 1, null, 10));
-        CreatureViewControl control = angryGiant(entityData, creature);
-
-        control.onAnimationCycleDone();
-        assertTrue(control.isStopAnimation());
-    }
-
-    private static CreatureViewControl angryGiant(DefaultEntityData entityData, EntityId creature) {
-        CreatureViewControl control = new CreatureViewControl(creature, entityData,
-                CreatureFixtures.creatureWithAnimation(Creature.AnimationType.ANGRY, 23, 30), Creature.AnimationType.ANGRY, null, null, null);
-        control.setSpatial(new Node());
-        return control;
     }
 
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
