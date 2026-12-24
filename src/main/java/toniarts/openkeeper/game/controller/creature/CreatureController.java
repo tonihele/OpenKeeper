@@ -290,6 +290,14 @@ public final class CreatureController extends EntityController implements ICreat
     private static final int[][] CHICKEN_STEPS = {{1, 0}, {-1, 0}, {0, 1}, {0, -1}};
 
     /**
+     * The jobs done standing beside a piece of furniture. DK II holds the
+     * walk to them off the furniture all the way (0x470110, 0x475A20,
+     * 0x485310, 0x456500 and 0x456690 don't ask for path flag 4)
+     */
+    private static final Set<TaskType> JOBS_BESIDE_FURNITURE = EnumSet.of(TaskType.MANUFACTURE, TaskType.RESEARCH,
+            TaskType.TRAIN, TaskType.GAMBLE);
+
+    /**
      * The states a meal interrupts. Like in DK II, a creature busy with
      * something else, say fighting, sleeping or held in prison, gets the food
      * of a chicken it is given without stopping to eat it
@@ -1207,13 +1215,15 @@ public final class CreatureController extends EntityController implements ICreat
                 workPosition = null;
             }
 
-            // The middle of the target tile is near enough, unless the task wants us somewhere else on the tile
-            boolean there = workPosition != null ? isAt(workPosition) : loc != null && isNear(loc);
+            // The middle of the target tile is near enough, unless the task wants us somewhere else on the tile. DK II
+            // always walks a creature to such a spot (0x470110), a quarter of a tile off it can be inside the furniture
+            boolean there = workPosition != null ? isAt(workPosition, getWalkEndTolerance()) : loc != null && isNear(loc);
             if (loc != null && !there) {
                 //workNavigationRequired = false;
 
                 Point destination = WorldUtils.vectorToPoint(loc);
-                boolean noPath = createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition, true);
+                boolean noPath = createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition,
+                        !JOBS_BESIDE_FURNITURE.contains(assignedTask.getTaskType()));
 
                 // A worker with no way to its job lets go of it, and of what it carries, and looks for work again.
                 // In DK II a walk that finds no path ends where the creature stands, and the job ends with it
@@ -1385,7 +1395,9 @@ public final class CreatureController extends EntityController implements ICreat
             return true;
         }
         Vector2f workPosition = assignedTask.getWorkPosition(this);
-        return workPosition != null && isAt(workPosition);
+
+        // A walk pushed off a spot another creature stands on ends as near as this
+        return workPosition != null && isAt(workPosition, MovementSystem.END_TOLERANCE);
     }
 
     /**
@@ -1397,11 +1409,16 @@ public final class CreatureController extends EntityController implements ICreat
         if (navigation == null || navigation.navigationPath == null || navigation.navigationPath.isEmpty()) {
             return false;
         }
-        Vector3f currentPos = getPosition();
+        Vector2 end = navigation.navigationPath.getLast();
+        return isAt(new Vector2f(end.x, end.y), getWalkEndTolerance());
+    }
 
-        // Within the distance the path following finishes at, a tenth of a tile at least
-        float tolerance = Math.max(0.1f, FollowWaypoints.getFinishDistance(isWorker(), CreatureSizing.getBodyRadius(creature)));
-        return navigation.navigationPath.getLast().dst2(currentPos.x, currentPos.z) < tolerance * tolerance;
+    /**
+     * How near its last point a walk ends: within the distance the path
+     * following finishes at, a tenth of a tile at least
+     */
+    private float getWalkEndTolerance() {
+        return Math.max(0.1f, FollowWaypoints.getFinishDistance(isWorker(), CreatureSizing.getBodyRadius(creature)));
     }
 
     private boolean isNear(Vector2f target) {
@@ -1410,14 +1427,11 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Standing on the spot, not just on the tile. Well above the arrival
-     * tolerance of the steering (0.1), or the creature keeps stepping around
-     * the spot. A walk pushed off a spot another creature stands on ends as
-     * near as {@link MovementSystem#END_TOLERANCE}, that is on the spot too
+     * Standing on the spot, not just on the tile
      */
-    private boolean isAt(Vector2f target) {
+    private boolean isAt(Vector2f target, float tolerance) {
         Vector3f currentPos = getPosition();
-        return target.distanceSquared(currentPos.x, currentPos.z) <= MovementSystem.END_TOLERANCE * MovementSystem.END_TOLERANCE;
+        return target.distanceSquared(currentPos.x, currentPos.z) <= tolerance * tolerance;
     }
 
     @Override
