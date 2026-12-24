@@ -155,7 +155,43 @@ public final class PrisonController extends DoubleQuadController {
         // The Prison Door Bar opens and closes the Prison, like in DK II
         setOpen(!isPrisonOpen());
         showDoorBar(furniture);
+        if (!isPrisonOpen()) {
+            setDoorOpen(false);
+        }
         return true;
+    }
+
+    /**
+     * Opens or closes the door of the cage for somebody that goes through it.
+     * Like in DK II, that also opens a closed Prison, and it stays open
+     * (DKII.EXE 0x4E35C0, 0x473E80)
+     *
+     * @param open true to open the door, false to close it
+     * @return true if the door moved, false if it was open or closed already
+     */
+    public boolean setDoorOpen(boolean open) {
+        boolean moved = false;
+        boolean unlock = open && !isPrisonOpen();
+        if (unlock) {
+            setOpen(true);
+        }
+        for (EntityId furniture : getFloorFurniture()) {
+            ObjectViewState viewState = entityData.getComponent(furniture, ObjectViewState.class);
+            if (viewState == null) {
+                continue;
+            }
+            if (viewState.objectId == OBJECT_DOORBAR_ID && unlock) {
+                showDoorBar(furniture);
+            } else if (viewState.objectId == OBJECT_DOOR_ID && open != (viewState.state == GameObject.State.PRISON_DOOR_OPEN)) {
+                entityData.setComponent(furniture, open
+                        ? new ObjectViewState(OBJECT_DOOR_ID, GameObject.State.PRISON_DOOR_OPEN,
+                                ObjectViewState.GameObjectAnimState.MESH_RESOURCE, viewState.visible)
+                        : new ObjectViewState(OBJECT_DOOR_ID, GameObject.State.PRISON_DOOR_CLOSE,
+                                ObjectViewState.GameObjectAnimState.ADDITIONAL_RESOURCE_1, viewState.visible));
+                moved = true;
+            }
+        }
+        return moved;
     }
 
     /**

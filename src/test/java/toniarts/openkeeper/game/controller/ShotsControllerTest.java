@@ -635,8 +635,8 @@ class ShotsControllerTest {
         assertEquals(List.of(List.of(GameEventType.RAISE_DEAD_HIT, ThingFlag.SHOT,
                 (int) ShotFixtures.RAISE_DEAD_ID, impactPosition)), raiseDeadHitEvents);
         assertEquals(2, raised.size());
-        assertArrayEquals(new Object[]{hit, PLAYER_ID, SKELETON_ID}, raised.get(0));
-        assertArrayEquals(new Object[]{onTheTile, PLAYER_ID, SKELETON_ID}, raised.get(1));
+        assertArrayEquals(new Object[]{hit, PLAYER_ID, SKELETON_ID, ICreaturesController.SpawnType.PLACE}, raised.get(0));
+        assertArrayEquals(new Object[]{onTheTile, PLAYER_ID, SKELETON_ID, ICreaturesController.SpawnType.PLACE}, raised.get(1));
         assertEquals(2, effects.size());
         assertEquals(RAISE_DEAD_EFFECT_ID, effects.get(0)[0]);
         assertEquals(impactPosition, effects.get(0)[1]);

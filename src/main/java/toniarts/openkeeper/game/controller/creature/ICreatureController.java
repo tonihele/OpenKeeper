@@ -620,6 +620,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean escapePrison();
 
     /**
+     * The way out of a Skeleton that rose in the Prison: walks to the tile of
+     * the cage below the door, opens the door, goes onto it and closes it.
+     * Then it is idle
+     */
+    public void leavePrison();
+
+    /**
      * Turns the creature into a chicken for a while, as by the Chicken spell.
      * Creatures immune to the spell stay as they are
      *

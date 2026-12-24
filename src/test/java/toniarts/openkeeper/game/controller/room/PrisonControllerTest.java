@@ -110,6 +110,44 @@ class PrisonControllerTest {
     }
 
     @Test
+    void doorOpensAndCloses() {
+        EntityData entityData = new DefaultEntityData();
+        PrisonController prison = buildPrison(entityData, 3);
+        EntityId door = getFurniture(entityData, prison, 109);
+
+        assertFalse(prison.setDoorOpen(false));
+        assertTrue(prison.setDoorOpen(true));
+        assertFalse(prison.setDoorOpen(true));
+        ObjectViewState opened = entityData.getComponent(door, ObjectViewState.class);
+        assertEquals(GameObject.State.PRISON_DOOR_OPEN, opened.state);
+        assertEquals(ObjectViewState.GameObjectAnimState.MESH_RESOURCE, opened.animState);
+
+        assertTrue(prison.setDoorOpen(false));
+        ObjectViewState closed = entityData.getComponent(door, ObjectViewState.class);
+        assertEquals(GameObject.State.PRISON_DOOR_CLOSE, closed.state);
+        assertEquals(ObjectViewState.GameObjectAnimState.ADDITIONAL_RESOURCE_1, closed.animState);
+    }
+
+    @Test
+    void openingTheDoorOpensAClosedPrison() {
+        EntityData entityData = new DefaultEntityData();
+        PrisonController prison = buildPrison(entityData, 3);
+        EntityId doorBar = getDoorBar(entityData, prison);
+        prison.switchFurniture(doorBar);
+
+        prison.setDoorOpen(true);
+
+        assertTrue(prison.isPrisonOpen());
+        assertEquals(GameObject.State.OPEN_PRISON_DOOR_BAR, entityData.getComponent(doorBar, ObjectViewState.class).state);
+
+        // The bar closes the door too
+        prison.switchFurniture(doorBar);
+        assertFalse(prison.isPrisonOpen());
+        assertEquals(GameObject.State.PRISON_DOOR_CLOSE,
+                entityData.getComponent(getFurniture(entityData, prison, 109), ObjectViewState.class).state);
+    }
+
+    @Test
     void otherFurnitureIsNoSwitch() {
         EntityData entityData = new DefaultEntityData();
         PrisonController prison = buildPrison(entityData, 3);
@@ -146,8 +184,12 @@ class PrisonControllerTest {
     }
 
     private static EntityId getDoorBar(EntityData entityData, PrisonController prison) {
+        return getFurniture(entityData, prison, 116);
+    }
+
+    private static EntityId getFurniture(EntityData entityData, PrisonController prison, int objectId) {
         return prison.getFloorFurniture().stream()
-                .filter(object -> entityData.getComponent(object, ObjectComponent.class).objectId == 116)
+                .filter(object -> entityData.getComponent(object, ObjectComponent.class).objectId == objectId)
                 .findFirst().orElseThrow();
     }
 
