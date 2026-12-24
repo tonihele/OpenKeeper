@@ -47,12 +47,17 @@ public final class ServerGameEventService implements GameEventService {
 
     @Override
     public void emitEffect(int effectId, Vector3f position, float yaw) {
-        playerService.sendEffect(effectId, null, 0, position, yaw);
+        playerService.sendEffect(effectId, null, 0, position, yaw, null);
+    }
+
+    @Override
+    public void emitEffectToPlayer(int effectId, Vector3f position, float yaw, short playerId) {
+        playerService.sendEffect(effectId, null, 0, position, yaw, playerId);
     }
 
     @Override
     public void emitEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
-        playerService.sendEffect(effectId, entity, controlPointId, position, yaw);
+        playerService.sendEffect(effectId, entity, controlPointId, position, yaw, null);
     }
 
     @Override

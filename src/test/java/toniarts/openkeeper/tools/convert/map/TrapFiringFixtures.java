@@ -102,6 +102,22 @@ public final class TrapFiringFixtures {
     }
 
     /**
+     * Gives the trap an idle effect
+     *
+     * @param trap the trap
+     * @param idleEffectId the effect
+     * @param idleEffectDelay seconds between the effects
+     * @param height how high above the floor the effect is
+     * @return the same trap
+     */
+    public static Trap withIdleEffect(Trap trap, int idleEffectId, float idleEffectDelay, float height) {
+        trap.setIdleEffectId(idleEffectId);
+        trap.setIdleEffectDelay(idleEffectDelay);
+        trap.setHeight(height);
+        return trap;
+    }
+
+    /**
      * Sets the values the trap hands to its shot
      *
      * @param trap the trap

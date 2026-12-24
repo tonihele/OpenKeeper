@@ -470,9 +470,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
-    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
-        for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onEffect(effectId, entity, controlPointId, position, yaw);
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            if (playerId == null || gameSession.getKey().getKeeper().getId() == playerId) {
+                gameSession.getValue().onEffect(effectId, entity, controlPointId, position, yaw);
+            }
         }
     }
 

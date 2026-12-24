@@ -176,9 +176,10 @@ public interface PlayerService {
     /**
      * Broadcasts a generated effect without rounding its world position to a tile. With an entity, the effect is at
      * that control point of the entity's model, and at the position when the model doesn't have the point.
+     * Only the given player sees it, or everyone without a player.
      */
     @Asynchronous(reliable = false)
-    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
+    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId);
 
     @Asynchronous(reliable = false)
     void sendEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId,

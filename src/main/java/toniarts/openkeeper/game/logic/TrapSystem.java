@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
+import toniarts.openkeeper.game.component.TrapIdleEffect;
 import toniarts.openkeeper.game.component.TrapTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.TriggerWave;
@@ -77,6 +78,9 @@ import toniarts.openkeeper.utils.WorldUtils;
  * A hidden trap shows itself to the other players when it fires, if it is
  * revealed when fired. Creatures that reveal traps reveal the hidden traps of
  * their enemies on their tile and the eight tiles around it.
+ * <br>
+ * Some traps show an effect every few seconds while they stand there, whether
+ * they are recharged or not.
  * <br>
  * A door with a trap, the Magic Door, fires the trap's shot at the first
  * creature of another keeper, an ally's too, it has a clear line to in the
@@ -166,6 +170,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
         double gameTime = gameTimer.getGameTime();
         for (Entity trapEntity : trapEntities) {
+            showIdleEffect(trapEntity, gameTime);
             if (!trapEntity.get(TrapViewState.class).blueprint) {
                 processTrap(trapEntity, gameTime, tpf);
             }
@@ -189,6 +194,33 @@ public final class TrapSystem implements IGameLogicUpdatable {
                 waveEntity.set(new TriggerWave(triggerWave.triggerTrap, triggerWave.ownerId, triggerWave.origin,
                         triggerWave.target, triggerWave.startTime, reachedTraps));
             }
+        }
+    }
+
+    /**
+     * Shows the trap's idle effect at the top of the trap when it is time for
+     * it (0x4A84E0). The time counts from the placing of the trap, but a
+     * blueprint shows nothing. Only the owner sees the effect of a hidden trap
+     */
+    private void showIdleEffect(Entity trapEntity, double gameTime) {
+        TrapIdleEffect idleEffect = entityData.getComponent(trapEntity.getId(), TrapIdleEffect.class);
+        if (idleEffect == null) {
+            entityData.setComponent(trapEntity.getId(), new TrapIdleEffect(gameTime));
+            return;
+        }
+        TrapViewState viewState = trapEntity.get(TrapViewState.class);
+        Trap trap = kwdFile.getTrapById(viewState.trapId);
+        if (viewState.blueprint || trap.getIdleEffectId() == 0 || trap.getIdleEffectDelay() == 0
+                || gameTime <= idleEffect.lastTime + trap.getIdleEffectDelay()) {
+            return;
+        }
+
+        entityData.setComponent(trapEntity.getId(), new TrapIdleEffect(gameTime));
+        Vector3f position = trapEntity.get(Position.class).position.add(0, trap.getHeight(), 0);
+        if (viewState.hidden) {
+            gameEventService.emitEffectToPlayer(trap.getIdleEffectId(), position, 0, trapEntity.get(Owner.class).ownerId);
+        } else {
+            gameEventService.emitEffect(trap.getIdleEffectId(), position, 0);
         }
     }
 
