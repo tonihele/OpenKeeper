@@ -768,8 +768,10 @@ public final class CreatureController extends EntityController implements ICreat
      * rolls 100 every tick. One in ten it moves on: starting from a random
      * one, it takes the first of the four tiles next to it that is in the cage
      * with it and walks there. Another one in ten, if it has the animation, it
-     * is angry instead, two to four times over, and rolls for nothing until
-     * that is done. A creature without the animation moves on then too.
+     * is angry instead, three to five times over, and rolls for nothing until
+     * that is done: DK II asks for two to four times, and an animation it
+     * repeats plays once more than asked for (0x496AA0). A creature without
+     * the animation moves on then too.
      * <br>
      * A hungry prisoner goes after food instead of moving on, no more often
      * than a free creature tries to eat (0x4731F0), and so does every
@@ -805,7 +807,7 @@ public final class CreatureController extends EntityController implements ICreat
         ArtResource angry = creature.getAnimation(Creature.AnimationType.ANGRY);
         if (roll < PRISONER_ANIMATION_ROLL && ai != null && angry != null && angry.getType() != ArtResource.ArtResourceType.NONE) {
             entityData.setComponent(entityId, new CreatureAi(gameTime, CreatureState.IMPRISONED, ai.creatureId, ai.getTargetState(),
-                    (2 + Utils.getRandom().nextInt(3)) * getAnimationTime(creature, Creature.AnimationType.ANGRY)));
+                    (3 + Utils.getRandom().nextInt(3)) * getAnimationTime(creature, Creature.AnimationType.ANGRY)));
             return;
         }
         if (roll >= PRISONER_MOVE_ROLL) {

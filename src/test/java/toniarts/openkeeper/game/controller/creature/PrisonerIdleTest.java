@@ -133,7 +133,7 @@ class PrisonerIdleTest {
     }
 
     @Test
-    void isAngryTwoToFourTimesOverAndDoesNothingElseMeanwhile() {
+    void isAngryThreeToFiveTimesOverAndDoesNothingElseMeanwhile() {
         hasAngryAnimation = true;
 
         // A 3 x 3 Prison has only its middle tile in the cage, nowhere to walk
@@ -153,7 +153,7 @@ class PrisonerIdleTest {
         }
 
         // The animation is 2 seconds long
-        assertEquals(Set.of(4.0, 6.0, 8.0), durations);
+        assertEquals(Set.of(6.0, 8.0, 10.0), durations);
     }
 
     @Test
