@@ -17,8 +17,6 @@
 package toniarts.openkeeper.tools.modelviewer;
 
 import com.jme3.anim.AnimComposer;
-import com.jme3.anim.tween.Tweens;
-import com.jme3.anim.tween.action.BaseAction;
 import com.jme3.app.SimpleApplication;
 import com.jme3.asset.AssetKey;
 import com.jme3.asset.plugins.FileLocator;
@@ -77,8 +75,6 @@ import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.animation.AnimationLoader;
-import toniarts.openkeeper.view.animation.LoopMode;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightSource;
@@ -842,11 +838,7 @@ public final class ModelViewer extends SimpleApplication {
             if (animComposer != null) {
                 animComposer.setGlobalSpeed(0.5f);
                 // creates a ClipAction that starts the animation
-                var action = animComposer.setCurrentAction(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
-                if (AnimationLoader.getLoopModeOnChannel(spatial) == LoopMode.Cycle) {
-                    animComposer.addAction("cyclinganim", new BaseAction(Tweens.cycle(action)));
-                    animComposer.setCurrentAction("cyclinganim");
-                }
+                animComposer.setCurrentAction(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
             }
         });
     }
