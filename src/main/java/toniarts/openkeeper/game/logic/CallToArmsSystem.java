@@ -76,6 +76,11 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
             CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.DRAGGED, CreatureState.FALLEN,
             CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD);
 
+    /**
+     * Call To Arms Creation, shown where a new banner is put (0x4ADE10)
+     */
+    private static final int CREATION_EFFECT_ID = 38;
+
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
@@ -161,6 +166,11 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
         if (raised != null && entityData.getComponent(raised, InHand.class) != null) {
             entityData.removeEntity(banner.getId());
             return;
+        }
+
+        Position position = entityData.getComponent(banner.getId(), Position.class);
+        if (position != null) {
+            gameEventService.emitEffect(CREATION_EFFECT_ID, position.position, 0);
         }
 
         // Moving the banner doesn't buy more time before the upkeep. The old
