@@ -47,7 +47,7 @@ class EffectParticleEmitterTest {
     @Test
     void onlyTheOwnColourFades() {
         EffectParticleEmitter emitter = emitter();
-        emitter.setColorFade(new ParticleColorFade(OWN, true));
+        emitter.setColorFade(new ParticleColorFade(OWN, true, false));
         emitter.setLight(new ColorRGBA(0.25f, 0.25f, 0.25f, 1f));
 
         // In its last step the own colour is black, the light stays

@@ -88,7 +88,7 @@ class EffectElementFadeTest {
     void additiveParticlesKeepAuthoredBrightnessAndFadeRgbWithOpaqueAlpha() {
         EffectElement element = element("Additive sparkle", 100, new Color(120, 60, 30), 24);
         element.getArtResource().setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
-        ColorRGBA authored = new ColorRGBA(120 / 255f, 60 / 255f, 30 / 255f, 1);
+        ColorRGBA authored = new ColorRGBA().setAsSrgb(120 / 255f, 60 / 255f, 30 / 255f, 1);
         Node fadingRoot = new Node();
         ParticleEmitter fading = emitter(fadingRoot, element, 1);
         assertColor(fading, 1, authored);

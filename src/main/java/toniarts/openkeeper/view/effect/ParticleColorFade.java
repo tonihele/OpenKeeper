@@ -32,17 +32,20 @@ final class ParticleColorFade {
     private final int green;
     private final int blue;
     private final boolean fade;
+    private final boolean glowing;
     private final Map<Particle, State> states = new IdentityHashMap<>();
 
     /**
      * @param color the colour
      * @param fade whether the element fades
+     * @param glowing whether the colour is one of the screen, which the scene's light doesn't change
      */
-    ParticleColorFade(ColorRGBA color, boolean fade) {
+    ParticleColorFade(ColorRGBA color, boolean fade, boolean glowing) {
         red = Math.round(color.r * 255f);
         green = Math.round(color.g * 255f);
         blue = Math.round(color.b * 255f);
         this.fade = fade;
+        this.glowing = glowing;
     }
 
     void update(Particle particle, boolean justSpawned) {
@@ -64,7 +67,12 @@ final class ParticleColorFade {
             }
             state.step = step;
         }
-        particle.color.set(state.red / 255f, state.green / 255f, state.blue / 255f, 1f);
+        if (glowing) {
+            // DK II multiplies and adds the bytes of the screen, and we draw in linear light
+            particle.color.setAsSrgb(state.red / 255f, state.green / 255f, state.blue / 255f, 1f);
+        } else {
+            particle.color.set(state.red / 255f, state.green / 255f, state.blue / 255f, 1f);
+        }
     }
 
     private static final class State {

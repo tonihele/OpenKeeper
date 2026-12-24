@@ -26,7 +26,7 @@ class ParticleColorFadeTest {
 
     @Test
     void redUsesNativeIntegerRgbFadeAndRetainsFullAlpha() {
-        var color = new ParticleColorFade(RED, true);
+        var color = new ParticleColorFade(RED, true, false);
         var particle = particle(32);
         color.update(particle, true);
         assertRgb(particle, 220, 70, 40);
@@ -40,7 +40,7 @@ class ParticleColorFadeTest {
 
     @Test
     void substepFramesDoNotFadeAndDelayedFrameFadesOnlyOnce() {
-        var color = new ParticleColorFade(RED, true);
+        var color = new ParticleColorFade(RED, true, false);
         var particle = particle(32);
         color.update(particle, true);
         particle.life -= 0.025f;
@@ -55,7 +55,7 @@ class ParticleColorFadeTest {
 
     @Test
     void whiteDiscWithoutFadeStaysWhiteForItsWholeLife() {
-        var color = new ParticleColorFade(ColorRGBA.White, false);
+        var color = new ParticleColorFade(ColorRGBA.White, false, false);
         var particle = particle(122);
         color.update(particle, true);
         particle.life = 1 / 20f;
@@ -65,7 +65,7 @@ class ParticleColorFadeTest {
 
     @Test
     void dimChannelsWaitUntilRemainingLifeReachesTheLargestChannel() {
-        var color = new ParticleColorFade(new ColorRGBA(2 / 255f, 1 / 255f, 0, 1), true);
+        var color = new ParticleColorFade(new ColorRGBA(2 / 255f, 1 / 255f, 0, 1), true, false);
         var particle = particle(10);
         particle.life = 3 / 20f;
         color.update(particle, true);
@@ -77,7 +77,7 @@ class ParticleColorFadeTest {
 
     @Test
     void reusedParticleStartsWithTheAuthoredColourAgain() {
-        var color = new ParticleColorFade(RED, true);
+        var color = new ParticleColorFade(RED, true, false);
         var particle = particle(32);
         particle.life = 1 / 20f;
         color.update(particle, true);
@@ -85,6 +85,20 @@ class ParticleColorFadeTest {
         particle.life = particle.startlife;
         color.update(particle, true);
         assertRgb(particle, 220, 70, 40);
+    }
+
+    @Test
+    void aGlowingParticleFadesInTheColoursOfTheScreen() {
+        var color = new ParticleColorFade(RED, true, true);
+        var particle = particle(32);
+        color.update(particle, true);
+        particle.life = 31 / 20f;
+        color.update(particle, false);
+
+        var screen = particle.color.getAsSrgb();
+        assertEquals(212 / 255f, screen.r, 0.0001f);
+        assertEquals(67 / 255f, screen.g, 0.0001f);
+        assertEquals(38 / 255f, screen.b, 0.0001f);
     }
 
     private static Particle particle(int steps) {
