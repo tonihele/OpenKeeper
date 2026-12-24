@@ -268,12 +268,20 @@ public final class LightSource {
         this.lifetimeTicks = ticks;
     }
 
+    /**
+     * Starts a fade; the first colour of it shows at once.
+     *
+     * @param kind the fade
+     * @param ticks its duration in ticks of
+     * {@link LightConstants#FADE_TICKS_PER_SECOND}
+     */
     public void startFade(FadeKind kind, int ticks) {
         switch (kind) {
             case IN -> modulator.fadeIn(ticks);
             case OUT -> modulator.fadeOut(ticks);
             case FLASH -> modulator.flash(ticks);
         }
+        fadeStep();
     }
 
     public void startPulse() {
@@ -290,8 +298,15 @@ public final class LightSource {
         modulator.updatePresentation(tpf, baseColour, colour);
     }
 
+    void fadeStep() {
+        if (modulator.isFading()) {
+            modulator.apply(baseColour, colour);
+        }
+    }
+
     /**
-     * Advances lifetime and the colour modulator by one simulation tick.
+     * Advances lifetime and the colour modulator (unless it is a fade, which
+     * has its own clock) by one simulation tick.
      *
      * @return {@code false} once this source's lifetime has expired and it
      * should be destroyed; {@code true} otherwise
@@ -303,7 +318,9 @@ public final class LightSource {
                 return false;
             }
         }
-        modulator.apply(baseColour, colour);
+        if (!modulator.isFading()) {
+            modulator.apply(baseColour, colour);
+        }
         return true;
     }
 
