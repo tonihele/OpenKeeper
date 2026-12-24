@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.creature;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import java.util.Set;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 
 /**
@@ -101,6 +102,43 @@ public final class CombatRules {
     public static boolean shouldMelee(boolean hasUsableAttackSpell, boolean spellOnlyOnCreaturesButTargetIsNot, float distanceTiles, Creature.FightStyle style) {
         return !hasUsableAttackSpell || spellOnlyOnCreaturesButTargetIsNot
                 || distanceTiles < MELEE_SWITCH_DISTANCE && style != Creature.FightStyle.SUPPORT;
+    }
+
+    /**
+     * How many turns a melee swing takes. It plays its start part, the swing
+     * and its end part one after another at the animation's frame rate, a part
+     * carrying the time left over from the one before it into the next
+     * (0x4B3C10, 0x4B41E0). It ends on the turn after the turn its last frame
+     * is reached (0x496AA0). A Knight's 9 + 30 + 11 frames at 18 fps take 11.1
+     * turns at 4 turns a second, so it swings every 13 turns.
+     *
+     * @param swing the melee animation
+     * @param ticksPerSec the level's turns per second
+     * @return the turns from one swing to the next
+     */
+    public static int getSwingTurns(ArtResource swing, int ticksPerSec) {
+        int fps = swing.<Number>getData(ArtResource.KEY_FPS).intValue();
+        int frames = swing.<Number>getData(ArtResource.KEY_FRAMES).intValue();
+        if (swing.getFlags().contains(ArtResource.ArtResourceFlag.HAS_START_ANIMATION)) {
+            frames += swing.<Number>getData(ArtResource.KEY_START_AF).intValue();
+        }
+        if (swing.getFlags().contains(ArtResource.ArtResourceFlag.HAS_END_ANIMATION)) {
+            frames += swing.<Number>getData(ArtResource.KEY_END_AF).intValue();
+        }
+        return (frames * ticksPerSec + fps - 1) / fps + 1;
+    }
+
+    /**
+     * How long into a swing its blow lands: the creature's shot delay
+     * (0x498E30, and 0x498CA0 at a Training Dummy), counted in whole turns
+     * rounded down (0x492320)
+     *
+     * @param creature the creature
+     * @param ticksPerSec the level's turns per second
+     * @return the time in seconds
+     */
+    public static double getHitDelay(Creature creature, int ticksPerSec) {
+        return (int) (creature.getShotDelay() * ticksPerSec) / (double) ticksPerSec;
     }
 
     /**

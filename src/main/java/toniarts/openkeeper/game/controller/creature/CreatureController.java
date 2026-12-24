@@ -1931,10 +1931,7 @@ public final class CreatureController extends EntityController implements ICreat
                 entityData.setComponent(entityId, swing);
                 stateMachine.changeState(CreatureState.MELEE_ATTACK);
 
-                // The hit lands the creature's shot delay into the swing (0x498E30), counted in whole turns rounded
-                // down (0x492320)
-                int ticksPerSec = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
-                double hitDelay = (int) (creature.getShotDelay() * ticksPerSec) / (double) ticksPerSec;
+                double hitDelay = CombatRules.getHitDelay(creature, levelInfo.getLevelData().getGameLevel().getTicksPerSec());
                 entityData.setComponent(entityId, new MeleeHit(attackTarget, gameTimer.getGameTime() + hitDelay));
                 releaseMeleeHit();
             }
@@ -2344,9 +2341,9 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
-    public boolean hasTrainingBlowLanded() {
+    public boolean isTrainingSwingOver() {
         TrainingBlow blow = entityData.getComponent(entityId, TrainingBlow.class);
-        return blow != null && blow.nextBlowTime == TrainingBlow.LANDED;
+        return blow != null && blow.nextBlowTime == TrainingBlow.LANDED && gameTimer.getGameTime() >= blow.swingEndTime;
     }
 
     @Override
@@ -3720,30 +3717,15 @@ public final class CreatureController extends EntityController implements ICreat
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.MELEE_ATTACK);
             }
             case MELEE_ATTACK -> {
-
-                // The swing plays its start part, the swing and its end part one after another at the animation's
-                // frame rate, a part carrying the time left over from the one before it into the next (0x4B3C10,
-                // 0x4B41E0). The swing ends on the turn after the turn its last frame is reached (0x496AA0). A
-                // Knight's 9 + 30 + 11 frames at 18 fps take 11.1 turns at 4 turns a second, so it swings every 13
-                // turns
                 ArtResource swing = creature.getAnimation(entityData.getComponent(entityId, CreatureMeleeAttack.class).swipe
                         ? Creature.AnimationType.SWIPE : Creature.AnimationType.MELEE_ATTACK);
                 stateTargetTime = 0;
                 if (swing != null) {
                     int ticksPerSec = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
-                    int fps = swing.<Number>getData(ArtResource.KEY_FPS).intValue();
-                    int frames = swing.<Number>getData(ArtResource.KEY_FRAMES).intValue();
-                    if (swing.getFlags().contains(ArtResource.ArtResourceFlag.HAS_START_ANIMATION)) {
-                        frames += swing.<Number>getData(ArtResource.KEY_START_AF).intValue();
-                    }
-                    if (swing.getFlags().contains(ArtResource.ArtResourceFlag.HAS_END_ANIMATION)) {
-                        frames += swing.<Number>getData(ArtResource.KEY_END_AF).intValue();
-                    }
-                    int turns = (frames * ticksPerSec + fps - 1) / fps + 1;
 
                     // The state ends on the turn after this time, and the FIGHT turn after it is the last turn of the
                     // swing, where the next swing can start
-                    stateTargetTime = (turns - 2) / (double) ticksPerSec;
+                    stateTargetTime = (CombatRules.getSwingTurns(swing, ticksPerSec) - 2) / (double) ticksPerSec;
                 }
             }
             case CAST_SPELL -> {

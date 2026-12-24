@@ -21,7 +21,6 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.List;
-import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DummyRecoil;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -31,6 +30,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.creature.CombatRules;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -43,8 +43,9 @@ import toniarts.openkeeper.utils.WorldUtils;
 /**
  * Makes the training dummy recoil from the trainees' blows. In DK II a trainee
  * swings at the dummy one blow at a time, and the dummy plays its recoil, its
- * first additional resource, when the blow lands at the end of the swing. A
- * swing takes the creature's melee recharge time
+ * first additional resource, when the blow lands: the creature's shot delay
+ * into the swing, as in a fight (0x498CA0). The melee recharge time plays no
+ * part
  */
 public final class TrainingDummySystem implements IGameLogicUpdatable {
 
@@ -62,7 +63,7 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
         this.mapController = mapController;
         this.gameTimer = gameTimer;
 
-        trainees = entityData.getEntities(TaskComponent.class, CreatureViewState.class, CreatureMeleeAttack.class);
+        trainees = entityData.getEntities(TaskComponent.class, CreatureViewState.class);
         recoils = entityData.getEntities(DummyRecoil.class, ObjectViewState.class);
     }
 
@@ -88,13 +89,19 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
             return;
         }
 
-        double swingTime = Math.max(trainee.get(CreatureMeleeAttack.class).rechargeTime, 0.1f);
-        TrainingBlow nextBlow = entityData.getComponent(trainee.getId(), TrainingBlow.class);
-        if (nextBlow == null) {
-            entityData.setComponent(trainee.getId(), new TrainingBlow(gameTime + swingTime));
-        } else if (gameTime >= nextBlow.nextBlowTime) {
-            // DK II swings once, then picks a new spot around the dummy (0x485310): the task ends on the landed blow
-            entityData.setComponent(trainee.getId(), new TrainingBlow(TrainingBlow.LANDED));
+        TrainingBlow blow = entityData.getComponent(trainee.getId(), TrainingBlow.class);
+        if (blow == null) {
+            Creature creature = kwdFile.getCreature(view.creatureId);
+            int ticksPerSec = kwdFile.getGameLevel().getTicksPerSec();
+            blow = new TrainingBlow(gameTime + CombatRules.getHitDelay(creature, ticksPerSec),
+                    gameTime + CombatRules.getSwingTurns(creature.getAnimation(view.state), ticksPerSec) / (double) ticksPerSec);
+            entityData.setComponent(trainee.getId(), blow);
+        }
+        if (gameTime >= blow.nextBlowTime) {
+
+            // DK II swings once, then picks a new spot around the dummy (0x4857F0, 0x485310): the task ends when the
+            // swing has played out
+            entityData.setComponent(trainee.getId(), new TrainingBlow(TrainingBlow.LANDED, blow.swingEndTime));
             hitDummy(task.targetLocation, gameTime);
         }
     }

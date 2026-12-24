@@ -22,7 +22,6 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
@@ -33,7 +32,10 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.AnimationType;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.TrainingDummyFixtures;
@@ -50,7 +52,6 @@ class TrainingDummySystemTest {
     private static final float TICK = 0.25f;
     private static final short DUMMY_OBJECT = 14;
     private static final short GOBLIN = 7;
-    private static final float GOBLIN_SWING = 1.3f;
     private static final Point DUMMY_TILE = new Point(2, 2);
 
     private final DefaultEntityData entityData = new DefaultEntityData();
@@ -64,9 +65,17 @@ class TrainingDummySystemTest {
 
         // The Training Dummy's recoil, as in DK II's data: 20 frames at 30 fps
         GameObject dummyObject = TrainingDummyFixtures.trainingDummy(DUMMY_OBJECT, 20, 30);
+
+        // A Goblin's blow lands 0.75 seconds into its swing of 15 + 28 + 15 frames at 30 fps
+        Creature goblin = CreatureSleepFixtures.sleeper(0);
+        CreatureSleepFixtures.setShotDelay(goblin, 0.75f);
+        CreatureSleepFixtures.setSwing(goblin, AnimationType.MELEE_ATTACK, 28, 30, 15, 15);
+        GameLevel level = CreatureSleepFixtures.level(4);
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(
                 IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getObject" -> ((Integer) args[0]) == DUMMY_OBJECT ? dummyObject : null;
+                    case "getCreature" -> goblin;
+                    case "getGameLevel" -> level;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         IRoomController trainingRoom = (IRoomController) Proxy.newProxyInstance(
@@ -87,8 +96,9 @@ class TrainingDummySystemTest {
     void dummyRecoilsWhenTheBlowLands() {
         trainee(AnimationType.MELEE_ATTACK);
 
-        // DK II lands the blow at the end of the swing. The goblin is seen swinging on the first tick, at 0.25 seconds
-        tick(1.5f);
+        // DK II lands the blow the creature's shot delay into the swing (0x498CA0). The goblin is seen swinging on the
+        // first tick, at 0.25 seconds
+        tick(0.75f);
         assertEquals(GameObjectAnimState.MESH_RESOURCE, dummyAnimation());
         tick(TICK);
         assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_1, dummyAnimation());
@@ -97,7 +107,7 @@ class TrainingDummySystemTest {
     @Test
     void dummyStandsStillAfterTheRecoil() {
         trainee(AnimationType.MELEE_ATTACK);
-        tick(1.75f);
+        tick(1);
 
         // The recoil lasts 20 frames at 30 fps, 0.67 seconds
         tick(TICK * 2);
@@ -109,11 +119,13 @@ class TrainingDummySystemTest {
     @Test
     void traineeSwingsOnceThenPicksANewSpot() {
         EntityId goblin = trainee(AnimationType.MELEE_ATTACK);
-        tick(1.75f);
+        tick(1);
 
-        // DK II goes back to picking a spot after the blow (0x485310): the blow is marked landed for the task
-        // to end, and no second blow follows on the same spot
-        assertEquals(TrainingBlow.LANDED, entityData.getComponent(goblin, TrainingBlow.class).nextBlowTime);
+        // DK II goes back to picking a spot when the swing has played out (0x4857F0, 0x485310), a turn after the turn
+        // its last frame is reached: 9 turns after it started. No second blow follows on the same spot
+        TrainingBlow blow = entityData.getComponent(goblin, TrainingBlow.class);
+        assertEquals(TrainingBlow.LANDED, blow.nextBlowTime);
+        assertEquals(TICK + 9 * TICK, blow.swingEndTime);
         tick(3.0f);
         assertEquals(GameObjectAnimState.MESH_RESOURCE, dummyAnimation());
 
@@ -135,8 +147,7 @@ class TrainingDummySystemTest {
         EntityId goblin = entityData.createEntity();
         entityData.setComponents(goblin,
                 new TaskComponent(1, null, DUMMY_TILE, TaskType.TRAIN, 0, true),
-                new CreatureViewState(GOBLIN, 0, animation),
-                new CreatureMeleeAttack(0, 10, GOBLIN_SWING, 0.45f));
+                new CreatureViewState(GOBLIN, 0, animation));
         return goblin;
     }
 
