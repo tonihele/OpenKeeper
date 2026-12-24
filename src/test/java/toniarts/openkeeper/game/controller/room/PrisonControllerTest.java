@@ -20,6 +20,8 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -51,6 +53,24 @@ class PrisonControllerTest {
     @Test
     void prisonWithoutInsideTilesTakesNoPrisoners() {
         assertEquals(0, buildPrison(2).getMaxCapacity(ObjectType.PRISONER));
+    }
+
+    /**
+     * A 3x3 Prison built against a 4x4 one makes one room with two cages in it
+     */
+    @Test
+    void everyCageHasItsOwnDoor() {
+        PrisonController prison = buildPrison(4);
+        for (int x = 5; x <= 7; x++) {
+            for (int y = 4; y <= 6; y++) {
+                prison.getRoomInstance().addCoordinate(new Point(x, y));
+            }
+        }
+        prison.construct();
+
+        assertEquals(new Point(2, 1), prison.getDoor());
+        assertEquals(Set.of(new Point(2, 1)), waysOut(prison, new Point(2, 2), new Point(3, 2), new Point(2, 3), new Point(3, 3)));
+        assertEquals(Set.of(new Point(6, 4)), waysOut(prison, new Point(6, 5)));
     }
 
     @Test
@@ -143,6 +163,22 @@ class PrisonControllerTest {
         new CarryEnemyCreatureToPrison(null, null, new Point(2, 2), (short) 3, prison, null, prisoner).executeTask(null, 0);
 
         assertEquals(1, prison.getUsedCapacity(ObjectType.PRISONER));
+    }
+
+    /**
+     * The tiles round the cage that lead into the given tiles and out again
+     */
+    private static Set<Point> waysOut(PrisonController prison, Point... tiles) {
+        Set<Point> ways = new HashSet<>();
+        for (Point tile : tiles) {
+            for (Point edge : prison.getRoomInstance().getCoordinates()) {
+                if (!prison.isCageTile(edge) && Math.abs(edge.x - tile.x) + Math.abs(edge.y - tile.y) == 1
+                        && prison.isTileAccessible(tile, edge) && prison.isTileAccessible(edge, tile)) {
+                    ways.add(edge);
+                }
+            }
+        }
+        return ways;
     }
 
     private static EntityId getDoorBar(EntityData entityData, PrisonController prison) {
