@@ -355,6 +355,8 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         }
 
         swipe = AssetUtils.loadModel(app.getAssetManager(), type.getModelName(), null);
+        // It hangs outside the lit world, and its additive texture shows nothing without light
+        AssetUtils.applyFullLight(swipe);
         swipeTimeLeft = 0;
         swipe.depthFirstTraversal(spatial -> {
             AnimComposer animComposer = spatial.getControl(AnimComposer.class);
