@@ -135,6 +135,22 @@ class CallToArmsSystemTest {
     }
 
     @Test
+    void aCreatureRisingFromTheDeadDoesNotAnswer() {
+
+        // The call can't interrupt the rising (state 0xC6, 0x476D30), it answers once it has risen
+        EntityId risen = creature(PLAYER_ID, false, CreatureState.RISING);
+        banner();
+
+        system.processTick(0.25f);
+        assertEquals(List.of(), answered);
+
+        entityData.setComponent(risen, new CreatureAi(0, CreatureState.IDLE, FIGHTER_ID));
+        gameTime = 1;
+        system.processTick(0.25f);
+        assertEquals(List.of(risen), answered);
+    }
+
+    @Test
     void theHornedReaperDoesNotAnswer() {
 
         // Out of a fight it is in its own states, which can't change to answering the banner (0x4BDDA0, 0x476D30)
