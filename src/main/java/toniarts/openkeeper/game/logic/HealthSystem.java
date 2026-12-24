@@ -314,6 +314,9 @@ public final class HealthSystem extends GameTimeCounter {
             }
             shatter(entityId);
             triggerDestroyedEffect(entityId);
+            if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
+                gameEventService.emit(GameEventType.CREATURE_DIE, entityId);
+            }
             entityPositionLookup.getEntityController(entityId).remove();
             return;
         }
@@ -336,6 +339,9 @@ public final class HealthSystem extends GameTimeCounter {
             Owner owner = entityData.getComponent(entityId, Owner.class);
             Short creatureId = getRoomCreatureId(entityId);
             if (creatureId != null && !damageEntities.containsId(entityId) && canRiseAsSkeleton(owner, creatureId)) {
+
+                // The prisoner still cries out as it dies (0x487C70)
+                gameEventService.emit(GameEventType.CREATURE_DIE, entityId);
                 creaturesController.turnCreatureIntoAnother(entityId, owner.controlId, creatureId);
 
                 // The mentor tells the keeper of the Prison, like DK II (CRoom_sub_4E30F0, message 0x41)
@@ -435,6 +441,13 @@ public final class HealthSystem extends GameTimeCounter {
     }
 
     private int getDestroyedEffectId(EntityId entityId) {
+        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        if (creatureComponent != null) {
+
+            // The bones of a Skeleton for one. A frozen creature shatters instead (0x487C70)
+            return entityData.getComponent(entityId, Frozen.class) != null ? 0
+                    : levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getDeathEffectId();
+        }
         TrapComponent trapComponent = entityData.getComponent(entityId, TrapComponent.class);
         if (trapComponent != null) {
             return levelInfo.getLevelData().getTrapById(trapComponent.trapId).getDeathEffectId();
