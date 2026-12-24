@@ -24,6 +24,7 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.ChickenAi;
+import toniarts.openkeeper.game.component.CombatPitBody;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -198,13 +199,15 @@ public final class HealthSystem extends GameTimeCounter {
 
             // From unconsciousness we start the countdown to death. Like DK II, it
             // stops while the creature is carried (DKII.EXE 0x4599D0 skips the
-            // tick when 0x4B5DE0 says it is being dragged)
+            // tick when 0x4B5DE0 says it is being dragged), and while it sinks into
+            // the floor of a Combat Pit and rises again
             if (unconscious != null) {
 
                 // Nothing hurts or heals a knocked out creature, a heal cast on it is not kept for when it is
                 // imprisoned or carried to its lair. DK II leaves the health of a dying creature alone (0x4B2CE0)
                 entityData.removeComponent(entityId, Damage.class);
-                if (entityData.getComponent(entityId, HauledBy.class) != null) {
+                if (entityData.getComponent(entityId, HauledBy.class) != null
+                        || entityData.getComponent(entityId, CombatPitBody.class) != null) {
                     entityData.setComponent(entityId, new Unconscious(unconscious.startTime + tpf));
                 } else if (timeElapsed - unconscious.startTime >= timeToDeath) {
                     processDeath(entityId);
