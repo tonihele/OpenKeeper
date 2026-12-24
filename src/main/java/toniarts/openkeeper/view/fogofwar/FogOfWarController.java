@@ -42,6 +42,7 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.PossessionCameraState;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -65,6 +66,16 @@ import java.util.function.Consumer;
 public final class FogOfWarController implements IFogOfWarInformation {
 
     private static final float VISION_UPDATE_INTERVAL = 0.15f;
+    /**
+     * The fog is lifted around the possessed creature again when it has moved
+     * this many tiles, not at every step
+     */
+    private static final int POSSESSION_STEP = 4;
+    /**
+     * And this far: the far corner of a view as wide as it is deep, plus the
+     * tiles the creature moves before it is lifted again
+     */
+    private static final int POSSESSION_RADIUS = (int) Math.ceil(PossessionCameraState.VIEW_DISTANCE_TILES * Math.sqrt(2)) + POSSESSION_STEP;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -94,6 +105,8 @@ public final class FogOfWarController implements IFogOfWarInformation {
     private final List<Consumer<Point[]>> additionalTilesDirtyListeners = new ArrayList<>();
 
     private EntityId possessedCreature;
+    private Point possessionCentre; // Where the fog was last lifted around the possessed creature
+    private volatile Set<Point> possessionTiles = Set.of();
     private float visionUpdateAccumulator;
 
     private SightOfEvilReveal sightOfEvil;
@@ -314,6 +327,37 @@ public final class FogOfWarController implements IFogOfWarInformation {
         }
         Point tile = WorldUtils.vectorToPoint(position.position);
         FogOfWarRules.explore(state, tile.x, tile.y);
+        if (possessionCentre == null || possessionCentre.distance(tile) >= POSSESSION_STEP) {
+            possessionCentre = tile;
+            liftFogAround(tile);
+        }
+    }
+
+    /**
+     * Shows the tiles the possessed creature can see from where it stands. The
+     * ones it has left behind stay as they are until the possession ends
+     */
+    private void liftFogAround(Point centre) {
+        Set<Point> lifted = new HashSet<>(possessionTiles);
+        List<Point> hidden = new ArrayList<>();
+        for (int x = centre.x - POSSESSION_RADIUS; x <= centre.x + POSSESSION_RADIUS; x++) {
+            for (int y = centre.y - POSSESSION_RADIUS; y <= centre.y + POSSESSION_RADIUS; y++) {
+                Point p = new Point(x, y);
+                if (mapData.getTile(p) == null || centre.distance(p) > POSSESSION_RADIUS) {
+                    continue;
+                }
+                if (!isVisible(p)) {
+                    hidden.add(p);
+                }
+
+                // Even if it is in view already, that may be just for a while
+                lifted.add(p);
+            }
+        }
+        possessionTiles = lifted;
+        if (!hidden.isEmpty()) {
+            fireTilesDirty(hidden.toArray(new Point[0]));
+        }
     }
 
     private boolean revealsThroughFog(int x, int y) {
@@ -531,34 +575,33 @@ public final class FogOfWarController implements IFogOfWarInformation {
 
     /**
      * §6.9/§2: while possessing a creature, its own tile explores every
-     * tick, and {@link #isVisible(Point)} bypasses fog entirely (the
-     * first-person camera renders without it; this keeps the two in sync).
-     * Pass {@code null} when possession ends.
+     * tick, and {@link #isVisible(Point)} bypasses fog as far as the creature
+     * can see (the first-person camera renders without it; this keeps the two
+     * in sync). Pass {@code null} when possession ends.
      */
     public void setPossessedCreature(EntityId entityId) {
         if (Objects.equals(this.possessedCreature, entityId)) {
             return;
         }
         this.possessedCreature = entityId;
-        refreshAllTiles();
-    }
-
-    private void refreshAllTiles() {
-        int width = mapData.getWidth();
-        int height = mapData.getHeight();
-        Point[] allTiles = new Point[width * height];
-        int i = 0;
-        for (int x = 0; x < width; x++) {
-            for (int y = 0; y < height; y++) {
-                allTiles[i++] = new Point(x, y);
-            }
+        possessionCentre = null;
+        if (entityId != null) {
+            updatePossession();
+            return;
         }
-        fireTilesDirty(allTiles);
+
+        // Back in the fog, except for what has been explored in the meantime
+        Set<Point> lifted = possessionTiles;
+        possessionTiles = Set.of();
+        Point[] hidden = lifted.stream().filter(p -> !isVisible(p)).toArray(Point[]::new);
+        if (hidden.length > 0) {
+            fireTilesDirty(hidden);
+        }
     }
 
     @Override
     public boolean isVisible(Point p) {
-        if (possessedCreature != null || scriptRevealedTiles.contains(p)) {
+        if (possessionTiles.contains(p) || scriptRevealedTiles.contains(p)) {
             return true;
         }
         if (sightOfEvilTiles.contains(p)) {
