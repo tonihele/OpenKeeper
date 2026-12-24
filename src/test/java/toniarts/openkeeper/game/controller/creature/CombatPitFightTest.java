@@ -266,7 +266,7 @@ class CombatPitFightTest {
     }
 
     private HealthSystem createHealthSystem() {
-        return new HealthSystem(entityData, null, Map.of(
+        return new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CombatPitFixtures.pitVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0)),
