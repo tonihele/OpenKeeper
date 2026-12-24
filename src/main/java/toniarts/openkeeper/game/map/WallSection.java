@@ -96,10 +96,24 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
      * behind faces
      */
     public static Map<Point, WallDirection> findWallFurnitureTiles(RoomInstance roomInstance) {
-        Map<Point, WallDirection> tiles = new LinkedHashMap<>();
         Room room = roomInstance.getRoom();
-        if (room.getObjects().get(3) == 0 || !room.getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)
-                || roomInstance.getWallSections() == null) {
+        if (room.getObjects().get(3) == 0 || !room.getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)) {
+            return Map.of();
+        }
+        return findOrnateWallTiles(roomInstance);
+    }
+
+    /**
+     * Finds the room tiles along the ornate pieces of the walls, whether the
+     * room has wall furniture or not (0x454230)
+     *
+     * @param roomInstance the room, with its wall sections
+     * @return the tiles in the room's tile order, with the way the wall
+     * behind faces
+     */
+    public static Map<Point, WallDirection> findOrnateWallTiles(RoomInstance roomInstance) {
+        Map<Point, WallDirection> tiles = new LinkedHashMap<>();
+        if (roomInstance.getWallSections() == null) {
             return tiles;
         }
 
