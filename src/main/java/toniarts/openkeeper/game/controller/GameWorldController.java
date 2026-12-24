@@ -1998,6 +1998,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             if (ownerComponent != null) {
                 targetOwner = ownerComponent.controlId;
                 targetCaptive = ownerComponent.ownerId != ownerComponent.controlId
+                        || entityData.getComponent(target, CreatureImprisoned.class) != null
                         || entityData.getComponent(target, CreatureTortured.class) != null
                         || entityData.getComponent(target, CombatPitFighter.class) != null;
             }

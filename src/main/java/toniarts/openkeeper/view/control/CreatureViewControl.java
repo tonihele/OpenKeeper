@@ -722,8 +722,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * @return true if the creature is held
      */
     public boolean isCaptive() {
-        return getOwnerId() != getControlId() || getEntity().get(CreatureTortured.class) != null
-                || getEntity().get(CombatPitFighter.class) != null;
+        return getOwnerId() != getControlId() || getEntity().get(CreatureImprisoned.class) != null
+                || getEntity().get(CreatureTortured.class) != null || getEntity().get(CombatPitFighter.class) != null;
     }
 
     /**

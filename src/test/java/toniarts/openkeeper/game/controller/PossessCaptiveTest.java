@@ -104,6 +104,13 @@ class PossessCaptiveTest {
     }
 
     @Test
+    void ownPrisonerCannotBePossessed() {
+        cast(creature(new Owner(KEEPER_ID, KEEPER_ID), new CreatureImprisoned()));
+
+        assertNotCast();
+    }
+
+    @Test
     void ownTortureVictimCannotBePossessed() {
         cast(creature(new Owner(KEEPER_ID, KEEPER_ID), new CreatureTortured()));
 
