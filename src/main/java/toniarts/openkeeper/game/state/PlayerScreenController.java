@@ -141,6 +141,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private boolean payDayCostShown;
     private float payDayBlinkTime;
     private Color goldColor;
+    private int gold;
     private EntitySet callToArmsBanners;
     private WatchedEntity possessedCreature;
     private int lastImpCount = -1;
@@ -254,11 +255,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         payDayWarned |= warning;
         if (payDayCostShown != (warning && payDayBlinkTime >= 0.5f)) {
             payDayCostShown = !payDayCostShown;
-            showGold(state.getPlayer().getGold());
+            showGold();
         }
     }
 
-    private void showGold(int gold) {
+    private void showGold() {
         Label label = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("gold", Label.class);
         if (goldColor == null) {
             goldColor = label.getColor();
@@ -1386,8 +1387,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public void setGold(int gold) {
-        showGold(gold);
         updateRoomAffordability(gold);
+        showGold();
         if (state != null) {
             updateWorkshopAvailability();
         }
@@ -1400,6 +1401,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * @param gold the gold the player has
      */
     private void updateRoomAffordability(int gold) {
+        this.gold = gold;
         if (state == null) {
             // The HUD has been taken down, the level has ended
             return;
