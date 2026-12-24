@@ -619,7 +619,8 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
             drawnTiles[tile.getIndex()] = look;
             pointsToUpdate.add(point);
-            if (drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId) {
+            if (drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId
+                    && drawn.roomDestroyed == look.roomDestroyed) {
                 continue;
             }
 
@@ -784,21 +785,32 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     }
 
     /**
+     * Is the room on the tile destroyed, so that it is drawn in its collapsed
+     * look
+     *
+     * @param tile the tile
+     * @return true if there is a destroyed room on the tile
+     */
+    protected boolean isRoomDestroyed(IMapTileInformation tile) {
+        return false;
+    }
+
+    /**
      * Everything a tile is built from. Rooms and neighbouring walls are built
-     * from just the first two.
+     * from just the first three.
      *
      * @param terrainId the terrain it shows, see {@link #getTerrain(IMapTileInformation)}
      * @param realTerrainId the terrain it is, it gives a tile in the fog its light
      * @param health only of the terrains that show it
      */
-    private record TileLook(short terrainId, short ownerId, short realTerrainId, Tile.BridgeTerrainType bridgeTerrainType,
-            Integer health, boolean tagged, boolean flashing, boolean lightingRevealed, boolean perceived) {
+    private record TileLook(short terrainId, short ownerId, boolean roomDestroyed, short realTerrainId,
+            Tile.BridgeTerrainType bridgeTerrainType, Integer health, boolean tagged, boolean flashing, boolean lightingRevealed, boolean perceived) {
     }
 
     private TileLook getTileLook(IMapTileInformation tile) {
         Terrain terrain = getTerrain(tile);
         Point p = tile.getLocation();
-        return new TileLook(terrain.getTerrainId(), tile.getOwnerId(), tile.getTerrainId(), tile.getBridgeTerrainType(),
+        return new TileLook(terrain.getTerrainId(), tile.getOwnerId(), isRoomDestroyed(tile), tile.getTerrainId(), tile.getBridgeTerrainType(),
                 terrain.getFlags().contains(Terrain.TerrainFlag.DECAY) ? tile.getHealthPercent() : null,
                 isTagged(tile), isFlashing(tile), fogOfWarInformation.isLightingRevealed(p), fogOfWarInformation.isPerceived(p));
     }
@@ -1319,6 +1331,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         RoomInstance roomInstance = new RoomInstance(room, thing != null ? thing : roomThings.get(p));
         roomInstance.setOwnerId(getMapData().getTile(p).getOwnerId());
+        roomInstance.setDestroyed(isRoomDestroyed(getMapData().getTile(p)));
         findRoom(p, roomInstance, thing);
         findRoomWallSections(roomInstance);
         straightenPillars(roomInstance);
