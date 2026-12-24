@@ -33,7 +33,9 @@ class PortalGemEffectTest {
         assertEquals(2, p.startlife);
         assertEquals(180 / 255f, p.color.r);
         assertEquals(250 / 255f, p.color.b);
-        assertTrue(p.size >= 0.1f && p.size <= 0.15f);
+
+        // The scale of 0.1 to 0.15 is the width of a sparkle, the size of a particle half of that
+        assertTrue(p.size >= 0.05f && p.size <= 0.075f);
         assertEquals(new Vector3f(2, 1, 3), p.position);
     }
 
@@ -109,7 +111,7 @@ class PortalGemEffectTest {
     }
 
     @Test
-    void shrinkingElementsGoFromTheirLargestToTheirSmallestSize() {
+    void shrinkingElementsEndAtTheirOwnSizeTimesTheScaleRatio() {
         var root = new Node();
         var emitter = new PortalGemEffect(new EffectManagerState(
                 PortalGemEffectFixtures.level(EffectElement.EffectElementFlag.SHRINK), PortalGemEffectFixtures.assets()));
@@ -118,8 +120,11 @@ class PortalGemEffectTest {
         emitter.request(Vector3f.ZERO);
         emitter.advance(0.05f);
         Particle p = live(emitter);
+        float size = p.size;
+
+        // Half of its life later, halfway to the ratio of a half
         root.updateLogicalState(1f);
-        assertEquals(0.125f, p.size, 0.0001f);
+        assertEquals(size * 0.75f, p.size, 0.0001f);
     }
 
     private static Particle live(PortalGemEffect emitter) {

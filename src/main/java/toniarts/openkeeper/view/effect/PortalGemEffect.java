@@ -103,8 +103,6 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         setStartColor(new ColorRGBA(element.getColor().getRed() / 255f,
                 element.getColor().getGreen() / 255f, element.getColor().getBlue() / 255f, 1));
         setEndColor(getStartColor());
-        setStartSize(element.getMinScale());
-        setEndSize(element.getMinScale());
         setRandomAngle(true);
         setRotateSpeed(EffectControl.randomSpinRate(effect.getSpriteSpinRateRange()));
         setGravity(0, element.getMass() * 25, 0);
@@ -118,8 +116,11 @@ public final class PortalGemEffect extends EffectParticleEmitter {
                         random(element.getMinSpeedYz(), element.getMaxSpeedYz()) * 1.25f,
                         FastMath.cos(angle) * horizontal);
                 particle.life = particle.startlife = FastMath.nextRandomInt(element.getMinHp(), element.getMaxHp()) / STEPS_PER_SECOND;
-                var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1),
-                        random(element.getMinScale(), element.getMaxScale()));
+
+                // The scale times the width of the art is the whole width of a sprite (0x57F3D0), a particle's size half of it
+                float width = random(element.getMinScale(), element.getMaxScale())
+                        * element.getArtResource().getData(ArtResource.KEY_WIDTH).floatValue();
+                var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1), width / 2);
                 appearances.put(particle, appearance);
                 particle.size = appearance.size;
                 particle.imageIndex = appearance.frame;
@@ -209,15 +210,11 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         }
         particle.color.set(appearance.red / 255f, appearance.green / 255f, appearance.blue / 255f, 1);
 
-        // Like the other effect elements, a shrinking one goes from its largest size to its smallest over its life
+        // One that shrinks or expands ends its life at its own size times the scale ratio (0x435F20)
+        boolean scales = element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
+                || element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND);
         float age = 1 - particle.life / particle.startlife;
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            particle.size = element.getMaxScale() + (element.getMinScale() - element.getMaxScale()) * age;
-        } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            particle.size = element.getMinScale() + (element.getMaxScale() - element.getMinScale()) * age;
-        } else {
-            particle.size = appearance.size;
-        }
+        particle.size = appearance.size * (scales ? 1 + (element.getScaleRatio() - 1) * age : 1);
         particle.imageIndex = (appearance.frame + step) % getImagesX();
     }
 
