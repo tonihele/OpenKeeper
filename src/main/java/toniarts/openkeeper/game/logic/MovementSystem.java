@@ -204,8 +204,10 @@ public final class MovementSystem implements IGameLogicUpdatable {
                     holdOffHeart(steerableEntity, steeringOutput.linear, tpf);
                 }
             }
+
+            // A walk that is over isn't pushed on along the furniture it ends at, DK II stops the creature there (0x470C80)
             if (furnitureCollision != null && entityData.getComponent(entityId, CreatureComponent.class) != null
-                    && navigation.navigationPath.size() > 1 && !pathFollowing.isThroughObstacles()) {
+                    && navigation.navigationPath.size() > 1 && !pathFollowing.isFinished() && !pathFollowing.isThroughObstacles()) {
                 furnitureCollision.constrain(steerableEntity, steeringOutput,
                         navigation.endInObstacle && steeringBehavior.isOnFinalPathSegment()
                                 ? navigation.navigationPath.getLast() : null, tpf);
@@ -686,7 +688,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
     /**
      * Adds the separation push the logic tick worked out (see
      * {@link SeparationSystem}) to the path following. Near the end of its path
-     * a pushed creature stops where it is, since the end point is taken.
+     * a pushed creature stops where it is, since the end point is taken. In a
+     * piece of furniture it goes on, or it would work standing in it.
      *
      * @param entityId the creature
      * @param steerable its steering state
@@ -702,7 +705,8 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
         Navigation navigation = entityData.getComponent(entityId, Navigation.class);
         if (navigation != null && !navigation.navigationPath.isEmpty()
-                && steerable.getPosition().dst(navigation.navigationPath.getLast()) <= END_TOLERANCE) {
+                && steerable.getPosition().dst(navigation.navigationPath.getLast()) <= END_TOLERANCE
+                && (furnitureCollision == null || !furnitureCollision.isInsideOnTheWayOut(steerable, navigation.navigationPath.getLast()))) {
             linear.setZero();
             steerable.getLinearVelocity().setZero();
             if (pathFollowing != null) {
