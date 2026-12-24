@@ -147,7 +147,8 @@ class PossessedAbilityTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getGameLevel".equals(name) ? ShotFixtures.gameLevel(4) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
         double[] time = {0};
-        HealthSystem healthSystem = new HealthSystem(entityData, null, gameSettings, null, levelInfo, List.of(), null, () -> time[0], null);
+        HealthSystem healthSystem = new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), gameSettings, null, levelInfo,
+                List.of(), null, () -> time[0], null);
 
         time[0] += 0.5;
         healthSystem.processTick(0.5f);
