@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -45,8 +46,9 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Makes the training dummy recoil from the trainees' blows. In DK II a trainee
  * swings at the dummy one blow at a time, and the dummy plays its recoil, its
  * first additional resource, when the blow lands at the end of the swing. A
- * swing takes the creature's melee recharge time. The blow also sets off the
- * dummy's misc effect, the flying straw (DKII.EXE 0x4A13F0)
+ * swing takes the creature's melee recharge time. The blow also plays the
+ * dummy's sound and sets off its misc effect, the flying straw (DKII.EXE
+ * 0x4A13F0)
  */
 public final class TrainingDummySystem implements IGameLogicUpdatable {
 
@@ -124,6 +126,7 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
             if (object.getMiscEffectId() != 0) {
                 gameEventService.emitEffect(object.getMiscEffectId(), position.position, position.rotation);
             }
+            gameEventService.emit(GameEventType.TRAINING_DUMMY_HIT, furniture, position.position);
 
             // A new state each blow, so the recoil starts over
             entityData.setComponent(furniture, new ObjectViewState(view.objectId, view.state,

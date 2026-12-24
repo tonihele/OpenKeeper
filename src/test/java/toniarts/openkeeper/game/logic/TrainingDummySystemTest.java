@@ -60,6 +60,7 @@ class TrainingDummySystemTest {
     private final EntityId dummy = entityData.createEntity();
     private final double[] gameTime = new double[1];
     private final List<Object> effects = new ArrayList<>();
+    private final List<String> sounds = new ArrayList<>();
     private final TrainingDummySystem system;
 
     TrainingDummySystemTest() {
@@ -89,6 +90,8 @@ class TrainingDummySystemTest {
                     if (method.getName().equals("emitEffect")) {
                         effects.add(args[0]);
                         effects.add(args[1]);
+                    } else {
+                        sounds.add(args[0] + " " + args[1].equals(dummy) + " " + gameTime[0]);
                     }
                     return null;
                 });
@@ -118,6 +121,17 @@ class TrainingDummySystemTest {
         assertEquals(List.of(), effects);
         tick(TICK);
         assertEquals(List.of(80, new Vector3f(DUMMY_TILE.x, 0, DUMMY_TILE.y)), effects);
+    }
+
+    /**
+     * DKII.EXE 0x4A13F0 plays the sound of the dummy's own bank with the blow
+     */
+    @Test
+    void theDummyIsHeardWhenTheBlowLands() {
+        trainee(AnimationType.MELEE_ATTACK);
+
+        tick(3);
+        assertEquals(List.of("TRAINING_DUMMY_HIT true 1.75"), sounds);
     }
 
     @Test
