@@ -194,7 +194,8 @@ class PossessedAbilityTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getGameLevel".equals(name) ? ShotFixtures.gameLevel(4) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
         double[] time = {0};
-        HealthSystem healthSystem = new HealthSystem(entityData, null, gameSettings, null, levelInfo, List.of(), null, () -> time[0], null);
+        HealthSystem healthSystem = new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), gameSettings, null, levelInfo,
+                List.of(), null, () -> time[0], null);
 
         time[0] += 0.5;
         healthSystem.processTick(0.5f);
@@ -409,7 +410,7 @@ class PossessedAbilityTest {
         controller.usePossessedAbility(2);
 
         entityData.setComponent(knight, new Unconscious(0));
-        new HealthSystem(entityData, null, gameSettings, null, null, List.of(), null, () -> gameTime,
+        new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), gameSettings, null, null, List.of(), null, () -> gameTime,
                 stub(GameEventService.class, (name, args) -> null)).processTick(0.25f);
 
         assertNull(entityData.getComponent(knight, Hypnotised.class));
