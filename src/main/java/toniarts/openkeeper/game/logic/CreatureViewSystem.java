@@ -71,7 +71,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
     /**
      * How many times a gambler plays an animation before it picks the next
      */
-    private static final int GAMBLE_PLAYS = 3;
+    public static final int GAMBLE_PLAYS = 4;
     private static final Set<Creature.AnimationType> GAMBLE_ANIMATIONS = EnumSet.of(Creature.AnimationType.RESEARCHING,
             Creature.AnimationType.HAPPY, Creature.AnimationType.IDLE_1);
     private static final Set<Creature.AnimationType> DRINK_ANIMATIONS = EnumSet.of(Creature.AnimationType.DRINKING,
@@ -140,7 +140,8 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
                 if (taskComponent != null && taskComponent.taskType == TaskType.GAMBLE) {
 
-                    // A gambler plays an animation three times, then picks the next one, which can be the same.
+                    // A gambler plays an animation four times, then picks the next one, which can be the same: DK II asks
+                    // for three (0x4567D0), and an animation it repeats plays once more than asked for (0x496AA0).
                     // The target of its task is the Alcove Barrels when it stands at them, there it drinks
                     boolean drinking = taskComponent.targetEntity != null;
                     restart = !(drinking ? DRINK_ANIMATIONS : GAMBLE_ANIMATIONS).contains(currentState)
@@ -426,7 +427,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
     }
 
     /**
-     * Is the creature still playing its animation the given number of times
+     * Is the creature still playing its animation the given number of times,
+     * with the start part before and the end part after them (DKII.EXE
+     * 0x4B3C10)
      */
     private boolean isPlaying(CreatureViewState state, int plays) {
         ArtResource animation = kwdFile.getCreature(state.creatureId).getAnimation(state.state);
@@ -437,8 +440,17 @@ public final class CreatureViewSystem extends GameTimeCounter {
         // A second for an animation without timing
         Number frames = animation.getData(ArtResource.KEY_FRAMES);
         Number fps = animation.getData(ArtResource.KEY_FPS);
-        double length = (frames == null || fps == null || fps.intValue() <= 0) ? 1 : frames.doubleValue() / fps.doubleValue();
-        return timeElapsed < state.stateStartTime + plays * length;
+        if (frames == null || fps == null || fps.intValue() <= 0) {
+            return timeElapsed < state.stateStartTime + plays;
+        }
+        double length = plays * frames.doubleValue();
+        if (animation.getFlags().contains(ArtResource.ArtResourceFlag.HAS_START_ANIMATION)) {
+            length += animation.<Number>getData(ArtResource.KEY_START_AF).doubleValue();
+        }
+        if (animation.getFlags().contains(ArtResource.ArtResourceFlag.HAS_END_ANIMATION)) {
+            length += animation.<Number>getData(ArtResource.KEY_END_AF).doubleValue();
+        }
+        return timeElapsed < state.stateStartTime + length / fps.doubleValue();
     }
 
     private static boolean hasAnimation(Creature creature, Creature.AnimationType animation) {

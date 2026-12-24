@@ -37,6 +37,7 @@ import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
@@ -46,6 +47,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.FootstepSounds;
 import toniarts.openkeeper.game.sound.SoundEngine;
@@ -131,6 +133,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private boolean drawnAsChicken;
     private int ticksPerSecond;
     private Vector3f walkedFrom;
+    private int playsDone;
+    private double playedStateStartTime;
 
     /**
      * Creates a creature view control
@@ -162,6 +166,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
         components.add(CreatureComponent.class);
+        components.add(CreatureViewState.class);
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(OnFire.class);
@@ -251,7 +256,27 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public boolean isStopAnimation() {
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
-                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
+                && currentState != Creature.AnimationType.IN_HAND && (!isWorkAnimation() || isPlayedOut()));
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        playsDone++;
+    }
+
+    /**
+     * A gambler plays its animation four times and the big winner its dance
+     * once. The next animation only comes on a game turn, until then they stay
+     * on the last frame instead of starting another play (DKII.EXE 0x496AA0)
+     */
+    private boolean isPlayedOut() {
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (task != null && task.taskType == TaskType.GAMBLE) {
+            return playsDone >= CreatureViewSystem.GAMBLE_PLAYS;
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.DANCE && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.CELEBRATING && playsDone > 0;
     }
 
     private void playAnimation(Creature.AnimationType animation) {
@@ -262,6 +287,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         isAnimationPlaying = true;
         currentState = animation;
         previousStepTime = -1;
+        playsDone = 0;
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        playedStateStartTime = viewState != null ? viewState.stateStartTime : 0;
     }
 
     @Override
@@ -280,6 +308,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
+        }
+
+        // A gambler can pick the same animation again
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        if (viewState != null && viewState.state == currentState && viewState.stateStartTime != playedStateStartTime) {
+            playAnimation(currentState);
         }
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand

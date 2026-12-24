@@ -16,19 +16,26 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.scene.Node;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
 
@@ -134,6 +141,52 @@ class CreatureViewControlTest {
                 null, null);
 
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
+    }
+
+    @Test
+    void gamblerStaysOnTheLastFrameAfterFourPlays() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, new Point(2, 2), TaskType.GAMBLE, 0, true),
+                new CreatureViewState((short) 1, 5, Creature.AnimationType.HAPPY));
+        CreatureViewControl control = playing(entityData, creature, Creature.AnimationType.HAPPY);
+
+        assertPlays(4, control);
+
+        // The same animation picked again starts over
+        entityData.setComponent(creature, new CreatureViewState((short) 1, 12.5, Creature.AnimationType.HAPPY));
+        control.update(0);
+        assertPlays(4, control);
+    }
+
+    @Test
+    void bigWinnerDancesOnceAndDancersGoOn() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId winner = entityData.createEntity();
+        entityData.setComponent(winner, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
+        assertPlays(1, playing(entityData, winner, Creature.AnimationType.DANCE));
+
+        EntityId dancer = entityData.createEntity();
+        entityData.setComponent(dancer, new CreatureAi(0, CreatureState.DANCING, (short) 1));
+        CreatureViewControl control = playing(entityData, dancer, Creature.AnimationType.DANCE);
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+    }
+
+    private static void assertPlays(int plays, CreatureViewControl control) {
+        for (int play = 1; play <= plays; play++) {
+            assertFalse(control.isStopAnimation(), "Stopped before play " + play);
+            control.onAnimationCycleDone();
+        }
+        assertTrue(control.isStopAnimation());
+    }
+
+    private static CreatureViewControl playing(DefaultEntityData entityData, EntityId creature, Creature.AnimationType animation) {
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(animation, 97, 30), animation, null, null, null);
+        control.setSpatial(new Node());
+        return control;
     }
 
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
