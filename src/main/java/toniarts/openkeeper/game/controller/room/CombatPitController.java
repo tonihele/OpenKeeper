@@ -21,7 +21,9 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CombatPitFight;
@@ -48,7 +50,12 @@ public final class CombatPitController extends DoubleQuadController {
     private static final int WATCH_SECONDS_AFTER_FIGHT = 4;
 
     private final IGameTimer gameTimer;
-    private Point door;
+
+    /**
+     * The door that belongs to each tile the creatures fight on. A room can
+     * have several pits in it, each has a door of its own
+     */
+    private Map<Point, Point> doors = Map.of();
 
     public CombatPitController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
             RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
@@ -61,24 +68,35 @@ public final class CombatPitController extends DoubleQuadController {
     public void construct() {
         super.construct();
 
-        // Store the door position for spawning the creatures in
-        door = null;
+        // The door of a pit is the tile above its first tile, reading the map row by row
+        Map<Point, Point> newDoors = new HashMap<>();
         for (Point p : roomInstance.getCoordinates()) {
-            if (door == null && insideCoordinates.contains(new Point(p.x, p.y + 1))) {
-                door = p;
-                break;
-            }
+            setDoor(newDoors, p, new Point(p.x, p.y - 1));
         }
+        doors = newDoors;
+    }
+
+    /**
+     * Sets the door for the tile and all the tiles of the pit it is in
+     */
+    private void setDoor(Map<Point, Point> newDoors, Point tile, Point door) {
+        if (!insideCoordinates.contains(tile) || newDoors.putIfAbsent(tile, door) != null) {
+            return;
+        }
+        setDoor(newDoors, new Point(tile.x, tile.y - 1), door);
+        setDoor(newDoors, new Point(tile.x + 1, tile.y), door);
+        setDoor(newDoors, new Point(tile.x, tile.y + 1), door);
+        setDoor(newDoors, new Point(tile.x - 1, tile.y), door);
     }
 
     @Override
     public boolean isTileAccessible(Integer fromX, Integer fromY, int toX, int toY) {
 
         // The pit's door is the way in and out, for the imps that carry the knocked out fighters off too
-        if (door != null && fromX != null && fromY != null) {
+        if (fromX != null && fromY != null) {
             Point from = new Point(fromX, fromY);
             Point to = new Point(toX, toY);
-            if ((insideCoordinates.contains(from) && to.equals(door)) || (insideCoordinates.contains(to) && from.equals(door))) {
+            if (to.equals(doors.get(from)) || from.equals(doors.get(to))) {
                 return true;
             }
         }
@@ -97,13 +115,30 @@ public final class CombatPitController extends DoubleQuadController {
     }
 
     /**
+     * Are the two tiles in the same pit. The fighters stay in the pit they
+     * were dropped into, also when the room has another one. The edge goes
+     * with every pit, so a fighter that ends up on it gets back in
+     *
+     * @param tile the one tile
+     * @param other the other tile
+     * @return false if the tiles are in two different pits
+     */
+    public boolean isSamePit(Point tile, Point other) {
+        Point door = doors.get(tile);
+        Point otherDoor = doors.get(other);
+        return door == null || otherDoor == null || door.equals(otherDoor);
+    }
+
+    /**
      * Picks a tile in the pit itself, where a fighter without an opponent
      * walks to wait for one
      *
-     * @return a random tile the creatures fight on
+     * @param from the tile the fighter is on
+     * @return a random tile of the same pit
      */
-    public Point getRandomFightingTile() {
-        return insideCoordinates.stream().skip(FastMath.nextRandomInt(0, insideCoordinates.size() - 1)).findFirst().orElseThrow();
+    public Point getRandomFightingTile(Point from) {
+        List<Point> tiles = insideCoordinates.stream().filter(tile -> isSamePit(tile, from)).toList();
+        return tiles.get(FastMath.nextRandomInt(0, tiles.size() - 1));
     }
 
     /**
