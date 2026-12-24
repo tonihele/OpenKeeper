@@ -350,12 +350,7 @@ class JailBreakTest {
      */
     @Test
     void prisonerOfTheSecondCageGoesOutThroughTheDoorOfItsOwn() {
-        for (int y = 5; y <= 7; y++) {
-            for (int x = 6; x <= 8; x++) {
-                prison.getRoomInstance().addCoordinate(new Point(x, y));
-            }
-        }
-        prison.construct();
+        addSecondCage();
         EntityId prisoner = imprison(GOOD, new Point(7, 6));
         CreatureController controller = controllers.get(prisoner);
         entityData.setComponent(prisoner, new PrisonEscape());
@@ -414,6 +409,24 @@ class JailBreakTest {
     }
 
     @Test
+    void skeletonOfTheSecondCageGoesOutThroughTheDoorOfItsOwn() {
+        addSecondCage();
+        CreatureController skeleton = createCreature(KEEPER, KEEPER, new Point(7, 6), CreatureState.LEAVING_PRISON);
+        EntityId entity = skeleton.getEntityId();
+
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertEquals(new Point(7, 5), entityData.getComponent(entity, Navigation.class).target);
+
+        entityData.removeComponent(entity, Navigation.class);
+        entityData.setComponent(entity, new Position(0, new Vector3f(7, 0, 5)));
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
+
+        // The door that shows is the one of the first cage, it stays shut
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
     void skeletonWithoutAPrisonAroundItIsIdle() {
         CreatureController skeleton = createCreature(KEEPER, KEEPER, new Point(9, 9), CreatureState.LEAVING_PRISON);
 
@@ -421,6 +434,15 @@ class JailBreakTest {
 
         assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
         assertTrue(events.isEmpty());
+    }
+
+    private void addSecondCage() {
+        for (int y = 5; y <= 7; y++) {
+            for (int x = 6; x <= 8; x++) {
+                prison.getRoomInstance().addCoordinate(new Point(x, y));
+            }
+        }
+        prison.construct();
     }
 
     private CreatureController createJailBreaker(short owner, Point tile) {

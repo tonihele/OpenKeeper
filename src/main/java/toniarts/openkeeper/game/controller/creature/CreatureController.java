@@ -3667,14 +3667,15 @@ public final class CreatureController extends EntityController implements ICreat
 
         // To the tile of the cage below the door, onto the door, and only then it looks for something to do
         // (DK II states 0x7B, 0x7C and 0x7D, 0x473DF0, 0x473E80, 0x473F20)
+        // Only the first cage of a Prison shows a door that moves
         Point tile = getCreatureCoordinates();
-        if (mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison && prison.getDoor() != null) {
-            Point door = prison.getDoor();
-            Point belowDoor = new Point(door.x, door.y + 1);
-            if (tile.equals(door)) {
+        if (mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison) {
+            Point door = prison.getDoor(tile);
+            if (tile.equals(prison.getDoor())) {
                 movePrisonDoor(prison, false);
-            } else {
-                if (tile.equals(belowDoor)) {
+            } else if (door != null) {
+                Point belowDoor = new Point(door.x, door.y + 1);
+                if (tile.equals(belowDoor) && door.equals(prison.getDoor())) {
                     movePrisonDoor(prison, true);
                 }
                 if (!createNavigation(tile, tile.equals(belowDoor) ? door : belowDoor, null)) {
