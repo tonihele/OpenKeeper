@@ -32,7 +32,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ObjectiveTaskDecoratorTest {
 
     @Test
-    void deadWorkerIsLeftOutOfThePartyTask() {
+    void deadAndConvertedWorkersAreLeftOutOfThePartyTask() {
         List<ICreatureController> members = new ArrayList<>();
         IPartyController party = stub(IPartyController.class, (name, args) -> "getActualMembers".equals(name) ? members : null);
         ICreatureController leader = creature(party, false);
@@ -48,6 +48,7 @@ class ObjectiveTaskDecoratorTest {
         members.add(leader);
         members.add(dead);
         members.add(alive);
+        members.add(creature(null, true));
         List<ICreatureController> assigned = new ArrayList<>();
         Task dig = stub(Task.class, (name, args) -> switch (name) {
             case "canAssign" -> true;
