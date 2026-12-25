@@ -630,7 +630,8 @@ public final class ShotsController implements IShotsController {
                     float dz = position.z - origin.z;
                     if (dx * dx + dz * dz < radius * radius) {
                         entityData.setComponents(entityId,
-                                new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, creatureComponent.speed / 4),
+                                new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava,
+                                        EntityController.getInfluencedSpeed(entityData, entityId, creatureComponent.speed / 4)),
                                 new SpeedChange(gameTimer.getGameTime() + request.shotData1()));
                     }
                 }

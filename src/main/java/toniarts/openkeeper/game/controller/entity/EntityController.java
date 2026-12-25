@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -122,6 +123,20 @@ public class EntityController implements IEntityController {
             return position.position;
         }
         return null;
+    }
+
+    /**
+     * The speed of a creature with what the sight of a possessed creature adds
+     * to it
+     *
+     * @param entityData the entity data
+     * @param entity the creature
+     * @param speed the speed without it
+     * @return the speed the creature moves at
+     */
+    public static float getInfluencedSpeed(EntityData entityData, EntityId entity, float speed) {
+        PossessionInfluence influence = entityData.getComponent(entity, PossessionInfluence.class);
+        return influence != null ? speed * influence.speedFactor : speed;
     }
 
     @Override

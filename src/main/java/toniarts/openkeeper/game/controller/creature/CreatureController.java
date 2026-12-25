@@ -4079,7 +4079,7 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
         entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater,
-                mobile.canWalkOnLava, running ? attributes.runSpeed : attributes.speed, running));
+                mobile.canWalkOnLava, getInfluencedSpeed(entityData, entityId, running ? attributes.runSpeed : attributes.speed), running));
     }
 
     @Override

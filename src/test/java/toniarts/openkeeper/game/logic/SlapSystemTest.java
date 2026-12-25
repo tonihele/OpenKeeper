@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -237,6 +238,18 @@ class SlapSystemTest {
 
         slapSystem.processTick(1f);
         assertEquals(2f, entityData.getComponent(creature, Mobile.class).maxSpeed, 0.0001f);
+        assertNull(entityData.getComponent(creature, SpeedChange.class));
+    }
+
+    @Test
+    void creatureThatSeesAPossessedOneKeepsThatSpeedAfterTheSlap() {
+        EntityId creature = slappedCreature(2f);
+        entityData.setComponent(creature, new PossessionInfluence(1.5f));
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+
+        slapSystem.processTick(100f);
+
+        assertEquals(3f, entityData.getComponent(creature, Mobile.class).maxSpeed, 0.0001f);
         assertNull(entityData.getComponent(creature, SpeedChange.class));
     }
 

@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.SpeedChange;
@@ -1150,6 +1151,16 @@ class ShotsControllerTest {
         assertNull(entityData.getComponent(maiden, SpeedChange.class));
         assertEquals(2f, entityData.getComponent(farAway, Mobile.class).maxSpeed, DELTA);
         assertNull(entityData.getComponent(farAway, SpeedChange.class));
+    }
+
+    @Test
+    void webSlowsACreatureThatSeesAPossessedOneOnTopOfItsSpeedUp() {
+        EntityId target = createWalker(ENEMY_ID, 10, 10.5f);
+        entityData.setComponents(target, new Mobile(false, false, false, 3f), new PossessionInfluence(1.5f));
+
+        hitWithWeb(createWalker(PLAYER_ID, 10, 8), target);
+
+        assertEquals(0.75f, entityData.getComponent(target, Mobile.class).maxSpeed, DELTA);
     }
 
     @Test
