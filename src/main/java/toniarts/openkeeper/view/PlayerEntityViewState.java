@@ -218,6 +218,8 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Map<EntityId, TrackedLight> trackedLights = new HashMap<>(); // Things with a light, driven every frame
     /** DK II lifts the victim on a torture wheel by 0x200 (1/8 tile) */
     private static final float TORTURE_WHEEL_VICTIM_LIFT = 0.125f;
+    /** How far a model is drawn over its position, to stand on the floor of its tile */
+    private static final String FLOOR_LIFT = "FloorLift";
     /** The coals and water troughs under the wheels on the wall, and their effects (DK II 0x499300) */
     private static final short TORTURE_WHEEL_OBJECT_ID = 8;
     private static final short ELECTRIC_CHAIR_OBJECT_ID = 61;
@@ -651,6 +653,33 @@ public class PlayerEntityViewState extends AbstractAppState {
         return terrain != null && terrain.getFlags().contains(Terrain.TerrainFlag.WATER);
     }
 
+    /**
+     * Like in DK II (0x4545C0) the deck of a bridge is the floor there, a
+     * tenth of a tile over the ground: the Wooden, Stone and Hero Stone
+     * Bridge, the rooms that are not built on land
+     */
+    private float getFloorHeight(Vector3f position) {
+        IMapTileInformation tile = mapData != null ? mapData.getTile(WorldUtils.vectorToPoint(position)) : null;
+        Room room = tile != null ? kwdFile.getRoomByTerrain(tile.getTerrainId()) : null;
+        return room != null && !room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND)
+                ? WorldUtils.BRIDGE_HEIGHT : WorldUtils.FLOOR_HEIGHT;
+    }
+
+    /**
+     * Stands a creature or an object on the floor of its tile. The game has
+     * everything at the one floor height, also on a bridge, so the model is
+     * drawn that much higher there, or it lies inside the deck. DK II lifts a
+     * thing to the floor of its tile when its position is set (0x4B5020)
+     *
+     * @param object the model
+     * @param lifted how far the model is lifted already
+     */
+    private void liftToFloor(Spatial object, float lifted) {
+        float lift = getFloorHeight(object.getLocalTranslation()) - WorldUtils.FLOOR_HEIGHT;
+        object.move(0, lift - lifted, 0);
+        object.setUserData(FLOOR_LIFT, lift);
+    }
+
     private Spatial createCreatureModel(Entity e) {
 
         // We can only draw the few basic types, maybe we can do it like this
@@ -669,6 +698,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                 CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state,
                         kwdFile.getObject(ObjectsController.OBJECT_CHICKEN_ID), assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
+                control.setFloorHeight(this::getFloorHeight);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
@@ -1143,6 +1173,11 @@ public class PlayerEntityViewState extends AbstractAppState {
      * {@code MapViewController} re-derives terrain for the same tiles) to
      * directly re-evaluate cull hint for every currently-tracked entity
      * sitting on one of them.
+     * <p>
+     * It is called for the tiles that changed themselves as well. Like in DK
+     * II (0x4EDF20, from building 0x4F04F0 and selling 0x4F09B0 a room), the
+     * things on such a tile are put on its floor again: a body in the water
+     * comes up when a bridge is built under it, and down when the bridge goes.
      */
     public void onTilesDirty(Point[] points) {
         if (points.length == 0 || entityViewControls.isEmpty()) {
@@ -1156,6 +1191,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             Point tile = WorldUtils.vectorToPoint(spatial.getLocalTranslation());
             if (!dirty.contains(tile)) {
                 continue;
+            }
+            Float lifted = spatial.getUserData(FLOOR_LIFT);
+            if (lifted != null) {
+                liftToFloor(spatial, lifted);
             }
             boolean baseVisible = (!(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible)
                     && isTrapShown(control);
@@ -1240,6 +1279,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "ObjectModelContainer.updateObject({0})", e);
             updateModelPosition(object, e);
+            liftToFloor(object, 0);
             updateObjectModelState(object, e);
         }
 
@@ -1279,6 +1319,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "CreatureModelContainer.updateObject({0})", e);
             updateModelPosition(object, e);
+            liftToFloor(object, 0);
             if (e.get(CreatureViewState.class).state == Creature.AnimationType.TORTURED_WHEEL) {
                 object.move(0, TORTURE_WHEEL_VICTIM_LIFT, 0);
             }

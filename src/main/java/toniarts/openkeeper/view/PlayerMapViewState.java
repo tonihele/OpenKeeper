@@ -97,6 +97,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     // Tile updates (the fog seeding, fog changes from the server) that came
     // while the map was still loading. Render thread only
     private final Set<Point> pendingTileUpdates = new HashSet<>();
+    private final List<Consumer<Point[]>> tileChangeListeners = new ArrayList<>();
 
     // Scripted reveals/conceals (action point triggers) that arrive before the fog has been seeded
     // would be wiped by the seeding, so they wait for it and are applied right after
@@ -136,7 +137,10 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapRoomContainer = new MapRoomContainer(entityData, kwdFile);
 
         // Make sure we load the whole map before we continue
-        mapTileContainer = new MapTileContainer(entityData, kwdFile, this::updateTiles) {
+        mapTileContainer = new MapTileContainer(entityData, kwdFile, points -> {
+            updateTiles(points);
+            tileChangeListeners.forEach(listener -> listener.accept(points));
+        }) {
 
             @Override
             protected void onLoadComplete() {
@@ -460,6 +464,17 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     public void addFogOfWarTilesDirtyListener(Consumer<Point[]> listener) {
         fogOfWarController.addTilesDirtyListener(listener);
+    }
+
+    /**
+     * Registers a listener for the tiles that changed, like their terrain when
+     * a room is built or sold. It is called on the render thread, when the
+     * map data has the change already
+     *
+     * @param listener gets the changed tiles
+     */
+    public void addTileChangeListener(Consumer<Point[]> listener) {
+        tileChangeListeners.add(listener);
     }
 
     private void updateTiles(Point[] points) {
