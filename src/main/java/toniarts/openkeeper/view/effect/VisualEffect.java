@@ -414,7 +414,7 @@ public class VisualEffect {
         }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
-        ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
+        EffectParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
                 ParticleMesh.Type.Triangle,
                 poolSize,
                 element.getAirFriction(),
@@ -433,6 +433,10 @@ public class VisualEffect {
         emitter.setImagesX(AssetUtils.getAnimationFrameCount(resource, assetManager));
         emitter.setImagesY(1);
         emitter.setSelectRandomImage(resource.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_START_FRAME));
+        if (resource.getFlags().contains(ArtResource.ArtResourceFlag.ANIMATING_TEXTURE) && !emitter.isSelectRandomImage()) {
+            emitter.setAnimation(resource.getData(ArtResource.KEY_FRAMES).intValue(),
+                    !resource.getFlags().contains(ArtResource.ArtResourceFlag.DOESNT_LOOP));
+        }
         emitter.setInWorldSpace(false);
 
         applyParticleColor(emitter, element);
