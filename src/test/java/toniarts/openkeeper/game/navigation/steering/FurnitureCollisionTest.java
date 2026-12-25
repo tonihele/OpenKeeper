@@ -207,6 +207,20 @@ class FurnitureCollisionTest {
     }
 
     @Test
+    void waypointIsInsideSolidAndSoftFurnitureAlike() throws Exception {
+        object((short) 7, 0, 0, GameObject.ObjectFlag.OBSTACLE);
+        object((short) 8, 4, 0, GameObject.ObjectFlag.OBSTACLE, GameObject.ObjectFlag.SOLID_OBSTACLE);
+        FurnitureCollision collision = new FurnitureCollision(data, level);
+
+        assertTrue(collision.isInside(new Vector2(.29f, 0)));
+        assertTrue(collision.isInside(new Vector2(4, .29f)));
+        assertFalse(collision.isInside(new Vector2(.31f, 0)));
+        assertFalse(collision.isInside(new Vector2(.21f, .21f)), "The longer side plus half the shorter one");
+        assertFalse(collision.isInside(new Vector2(2, 0)));
+        collision.release();
+    }
+
+    @Test
     void looseGoldIsOutsideTheFurniturePolicy() throws Exception {
         object((short) 7, 0, 0, GameObject.ObjectFlag.OBSTACLE, GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
         FurnitureCollision collision = new FurnitureCollision(data, level);

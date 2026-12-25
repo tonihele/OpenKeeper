@@ -464,6 +464,14 @@ public final class MovementSystem implements IGameLogicUpdatable {
         return room.getRoomInstance().getCenter();
     }
 
+    /**
+     * Whether a waypoint is inside an obstacle, a piece of furniture or the
+     * Dungeon Heart Obstacle, which hold the creature off it (0x4D2850)
+     */
+    private boolean isInObstacle(Vector2 point) {
+        return furnitureCollision != null && furnitureCollision.isInside(point) || isInHeartObstacle(point);
+    }
+
     private boolean isInHeartObstacle(Vector2 point) {
         Point center = getIntactHeartCenter(point.x, point.y);
         return center != null && point.dst2(center.x, center.y) <= HEART_OBSTACLE_RADIUS * HEART_OBSTACLE_RADIUS;
@@ -514,7 +522,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             steerableEntity.setMaxAngularSpeed(SteeringUtils.angularSpeed(creature.getTurningRate(), level.getGameLevel().getTicksPerSec()));
         }
         EntitySteeringBehavior steeringBehavior = EntitySteeringFactory.navigateToPoint(navigation.navigationPath, navigation.faceTarget, steerableEntity, navigation.target,
-                this::getCrowd, this::isInHeartObstacle, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
+                this::getCrowd, this::isInObstacle, creature != null && creature.getFlags() != null && creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
         if (steeringBehavior == null) {
 
             // The fug, can't navigate, are we there already??

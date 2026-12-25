@@ -184,6 +184,23 @@ public final class FurnitureCollision {
         return false;
     }
 
+    /**
+     * Whether a point is inside a piece of furniture. Like DK II's obstacle
+     * query for a waypoint (0x4D2850, 0x4D27F0) it asks for the solid ones and
+     * for those that only push alike.
+     *
+     * @param point the point
+     * @return true if it is inside a piece
+     */
+    public boolean isInside(Vector2 point) {
+        for (Obstacle object : cells.getOrDefault(key(cell(point.x), cell(point.y)), Map.of()).values()) {
+            if (FollowWaypoints.getOctagonalDistance(point.x - object.x(), point.y - object.y()) <= object.radius()) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     public void constrain(ISteerableEntity mover, SteeringAcceleration<Vector2> steering, Vector2 destination, float tpf) {
         // A destination is supplied only for walks allowed to end inside an
         // obstacle (native pilot flag 4), and only on their final segment.

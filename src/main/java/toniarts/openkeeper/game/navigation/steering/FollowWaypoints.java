@@ -246,7 +246,7 @@ public final class FollowWaypoints extends SteeringBehavior<Vector2> {
     /**
      * DK II's distance, the longer side plus half the shorter one
      */
-    private static float getOctagonalDistance(float dx, float dy) {
+    static float getOctagonalDistance(float dx, float dy) {
         return Math.max(Math.abs(dx), Math.abs(dy)) + Math.min(Math.abs(dx), Math.abs(dy)) / 2;
     }
 
