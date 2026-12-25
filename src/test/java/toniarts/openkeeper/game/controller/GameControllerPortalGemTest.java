@@ -38,6 +38,9 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
+import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
+import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
@@ -171,6 +174,30 @@ class GameControllerPortalGemTest {
         assertEquals(WINNER_ID, endedGames.get(0)[1]);
         assertEquals(false, endedGames.get(1)[0]);
         assertEquals(LOSER_ID, endedGames.get(1)[1]);
+    }
+
+    @Test
+    void levelWithoutTheRatingVariablesCanBeWon() throws Exception {
+        Keeper keeper = new Keeper(false, WINNER_ID);
+        IPlayerController player = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
+                new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getKeeper" -> keeper;
+                    case "getStatsControl" -> new PlayerStatsControl(keeper);
+                    case "getRoomControl" -> new PlayerRoomControl(keeper, List.of());
+                    case "getCreatureControl" -> new PlayerCreatureControl(keeper, null, List.of());
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        set(controller, "playerControllers", Map.of(WINNER_ID, player));
+        set(controller, "gameSettings", Map.of());
+        entityData.removeEntity(gem);
+        FakeMapData noLand = new FakeMapData(0, 0);
+        set(controller.getGameWorldController(), "mapController", Proxy.newProxyInstance(IMapController.class.getClassLoader(),
+                new Class<?>[]{IMapController.class}, (proxy, method, args) -> noLand));
+
+        controller.endGame(WINNER_ID, true);
+
+        assertEquals(1, endedGames.size());
+        assertEquals(0, controller.getGameResult().<Integer>getData(GameResult.ResultType.LEVEL_RATING));
     }
 
     @Test

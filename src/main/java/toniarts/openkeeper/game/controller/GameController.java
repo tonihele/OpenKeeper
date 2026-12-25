@@ -505,9 +505,18 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         result.setData(GameResult.ResultType.OWN_CREATURES_KILLED, stats.getOwnCreaturesKilled());
         result.setData(GameResult.ResultType.LEVEL_RATING, result.calculateLevelRating(
-                gameSettings.get(Variable.MiscVariable.MiscType.LEVEL_RATING).getValue(),
-                gameSettings.get(Variable.MiscVariable.MiscType.AVERAGE_TIME).getValue(),
+                getRatingVariable(Variable.MiscVariable.MiscType.LEVEL_RATING),
+                getRatingVariable(Variable.MiscVariable.MiscType.AVERAGE_TIME),
                 levelInfo.kwdFile.getGameLevel().getTicksPerSec()));
+    }
+
+    /**
+     * The rating variables have no default in the global variables, a level
+     * that doesn't set them has 0 in DK II (0x51CD90)
+     */
+    private float getRatingVariable(Variable.MiscVariable.MiscType type) {
+        Variable.MiscVariable variable = gameSettings.get(type);
+        return variable != null ? variable.getValue() : 0;
     }
 
     @Override
