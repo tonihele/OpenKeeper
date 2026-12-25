@@ -290,6 +290,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         if (cameraTargetCycler != null) {
             cameraTargetCycler.update();
         }
+        if (interactionState != null) {
+            interactionState.updateConstructionBlockingTiles();
+        }
         screen.update(tpf);
     }
 

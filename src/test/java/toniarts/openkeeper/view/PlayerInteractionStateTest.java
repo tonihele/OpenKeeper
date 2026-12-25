@@ -22,14 +22,22 @@ import com.jme3.math.Vector3f;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.shape.Box;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.view.control.EntityViewControl;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerInteractionStateTest {
 
@@ -67,5 +75,32 @@ class PlayerInteractionStateTest {
         root.attachChild(mesh);
 
         assertNull(PlayerInteractionState.findEntityViewControl(mesh));
+    }
+
+    @Test
+    void takesInChangesWhileDisabled() {
+        List<EntitySet> entitySets = new ArrayList<>();
+        var entityData = new DefaultEntityData() {
+            @Override
+            public EntitySet getEntities(Class... types) {
+                EntitySet entitySet = super.getEntities(types);
+                entitySets.add(entitySet);
+                return entitySet;
+            }
+        };
+        var state = new PlayerInteractionState(null, null, entityData, null, null) {
+            @Override
+            protected void onInteractionStateChange(InteractionState interactionState) {
+            }
+        };
+        state.setEnabled(false);
+        EntityId door = entityData.createEntity();
+        entityData.setComponents(door, new DoorComponent(), new Position(0, new Vector3f(3, 0, 4)),
+                new Owner((short) 3, (short) 3));
+
+        state.updateConstructionBlockingTiles();
+
+        assertTrue(entitySets.stream().anyMatch(entitySet -> entitySet.containsId(door)));
+        entityData.close();
     }
 }
