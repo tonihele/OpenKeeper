@@ -287,15 +287,16 @@ public final class CreatureController extends EntityController implements ICreat
             CreatureState.CHICKEN);
 
     /**
-     * The states a creature doesn't run from a tremor in: down, held captive or
-     * otherwise not to be disturbed (DK II's state class 1 and the states 0xD2,
-     * 0x107 and 0x108, 0x4764A0)
+     * The states a creature doesn't run from a tremor in: down, asleep, held
+     * captive or otherwise not to be disturbed (DK II's state class 1, the
+     * states 0xD2, 0x107 and 0x108, 0x4764A0, and the states in which a
+     * creature can't be attacked, 0x45A8B0)
      */
     private static final Set<CreatureState> TREMOR_PROOF_STATES = EnumSet.of(CreatureState.ENTERING_DUNGEON,
             CreatureState.PICKED_UP, CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.IMPRISONED,
             CreatureState.TORTURED, CreatureState.DRAGGED, CreatureState.FALLEN, CreatureState.GETTING_UP,
             CreatureState.COMBAT_PIT, CreatureState.DANCING, CreatureState.CELEBRATING, CreatureState.JAIL_BREAK,
-            CreatureState.DEAD);
+            CreatureState.SLEEPING, CreatureState.RECUPERATING, CreatureState.JACK_IN_THE_BOX, CreatureState.DEAD);
 
     /**
      * The steps of a creature under the Chicken spell that has no Hatchery to
@@ -2757,9 +2758,10 @@ public final class CreatureController extends EntityController implements ICreat
     public void runFromTremor(Point centre, int radius) {
 
         // Without the AI component the creature is in hand, falling or possessed. One that is on its way somewhere
-        // doesn't mind the tremor, so one that runs already isn't sent somewhere else either (DK II 0x4764A0)
+        // doesn't mind the tremor, so one that runs already isn't sent somewhere else either (DK II 0x4764A0, all
+        // walks are the states 6 to 9)
         if (entityData.getComponent(entityId, CreatureAi.class) == null || isIncapacitated() || isCombatPitFighter()
-                || !isStopped() || TREMOR_PROOF_STATES.contains(stateMachine.getCurrentState())) {
+                || isInvisible(entityId) || !isStopped() || TREMOR_PROOF_STATES.contains(stateMachine.getCurrentState())) {
             return;
         }
 

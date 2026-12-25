@@ -48,6 +48,7 @@ import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -1095,7 +1096,7 @@ class CreatureControllerTest {
 
     @Test
     void runsFromATremorWhateverItIsDoing() {
-        for (CreatureState state : List.of(CreatureState.IDLE, CreatureState.WORK, CreatureState.SLEEPING, CreatureState.FIGHT)) {
+        for (CreatureState state : List.of(CreatureState.IDLE, CreatureState.WORK, CreatureState.EATING, CreatureState.FIGHT)) {
             try (Fixture f = new Fixture(9)) {
                 f.floorOwner = 3;
                 f.data.setComponent(f.entity, new CreatureAi(0, state, (short) 6));
@@ -1118,13 +1119,14 @@ class CreatureControllerTest {
     @Test
     void doesNotRunFromATremorWhenItIsNotInControlOfItself() {
         for (CreatureState state : List.of(CreatureState.IMPRISONED, CreatureState.TORTURED, CreatureState.STUNNED,
-                CreatureState.FALLEN, CreatureState.GETTING_UP, CreatureState.COMBAT_PIT)) {
+                CreatureState.FALLEN, CreatureState.GETTING_UP, CreatureState.COMBAT_PIT, CreatureState.SLEEPING,
+                CreatureState.RECUPERATING, CreatureState.JACK_IN_THE_BOX)) {
             try (Fixture f = new Fixture(9)) {
                 f.controller.getStateMachine().setInitialState(state);
                 assertStaysInATremor(f);
             }
         }
-        for (EntityComponent component : List.of(new Unconscious(0), new CombatPitFighter(null))) {
+        for (EntityComponent component : List.of(new Unconscious(0), new CombatPitFighter(null), new Invisible(10))) {
             try (Fixture f = new Fixture(9)) {
                 f.data.setComponent(f.entity, component);
                 assertStaysInATremor(f);

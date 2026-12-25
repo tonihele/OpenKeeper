@@ -436,8 +436,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * Runs from a tremor that shakes the ground next to the creature, whoever
      * cast it. Whatever the creature was doing is dropped. Only a creature that
      * stands still runs, one that is on its way somewhere keeps going, and one
-     * that is not in control of itself stays, i.e. in hand, falling, possessed,
-     * held captive, in the Combat Pit or down
+     * that is not in control of itself or can't be attacked stays, i.e. in
+     * hand, falling, possessed, held captive, in the Combat Pit, down, asleep or
+     * invisible
      *
      * @param centre the tile the tremor was cast on
      * @param radius the tremor radius, in tiles
