@@ -22,7 +22,9 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -275,6 +277,21 @@ class CameraTargetCyclerTest {
 
         assertEquals(roomPosition(3), cycling.nextRoom(LAIR));
         assertEquals(roomPosition(1), cycling.nextRoom(LAIR));
+    }
+
+    @Test
+    void randomRoomIsAnyOwnRoomButTheOldest() {
+        room(LAIR, PLAYER, new Point(1, 1));
+        room(LAIR, ENEMY, new Point(2, 2));
+        room(TREASURY, PLAYER, new Point(3, 3));
+        assertNull(cycling.randomRoom(), "2 rooms are too few");
+
+        room(LAIR, PLAYER, new Point(4, 4));
+        Set<Vector3f> shown = new HashSet<>();
+        for (int i = 0; i < 200; i++) {
+            shown.add(cycling.randomRoom());
+        }
+        assertEquals(Set.of(roomPosition(3), roomPosition(4)), shown);
     }
 
     private void assertSubscriptionsDrained() {

@@ -274,7 +274,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             // FIXME add to appStates or directly to stateManager
             appStates.add(new SystemMessageState(screen.getMessages()));
             appStates.add(new IdleKeeperState(playerId, entityData, app.getInputManager()::getCursorPosition,
-                    this::isWatchingTortureChamber, gameState::showMentorHint));
+                    this::isWatchingTortureChamber, gameState::showMentorHint, this::showRandomRoom));
             // Load the state
             for (AbstractAppState state : appStates) {
                 stateManager.attach(state);
@@ -312,6 +312,15 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
                 .getTile(WorldUtils.vectorToPoint(cameraState.getCamera().getLookAt()));
         Room room = tile != null ? kwdFile.getRoomByTerrain(tile.getTerrainId()) : null;
         return room != null && room.getRoomId() == TORTURE_CHAMBER_ROOM_ID;
+    }
+
+    private void showRandomRoom() {
+
+        // The interaction is off while the level shows a scene, the view isn't the keeper's then
+        Vector3f position = interactionState.isEnabled() ? cameraTargetCycler.randomRoom() : null;
+        if (position != null) {
+            zoomToPosition(position, false);
+        }
     }
 
     private void releaseCameraTargetCycler() {

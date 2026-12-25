@@ -46,8 +46,9 @@ class IdleKeeperStateTest {
     private final Vector2f pointer = new Vector2f(400, 300);
     private final List<MentorType> speech = new ArrayList<>();
     private boolean watchingTortureChamber;
+    private int roomsShown;
     private final IdleKeeperState state = new IdleKeeperState(PLAYER_ID, entityData, () -> pointer,
-            () -> watchingTortureChamber, speech::add);
+            () -> watchingTortureChamber, speech::add, () -> roomsShown++);
 
     @BeforeEach
     void seeThePointer() {
@@ -78,6 +79,24 @@ class IdleKeeperStateTest {
         }
 
         assertEquals(List.of(), speech);
+    }
+
+    @Test
+    void theViewToursTheRoomsUntilTheMouseMoves() {
+        idle(180);
+        assertEquals(0, roomsShown);
+        idle(1);
+        assertEquals(1, roomsShown, "The first room comes at once");
+        idle(15);
+        assertEquals(1, roomsShown);
+        idle(1);
+        assertEquals(2, roomsShown);
+
+        pointer.x++;
+        idle(181);
+        assertEquals(2, roomsShown, "The second that saw the move doesn't count");
+        idle(1);
+        assertEquals(3, roomsShown);
     }
 
     @Test
