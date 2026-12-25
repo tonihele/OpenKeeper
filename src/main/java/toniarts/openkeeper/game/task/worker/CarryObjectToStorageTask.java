@@ -39,6 +39,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 public final class CarryObjectToStorageTask extends AbstractCapacityCriticalRoomTask {
 
     private final IObjectController gameObject;
+    private final AbstractRoomController.ObjectType objectType;
     private boolean executed = false;
 
     public CarryObjectToStorageTask(final INavigationService navigationService, final IMapController mapController, Point p, short playerId, IRoomController room,
@@ -46,6 +47,7 @@ public final class CarryObjectToStorageTask extends AbstractCapacityCriticalRoom
         super(navigationService, mapController, p, playerId, room, taskManager);
 
         this.gameObject = gameObject;
+        this.objectType = gameObject.getType();
     }
 
     @Override
@@ -55,7 +57,7 @@ public final class CarryObjectToStorageTask extends AbstractCapacityCriticalRoom
 
     @Override
     public boolean isValid(ICreatureController creature) {
-        return !executed && super.isValid(creature);
+        return !executed && !gameObject.isRemoved() && super.isValid(creature);
     }
 
     @Override
@@ -94,7 +96,7 @@ public final class CarryObjectToStorageTask extends AbstractCapacityCriticalRoom
 
     @Override
     protected AbstractRoomController.ObjectType getRoomObjectType() {
-        return gameObject.getType();
+        return objectType;
     }
 
     @Override
