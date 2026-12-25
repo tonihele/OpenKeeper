@@ -25,6 +25,7 @@ import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperComponent;
@@ -33,6 +34,7 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.session.PlayerService;
@@ -56,9 +58,11 @@ class MentorHintSystemTest {
     private static final short ENEMY_ID = 4;
     private static final short REAPER_ID = 22;
     private static final short GOBLIN_ID = 3;
+    private static final short MISTRESS_ID = 4;
     private static final short IMP_ID = 1;
     private static final int TICKS_PER_SECOND = 4;
     private static final int REAPER_ADVICE = 1350;
+    private static final int MANY_MISTRESSES = 1180;
 
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
@@ -176,6 +180,58 @@ class MentorHintSystemTest {
         assertEquals(List.of(), speech);
     }
 
+    @Test
+    void theTenthMistressThroughThePortalIsRemarkedOnOnce() {
+        for (int i = 0; i < 8; i++) {
+            addCreature(MISTRESS_ID, PLAYER_ID);
+        }
+        addCreature(MISTRESS_ID, ENEMY_ID);
+        arrive(MISTRESS_ID, PLAYER_ID);
+        tick();
+        assertEquals(List.of(), speech, "9 Mistresses");
+
+        EntityId tenth = arrive(MISTRESS_ID, PLAYER_ID);
+        tick();
+        assertEquals(List.of(MANY_MISTRESSES), speech);
+
+        // Not again after one is lost and replaced, nor by a system made anew from the same entities
+        entityData.removeEntity(tenth);
+        arrive(MISTRESS_ID, PLAYER_ID);
+        tick();
+        MentorHintSystem loaded = createSystem();
+        arrive(GOBLIN_ID, PLAYER_ID);
+        loaded.processTick(1f / TICKS_PER_SECOND);
+        assertEquals(List.of(MANY_MISTRESSES), speech);
+    }
+
+    @Test
+    void tenMistressesAreRemarkedOnWhenAnyCreatureComesInThroughThePortal() {
+        for (int i = 0; i < 10; i++) {
+            addCreature(MISTRESS_ID, PLAYER_ID);
+        }
+        EntityId converted = addCreature(GOBLIN_ID, PLAYER_ID);
+        entityData.setComponent(converted, new CreatureAi(0, CreatureState.IDLE, GOBLIN_ID));
+        arrive(GOBLIN_ID, ENEMY_ID);
+        tick();
+        assertEquals(List.of(), speech);
+
+        arrive(GOBLIN_ID, PLAYER_ID);
+        tick();
+        assertEquals(List.of(MANY_MISTRESSES), speech);
+    }
+
+    @Test
+    void elevenMistressesAreNotRemarkedOn() {
+        for (int i = 0; i < 10; i++) {
+            addCreature(MISTRESS_ID, PLAYER_ID);
+        }
+        arrive(MISTRESS_ID, PLAYER_ID);
+
+        tick();
+
+        assertEquals(List.of(), speech);
+    }
+
     private void tickAt(double time) {
         gameTime = time;
         system.processTick(1f / TICKS_PER_SECOND);
@@ -194,11 +250,18 @@ class MentorHintSystemTest {
         return creature;
     }
 
+    private EntityId arrive(short creatureId, short ownerId) {
+        EntityId creature = addCreature(creatureId, ownerId);
+        entityData.setComponent(creature, new CreatureAi(gameTime, CreatureState.ENTERING_DUNGEON, creatureId));
+        return creature;
+    }
+
     private MentorHintSystem createSystem() {
         Creature reaper = ShotFixtures.creature(REAPER_ID, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag3.class));
         Creature goblin = ShotFixtures.creature(GOBLIN_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature mistress = ShotFixtures.creature(MISTRESS_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
-            case "getCreatureList" -> List.of(goblin, reaper);
+            case "getCreatureList" -> List.of(goblin, mistress, reaper);
             case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);
             default -> null;
         });

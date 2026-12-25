@@ -17,25 +17,32 @@
 package toniarts.openkeeper.game.logic;
 
 import com.simsilica.es.Entity;
+import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.ManyMistressesTold;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.ReaperAdvised;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.RoomAttackMessages;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.state.CreaturePortraitResolver;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
@@ -53,6 +60,9 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
  * Every 40 minutes each keeper gets one of 13 general hints at random, and
  * every 25 minutes one of 8 others, unless one of its creatures is fighting or
  * lies knocked out.
+ * <br>
+ * Once a level, a keeper who has exactly 10 Mistresses as a creature comes in
+ * through its Portal hears that it has too many (0x4DC9A0).
  */
 public final class MentorHintSystem implements IGameLogicUpdatable {
 
@@ -76,18 +86,24 @@ public final class MentorHintSystem implements IGameLogicUpdatable {
     private static final int QUIET_HINT_SECONDS = 1500;
     private static final int QUIET_HINTS = 8;
 
+    private static final short MISTRESS_ID = 4;
+    private static final int MANY_MISTRESSES = 10;
+    private static final int MANY_MISTRESSES_HINT = 10;
+
     private final EntityData entityData;
     private final RoomAttackMessages messages;
     private final IGameTimer gameTimer;
     private final int ticksPerSecond;
     private final List<Keeper> keepers = new ArrayList<>();
     private final List<EntitySet> reapers = new ArrayList<>();
+    private final Set<Short> mistressIds = new HashSet<>();
+    private final EntitySet creatures;
 
     /**
      * The mentor hint system
      *
      * @param entityData the entity data
-     * @param kwdFile the level, for the Horned Reaper
+     * @param kwdFile the level, for the Horned Reaper and the Mistresses
      * @param playerControllers the players, the ones with mana get the advice
      * @param messages for the mentor's messages
      * @param gameTimer the game time
@@ -108,7 +124,13 @@ public final class MentorHintSystem implements IGameLogicUpdatable {
                 reapers.add(entityData.getEntities(new FieldFilter<>(CreatureComponent.class, "creatureId", creature.getCreatureId()),
                         CreatureComponent.class, Owner.class, Health.class));
             }
+
+            // DK II counts the unique Mistress as a Mistress too
+            if (CreaturePortraitResolver.cardTypeId(creature) == MISTRESS_ID) {
+                mistressIds.add(creature.getCreatureId());
+            }
         }
+        creatures = entityData.getEntities(CreatureAi.class, Owner.class);
     }
 
     @Override
@@ -116,11 +138,13 @@ public final class MentorHintSystem implements IGameLogicUpdatable {
         for (EntitySet reaperSet : reapers) {
             reaperSet.applyChanges();
         }
+        creatures.applyChanges();
         long tick = Math.round(gameTimer.getGameTime() * ticksPerSecond);
         for (Keeper keeper : keepers) {
             if (!keeper.isDestroyed()) {
                 adviseOnReaper(keeper);
                 giveTimedHints(keeper.getId(), tick);
+                remarkOnMistresses(keeper.getId());
             }
         }
     }
@@ -163,11 +187,45 @@ public final class MentorHintSystem implements IGameLogicUpdatable {
         if (keeper.getMana() - keeper.getManaUpkeep() >= REAPER_ADVICE_MANA || !hasReaper(keeper.getId())) {
             return;
         }
-        EntityId playerEntity = entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", keeper.getId()), KeeperComponent.class);
-        if (playerEntity != null && entityData.getComponent(playerEntity, ReaperAdvised.class) == null) {
-            entityData.setComponent(playerEntity, new ReaperAdvised());
+        if (isFirstTime(keeper.getId(), new ReaperAdvised())) {
             messages.reaperAdvice(keeper.getId());
         }
+    }
+
+    private void remarkOnMistresses(short playerId) {
+        for (Entity creature : creatures.getAddedEntities()) {
+            if (creature.get(Owner.class).ownerId == playerId
+                    && creature.get(CreatureAi.class).getCreatureState() == CreatureState.ENTERING_DUNGEON
+                    && countMistresses(playerId) == MANY_MISTRESSES && isFirstTime(playerId, new ManyMistressesTold())) {
+                messages.hint(playerId, MANY_MISTRESSES_HINT);
+            }
+        }
+    }
+
+    private int countMistresses(short playerId) {
+        int count = 0;
+        for (EntityId creature : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", playerId), Owner.class, CreatureComponent.class, Health.class)) {
+            if (mistressIds.contains(entityData.getComponent(creature, CreatureComponent.class).creatureId)) {
+                count++;
+            }
+        }
+        return count;
+    }
+
+    /**
+     * Keeps on the player's entity that something has been said to the keeper
+     *
+     * @param playerId the keeper
+     * @param mark the component that tells it has been said
+     * @return true if it had not been said before
+     */
+    private boolean isFirstTime(short playerId, EntityComponent mark) {
+        EntityId playerEntity = entityData.findEntity(new FieldFilter<>(KeeperComponent.class, "playerId", playerId), KeeperComponent.class);
+        if (playerEntity == null || entityData.getComponent(playerEntity, mark.getClass()) != null) {
+            return false;
+        }
+        entityData.setComponent(playerEntity, mark);
+        return true;
     }
 
     private boolean hasReaper(short playerId) {
@@ -191,6 +249,7 @@ public final class MentorHintSystem implements IGameLogicUpdatable {
         for (EntitySet reaperSet : reapers) {
             reaperSet.release();
         }
+        creatures.release();
     }
 
 }
