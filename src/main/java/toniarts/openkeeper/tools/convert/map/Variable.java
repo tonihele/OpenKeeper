@@ -214,28 +214,28 @@ public class Variable {
             PAY(5),
             MAX_GOLD_HELD(6),
             INITIAL_GOLD_HELD(7),
-            UNKNOWN_8(8), // FIXME
+            UNUSED_8(8),
             HUNGER_FILL_CHICKENS(9),
             MANA_GENERATED_BY_PRAYER_PER_SECOND(10),
-            UNKNOWN_11(11), // FIXME
-            UNKNOWN_12(12), // FIXME
+            UNUSED_11(11),
+            SCORE(12),
             EXPERIENCE_POINTS_FOR_NEXT_LEVEL(13),
-            UNKNOWN_14(14), // FIXME
+            UNUSED_14(14),
             EXPERIENCE_POINTS_PER_SECOND(15),
             EXPERIENCE_POINTS_FROM_TRAINING_PER_SECOND(16),
             RESEARCH_POINTS_PER_SECOND(17),
             MANUFACTURE_POINTS_PER_SECOND(18),
             DECOMPOSE_VALUE(19),
-            UNKNOWN_20(20), // FIXME
+            DISARM_FAILURE_PERCENTAGE(20),
             SPEED_TILES_PER_SECOND(21),
             RUN_SPEED_TILES_PER_SECOND(22),
-            UNKNOWN_23(23), // FIXME
+            MAX_FORCE(23),
             TORTURE_TIME_TO_CONVERT_SECONDS(24),
-            UNKNOWN_25(25), // FIXME
-            UNKNOWN_26(26), // FIXME
+            ABILITY_JUMP_HEIGHT_TILES(25),
+            ABILITY_CREEP_PERCENTAGE(26),
             POSSESSION_MANA_COST_PER_SECOND(27),
             OWN_LAND_HEALTH_INCREASE_PER_SECOND(28),
-            UNKNOWN_29(29), // FIXME
+            SCALE(29),
             DISTANCE_CAN_HEAR_TILES(30),
             MELEE_RECHARGE_TIME_SECONDS(31);  // +
 
