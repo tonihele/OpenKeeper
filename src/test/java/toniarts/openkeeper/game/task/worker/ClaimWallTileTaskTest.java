@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.task.worker;
 
+import com.jme3.math.Vector3f;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -25,6 +26,7 @@ import toniarts.openkeeper.game.controller.TileWork;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.utils.Point;
@@ -49,13 +51,25 @@ class ClaimWallTileTaskTest {
     @Test
     void impReinforcesRockEveryTick() {
         Reinforcing reinforcing = new Reinforcing(ROCK_START, ROCK_MAX, TileWork.perTick(50 / TICKS_PER_SECOND, FRESH_IMP));
-        ClaimWallTileTask task = new ClaimWallTileTask(null, reinforcing.mapController(), new Point(1, 1), (short) 3);
+        ClaimWallTileTask task = new ClaimWallTileTask(navigationService(), reinforcing.mapController(), new Point(1, 1), (short) 3);
 
         // 9 a blow, 55 blows
-        assertEquals(57, work(task, reinforcing));
+        assertEquals(57, work(task, reinforcing, 1));
         assertEquals(55, reinforcing.blows.size());
         assertEquals(List.of(1, 4, 5, 6), reinforcing.blows.subList(0, 4));
         assertEquals(57, reinforcing.blows.get(54));
+    }
+
+    @Test
+    void impsOnTwoSidesReinforceTogetherAndFinishOnce() {
+        Reinforcing reinforcing = new Reinforcing(ROCK_START, ROCK_MAX, TileWork.perTick(50 / TICKS_PER_SECOND, FRESH_IMP));
+        ClaimWallTileTask task = new ClaimWallTileTask(navigationService(), reinforcing.mapController(), new Point(1, 1), (short) 3);
+
+        // The same 55 blows, two a tick
+        assertEquals(30, work(task, reinforcing, 2));
+        assertEquals(55, reinforcing.blows.size());
+        assertEquals(List.of(1, 1, 4, 4, 5, 5), reinforcing.blows.subList(0, 6));
+        assertEquals(1, reinforcing.finished);
     }
 
     @Test
@@ -63,33 +77,55 @@ class ClaimWallTileTaskTest {
 
         // A Reinforced Wall of 900 health hit for 30, the repair rate of 22 is 3 a blow for a fresh imp
         Reinforcing repairing = new Reinforcing(870, 900, TileWork.perTick(22 / TICKS_PER_SECOND, FRESH_IMP));
-        RepairWallTileTask task = new RepairWallTileTask(null, repairing.mapController(), new Point(1, 1), (short) 3);
+        RepairWallTileTask task = new RepairWallTileTask(navigationService(), repairing.mapController(), new Point(1, 1), (short) 3);
 
-        assertEquals(12, work(task, repairing));
+        assertEquals(12, work(task, repairing, 1));
         assertEquals(List.of(1, 4, 5, 6, 7, 8, 9, 10, 11, 12), repairing.blows);
     }
 
-    private static int work(DigTileTask task, Reinforcing reinforcing) {
-        ICreatureController imp = creature();
-        task.assign(imp, false);
+    private static int work(DigTileTask task, Reinforcing reinforcing, int workers) {
+        List<ICreatureController> imps = new ArrayList<>();
+        for (int i = 0; i < workers; i++) {
+            ICreatureController imp = creature(reinforcing);
+            task.assign(imp, false);
+            imps.add(imp);
+        }
         for (int tick = 0; tick < 400; tick++) {
             reinforcing.tick = tick;
-            task.executeTask(imp, (float) tick / TICKS_PER_SECOND);
-            if (!task.isValid(imp)) {
-                return tick;
+            for (ICreatureController imp : imps) {
+                task.executeTask(imp, (float) tick / TICKS_PER_SECOND);
+                if (!task.isValid(imp)) {
+                    return tick;
+                }
             }
         }
         throw new AssertionError("Still working after 400 ticks");
     }
 
-    private static ICreatureController creature() {
+    private static INavigationService navigationService() {
+        return (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
+                new Class<?>[]{INavigationService.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isAccessible", "isReachable" ->
+                true;
+            default ->
+                throw new UnsupportedOperationException(method.getName());
+        });
+    }
+
+    private static ICreatureController creature(Reinforcing reinforcing) {
         Creature imp = CreatureSleepFixtures.claimer(Creature.AnimationType.SLEEPING, 26, 40);
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" ->
                 imp;
-            case "fireEvent" ->
-                null;
+            case "getPosition" ->
+                new Vector3f(1, 0, 2);
+            case "isAtAssignedTaskTarget" ->
+                true;
+            case "fireEvent" -> {
+                reinforcing.finished++;
+                yield null;
+            }
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->
@@ -110,6 +146,7 @@ class ClaimWallTileTaskTest {
         private final List<Integer> blows = new ArrayList<>();
         private int health;
         private int tick = 0;
+        private int finished = 0;
 
         private Reinforcing(int health, int maxHealth, int perBlow) {
             this.health = health;
@@ -118,17 +155,10 @@ class ClaimWallTileTaskTest {
         }
 
         private IMapController mapController() {
-            IMapTileInformation tile = (IMapTileInformation) Proxy.newProxyInstance(IMapTileInformation.class.getClassLoader(),
-                    new Class<?>[]{IMapTileInformation.class}, (proxy, method, args) -> switch (method.getName()) {
-                case "isSelected" ->
-                    false;
-                default ->
-                    throw new UnsupportedOperationException(method.getName());
-            });
             IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(IMapDataInformation.class.getClassLoader(),
                     new Class<?>[]{IMapDataInformation.class}, (proxy, method, args) -> switch (method.getName()) {
                 case "getTile" ->
-                    tile;
+                    tile(args.length == 1 ? (Point) args[0] : new Point((int) args[0], (int) args[1]));
                 default ->
                     throw new UnsupportedOperationException(method.getName());
             });
@@ -136,6 +166,8 @@ class ClaimWallTileTaskTest {
                     new Class<?>[]{IMapController.class}, (proxy, method, args) -> switch (method.getName()) {
                 case "getMapData" ->
                     mapData;
+                case "isSolid" ->
+                    new Point(1, 1).equals(args[0]);
                 case "isClaimableWall", "isRepairableWall" ->
                     health < maxHealth;
                 case "applyClaimTile" -> {
@@ -143,6 +175,20 @@ class ClaimWallTileTaskTest {
                     health = Math.min(maxHealth, health + perBlow);
                     yield null;
                 }
+                default ->
+                    throw new UnsupportedOperationException(method.getName());
+            });
+        }
+
+        private static IMapTileInformation tile(Point location) {
+            return (IMapTileInformation) Proxy.newProxyInstance(IMapTileInformation.class.getClassLoader(),
+                    new Class<?>[]{IMapTileInformation.class}, (proxy, method, args) -> switch (method.getName()) {
+                case "getLocation" ->
+                    location;
+                case "getOwnerId" ->
+                    (short) 3;
+                case "isSelected" ->
+                    false;
                 default ->
                     throw new UnsupportedOperationException(method.getName());
             });
