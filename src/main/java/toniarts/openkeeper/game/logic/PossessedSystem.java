@@ -72,8 +72,10 @@ public final class PossessedSystem extends GameTimeCounter {
         super.processTick(tpf);
 
         if (possessedEntities.applyChanges()) {
-            processAddedEntities(possessedEntities.getAddedEntities());
+
+            // The end first, a keeper may have gone from one creature straight into another
             processDeletedEntities(possessedEntities.getRemovedEntities());
+            processAddedEntities(possessedEntities.getAddedEntities());
         }
 
         for (Entity entity : possessedEntities) {
