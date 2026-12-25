@@ -95,6 +95,7 @@ import java.util.Collections;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -230,10 +231,14 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public EntityId spawnCreature(Thing.Creature creature, Vector2f position) {
+        return spawnCreature(creature, creature.getCreatureId(), 0, position);
+    }
+
+    private EntityId spawnCreature(Thing.Creature creature, short creatureId, int extraLevels, Vector2f position) {
         Integer triggerId = null;
         short ownerId = 0;
         Integer healthPercentage = null;
-        short level = 1;
+        int level = 1;
         Thing.HeroParty.Objective objective = null;
         short objectiveTargetPlayerId = 0;
         int objectiveTargetActionPointId = 0;
@@ -266,7 +271,10 @@ public final class CreaturesController implements ICreaturesController {
             ownerId = deadBody.getPlayerId();
         }
 
-        return spawnCreature(creature.getCreatureId(), ownerId, level, position, healthPercentage, creature.getGoldHeld(),
+        // After level 10 comes level 1 again (DKII.EXE 0x519F90)
+        level = (level - 1 + extraLevels) % Utils.MAX_CREATURE_LEVEL + 1;
+
+        return spawnCreature(creatureId, ownerId, level, position, healthPercentage, creature.getGoldHeld(),
                 triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly);
     }
 
@@ -796,13 +804,19 @@ public final class CreaturesController implements ICreaturesController {
         partyController.setType(partyType);
         partyController.create();
 
+        // An invasion party is one level higher each time it comes (DKII.EXE 0x519F90, 0x50FAD0)
+        boolean invasion = partyType != PartyType.NONE;
+        int extraLevels = invasion ? (int) creaturePartiesById.values().stream().filter(party -> party.getPartyId() == partyId).count() : 0;
+
         // The whole party walks at the speed of its slowest member
+        List<Creature> creatures = getPartyCreatures(partyController, invasion);
         float partySpeed = Float.MAX_VALUE;
-        for (Thing.GoodCreature creature : partyController.getMembers()) {
-            partySpeed = Math.min(partySpeed, kwdFile.getCreature(creature.getCreatureId()).getAttributes().getSpeed());
+        for (Creature creature : creatures) {
+            partySpeed = Math.min(partySpeed, creature.getAttributes().getSpeed());
         }
+        Iterator<Creature> creatureIterator = creatures.iterator();
         for (Thing.GoodCreature creature : partyController.getMembers()) {
-            EntityId entityId = spawnCreature(creature, position);
+            EntityId entityId = spawnCreature(creature, creatureIterator.next().getCreatureId(), extraLevels, position);
             entityData.setComponent(entityId, new Party(partyController.getId(), true));
             Mobile mobile = entityData.getComponent(entityId, Mobile.class);
             entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, partySpeed));
@@ -815,6 +829,28 @@ public final class CreaturesController implements ICreaturesController {
         creaturePartiesById.put(partyController.getId(), partyController);
 
         // TODO: listener, mainly for the PartyTrigger, to replace the party with new instance just in case
+    }
+
+    /**
+     * Gets what creature each member of a party is. In an invasion party of My
+     * Pet Dungeon the first is a Dwarf, to dig the way, and the others are
+     * drawn at random from the heroes that can invade there, whatever the level
+     * says (DKII.EXE 0x519F90)
+     */
+    private List<Creature> getPartyCreatures(IPartyController party, boolean invasion) {
+        List<Creature> creatures = new ArrayList<>(party.getMembers().size());
+        List<Creature> invaders = kwdFile.getCreatureList().stream()
+                .filter(creature -> creature.getFlags().contains(Creature.CreatureFlag.MPD_RANDOM_INVADER)).toList();
+        for (Thing.GoodCreature member : party.getMembers()) {
+            if (!invasion) {
+                creatures.add(kwdFile.getCreature(member.getCreatureId()));
+            } else if (creatures.isEmpty()) {
+                creatures.add(kwdFile.getDwarf());
+            } else {
+                creatures.add(Utils.getRandomItem(invaders));
+            }
+        }
+        return creatures;
     }
 
     @Override
