@@ -51,8 +51,8 @@ import toniarts.openkeeper.game.component.*;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.KeeperSpellCost;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
-import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
@@ -1994,7 +1994,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     /**
      * A special has its own picture, its name as the hint and its own
      * description as the tooltip. It has no cost and is never dark (DKII.EXE
-     * 0x412FC0, 0x42DA30)
+     * 0x412FC0, 0x42D820)
      */
     private ControlBuilder createSpecialIcon(Entity special) {
         GameObject object = state.getKwdFile().getObject(special.get(ObjectComponent.class).objectId);
