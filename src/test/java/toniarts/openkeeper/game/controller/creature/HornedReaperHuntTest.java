@@ -120,22 +120,22 @@ class HornedReaperHuntTest {
     }
 
     @Test
-    void arrivingReaperStandsForTwentyTicksAndRoarsBeforeItHunts() {
+    void arrivingReaperFadesInAndRoarsBeforeItHunts() {
         CreatureController controller = summonedReaper();
         controller.getStateMachine().changeState(CreatureState.REAPER_ARRIVE);
         entityData.setComponent(reaper, new CreatureAi(now, CreatureState.REAPER_ARRIVE, (short) 27));
 
-        // 12 ticks of waiting and 8 of fading in, at 4 ticks a second
-        now = 5;
+        // 8 ticks of fading in, and the roar on the second tick after them, at 4 ticks a second
+        now = 2.25;
         controller.getStateMachine().update();
         assertEquals(CreatureState.REAPER_ARRIVE, controller.getStateMachine().getCurrentState());
-        now = 5.25;
+        now = 2.5;
         controller.getStateMachine().update();
         assertEquals(CreatureState.REAPER_ROAR, controller.getStateMachine().getCurrentState());
         entityData.setComponent(reaper, new CreatureAi(now, CreatureState.REAPER_ROAR, (short) 27));
 
         // The roar here has no animation, so it is over at once
-        now = 5.5;
+        now = 2.75;
         controller.getStateMachine().update();
         assertEquals(CreatureState.REAPER_HUNT, controller.getStateMachine().getCurrentState());
     }

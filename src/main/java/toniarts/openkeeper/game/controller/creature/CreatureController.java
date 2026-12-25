@@ -226,10 +226,11 @@ public final class CreatureController extends EntityController implements ICreat
     private static final float BIG_WINNER_CELEBRATION_SECONDS = 10f;
 
     /**
-     * The game ticks a summoned Horned Reaper stands before it roars: DK II
-     * waits 12 ticks and fades it in over 8 more (0x474740, 0x4747E0)
+     * A summoned Horned Reaper fades in over 8 game ticks and roars on the
+     * second one after them, once this many are exceeded (DKII.EXE 0x4747E0,
+     * 0x474850)
      */
-    private static final int REAPER_ARRIVE_TICKS = 20;
+    private static final int REAPER_ARRIVE_TICKS = 9;
     private static final int EAT_ATTEMPT_INTERVAL_TICKS = 4;
     private static final int MOOD_JOB_INTERVAL_SECONDS = 5;
     /**

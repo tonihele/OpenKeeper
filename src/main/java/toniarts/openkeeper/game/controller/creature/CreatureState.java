@@ -1292,8 +1292,8 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // A summoned Reaper stands for 12 ticks and takes 8 more to fade in (DK II states 0xEB and 0xEC,
-            // 0x474740 and 0x4747E0), then it roars
+            // A summoned Reaper takes 8 ticks to fade in (DK II states 0xEB and 0xEC, 0x474740 and 0x4747E0), then
+            // it roars
             if (entity.isStateTimeExceeded()) {
                 entity.getStateMachine().changeState(REAPER_ROAR);
             }
