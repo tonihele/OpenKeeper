@@ -352,8 +352,7 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
 
     /**
      * The light on a sprite of an effect. DK II lights them with every light
-     * (0x57F3D0), also with the terrain lights that objects and creatures
-     * don't get.
+     * (0x57F3D0), also with the terrain lights.
      */
     public static ColorRGBA computeSpriteLight(Vector3f worldPos, Iterable<LightSource> lights) {
         ColorRGBA sum = new ColorRGBA(0, 0, 0, 1f);
