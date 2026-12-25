@@ -66,8 +66,9 @@ class BridgeHeightViewTest {
 
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final Map<Point, Short> terrain = new HashMap<>();
+    private final Node scene = new Node();
     private final PlayerEntityViewState view = new PlayerEntityViewState(kwdFile(), null, entityData, (short) 3, null,
-            new Node(), mapData());
+            scene, mapData());
 
     @BeforeEach
     void start() {
@@ -92,24 +93,24 @@ class BridgeHeightViewTest {
         Node model = creatureModel(creature);
         place("creatureModelContainer", model, creature, WorldUtils.pointToVector3f(WATER).setY(WorldUtils.FLOOR_HEIGHT),
                 new CreatureViewState((short) 1, 0, Creature.AnimationType.DIE));
-        assertEquals(WorldUtils.FLOOR_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.FLOOR_HEIGHT, height(model), DELTA);
 
         // A bridge next to the body is not under it
         terrain.put(BANK, BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID);
         view.onTilesDirty(new Point[]{BANK});
-        assertEquals(WorldUtils.FLOOR_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.FLOOR_HEIGHT, height(model), DELTA);
 
         terrain.put(WATER, BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID);
         view.onTilesDirty(new Point[]{WATER});
-        assertEquals(WorldUtils.BRIDGE_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.BRIDGE_HEIGHT, height(model), DELTA);
 
         // Told of the same tile once more, the body stays where it is
         view.onTilesDirty(new Point[]{WATER});
-        assertEquals(WorldUtils.BRIDGE_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.BRIDGE_HEIGHT, height(model), DELTA);
 
         terrain.put(WATER, WATER_TERRAIN_ID);
         view.onTilesDirty(new Point[]{WATER});
-        assertEquals(WorldUtils.FLOOR_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.FLOOR_HEIGHT, height(model), DELTA);
     }
 
     @Test
@@ -120,13 +121,13 @@ class BridgeHeightViewTest {
         CreatureViewState walking = new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK);
 
         place("creatureModelContainer", model, creature, new Vector3f(4.4f, WorldUtils.FLOOR_HEIGHT, 5), walking);
-        assertEquals(WorldUtils.FLOOR_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.FLOOR_HEIGHT, height(model), DELTA);
 
         place("creatureModelContainer", model, creature, new Vector3f(4.6f, WorldUtils.FLOOR_HEIGHT, 5), walking);
-        assertEquals(WorldUtils.BRIDGE_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.BRIDGE_HEIGHT, height(model), DELTA);
 
         place("creatureModelContainer", model, creature, new Vector3f(5.6f, WorldUtils.FLOOR_HEIGHT, 5), walking);
-        assertEquals(WorldUtils.FLOOR_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.FLOOR_HEIGHT, height(model), DELTA);
     }
 
     @Test
@@ -134,15 +135,16 @@ class BridgeHeightViewTest {
         terrain.put(WATER, BridgeRoomFixtures.HERO_STONE_BRIDGE_TERRAIN_ID);
         EntityId gold = entityData.createEntity();
         Node model = new Node();
+        attach("nodeObjects", model);
         ObjectViewState viewState = new ObjectViewState((short) 1, null, null, true);
 
         // On its way down it is as high over the deck as the game has it over the floor
         place("objectModelContainer", model, gold, WorldUtils.pointToVector3f(WATER).setY(WorldUtils.DROP_HEIGHT), viewState);
         assertEquals(WorldUtils.DROP_HEIGHT + WorldUtils.BRIDGE_HEIGHT - WorldUtils.FLOOR_HEIGHT,
-                model.getLocalTranslation().y, DELTA);
+                height(model), DELTA);
 
         place("objectModelContainer", model, gold, WorldUtils.pointToVector3f(WATER).setY(WorldUtils.FLOOR_HEIGHT), viewState);
-        assertEquals(WorldUtils.BRIDGE_HEIGHT, model.getLocalTranslation().y, DELTA);
+        assertEquals(WorldUtils.BRIDGE_HEIGHT, height(model), DELTA);
     }
 
     @Test
@@ -153,7 +155,7 @@ class BridgeHeightViewTest {
 
         place("shotModelContainer", model, shot, WorldUtils.pointToVector3f(WATER).setY(1.5f), new ShotViewState((short) 1));
 
-        assertEquals(1.5f, model.getLocalTranslation().y, DELTA);
+        assertEquals(1.5f, height(model), DELTA);
     }
 
     /**
@@ -171,6 +173,23 @@ class BridgeHeightViewTest {
     }
 
     /**
+     * Hangs the model where the view hangs the ones it makes
+     */
+    private void attach(String node, Node model) throws Exception {
+        var field = PlayerEntityViewState.class.getDeclaredField(node);
+        field.setAccessible(true);
+        ((Node) field.get(view)).attachChild(model);
+    }
+
+    /**
+     * How high the model is drawn
+     */
+    private float height(Node model) {
+        scene.updateGeometricState();
+        return model.getWorldTranslation().y;
+    }
+
+    /**
      * A creature's model, known to the view like one it has made itself
      */
     @SuppressWarnings("unchecked")
@@ -180,6 +199,7 @@ class BridgeHeightViewTest {
         CreatureViewControl control = new CreatureViewControl(creature, entityData, PortalGemEffectFixtures.creature(),
                 null, null, null, null);
         model.addControl(control);
+        attach("nodeCreatures", model);
         var controls = PlayerEntityViewState.class.getDeclaredField("entityViewControls");
         controls.setAccessible(true);
         ((Map<EntityId, Object>) controls.get(view)).put(creature, control);

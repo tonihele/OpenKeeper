@@ -185,6 +185,8 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Node nodeObjects;
     private final Node nodeDoors;
     private final Node nodeTraps;
+    /** The creatures and objects on a bridge, see {@link #standOnFloor(Spatial, Node, Vector3f)} */
+    private final Node nodeDeck;
     private final Node nodeShots;
     private final ObjectModelContainer objectModelContainer;
     private final CreatureModelContainer creatureModelContainer;
@@ -218,8 +220,6 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Map<EntityId, TrackedLight> trackedLights = new HashMap<>(); // Things with a light, driven every frame
     /** DK II lifts the victim on a torture wheel by 0x200 (1/8 tile) */
     private static final float TORTURE_WHEEL_VICTIM_LIFT = 0.125f;
-    /** How far a model is drawn over its position, to stand on the floor of its tile */
-    private static final String FLOOR_LIFT = "FloorLift";
     /** The coals and water troughs under the wheels on the wall, and their effects (DK II 0x499300) */
     private static final short TORTURE_WHEEL_OBJECT_ID = 8;
     private static final short ELECTRIC_CHAIR_OBJECT_ID = 61;
@@ -274,6 +274,9 @@ public class PlayerEntityViewState extends AbstractAppState {
         root.attachChild(nodeObjects);
         root.attachChild(nodeDoors);
         root.attachChild(nodeTraps);
+        nodeDeck = new Node("Deck");
+        nodeDeck.setLocalTranslation(0, WorldUtils.BRIDGE_HEIGHT - WorldUtils.FLOOR_HEIGHT, 0);
+        root.attachChild(nodeDeck);
 
         // Not under the root, the root is what the cursor picks from. Bolts and particles are nothing to point
         // at, and they would sit right in front of the creature the player keeps on striking
@@ -667,17 +670,20 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     /**
      * Stands a creature or an object on the floor of its tile. The game has
-     * everything at the one floor height, also on a bridge, so the model is
-     * drawn that much higher there, or it lies inside the deck. DK II lifts a
+     * everything at the one floor height, also on a bridge, so there the model
+     * hangs under a node that is as much higher as the deck, or it lies inside
+     * the deck. Its own place stays the one the game gave it. DK II lifts a
      * thing to the floor of its tile when its position is set (0x4B5020)
      *
      * @param object the model
-     * @param lifted how far the model is lifted already
+     * @param ground where the model hangs when it is not on a bridge
+     * @param position where the thing is
      */
-    private void liftToFloor(Spatial object, float lifted) {
-        float lift = getFloorHeight(object.getLocalTranslation()) - WorldUtils.FLOOR_HEIGHT;
-        object.move(0, lift - lifted, 0);
-        object.setUserData(FLOOR_LIFT, lift);
+    private void standOnFloor(Spatial object, Node ground, Vector3f position) {
+        Node floor = getFloorHeight(position) > WorldUtils.FLOOR_HEIGHT ? nodeDeck : ground;
+        if (object.getParent() != null && object.getParent() != floor) {
+            floor.attachChild(object);
+        }
     }
 
     private Spatial createCreatureModel(Entity e) {
@@ -855,6 +861,7 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         Creature creature = kwdFile.getCreature(viewState.creatureId);
         applyThingLight(e.getId(), object, creature.getLight(), LightConstants.CREATURE_LIGHT_INTENSITY);
+        standOnFloor(object, nodeCreatures, e.get(Position.class).position);
         IEntityViewControl control = object.getControl(IEntityViewControl.class);
         boolean wasAlreadyDead = control.getCurrentState() == Creature.AnimationType.DEATH_POSE;
         control.setTargetState(viewState.state);
@@ -985,6 +992,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             control.setTargetState(viewState);
         }
         setTortureWheelSpin(object, viewState.state == GameObject.State.TORTURE_WHEEL_SPIN, false);
+        standOnFloor(object, nodeObjects, e.get(Position.class).position);
         applyFogCullHint(object, WorldUtils.vectorToPoint(e.get(Position.class).position), viewState.visible);
 
         GameObject gameObject = kwdFile.getObject(viewState.objectId);
@@ -1192,9 +1200,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             if (!dirty.contains(tile)) {
                 continue;
             }
-            Float lifted = spatial.getUserData(FLOOR_LIFT);
-            if (lifted != null) {
-                liftToFloor(spatial, lifted);
+            if (control instanceof CreatureViewControl) {
+                standOnFloor(spatial, nodeCreatures, spatial.getLocalTranslation());
+            } else if (control instanceof ObjectViewControl) {
+                standOnFloor(spatial, nodeObjects, spatial.getLocalTranslation());
             }
             boolean baseVisible = (!(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible)
                     && isTrapShown(control);
@@ -1279,7 +1288,6 @@ public class PlayerEntityViewState extends AbstractAppState {
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "ObjectModelContainer.updateObject({0})", e);
             updateModelPosition(object, e);
-            liftToFloor(object, 0);
             updateObjectModelState(object, e);
         }
 
@@ -1319,7 +1327,6 @@ public class PlayerEntityViewState extends AbstractAppState {
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "CreatureModelContainer.updateObject({0})", e);
             updateModelPosition(object, e);
-            liftToFloor(object, 0);
             if (e.get(CreatureViewState.class).state == Creature.AnimationType.TORTURED_WHEEL) {
                 object.move(0, TORTURE_WHEEL_VICTIM_LIFT, 0);
             }
