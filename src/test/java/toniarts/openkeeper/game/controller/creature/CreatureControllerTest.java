@@ -1128,6 +1128,23 @@ class CreatureControllerTest {
         });
     }
 
+    @Test
+    void aCreatureIsScaredTheSameHoweverMuchHealthItHasLeft() {
+        for (int health : new int[]{1000, 50}) {
+            try (Fixture f = new Fixture(9)) {
+                EntityId hero = f.data.createEntity();
+                f.data.setComponents(hero, new Owner((short) 1, (short) 1), new Health(1000, 1000), new Threat(100));
+                f.data.setComponents(f.entity, new Health(health, 1000), new Threat(150));
+                f.data.removeComponent(f.entity, Fearless.class);
+                f.sensed = Set.of(hero);
+                f.roomHere = null;
+
+                assertTrue(f.controller.shouldFleeOrAttack());
+                assertEquals(CreatureState.FLEE, f.state());
+            }
+        }
+    }
+
     private static CreatureState stateWhenThreatenedInHeart(short heartOwner, boolean destroyed) {
         try (Fixture f = new Fixture(9)) {
             EntityId hero = f.data.createEntity();
@@ -1557,8 +1574,6 @@ class CreatureControllerTest {
             });
             roomHere = lair;
             Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
-            settings.put(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
-                    CreatureSleepFixtures.variable(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX, 10));
             settings.put(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS,
                     CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60));
             settings.put(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND,

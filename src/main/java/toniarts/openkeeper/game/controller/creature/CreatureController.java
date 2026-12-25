@@ -526,8 +526,7 @@ public final class CreatureController extends EntityController implements ICreat
         int threat = threatComponent != null ? threatComponent.threat : 0;
         int fear = entityData.getComponent(entityId, CreatureComponent.class).fear;
         int threatToUs = getEnemyThreat();
-        int threatCaused = creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE)
-                || isHealthAtCriticalLevel() ? threat : getOurThreat();
+        int threatCaused = creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE) ? threat : getOurThreat();
         return threatToUs - threatCaused > fear && (getFellowFighters() == 0
                 || creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE));
     }
@@ -614,15 +613,6 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         return false;
-    }
-
-    /**
-     * Checks if we should fear death
-     *
-     * @return true if we have critically low health level
-     */
-    private boolean isHealthAtCriticalLevel() {
-        return gameSettings.get(Variable.MiscVariable.MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX).getValue() > getHealthPercentage();
     }
 
     private int getFellowFighters() {
