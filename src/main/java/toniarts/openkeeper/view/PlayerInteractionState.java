@@ -1055,7 +1055,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         Set<Point> doorTiles = new HashSet<>();
         addConstructionBlockingTiles(doorTiles, constructionBlockingDoors, door -> !door.get(DoorComponent.class).blueprint);
         return DropValidator.isBlocked(kwdFile, mapInformation.getMapData(), doorTiles, tile,
-                item.getDataObject() instanceof Creature creature && !creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
+                item.getDataObject() instanceof Creature creature ? creature.getFlags() : null, item.getOwnerId() != player.getPlayerId());
     }
 
     private DoorPlacementValidator.Failure getDoorPlacementFailure(Point tile) {

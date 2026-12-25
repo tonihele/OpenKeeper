@@ -1563,7 +1563,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         IMapTileInformation mapTile = mapController.getMapData().getTile(tile);
         Terrain terrain = mapTile != null ? mapController.getTerrain(mapTile) : null;
         if (canDropEntity(entity, playerId, entityData, mapTile, terrain)
-                && !isDropBlocked(entity, tile)) {
+                && !isDropBlocked(entity, tile, playerId)) {
             playerHandControl.pop();
             Vector3f dropPosition = new Vector3f(coordinates.x, 0, coordinates.y);
             gameEventService.emit(GameEventType.DROPPED, entity, dropPosition);
@@ -1858,7 +1858,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         return null;
     }
 
-    private boolean isDropBlocked(EntityId entity, Point tile) {
+    private boolean isDropBlocked(EntityId entity, Point tile, short playerId) {
         Set<Point> doorTiles = Set.of();
         for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
             DoorComponent doorComponent = entityData.getComponent(entityId, DoorComponent.class);
@@ -1866,9 +1866,14 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 doorTiles = Set.of(tile);
             }
         }
+
+        // Which creatures a room refuses is a matter of the player's hand, a computer player drops them anyway (0x4BC710)
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
-        return DropValidator.isBlocked(kwdFile, mapController.getMapData(), doorTiles, tile,
-                creatureComponent != null && !creatureComponent.worker);
+        Set<Creature.CreatureFlag> creatureFlags = creatureComponent != null && !players.get(playerId).isAi()
+                ? kwdFile.getCreature(creatureComponent.creatureId).getFlags() : null;
+        Owner owner = entityData.getComponent(entity, Owner.class);
+        return DropValidator.isBlocked(kwdFile, mapController.getMapData(), doorTiles, tile, creatureFlags,
+                owner != null && owner.ownerId != playerId);
     }
 
     private static boolean canDropEntity(EntityId entityId, short playerId, EntityData entityData, IMapTileInformation tile, Terrain terrain) {
