@@ -20,6 +20,8 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -29,6 +31,8 @@ import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
 
@@ -60,6 +64,26 @@ class CreatureViewControlTest {
         control.update(0);
 
         assertEquals(-1, control.getControlId());
+    }
+
+    @Test
+    void theHandDoesNotMarkACreatureThatStillFalls() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new Owner((short) 3, (short) 3), new Interaction(true, true, true, false, false),
+                new CreatureFall());
+        CreatureViewControl control = new CreatureViewControl(creature, entityData, new Creature(), null, null, null, null);
+
+        assertFalse(control.isPickable((short) 3));
+        assertFalse(control.isInteractable((short) 3));
+        assertFalse(control.isSlappable((short) 3));
+
+        // It has landed
+        entityData.removeComponent(creature, CreatureFall.class);
+        control.update(0);
+
+        assertTrue(control.isPickable((short) 3));
+        assertTrue(control.isInteractable((short) 3));
     }
 
     @Test
