@@ -213,7 +213,6 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final float POSSESSED_BACKWARD_SPEED_FACTOR = 0.5f;
     private static final float POSSESSED_STRAFE_SPEED_FACTOR = 0.667f;
-    private static final float SPEED_MULTIPLIER = 2f;
     // DK II's 0xD000, under 13 square tiles from the heart's centre
     private static final float NEAR_OWN_HEART_DISTANCE_SQUARED = 13 * WorldUtils.TILE_WIDTH * WorldUtils.TILE_WIDTH;
     /**
@@ -4104,7 +4103,8 @@ public final class CreatureController extends EntityController implements ICreat
             speed *= new Vector2f(forward * (forward < 0 ? POSSESSED_BACKWARD_SPEED_FACTOR : 1f),
                     sideways * POSSESSED_STRAFE_SPEED_FACTOR).length();
         }
-        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, pitch, speed * SPEED_MULTIPLIER));
+        speed *= getFirstPersonPercentage(Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100f;
+        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, pitch, speed));
     }
 
     @Override
