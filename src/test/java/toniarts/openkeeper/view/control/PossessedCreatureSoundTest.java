@@ -74,11 +74,12 @@ class PossessedCreatureSoundTest {
         categories = (Map<String, SoundCategory>) cache.get(null);
         categories.put(CATEGORY, constructor.newInstance("JACK_BANK", 1, Map.of(
                 ThingSounds.CREATURE_MELEE, new SoundEvent(ThingSounds.CREATURE_MELEE, 100, Set.of(), List.of(group)),
-                ThingSounds.CREATURE_DIG, new SoundEvent(ThingSounds.CREATURE_DIG, 100, Set.of(), List.of(group)))));
+                ThingSounds.CREATURE_DIG, new SoundEvent(ThingSounds.CREATURE_DIG, 100, Set.of(), List.of(group)),
+                ThingSounds.CREATURE_CAST, new SoundEvent(ThingSounds.CREATURE_CAST, 100, Set.of(), List.of(group)))));
         startSounds();
 
         for (Creature.AnimationType animation : List.of(Creature.AnimationType.MELEE_ATTACK, Creature.AnimationType.DIG,
-                Creature.AnimationType.STAND_STILL)) {
+                Creature.AnimationType.CAST_SPELL, Creature.AnimationType.STAND_STILL)) {
             creature.getAnimations().put(animation, new ArtResource("possessed-" + animation, ArtResource.ArtResourceType.MESH));
         }
         model.addControl(control);
@@ -106,6 +107,15 @@ class PossessedCreatureSoundTest {
         hitAndDig();
 
         assertEquals(2, SoundManager.getEngine().getActiveVoiceCount());
+    }
+
+    @Test
+    void castOfThePossessedCreatureIsHeard() {
+        control.setFirstPersonCheck(hidden -> hidden == model);
+
+        control.setTargetState(Creature.AnimationType.CAST_SPELL);
+
+        assertEquals(1, SoundManager.getEngine().getActiveVoiceCount());
     }
 
     @Test

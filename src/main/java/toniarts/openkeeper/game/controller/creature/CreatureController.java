@@ -4227,6 +4227,11 @@ public final class CreatureController extends EntityController implements ICreat
                     getOwnerId(), start, start.add(ahead), entityId, attack.range)) {
                 return;
             }
+
+            // The spell is heard without a target too (0x498870)
+            if (creatureSpell.getSoundEvent() > 0) {
+                gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, attack.creatureSpellId, start);
+            }
         }
         entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.CAST_SPELL));

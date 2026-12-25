@@ -133,6 +133,25 @@ class CreatureViewSystemTest {
         assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(worker, CreatureViewState.class).state);
     }
 
+    @Test
+    void castOfAPossessedCreatureShowsForTheLengthOfItsAnimation() {
+        Creature creature = CasinoVariableFixtures.creatureWithAnimations((short) 4, Creature.AnimationType.CAST_SPELL);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
+        EntityId caster = entityData.createEntity();
+        entityData.setComponents(caster, new CreatureViewState((short) 4, 0, Creature.AnimationType.CAST_SPELL),
+                new Position(0, new Vector3f()), new Possessed());
+        CreatureViewSystem system = new CreatureViewSystem(entityData, kwdFile);
+
+        // The animation is a second long
+        for (int tick = 0; tick < 3; tick++) {
+            system.processTick(0.25f);
+            assertEquals(Creature.AnimationType.CAST_SPELL, entityData.getComponent(caster, CreatureViewState.class).state);
+        }
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(caster, CreatureViewState.class).state);
+    }
+
     private Creature.AnimationType torturerAnimation(EntityId target) {
         EntityId mistress = entityData.createEntity();
         entityData.setComponents(mistress, new CreatureViewState((short) 4, 0, Creature.AnimationType.IDLE_1),
