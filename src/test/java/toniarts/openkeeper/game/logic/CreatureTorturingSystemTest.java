@@ -29,6 +29,7 @@ import java.util.Map;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -257,6 +258,19 @@ class CreatureTorturingSystemTest {
 
         system.processTick(0.25f);
         assertEquals(KEEPER_ID, converted.get(victim));
+    }
+
+    @Test
+    void conversionTakesOffTheKeepersOwnCaptureMark() {
+        EntityId victim = victim(HERO_ID, 2);
+        entityData.setComponent(victim, new CaptureMark(1 << KEEPER_ID | 1 << KEEPER_ID + 1));
+
+        tick(1);
+        assertTrue(entityData.getComponent(victim, CaptureMark.class).isMarkedBy(KEEPER_ID));
+
+        tick(2);
+        assertEquals(KEEPER_ID, converted.get(victim));
+        assertEquals(1 << KEEPER_ID + 1, entityData.getComponent(victim, CaptureMark.class).players);
     }
 
     @Test

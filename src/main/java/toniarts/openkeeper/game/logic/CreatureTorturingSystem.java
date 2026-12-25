@@ -28,6 +28,7 @@ import java.util.Map;
 import java.util.Random;
 import java.util.Set;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -167,6 +168,12 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
                     entityData.removeComponent(entity.getId(), CreatureTortured.class);
                     leaveDevice(entity.getId());
                     creaturesController.createController(entity.getId()).convertCreature(playerId);
+
+                    // It is ours now, our capture mark comes off (0x4F2800)
+                    CaptureMark mark = entityData.getComponent(entity.getId(), CaptureMark.class);
+                    if (mark != null) {
+                        entityData.setComponent(entity.getId(), new CaptureMark(mark.players & ~(1 << playerId)));
+                    }
 
                     // The mentor tells both keepers, like DK II (CRoom_sub_4F2800)
                     gameEventService.emitToPlayer(GameEventType.TORTURE_CONVERTED_BY_ENEMY, owner.ownerId);

@@ -22,12 +22,12 @@ import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.PlayerObjective;
-import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.task.TaskType;
@@ -50,14 +50,26 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
     private static final float REDRAW_INTERVAL = 0.1f;
     private static final long TURNCOAT_BLINK_MILLIS = 333;
 
+    private final short playerId;
     private short currentDrawnOwnerId;
     private float timeCurrentStatusVisible = 0;
     private float timeCurrentVisible = 0;
     private Status currentStatus = Status.LEVEL;
 
-    public CreatureFlowerControl(EntityId entityId, EntityData entityData, Creature data, AssetManager assetManager) {
+    /**
+     * Creates a flower for a creature
+     *
+     * @param entityId the creature entity
+     * @param entityData the entity data
+     * @param data the creature
+     * @param assetManager the asset manager
+     * @param playerId the player looking at it, only its own capture mark is
+     * shown
+     */
+    public CreatureFlowerControl(EntityId entityId, EntityData entityData, Creature data, AssetManager assetManager, short playerId) {
         super(entityId, entityData, data, assetManager);
 
+        this.playerId = playerId;
         currentDrawnOwnerId = getOwnerId();
     }
 
@@ -68,7 +80,7 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
         components.add(CreatureComponent.class);
         components.add(TaskComponent.class);
         components.add(PlayerObjective.class);
-        components.add(PortalGem.class);
+        components.add(CaptureMark.class);
         components.add(CreatureExperience.class);
         components.add(CreatureMood.class);
         components.add(Turncoat.class);
@@ -375,6 +387,20 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
         }
     }
 
+    private boolean isMarked() {
+        CaptureMark mark = getEntity().get(CaptureMark.class);
+        return mark != null && mark.isMarkedBy(playerId);
+    }
+
+    /**
+     * The padlock ring on a creature the player has marked for capture
+     * (0x5961A0)
+     */
+    @Override
+    protected String getMarkIcon() {
+        return isMarked() ? "Textures/GUI/moods/Imprison.png" : null;
+    }
+
     @Override
     protected String getObjectiveIcon() {
         PlayerObjective playerObjective = getEntity().get(PlayerObjective.class);
@@ -385,13 +411,8 @@ public final class CreatureFlowerControl extends UnitFlowerControl<Creature> {
                     return "Textures/GUI/moods/Imprison.png";
                 case KILL:
 
-                    // Hmm, is this so...?
-                    PortalGem portalGem = getEntity().get(PortalGem.class);
-                    if (portalGem != null) {
-                        return "Textures/GUI/moods/Objective.png";
-                    } else {
-                        return "Textures/GUI/moods/Objective-2.png";
-                    }
+                    // A marked one has the other star, inside the ring of the mark (0x596770)
+                    return isMarked() ? "Textures/GUI/moods/Objective-2.png" : "Textures/GUI/moods/Objective.png";
             }
         }
         return null;

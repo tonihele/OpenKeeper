@@ -25,6 +25,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -133,6 +134,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     private static final System.Logger logger = System.getLogger(GameWorldController.class.getName());
 
     private static final short WOODEN_BRIDGE_ROOM_ID = 8;
+    private static final short PRISON_ROOM_ID = 11;
     private static final int RECEIVE_IMPS_LEVEL = 5;
     private static final int ALTER_TERRAIN_EFFECT_ID = 326;
 
@@ -1502,7 +1504,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     @Override
     public void interact(EntityId entity, short playerId) {
 
-        // Creatures can only be slapped, also enemies held in our prison
+        // Creatures can be slapped, also enemies held in our prison, the others can be marked for capture
         // TODO: Slap limit
         if (entityData.getComponent(entity, CreatureComponent.class) != null) {
             if (canSlapCreature(entity, playerId)) {
@@ -1514,6 +1516,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                     EntityController.setDamage(entityData, entity, damage);
                 }
                 notifySlap(entity, playerId);
+            } else {
+                toggleCaptureMark(entity, playerId);
             }
             return;
         }
@@ -1544,6 +1548,22 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             turnLevelIndicator(entity, -1);
             return;
         }
+    }
+
+    /**
+     * Sets the keeper's capture mark on a creature that it can't slap, or takes
+     * it off again. Both take a Prison (DKII.EXE 0x408EE0, 0x513DC0)
+     */
+    private void toggleCaptureMark(EntityId entity, short playerId) {
+        Owner owner = entityData.getComponent(entity, Owner.class);
+
+        // The dead can't be marked, and neither can a captive the keeper already has
+        if (entityData.getComponent(entity, Health.class) == null || owner.ownerId != playerId && owner.controlId == playerId
+                || playerControllers.get(playerId).getRoomControl().getTypeCount(kwdFile.getRoomById(PRISON_ROOM_ID)) == 0) {
+            return;
+        }
+        CaptureMark mark = entityData.getComponent(entity, CaptureMark.class);
+        entityData.setComponent(entity, new CaptureMark((mark != null ? mark.players : 0) ^ 1 << playerId));
     }
 
     private void notifySlap(EntityId entity, short playerId) {

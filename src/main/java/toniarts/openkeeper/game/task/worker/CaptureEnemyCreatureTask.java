@@ -17,8 +17,10 @@
 package toniarts.openkeeper.game.task.worker;
 
 import com.jme3.math.Vector2f;
+import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Objects;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -36,11 +38,13 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class CaptureEnemyCreatureTask extends AbstractTileTask {
 
+    private final EntityData entityData;
     private final ICreatureController creature;
     private final ITaskManager taskManager;
 
-    public CaptureEnemyCreatureTask(final INavigationService navigationService, final IMapController mapController, ICreatureController creature, short playerId, ITaskManager taskManager) {
+    public CaptureEnemyCreatureTask(final INavigationService navigationService, final IMapController mapController, EntityData entityData, ICreatureController creature, short playerId, ITaskManager taskManager) {
         super(navigationService, mapController, WorldUtils.vectorToPoint(creature.getPosition()), playerId);
+        this.entityData = entityData;
         this.creature = creature;
         this.taskManager = taskManager;
     }
@@ -58,6 +62,16 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
     public boolean isValid(ICreatureController creature) {
         return this.creature.isUnconscious() && !isPrisonCapacityFull() && !this.creature.isDragged()
                 && mapController.getMapData().getTile(getTaskLocation()).getOwnerId() == playerId;
+    }
+
+    /**
+     * Whether the keeper wants this one captured before the others
+     *
+     * @return true if the creature carries the keeper's capture mark
+     */
+    public boolean isMarked() {
+        CaptureMark mark = entityData.getComponent(creature.getEntityId(), CaptureMark.class);
+        return mark != null && mark.isMarkedBy(playerId);
     }
 
     @Override
