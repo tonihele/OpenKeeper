@@ -32,6 +32,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -65,6 +66,8 @@ class TremorSystemTest {
     private final Map<Short, Terrain> terrains = new HashMap<>();
     private final Map<Point, Integer> damageDone = new HashMap<>();
     private final ScriptedRandom random = new ScriptedRandom();
+    private final List<Point> creatures = new ArrayList<>();
+    private final List<String> runs = new ArrayList<>();
     private double gameTime = 10;
     private TremorSystem tremorSystem;
 
@@ -78,7 +81,7 @@ class TremorSystemTest {
         }
 
         IGameTimer gameTimer = () -> gameTime;
-        tremorSystem = new TremorSystem(entityData, gameTimer, mapController(), gameSettings(DAMAGE_PER_TILE), random);
+        tremorSystem = new TremorSystem(entityData, gameTimer, mapController(), gameSettings(DAMAGE_PER_TILE), entityPositionLookup(), random);
         tremorSystem.start();
     }
 
@@ -156,7 +159,7 @@ class TremorSystemTest {
 
     @Test
     void tinyDamageVariableDoesNotAddRandomDamage() {
-        tremorSystem = new TremorSystem(entityData, () -> gameTime, mapController(), gameSettings(1), random);
+        tremorSystem = new TremorSystem(entityData, () -> gameTime, mapController(), gameSettings(1), entityPositionLookup(), random);
         tremorSystem.start();
         setTile(CENTRE, FLOOR, Player.KEEPER1_ID);
         setTile(new Point(5, 4), WALL, Player.KEEPER1_ID);
@@ -177,6 +180,26 @@ class TremorSystemTest {
         tremorSystem.processTick(0.25f);
 
         assertTrue(damageDone.isEmpty());
+    }
+
+    @Test
+    void theCreaturesOnTheOpenTilesAroundTheEpicentreRunFromTheCentreOfTheTremor() {
+
+        // The pick is the middle of the east edge of the radius 1 square, (6, 5), and the first open tile round it
+        // (7, 5). The creature at (9, 5) is too far from there, and nobody stands in a wall
+        setTile(new Point(6, 5), FLOOR, Player.KEEPER1_ID);
+        setTile(new Point(7, 5), FLOOR, Player.KEEPER2_ID);
+        setTile(new Point(8, 5), FLOOR, Player.KEEPER1_ID);
+        setTile(new Point(9, 5), FLOOR, Player.KEEPER1_ID);
+        setTile(new Point(7, 6), WALL, Player.KEEPER1_ID);
+        creatures.addAll(List.of(new Point(6, 5), new Point(7, 5), new Point(8, 5), new Point(9, 5), new Point(7, 6)));
+        addTremor(CENTRE, 1, 5);
+        random.values.add(5);
+
+        tremorSystem.processTick(0.25f);
+
+        assertEquals(List.of("(8, 5) from (5, 5) radius 1", "(6, 5) from (5, 5) radius 1",
+                "(7, 5) from (5, 5) radius 1"), runs);
     }
 
     @Test
@@ -256,6 +279,29 @@ class TremorSystemTest {
         FakeMapTile tile = mapData.getTile(p);
         tile.terrainId = terrainId;
         tile.ownerId = ownerId;
+    }
+
+    private IEntityPositionLookup entityPositionLookup() {
+        return (IEntityPositionLookup) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IEntityPositionLookup.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("getEntityTypesInLocation")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    Point tile = (Point) args[0];
+                    return creatures.contains(tile) ? List.of(creature(tile)) : List.of();
+                });
+    }
+
+    private ICreatureController creature(Point tile) {
+        return (ICreatureController) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("runFromTremor")) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    Point centre = (Point) args[0];
+                    runs.add("(%d, %d) from (%d, %d) radius %d".formatted(tile.x, tile.y, centre.x, centre.y, (Integer) args[1]));
+                    return null;
+                });
     }
 
     private IMapController mapController() {
