@@ -215,7 +215,10 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                                 messages.addMessage(SystemMessageState.MessageType.INFO,
                                         String.format("${speech.%d}", speech - 1));
                             }
-                        }), () -> stateManager.getState(GameClientState.class).isSystemMessagesEnabled());
+                        }), () -> {
+                            GameClientState gameState = stateManager.getState(GameClientState.class);
+                            return gameState != null && gameState.isSystemMessagesEnabled();
+                        });
         discoViewState = new DiscoViewState(kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is
