@@ -30,6 +30,7 @@ import java.lang.System.Logger.Level;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.BooleanSupplier;
 import java.util.function.IntConsumer;
 
 /**
@@ -41,11 +42,19 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
 
     private final IKwdFile kwdFile;
     private final IntConsumer mentorSpeech;
+    private final BooleanSupplier systemMessagesEnabled;
     private final Map<ExclusiveKey, Integer> exclusiveSounds = new HashMap<>();
 
-    public GameEventSoundPlayer(IKwdFile kwdFile, IntConsumer mentorSpeech) {
+    /**
+     * @param kwdFile the level data
+     * @param mentorSpeech takes the mentor's lines, by speech id
+     * @param systemMessagesEnabled whether the level script has the system
+     * messages on, the mentor keeps silent while they are off
+     */
+    public GameEventSoundPlayer(IKwdFile kwdFile, IntConsumer mentorSpeech, BooleanSupplier systemMessagesEnabled) {
         this.kwdFile = kwdFile;
         this.mentorSpeech = mentorSpeech;
+        this.systemMessagesEnabled = systemMessagesEnabled;
     }
 
     public void register() {
@@ -80,7 +89,12 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
         }
         for (GameEventSounds.Sound sound : sounds) {
             if (SoundCategory.SPEECH_MENTOR.equals(sound.category())) {
-                mentorSpeech.accept(sound.eventId());
+
+                // Dropped, not kept for later. DK II still says the level's own speeches, which don't come through
+                // here, and the lines about specials, which we don't have (0x4C4600)
+                if (systemMessagesEnabled.getAsBoolean()) {
+                    mentorSpeech.accept(sound.eventId());
+                }
                 continue;
             }
             int handle = sound.position() != null
