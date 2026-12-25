@@ -41,7 +41,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperAi;
 import toniarts.openkeeper.game.component.KeeperAiDropped;
 import toniarts.openkeeper.game.component.KeeperAiEnemy;
-import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
+import toniarts.openkeeper.game.component.KeeperAiPrisoner;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
@@ -1021,7 +1021,7 @@ class KeeperAiSystemTest {
     }
 
     @Test
-    void decidesOnAnAttackForEachEnemyCreatureWhetherToTakeItPrisonerWhenItHasAPrison() {
+    void decidesOnAnAttackForEachEnemyCreatureWhetherToTakeItPrisonerFirstWhenItHasAPrison() {
         KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 0, false, 0), 1000);
         EntityId fighter = createCreature(PLAYER_ID, new Point(5, 4), 100, 100, CreatureState.FIGHT);
         EntityId enemy = createCreature(ENEMY_ID, new Point(6, 4), 100, 100, CreatureState.FIGHT);
@@ -1029,21 +1029,21 @@ class KeeperAiSystemTest {
 
         // No Prison, no decision
         system.processTick(0.25f);
-        assertNull(entityData.getComponent(enemy, KeeperAiNoPrisoner.class));
+        assertNull(entityData.getComponent(enemy, KeeperAiPrisoner.class));
 
-        // It never takes prisoners
+        // It never picks one
         roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
         for (int tick = 0; tick < 41; tick++) {
             system.processTick(0.25f);
         }
-        assertEquals(1 << PLAYER_ID, entityData.getComponent(enemy, KeeperAiNoPrisoner.class).players);
+        assertEquals(0, entityData.getComponent(enemy, KeeperAiPrisoner.class).players);
 
-        // It always takes prisoners
+        // It always picks them
         entityData.removeEntity(entityData.findEntity(null, KeeperAi.class));
         system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 0, false, 100), 1000);
         roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
         system.processTick(0.25f);
-        assertEquals(0, entityData.getComponent(enemy, KeeperAiNoPrisoner.class).players);
+        assertEquals(1 << PLAYER_ID, entityData.getComponent(enemy, KeeperAiPrisoner.class).players);
     }
 
     private IRoomController createNeutralPortal(Point centre) {
