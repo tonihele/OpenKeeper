@@ -19,6 +19,7 @@ package toniarts.openkeeper.view.map.construction.room;
 import com.jme3.asset.AssetManager;
 import com.jme3.scene.BatchNode;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import toniarts.openkeeper.utils.Point;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -28,6 +29,7 @@ import toniarts.openkeeper.common.EntityInstance;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.AssetUtils;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.map.Water;
 import toniarts.openkeeper.view.map.construction.DoubleQuadConstructor;
 import static toniarts.openkeeper.view.map.construction.DoubleQuadConstructor.constructQuad;
@@ -38,6 +40,11 @@ import static toniarts.openkeeper.view.map.construction.DoubleQuadConstructor.co
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class TempleConstructor extends DoubleQuadConstructor {
+
+    /**
+     * How far below the floor the pool's water lies, DKII.EXE 0x5A2F10
+     */
+    private static final float POOL_DEPTH = 0.15f;
 
     private final IKwdFile kwdFile;
 
@@ -99,7 +106,9 @@ public final class TempleConstructor extends DoubleQuadConstructor {
 
         // Add the actual water pools
         if (!waterBodies.isEmpty()) {
-            root.attachChild(Water.construct(assetManager, waterBodies));
+            Spatial water = Water.construct(assetManager, waterBodies);
+            water.move(0, WorldUtils.FLOOR_HEIGHT - POOL_DEPTH - WorldUtils.WATER_LEVEL, 0);
+            root.attachChild(water);
         }
 
         AssetUtils.translateToTile(root, start);
