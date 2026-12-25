@@ -68,7 +68,7 @@ public final class RoomAttackMessages {
     /**
      * How many ticks a message shows its tab, whatever the level's speed
      */
-    private static final int TAB_TICKS = 200;
+    public static final int TAB_TICKS = 200;
 
     /**
      * DK II's graphic ids of the tab icons the messages here use
