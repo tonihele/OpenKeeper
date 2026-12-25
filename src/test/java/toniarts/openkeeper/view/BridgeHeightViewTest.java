@@ -41,7 +41,7 @@ import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.BridgeRoomFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -170,6 +170,9 @@ class BridgeHeightViewTest {
         Method updateObject = models.getClass().getDeclaredMethod("updateObject", Spatial.class, Entity.class);
         updateObject.setAccessible(true);
         updateObject.invoke(models, model, entityData.getEntity(entityId, Position.class, viewState.getClass()));
+
+        // A model that is drawn between the game turns gets there
+        model.updateLogicalState(1);
     }
 
     /**
@@ -214,7 +217,7 @@ class BridgeHeightViewTest {
         GameObject gold = GameObjectFixtures.gameObject("Gold", (short) 1, 0);
         return (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "getGameLevel" -> new GameLevel();
+                    case "getGameLevel" -> CreatureSleepFixtures.level(4);
                     case "getRoomByTerrain" -> bridges.get((Short) args[0]);
                     case "getCreature" -> PortalGemEffectFixtures.creature();
                     case "getObject" -> gold;
