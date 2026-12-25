@@ -54,6 +54,16 @@ public final class BridgeRoomFixtures {
                         Room.RoomFlag.IS_GOOD));
     }
 
+    /**
+     * A map that knows the water and the lava a bridge can be over
+     */
+    public static GameMap map(int width, int height, Terrain water, Terrain lava) {
+        GameMap map = new GameMap(width, height);
+        map.setWater(water);
+        map.setLava(lava);
+        return map;
+    }
+
     private static Room bridge(short roomId, String name, short terrainId, int cost,
             EnumSet<Room.RoomFlag> flags) {
         Room room = new Room();

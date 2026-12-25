@@ -904,6 +904,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (room == null) {
             mapController.alterTerrain(p, terrainId, playerId);
         } else {
+
+            // The script's bridge is over water, whatever was there, or over lava if it can't be on water
+            if (room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_WATER)) {
+                mapController.alterTerrain(p, kwdFile.getMap().getWater().getTerrainId(), Player.NEUTRAL_PLAYER_ID);
+            } else if (room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAVA)) {
+                mapController.alterTerrain(p, kwdFile.getMap().getLava().getTerrainId(), Player.NEUTRAL_PLAYER_ID);
+            }
             buildRoomInstance(List.of(p), room, playerId, new ArrayList<>());
         }
         gameEventService.emitEffect(ALTER_TERRAIN_EFFECT_ID, WorldUtils.pointToVector3f(p).setY(WorldUtils.FLOOR_HEIGHT), 0);
