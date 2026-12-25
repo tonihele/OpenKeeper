@@ -1431,14 +1431,22 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      * @param index 0 for the main objective, 1 for the sub objectives
      */
     private void showObjectiveImage(Element image, GameLevel gameLevel, int index) {
-        String objectiveImage = AssetUtils.getCanonicalAssetKey(
-                String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), index), false);
+        String objectiveImage = getObjectiveImage(gameLevel.getName(), index);
         if (state.assetManager.locateAsset(new AssetKey<>(objectiveImage)) == null) {
             image.hide();
             return;
         }
         image.getRenderer(ImageRenderer.class).setImage(nifty.createImage(objectiveImage, true));
         image.show();
+    }
+
+    /**
+     * The name of a level can be the whole path it had in the editor, so it is
+     * cleaned like for the map thumbnails
+     */
+    static String getObjectiveImage(String levelName, int index) {
+        return AssetUtils.getCanonicalAssetKey(
+                String.format(OBJECTIVE_IMAGE_URL, PathUtils.stripFileName(levelName), index), false);
     }
 
     /**
