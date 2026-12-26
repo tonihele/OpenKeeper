@@ -323,9 +323,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             return;
         }
 
-        // Only from the regular game view, not e.g. while possessing or in the end screens
-        if (isPressed && screen != null
-                && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
+        // From the regular game view or, once the camera is in the creature, while possessing, not e.g. in the end screens
+        String screenId = app.getNifty().getCurrentScreen().getScreenId();
+        if (isPressed && screen != null && (PlayerScreenController.SCREEN_HUD_ID.equals(screenId)
+                || (PlayerScreenController.SCREEN_POSSESSION_ID.equals(screenId) && possessionCameraState.isEnabled()))) {
             screen.pauseMenu();
         }
     }
@@ -505,11 +506,18 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         // Delegate to the screen
         screen.onPaused(paused);
 
-        for (AbstractPauseAwareState state : appStates) {
-            if (state.isPauseable()) {
-                state.setEnabled(!paused);
+        if (possessionState != null && possessionState.isEnabled()) {
+
+            // The keeper's own states stay disabled until the possession ends
+            possessionState.setPaused(paused);
+        } else {
+            for (AbstractPauseAwareState state : appStates) {
+                if (state.isPauseable()) {
+                    state.setEnabled(!paused);
+                }
             }
         }
+
         // Disabling gameplay interaction resets its cursor. The menu owns it after that.
         if (paused) {
             app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)

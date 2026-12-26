@@ -16,6 +16,27 @@
         </panel>
     </controlDefinition>
 
+    <!--The pause menu, its pages are built in the code-->
+    <controlDefinition name="pauseMenu" controller="de.lessvoid.nifty.controls.DefaultController">
+        <panel childLayout="vertical" backgroundColor="#0008" height="100%" width="100%" paddingLeft="10px">
+            <panel width="100%" height="50px" align="left" valign="top" childLayout="vertical">
+                <control name="label" id="#title" style="textNormal" text="" />
+            </panel>
+
+            <!--Two columns of options-->
+            <panel width="100%" height="*" align="left" valign="top" childLayout="horizontal" padding="5px" childClip="true">
+                <panel id="#columnOne" width="50%" align="left" valign="top" childLayout="vertical" padding="5px" />
+                <panel id="#columnTwo" width="50%" align="left" valign="top" childLayout="vertical" padding="5px" />
+            </panel>
+
+            <!--Menu navigation-->
+            <panel width="100%" height="90px" align="left" valign="bottom" childLayout="horizontal" padding="5px">
+                <panel id="#navigationColumnOne" width="50%" height="100%" align="left" valign="top" childLayout="vertical" padding="5px" />
+                <panel id="#navigationColumnTwo" width="50%" height="100%" align="left" valign="top" childLayout="vertical" padding="5px" />
+            </panel>
+        </panel>
+    </controlDefinition>
+
     <!--Ok button-->
     <controlDefinition style="nifty-panel-style"
                        name="okButton"
