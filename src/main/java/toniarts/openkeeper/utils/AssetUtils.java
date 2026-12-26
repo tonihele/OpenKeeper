@@ -609,9 +609,11 @@ public final class AssetUtils {
                 hasAlpha ? BufferedImage.TYPE_INT_ARGB : img.getType());
         Graphics2D g = text.createGraphics();
         
-        // If the source image doesn't have an alpha channel but the art resource wants one... Apply 75% opacity. See water
+        // If the source image doesn't have an alpha channel but the art resource wants one... Apply some opacity. See water.
+        // DK II draws the water at 0.7 (DKII.EXE 0x5A2570, 0x5A2F10), blended in screen colours. In the linear colours we
+        // blend in 0.6 comes closest to that
         if (hasAlpha && !img.getColorModel().hasAlpha()) {
-            AlphaComposite ac = AlphaComposite.getInstance(AlphaComposite.SRC, 0.75f);
+            AlphaComposite ac = AlphaComposite.getInstance(AlphaComposite.SRC, 0.6f);
             g.setComposite(ac);
         }
         
