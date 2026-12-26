@@ -229,6 +229,9 @@ public enum GameEventType {
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
     RAISE_DEAD_HIT,
 
+    /** A creature successfully started pursuing an attack target. */
+    CREATURE_CHARGE,
+
     /** A creature begins the standing phase of Guard Room duty. */
     CREATURE_STANDING_GUARD,
 
