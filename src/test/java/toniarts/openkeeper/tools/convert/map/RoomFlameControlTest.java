@@ -16,8 +16,16 @@
  */
 package toniarts.openkeeper.tools.convert.map;
 
+import com.jme3.material.Material;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.queue.RenderQueue;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.shape.Quad;
+import com.jme3.system.NullRenderer;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -71,7 +79,7 @@ class RoomFlameControlTest {
                 IFogOfWarInformation.ALWAYS_VISIBLE);
         manager.add(f.room);
         root.updateLogicalState(0.5f);
-        Node originalTrail = (Node) root.getChild(0);
+        Node originalTrail = f.effects.parents.getFirst();
         assertEquals(List.of(Player.NEUTRAL_PLAYER_ID), f.effects.owners);
         Vector3f firstPosition = f.effects.positions.getFirst();
 
@@ -80,9 +88,9 @@ class RoomFlameControlTest {
         claimed.addCoordinates(f.room.getCoordinates());
         manager.add(claimed);
         manager.retainRooms(List.of(claimed));
-        assertSame(originalTrail, root.getChild(0));
         assertFalse(originalTrail.getChildren().isEmpty());
         root.updateLogicalState(0.5f);
+        assertEquals(List.of(originalTrail, originalTrail), f.effects.parents);
         assertEquals(List.of(Player.NEUTRAL_PLAYER_ID, Player.KEEPER1_ID), f.effects.owners);
         assertNotEquals(firstPosition, f.effects.positions.getLast());
     }
@@ -167,7 +175,7 @@ class RoomFlameControlTest {
                 IFogOfWarInformation.ALWAYS_VISIBLE);
         manager.add(f.room);
         root.updateLogicalState(0.5f);
-        Node originalTrail = (Node) root.getChild(0);
+        Node originalTrail = f.effects.parents.getFirst();
         Vector3f firstPosition = f.effects.positions.getFirst();
 
         var rebuilt = new RoomInstance(f.room.getRoom());
@@ -175,18 +183,39 @@ class RoomFlameControlTest {
         rebuilt.addCoordinates(f.room.getCoordinates());
         manager.add(rebuilt);
         manager.retainRooms(List.of(rebuilt));
-        assertEquals(1, root.getQuantity());
-        assertSame(originalTrail, root.getChild(0));
         assertFalse(originalTrail.getChildren().isEmpty());
         root.updateLogicalState(0.5f);
-        assertEquals(2, f.effects.positions.size());
+        assertEquals(List.of(originalTrail, originalTrail), f.effects.parents);
         assertNotEquals(firstPosition, f.effects.positions.getLast());
 
         manager.retainRooms(List.of());
-        assertEquals(0, root.getQuantity());
+        assertNull(originalTrail.getParent());
         assertTrue(originalTrail.getChildren().isEmpty());
         f.effects.update(0.1f);
         assertTrue(originalTrail.getChildren().isEmpty());
+    }
+
+    @Test
+    void flamesAreDrawnWithoutMakingTheSceneListItsNodesAgain() throws Exception {
+        var f = new Fixture(IFogOfWarInformation.ALWAYS_VISIBLE);
+        Node root = new Node();
+        var manager = new toniarts.openkeeper.view.map.RoomFlameManager(root, f.effects,
+                IFogOfWarInformation.ALWAYS_VISIBLE);
+        manager.add(f.room);
+        root.updateLogicalState(0.5f);
+        var flame = new Geometry("flame", new Quad(1, 1));
+        flame.setMaterial(new Material());
+        f.effects.parents.getFirst().attachChild(flame);
+        var listValid = Node.class.getDeclaredField("updateListValid");
+        listValid.setAccessible(true);
+        assertTrue(listValid.getBoolean(root));
+
+        root.updateGeometricState();
+        var camera = new Camera(64, 64);
+        camera.setLocation(new Vector3f(0, 0, -1.5f));
+        var viewPort = new ViewPort("view", camera);
+        new RenderManager(new NullRenderer()).renderScene(root, viewPort);
+        assertFalse(viewPort.getQueue().isQueueEmpty(RenderQueue.Bucket.Opaque));
     }
 
     private static final class Fixture {
@@ -206,6 +235,7 @@ class RoomFlameControlTest {
     }
 
     private static final class RecordingEffects extends EffectManagerState {
+        final List<Node> parents = new ArrayList<>();
         final List<Vector3f> positions = new ArrayList<>();
         final List<Short> owners = new ArrayList<>();
         RecordingEffects() { super(data(), null); }
@@ -213,6 +243,7 @@ class RoomFlameControlTest {
         public VisualEffect load(Node parent, Vector3f position, int id, boolean infinite, short owner) {
             assertEquals(20, id);
             assertFalse(infinite);
+            parents.add(parent);
             positions.add(position.clone());
             owners.add(owner);
             var effect = super.load(parent, position, id, infinite, owner);
