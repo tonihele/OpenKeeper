@@ -302,7 +302,7 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final Set<CreatureState> CHICKEN_INTERRUPTIBLE_STATES = EnumSet.of(CreatureState.IDLE,
             CreatureState.WANDER, CreatureState.WORK, CreatureState.FIGHT, CreatureState.FOLLOW, CreatureState.FLEE,
-            CreatureState.SLEEPING, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.EATING,
+            CreatureState.FETCH_GUARDS, CreatureState.SLEEPING, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.EATING,
             CreatureState.CHICKEN);
 
     /**
@@ -4264,10 +4264,14 @@ public final class CreatureController extends EntityController implements ICreat
         return true;
     }
 
+    /**
+     * Whether a creature runs away. A scout that fetches the guards does too
+     * (DK II 0x45F000)
+     */
     private boolean isFleeing(EntityId entity) {
         CreatureAi creatureAi = entityData.getComponent(entity, CreatureAi.class);
         if (creatureAi != null) {
-            return creatureAi.getCreatureState() == CreatureState.FLEE;
+            return creatureAi.getCreatureState() == CreatureState.FLEE || creatureAi.getCreatureState() == CreatureState.FETCH_GUARDS;
         }
 
         return false;

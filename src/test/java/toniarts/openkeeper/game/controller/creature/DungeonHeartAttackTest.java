@@ -361,6 +361,12 @@ class DungeonHeartAttackTest {
 
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
         assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
+
+        // One that fetches the guards runs away too (0x45F000)
+        entityData.setComponent(worker, new CreatureAi(5, CreatureState.FETCH_GUARDS, IMP));
+        entityData.removeComponent(hero, AttackTarget.class);
+        assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
+        assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
     }
 
     @Test
