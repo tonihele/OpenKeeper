@@ -98,6 +98,11 @@ public final class HealthSystem extends GameTimeCounter {
      * The Hero Lair terrain, DK II tells it by its id (DKII.EXE 0x488930)
      */
     private static final short HERO_LAIR_TERRAIN_ID = 35;
+    /**
+     * The Prison takes this many seconds' worth of health from a prisoner at a
+     * time (DKII.EXE 0x47B7C0)
+     */
+    private static final int PRISON_HEALTH_SECONDS = 4;
 
     private final EntityData entityData;
     private final IGameTimer gameTimer;
@@ -107,6 +112,7 @@ public final class HealthSystem extends GameTimeCounter {
     private final int timeToDeath;
     private final int healthRegeneratePerSecond;
     private final int healthRegeneratePerSecondImprisoned;
+    private final int prisonAnger;
     private final int stunTimeIncreaseWhenHit;
     private final ILevelInfo levelInfo;
     private final Map<Short, IPlayerController> playerControllersById;
@@ -145,6 +151,8 @@ public final class HealthSystem extends GameTimeCounter {
         timeToDeath = (int) gameSettings.get(Variable.MiscVariable.MiscType.CREATURE_DYING_STATE_DURATION_SECONDS).getValue();
         healthRegeneratePerSecondImprisoned = (int) gameSettings.get(Variable.MiscVariable.MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND).getValue();
         healthRegeneratePerSecond = (int) gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND).getValue();
+        Variable.MiscVariable hatedCompanyAnger = gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND);
+        prisonAnger = hatedCompanyAnger != null ? (int) hatedCompanyAnger.getValue() : 0;
         Variable.MiscVariable stunTimeIncrease = gameSettings.get(Variable.MiscVariable.MiscType.STUN_TIME_PERCENTAGE_INCREASE_WHEN_HIT);
         stunTimeIncreaseWhenHit = stunTimeIncrease != null ? (int) stunTimeIncrease.getValue() : 0;
 
@@ -489,13 +497,24 @@ public final class HealthSystem extends GameTimeCounter {
             entityData.removeComponent(entityId, Damage.class);
         }
 
-        // Imprisonment
+        // Imprisonment. DK II takes four seconds' worth of health at a time. It counts down from four times the ticks
+        // per second to 0 and only then takes it, so the Prison takes it every 4 seconds and a tick (DKII.EXE 0x47B7C0).
+        // It is hunger that wears a prisoner down, the ones that don't eat, such as a Skeleton or a Vampire, are fine
         entity = imprisonedEntities.getEntity(entityId);
-        if (entity != null && entityData.getComponent(entityId, Position.class) != null) {
+        if (entity != null && entity.get(CreatureComponent.class).hungerFill > 0
+                && entityData.getComponent(entityId, Position.class) != null) {
             CreatureImprisoned imprisoned = entity.get(CreatureImprisoned.class);
-            if (elapsedTime - imprisoned.healthCheckTime >= 1) {
-                entityData.setComponent(entity.getId(), new CreatureImprisoned(imprisoned.startTime, imprisoned.healthCheckTime + 1));
-                delta += healthRegeneratePerSecondImprisoned;
+            int ticksPerSecond = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+            double interval = (PRISON_HEALTH_SECONDS * ticksPerSecond + 1) / (double) ticksPerSecond;
+            if (elapsedTime - imprisoned.healthCheckTime >= interval) {
+                entityData.setComponent(entity.getId(), new CreatureImprisoned(imprisoned.startTime, imprisoned.healthCheckTime + interval));
+                delta += PRISON_HEALTH_SECONDS * healthRegeneratePerSecondImprisoned;
+
+                // The same step angers the prisoner with the hated company value, taken as it is
+                CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
+                if (mood != null) {
+                    entityData.setComponent(entityId, mood.add(CreatureMood.REASON_GENERAL, prisonAnger));
+                }
 
                 return delta; // Assume no other states can be
             }
