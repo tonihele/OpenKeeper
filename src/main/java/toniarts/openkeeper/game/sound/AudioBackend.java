@@ -32,6 +32,13 @@ public interface AudioBackend {
 
     void stop();
 
+    /**
+     * Forgets that the sound was playing without touching the audio device, which has lost the sound and may play
+     * another one in its place.
+     */
+    default void reset() {
+    }
+
     void setGain(float gain);
 
     void setPitch(float pitch);

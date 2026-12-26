@@ -131,6 +131,12 @@ public final class JmeAudioBackend implements AudioBackend {
     }
 
     @Override
+    public void reset() {
+        node.setStatus(AudioSource.Status.Stopped);
+        node.setChannel(-1);
+    }
+
+    @Override
     public void setGain(float gain) {
         dryGain = clampVolume(gain);
         updateGain();

@@ -268,6 +268,33 @@ public class SoundEngine {
     }
 
     /**
+     * Forgets what was playing, for when the audio device was opened again and has lost it. The repeating beds start
+     * again under their handle, the other voices are over.
+     */
+    public synchronized void restart() {
+        Iterator<SoundVoice> it = voices.values().iterator();
+        while (it.hasNext()) {
+            SoundVoice voice = it.next();
+            if (voice.getBackend() == null) {
+                continue;
+            }
+            voice.getBackend().reset();
+            for (SoundVoice.Child child : voice.getChildren()) {
+                child.backend().reset();
+            }
+            voice.getChildren().clear();
+            if (!voice.isStopped() && voice.getEvent().getBehaviour().isPersistent()) {
+                voice.setBackend(null);
+                voice.setRealised(false);
+                pending.add(voice);
+            } else {
+                it.remove();
+                releaseSlot(voice.getSlot());
+            }
+        }
+    }
+
+    /**
      * @return whether the voice of the handle exists and has not finished yet,
      * which includes voices that are still queued
      */
