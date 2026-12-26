@@ -868,12 +868,14 @@ class CreatureControllerTest {
     void dropsAnAttackTargetThatIsNoLongerOnTheMap() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             EntityId hero = heroNextToWorker(f, 4, 3);
+            f.data.setComponent(hero, new CreatureComponent());
             f.data.setComponent(f.entity, new AttackTarget(hero));
 
             // Its keeper picks the enemy up
             f.data.removeComponent(hero, Position.class);
             f.sensed = Set.of();
 
+            assertFalse(f.controller.isChasing());
             assertNull(f.controller.getAttackTarget());
             assertNull(f.data.getComponent(f.entity, AttackTarget.class));
         }
