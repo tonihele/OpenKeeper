@@ -38,6 +38,8 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
 
 /**
@@ -115,24 +117,28 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
     private final ReaperDecisions decisions;
+    private final GameEventService gameEventService;
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
             ICreaturesController creaturesController, IGameTimer gameTimer, INavigationService navigationService,
-            IEntityPositionLookup entityPositionLookup, IDoorsController doorsController) {
-        this(entityData, playerControllers, creaturesController, gameTimer,
+            IEntityPositionLookup entityPositionLookup, IDoorsController doorsController, GameEventService gameEventService) {
+        this(entityData, playerControllers, creaturesController, gameTimer, gameEventService,
                 keepers -> new ReaperAi(entityData, keepers, creaturesController, doorsController, navigationService, entityPositionLookup, new Random()));
     }
 
     SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, ReaperDecisions decisions) {
-        this(entityData, playerControllers, creaturesController, gameTimer, keepers -> decisions);
+            ICreaturesController creaturesController, IGameTimer gameTimer, GameEventService gameEventService,
+            ReaperDecisions decisions) {
+        this(entityData, playerControllers, creaturesController, gameTimer, gameEventService, keepers -> decisions);
     }
 
     private SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, Function<Map<Short, Keeper>, ReaperDecisions> decisionsFactory) {
+            ICreaturesController creaturesController, IGameTimer gameTimer, GameEventService gameEventService,
+            Function<Map<Short, Keeper>, ReaperDecisions> decisionsFactory) {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
+        this.gameEventService = gameEventService;
         keepers = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             Keeper keeper = playerController.getKeeper();
@@ -165,6 +171,11 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
                 }
                 if (!summonedReaper.complete && isDoneWithGem(summonedReaper, gameTime)) {
                     setGemTime(entityId, summonedReaper, summonedReaper.gemTime, true);
+
+                    // The gem's beams go up, once, if he got the gem (DKII.EXE 0x4744F0)
+                    if (summonedReaper.gemTime != SummonedReaper.NOT_YET) {
+                        gameEventService.emit(GameEventType.REAPER_GEM_TAKEN, entityId);
+                    }
                 }
             } else if (summonedReaper.isLeaving()) {
                 if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS) {
