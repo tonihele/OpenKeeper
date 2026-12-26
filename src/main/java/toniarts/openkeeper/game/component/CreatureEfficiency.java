@@ -25,6 +25,12 @@ import com.simsilica.es.EntityComponent;
  */
 public final class CreatureEfficiency implements EntityComponent {
 
+    /**
+     * What a slap and the work the keeper dropped the creature for each add
+     * (DKII.EXE 0x489589)
+     */
+    public static final int WORK_BONUS = 10;
+
     public int efficiencyPercentage;
 
     public CreatureEfficiency() {

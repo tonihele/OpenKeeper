@@ -60,7 +60,9 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
 
     @Override
     public boolean isValid(ICreatureController creature) {
-        return super.isValid(creature) && researchControl.isAnythingToReaseach();
+
+        // The heroes research nothing
+        return super.isValid(creature) && researchControl != null && researchControl.isAnythingToReaseach();
     }
 
     @Override

@@ -28,8 +28,10 @@ import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
@@ -899,7 +901,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                     return false;
                 }
                 claim.assign(creature, true);
-                setCurrentWork(creature, TaskType.CLAIM_TILE, null);
+                JobPicked lastWork = entityData.getComponent(creature.getEntityId(), JobPicked.class);
+                setCurrentWork(creature, TaskType.CLAIM_TILE, null, lastWork != null ? lastWork.droppedWork : null);
                 return true;
             }
         }
@@ -1362,6 +1365,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private boolean assignTask(ICreatureController creature, Creature.JobType jobType, boolean assign) {
         switch (jobType) {
+            case EAT: {
+
+                // One that was just dropped on the Hatchery eats a chicken, hungry or not (0x4E8DA0, 0x463500). Later
+                // the job is only for a hungry creature (0x4633D0)
+                DroppedJob droppedJob = entityData.getComponent(creature.getEntityId(), DroppedJob.class);
+                return (creature.isHungry() || droppedJob != null && droppedJob.justDropped) && assignEatTask(creature, assign);
+            }
             case RESEARCH: {
                 return assignClosestRoomTask(creature, ObjectType.RESEARCHER, null, assign);
             }
@@ -1603,6 +1613,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     @Override
     public boolean assignEatTask(ICreatureController creature) {
+        return assignEatTask(creature, true);
+    }
+
+    private boolean assignEatTask(ICreatureController creature, boolean assign) {
 
         // The creatures in the original don't seem to make anykind of reservations on the food items, I've seen them "fight over food", first come first serve
         // Hmm, is this a good way to find the food, performance-wise...?
@@ -1632,9 +1646,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         for (EntityId food : sortedFoods) {
             Point target = foods.get(food);
             if (navigationService.isReachable(creature.getCreatureCoordinates(), target, creature)) {
-                GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
-                task.assign(creature, true);
-                tasksByIds.put(task.getId(), task);
+                if (assign) {
+                    GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
+                    task.assign(creature, true);
+                    tasksByIds.put(task.getId(), task);
+                }
                 return true;
             }
         }
@@ -1731,6 +1747,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             TaskType work = lastWork != null ? lastWork.work : null;
             boolean claiming = work == TaskType.CLAIM_TILE || work == TaskType.CLAIM_ROOM;
             boolean digging = work == TaskType.DIG_TILE;
+            boolean onDroppedWork = isOnDroppedWork(lastWork);
             Point goldTile = lastWork != null ? lastWork.goldTile : null;
             List<TaskWorkerPriority> workerTasks = new ArrayList<>();
 
@@ -1745,7 +1762,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                     continue;
                 }
 
-                boolean sameWork = (digging && isDigging(task)) || (claiming && isClaiming(task));
+                boolean sameWork = (digging && isDigging(task)) || (claiming && isClaiming(task))
+                        || (onDroppedWork && isSameWork(task.getTaskType(), work));
 
                 // A worker that mined gold last measures the gold from the gold tile it mined, even back from the treasury,
                 // so it follows the seam. Other digging is measured from where it stands (DKII.EXE 0x469AF0: the gold
@@ -1794,7 +1812,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 taskWorkerPriority.task.assign(taskWorkerPriority.creature, true);
                 handedOut.add(taskWorkerPriority.task);
                 setCurrentWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType(),
-                        isMiningGold(taskWorkerPriority.task) ? taskWorkerPriority.task.getTaskLocation() : null);
+                        isMiningGold(taskWorkerPriority.task) ? taskWorkerPriority.task.getTaskLocation() : null,
+                        getDroppedWork(taskWorkerPriority.creature, taskWorkerPriority.task.getTaskType(),
+                                taskWorkerPriority.dropRing != Integer.MAX_VALUE));
                 taskWorkerPriority.workResult.accept(Boolean.TRUE);
 
                 // Prune list and re-sort tasks
@@ -1806,7 +1826,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
         // Finally anybody without assigment will get feedback
         unemployedWorkers.forEach((t, u) -> {
-            setCurrentWork(t, null, null);
+            setCurrentWork(t, null, null, getDroppedWork(t, null, false));
             u.accept(Boolean.FALSE);
         });
     }
@@ -1814,16 +1834,71 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     /**
      * Remembers the work the worker got, so that it carries on with claiming or
      * digging. Only the first search after a drop looks around the drop, then
-     * the worker is back to its usual work
+     * the worker is back to its usual work. A worker with work it was dropped
+     * for works faster
      *
      * @param creature the worker
      * @param taskType the task it got, {@code null} for none
      * @param goldTile the gold tile it is to mine, {@code null} for other work
+     * @param droppedWork the work it was dropped for, {@code null} for none
      */
-    private void setCurrentWork(ICreatureController creature, TaskType taskType, Point goldTile) {
+    private void setCurrentWork(ICreatureController creature, TaskType taskType, Point goldTile, TaskType droppedWork) {
+        EntityId entityId = creature.getEntityId();
+        JobPicked lastWork = entityData.getComponent(entityId, JobPicked.class);
+        boolean hadBonus = lastWork != null && lastWork.droppedWork != null;
+        if (hadBonus != (droppedWork != null)) {
+            EntityController.addEfficiency(entityData, entityId, hadBonus ? -CreatureEfficiency.WORK_BONUS : CreatureEfficiency.WORK_BONUS);
+        }
         JobPicked jobPicked = new JobPicked(taskType, null);
         jobPicked.goldTile = goldTile;
-        entityData.setComponent(creature.getEntityId(), jobPicked);
+        jobPicked.droppedWork = droppedWork;
+        entityData.setComponent(entityId, jobPicked);
+    }
+
+    /**
+     * The work a worker was dropped for, after a search for work. It is what
+     * the first search finds around the drop (DKII.EXE 0x46407F). It is only
+     * forgotten when the worker did that work last and finds no more of it
+     * (0x463EC2, 0x463EEC), so not while it does something else in between
+     *
+     * @param creature the worker
+     * @param found the work it found, {@code null} for none
+     * @param aroundDrop whether it found it around the spot it was dropped on
+     * @return the work it was dropped for, {@code null} for none
+     */
+    private TaskType getDroppedWork(ICreatureController creature, TaskType found, boolean aroundDrop) {
+        if (aroundDrop) {
+            return found;
+        }
+        JobPicked lastWork = entityData.getComponent(creature.getEntityId(), JobPicked.class);
+        if (lastWork == null || isOnDroppedWork(lastWork) && !isSameWork(found, lastWork.droppedWork)) {
+            return null;
+        }
+        return lastWork.droppedWork;
+    }
+
+    private static boolean isOnDroppedWork(JobPicked lastWork) {
+        return lastWork != null && lastWork.droppedWork != null && isSameWork(lastWork.work, lastWork.droppedWork);
+    }
+
+    /**
+     * Whether the original looks for both in one search (DKII.EXE 0x468520)
+     */
+    private static boolean isSameWork(TaskType work, TaskType otherWork) {
+        return getSearchedWork(work) == getSearchedWork(otherWork);
+    }
+
+    private static TaskType getSearchedWork(TaskType work) {
+        return switch (work) {
+            case CLAIM_ROOM ->
+                TaskType.CLAIM_TILE;
+            case REPAIR_WALL ->
+                TaskType.CLAIM_WALL;
+            case FETCH_DOOR_CRATE ->
+                TaskType.FETCH_TRAP_CRATE;
+            case null, default ->
+                work;
+        };
     }
 
     /**
