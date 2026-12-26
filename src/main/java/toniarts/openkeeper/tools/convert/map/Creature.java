@@ -564,7 +564,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private Swipe special1Swipe; // 1025
     private Swipe special2Swipe;
     private ArtResource firstPersonMeleeResource; // 1027
-    private int unk6; // 107b
+    private float sniperZoomMultiplier; // 107b
     private final Map<OffsetType, Vector3f> animationOffsets = HashMap.newHashMap(8);
     private Footstep footstepFrames[];
     private int uniqueNameTextId;
@@ -1460,12 +1460,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.firstPersonMeleeResource = firstPersonMeleeResource;
     }
 
-    public int getUnk6() {
-        return unk6;
+    public float getSniperZoomMultiplier() {
+        return sniperZoomMultiplier;
     }
 
-    protected void setUnk6(int unk6) {
-        this.unk6 = unk6;
+    protected void setSniperZoomMultiplier(float sniperZoomMultiplier) {
+        this.sniperZoomMultiplier = sniperZoomMultiplier;
     }
 
     public Vector3f getAnimationOffsets(OffsetType type) {
