@@ -235,6 +235,8 @@ class CasinoSystemTest {
                         stateMachine;
                     case "goToDisco" ->
                         true;
+                    case "stopCreature" ->
+                        null;
                     default ->
                         throw new UnsupportedOperationException(creatureMethod.getName());
                 };

@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
@@ -73,6 +74,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.logic.CasinoSystem;
 import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureFallSystem;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
@@ -1233,6 +1235,70 @@ class CreatureControllerTest {
     }
 
     @Test
+    void theJackpotIsCelebratedFor10SecondsHoweverLongTheWinnerGambled() {
+        try (Fixture f = new Fixture(9)) {
+            CasinoSystem casinoSystem = new CasinoSystem(f.data,
+                    proxy(ICreaturesController.class, (method, args) -> f.controller),
+                    proxy(IMapController.class, (method, args) -> null), null, () -> f.time, f.eventService,
+                    Map.of(MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT_MISSED_ANGER_PERCENTAGE_MODIFIER,
+                            CreatureSleepFixtures.variable(MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT_MISSED_ANGER_PERCENTAGE_MODIFIER, 100)));
+            f.startWork(TaskType.GAMBLE);
+            f.time = 60;
+            f.data.setComponent(f.entity, new CasinoBigWinner(240, 1000, 0));
+
+            // Its tick can come before the disco starts, then it is on its way to its winnings already
+            f.data.setComponent(f.entity, new Navigation(new Point(8, 4), null, List.of()));
+            casinoSystem.processTick(.25f);
+            assertEquals(CreatureState.CELEBRATING, f.state());
+            assertTrue(f.controller.isStopped());
+
+            f.tick();
+            assertEquals(CreatureState.CELEBRATING, f.state());
+            f.time += 9.5;
+            f.tick();
+            assertEquals(CreatureState.CELEBRATING, f.state());
+            f.time += .25;
+            f.tick();
+            assertEquals(CreatureState.WORK, f.state()); // Off to collect the winnings
+        }
+    }
+
+    @Test
+    void aStateGivenBetweenTheTicksLastsItsWholeTime() {
+        for (Creature.AnimationType animation : List.of(Creature.AnimationType.MELEE_ATTACK, Creature.AnimationType.EATING)) {
+            Creature definition = CreatureSleepFixtures.sleeper(9);
+            CreatureSleepFixtures.setSwing(definition, animation, 30, 15, 0, 0);
+            try (Fixture f = new Fixture(definition)) {
+                f.startWork(TaskType.TRAIN);
+                f.time = 60;
+                CreatureState state;
+                if (animation == Creature.AnimationType.EATING) {
+
+                    // A chicken dropped on it
+                    EntityId chicken = f.data.createEntity();
+                    f.data.setComponent(chicken, new Health(1, 1));
+                    f.controller.eat(proxy(IEntityController.class, (method, args) -> method.equals("getEntityId") ? chicken : null));
+                    state = CreatureState.EATING;
+                } else {
+
+                    // Disturbed at its work
+                    state = CreatureState.TELLING_OFF;
+                    f.controller.getStateMachine().changeState(state);
+                }
+
+                f.tick();
+                assertEquals(state, f.state());
+                f.time += 1.5;
+                f.tick();
+                assertEquals(state, f.state());
+                f.time += .25;
+                f.tick();
+                assertNotEquals(state, f.state());
+            }
+        }
+    }
+
+    @Test
     void hungerInterruptsRoomWorkBeforeFatigue() {
         for (TaskType type : List.of(TaskType.TRAIN, TaskType.RESEARCH)) {
             try (Fixture f = new Fixture(9)) {
@@ -1524,6 +1590,7 @@ class CreatureControllerTest {
             ITaskManager taskManager = proxy(ITaskManager.class, (method, args) -> switch (method) {
                 case "getTaskById" -> tasks.get((Long) args[0]);
                 case "addToUnemployedWorkerQueue" -> null;
+                case "assignCollectWinningsTask" -> true;
                 case "assignObjectiveTask" -> {
                     objectiveAttempts.add(time);
                     yield false;
