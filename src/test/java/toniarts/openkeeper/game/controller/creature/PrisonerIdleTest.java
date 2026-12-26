@@ -30,6 +30,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureHunger;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Damage;
@@ -47,6 +48,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -60,7 +62,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * An idle prisoner now and then walks to a tile of the cage next to its own
- * (DKII.EXE 0x473350, 0x4731F0, 0x4E50F0). A hungry one goes for the chickens
+ * or is angry for a while (DKII.EXE 0x473350, 0x4731F0, 0x4E50F0). A hungry one goes for the chickens
  * in the Prison instead, and so does every prisoner when food is dropped into
  * the cage (0x473550, 0x473750)
  */
@@ -76,6 +78,8 @@ class PrisonerIdleTest {
     private final Map<Point, List<EntityId>> thingsByTile = new HashMap<>();
     private final List<EntityId> eaten = new ArrayList<>();
     private PrisonController prison;
+    private boolean hasAngryAnimation = false;
+    private double now = 0;
 
     PrisonerIdleTest() {
 
@@ -90,12 +94,33 @@ class PrisonerIdleTest {
 
     @Test
     void movesOnOneTickInTenToACageTileNextToItsOwn() {
+        hasAngryAnimation = true;
+
+        List<Point> destinations = idleInTheCorner();
+
+        // 400 moves expected, the deviation is 19
+        assertTrue(destinations.size() > 280 && destinations.size() < 520, "Moved " + destinations.size() + " times");
+        assertEquals(Set.of(new Point(12, 11), new Point(11, 12)), new HashSet<>(destinations));
+    }
+
+    @Test
+    void movesOnOneTickInFiveWithoutTheAngryAnimation() {
+        List<Point> destinations = idleInTheCorner();
+
+        // 800 moves expected, the deviation is 25
+        assertTrue(destinations.size() > 650 && destinations.size() < 950, "Moved " + destinations.size() + " times");
+    }
+
+    private List<Point> idleInTheCorner() {
         CreatureController controller = createController();
         Point corner = new Point(11, 11);
         List<Point> destinations = new ArrayList<>();
 
         for (int tick = 0; tick < TICKS; tick++) {
-            entityData.setComponent(prisoner, new Position(0, new Vector3f(corner.x, 1, corner.y)));
+
+            // Back to the corner, and done with being angry
+            entityData.setComponents(prisoner, new Position(0, new Vector3f(corner.x, 1, corner.y)),
+                    new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
             controller.idleInPrison();
             Navigation navigation = entityData.getComponent(prisoner, Navigation.class);
             if (navigation != null) {
@@ -104,9 +129,31 @@ class PrisonerIdleTest {
             }
         }
 
-        // 400 moves expected, the deviation is 19
-        assertTrue(destinations.size() > 280 && destinations.size() < 520, "Moved " + destinations.size() + " times");
-        assertEquals(Set.of(new Point(12, 11), new Point(11, 12)), new HashSet<>(destinations));
+        return destinations;
+    }
+
+    @Test
+    void isAngryThreeToFiveTimesOverAndDoesNothingElseMeanwhile() {
+        hasAngryAnimation = true;
+
+        // A 3 x 3 Prison has only its middle tile in the cage, nowhere to walk
+        prisonTiles.removeIf(tile -> tile.x > 12 || tile.y > 12);
+        CreatureController controller = createController();
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+        Set<Double> durations = new HashSet<>();
+
+        for (int tick = 0; tick < TICKS; tick++) {
+            now += 0.25;
+            controller.idleInPrison();
+            CreatureAi ai = entityData.getComponent(prisoner, CreatureAi.class);
+            if (ai.stateDuration > 0 && ai.stateStartTime == now) {
+                durations.add(ai.stateDuration);
+            }
+            assertNull(entityData.getComponent(prisoner, Navigation.class));
+        }
+
+        // The animation is 2 seconds long
+        assertEquals(Set.of(6.0, 8.0, 10.0), durations);
     }
 
     @Test
@@ -197,10 +244,14 @@ class PrisonerIdleTest {
         EntityId near = placeChicken(new Point(11, 11));
         EntityId far = placeChicken(new Point(13, 12));
 
-        // Eats the one it stands on, then sets off at once for the other
+        // Eats the one it stands on, and once its eating animation has played, it sets off for the other
         controller.idleInPrison();
         controller.idleInPrison();
         assertEquals(List.of(near), eaten);
+        assertEquals(2, entityData.getComponent(prisoner, FoodHunt.class).eatingUntil);
+        assertNull(entityData.getComponent(prisoner, Navigation.class));
+        now = 2;
+        controller.idleInPrison();
         assertEquals(new Point(13, 12), entityData.getComponent(prisoner, Navigation.class).target);
 
         // There it eats that one too. With no food left the hunt is over, and it is angry about it
@@ -208,6 +259,7 @@ class PrisonerIdleTest {
         entityData.setComponent(prisoner, new Position(0, new Vector3f(13, 1, 12)));
         controller.idleInPrison();
         assertEquals(List.of(near, far), eaten);
+        now = 4;
         controller.idleInPrison();
         assertNull(entityData.getComponent(prisoner, FoodHunt.class));
         assertEquals(CreatureMood.toRuntimeValue(ANGER_NO_FOOD), entityData.getComponent(prisoner, CreatureMood.class).noFood);
@@ -286,8 +338,12 @@ class PrisonerIdleTest {
         });
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.equals("getGameLevel") ? CreatureSleepFixtures.level(4) : null);
         Creature creature = CreatureMoodFixtures.withAngerNoFood(CreatureSleepFixtures.sleeper(10), ANGER_NO_FOOD);
+        if (hasAngryAnimation) {
+            CreatureFixtures.withAnimation(creature, Creature.AnimationType.ANGRY, 60, 30);
+        }
+        CreatureFixtures.withAnimation(creature, Creature.AnimationType.EATING, 60, 30);
 
-        return new CreatureController(prisoner, entityData, creature, navigationService, null, () -> 0, Map.of(), null,
+        return new CreatureController(prisoner, entityData, creature, navigationService, null, () -> now, Map.of(), null,
                 entityPositionLookup, mapController,
                 proxy(ILevelInfo.class, (method, args) -> method.equals("getLevelData") ? kwdFile : null), null, null, null);
     }

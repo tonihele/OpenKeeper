@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.scene.Node;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,8 @@ import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
 
@@ -60,6 +63,52 @@ class CreatureViewControlTest {
         control.update(0);
 
         assertEquals(-1, control.getControlId());
+    }
+
+    @Test
+    void anAngryPrisonerPlaysTheAnimationForAsLongAsItsStateLasts() {
+
+        // The Giant's angry animation is 23 frames at 30 a second, the state is three times that
+        double animationTime = 23 / 30d;
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IMPRISONED, (short) 1, null, 3 * animationTime));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+
+        // Then it holds the last frame, not a fourth round cut short by the end of the state
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+
+        // Angry again at once, twice this time
+        entityData.setComponent(creature, new CreatureAi(7.5, CreatureState.IMPRISONED, (short) 1, null, 2 * animationTime));
+        control.update(0);
+        control.onAnimationCycleDone();
+        assertFalse(control.isStopAnimation());
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    @Test
+    void otherAngryCreaturesPlayTheAnimationOnce() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponent(creature, new CreatureAi(5, CreatureState.IDLE, (short) 1, null, 10));
+        CreatureViewControl control = angryGiant(entityData, creature);
+
+        control.onAnimationCycleDone();
+        assertTrue(control.isStopAnimation());
+    }
+
+    private static CreatureViewControl angryGiant(DefaultEntityData entityData, EntityId creature) {
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(Creature.AnimationType.ANGRY, 23, 30), Creature.AnimationType.ANGRY, null, null, null);
+        control.setSpatial(new Node());
+        return control;
     }
 
     @Test
