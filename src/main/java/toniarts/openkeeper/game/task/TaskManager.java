@@ -98,6 +98,7 @@ import toniarts.openkeeper.game.task.objective.KillCreatures;
 import toniarts.openkeeper.game.task.objective.KillPlayer;
 import toniarts.openkeeper.game.task.objective.SendToActionPoint;
 import toniarts.openkeeper.game.task.objective.StealGold;
+import toniarts.openkeeper.game.task.objective.StealObject;
 import toniarts.openkeeper.game.task.worker.ArmTrapTask;
 import toniarts.openkeeper.game.task.worker.BuildDoorTask;
 import toniarts.openkeeper.game.task.worker.CaptureEnemyCreatureTask;
@@ -1293,6 +1294,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
             case STEAL_GOLD: {
                 task = new StealGold(navigationService, mapController, gameWorldController, entityData, creature, escapedThieves::add);
+                break;
+            }
+            case STEAL_SPELLS, STEAL_MAFUFACTURE_CRATES: {
+                task = StealObject.create(navigationService, mapController, entityData, creature, escapedThieves::add);
                 break;
             }
             default: {
