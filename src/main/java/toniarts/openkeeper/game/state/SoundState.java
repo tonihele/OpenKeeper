@@ -309,6 +309,14 @@ public final class SoundState extends AbstractPauseAwareState {
         });
     }
 
+    /**
+     * Drops the lines that wait their turn, for when the level they belong to
+     * is left
+     */
+    public void clearSpeechQueue() {
+        speechQueue.clear();
+    }
+
     private void playBackground() {
         if (!Main.getUserSettings().getBoolean(Settings.Setting.MUSIC_ENABLED)) {
             return;

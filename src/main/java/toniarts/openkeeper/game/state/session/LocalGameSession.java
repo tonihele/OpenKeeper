@@ -71,7 +71,7 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
      * @param campaignLevel the campaign level, or {@code null} for non-campaign
      */
     public static void createLocalGame(IKwdFile kwdFile, boolean campaign, AppStateManager stateManager, Main app, @Nullable CampaignLevel campaignLevel) {
-        createLocalGame(kwdFile, stateManager, campaign, app, campaignLevel);
+        createLocalGame(kwdFile, getDefaultPlayers(campaign), stateManager, app, campaignLevel);
     }
 
     /**
@@ -89,17 +89,52 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
         // Try to load the file
         IKwdFile kwdFile = KwdFile.load(level);
 
-        createLocalGame(kwdFile, stateManager, campaign, app, campaignLevel);
+        createLocalGame(kwdFile, getDefaultPlayers(campaign), stateManager, app, campaignLevel);
     }
 
-    private static void createLocalGame(IKwdFile kwdFile, AppStateManager stateManager, boolean campaign, Main app, @Nullable CampaignLevel campaignLevel) {
+    /**
+     * Starts the level of a game that has ended again, with the same players
+     *
+     * @param kwdFile the level
+     * @param players the players of the ended game
+     * @param stateManager state manager instance for setting up the game
+     * @param app the main app
+     * @param campaignLevel the campaign level, or {@code null} for non-campaign
+     */
+    public static void restartLocalGame(IKwdFile kwdFile, Collection<Keeper> players, AppStateManager stateManager, Main app, @Nullable CampaignLevel campaignLevel) {
+        createLocalGame(kwdFile, campaignLevel != null ? null : getNewPlayers(players), stateManager, app, campaignLevel);
+    }
+
+    /**
+     * The same keepers without anything they got in their game. The good and
+     * the neutral player come with every level.
+     */
+    static List<Keeper> getNewPlayers(Collection<Keeper> players) {
+        List<Keeper> newPlayers = new ArrayList<>(players.size());
+        for (Keeper player : players) {
+            if (player.getId() >= Player.KEEPER1_ID) {
+                Keeper keeper = new Keeper(player.isAi(), player.getId());
+                keeper.setAiType(player.getAiType());
+                newPlayers.add(keeper);
+            }
+        }
+        return newPlayers;
+    }
+
+    /**
+     * A campaign level brings its own players
+     */
+    private static List<Keeper> getDefaultPlayers(boolean campaign) {
+        return campaign ? null : List.of(new Keeper(false, PLAYER_ID));
+    }
+
+    private static void createLocalGame(IKwdFile kwdFile, @Nullable List<Keeper> players, AppStateManager stateManager, Main app, @Nullable CampaignLevel campaignLevel) {
 
         // Player and server
         LocalGameSession gameSession = new LocalGameSession();
-        Keeper keeper = new Keeper(false, PLAYER_ID);
         ClientInfo clientInfo = new ClientInfo(0, null, 0);
         clientInfo.setName(Utils.getMainTextResourceBundle().getString("58"));
-        clientInfo.setKeeper(keeper);
+        clientInfo.setKeeper(new Keeper(false, PLAYER_ID));
         clientInfo.setReady(true);
 
         // The client
@@ -107,7 +142,7 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
         stateManager.attach(gameClientState);
 
         // The game server
-        GameServerState gameServerState = new GameServerState(kwdFile, campaign ? null : List.of(keeper), campaign, gameSession, campaignLevel);
+        GameServerState gameServerState = new GameServerState(kwdFile, players, players == null, gameSession, campaignLevel);
         stateManager.attach(gameServerState);
     }
 
