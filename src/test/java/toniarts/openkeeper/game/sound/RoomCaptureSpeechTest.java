@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.sound;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GameEvent;
@@ -41,10 +42,25 @@ class RoomCaptureSpeechTest {
     @Test
     void existingCallToArmsNarrationUsesTheSameQueue() {
         var queued = new ArrayList<Integer>();
-        var player = new GameEventSoundPlayer(null, queued::add);
+        var player = new GameEventSoundPlayer(null, queued::add, () -> true);
         player.newEvent(ClientEvents.GAME_EVENT,
                 new GameEvent(GameEventType.CALL_TO_ARMS_UNREACHABLE, null, 0, null, 0, null, null));
         assertEquals(List.of((int) MentorType.MISC054.getId()), queued);
+    }
+
+    @Test
+    void theMentorIsSilentWhileTheSystemMessagesAreOff() {
+        var queued = new ArrayList<Integer>();
+        var enabled = new AtomicBoolean(false);
+        var player = new GameEventSoundPlayer(null, queued::add, enabled::get);
+        var payDay = new GameEvent(GameEventType.PAY_DAY, null, 0, null, 0, null, null);
+        player.newEvent(ClientEvents.GAME_EVENT, payDay);
+        assertTrue(queued.isEmpty());
+
+        // Back on, the dropped line doesn't come after all
+        enabled.set(true);
+        player.newEvent(ClientEvents.GAME_EVENT, payDay);
+        assertEquals(List.of((int) MentorType.MISC007.getId()), queued);
     }
 
     @Test
@@ -53,7 +69,7 @@ class RoomCaptureSpeechTest {
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
                         method.getName().equals("getRoomById") ? SoundFixtures.room("ROOM_PORTAL") : null);
         var queued = new ArrayList<Integer>();
-        var player = new GameEventSoundPlayer(data, queued::add);
+        var player = new GameEventSoundPlayer(data, queued::add, () -> true);
         player.newEvent(ClientEvents.GAME_EVENT,
                 new GameEvent(GameEventType.ROOM_CAPTURED, GameEvent.ThingFlag.ROOM, 42, null, 0, null, null));
         assertEquals(List.of(150), queued);

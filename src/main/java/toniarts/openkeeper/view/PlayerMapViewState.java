@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
 import toniarts.openkeeper.game.sound.ThingSounds;
+import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.SoundState;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.modelviewer.Debug;
@@ -214,7 +215,10 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                                 messages.addMessage(SystemMessageState.MessageType.INFO,
                                         String.format("${speech.%d}", speech - 1));
                             }
-                        }));
+                        }), () -> {
+                            GameClientState gameState = stateManager.getState(GameClientState.class);
+                            return gameState != null && gameState.isSystemMessagesEnabled();
+                        });
         discoViewState = new DiscoViewState(kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is

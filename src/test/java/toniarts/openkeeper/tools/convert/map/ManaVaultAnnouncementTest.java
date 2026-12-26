@@ -116,7 +116,7 @@ class ManaVaultAnnouncementTest {
         var events = proxy(GameEventService.class, (name, args) -> {
             if (name.equals("emitToPlayer")) {
                 short recipient = (short) args[1];
-                var player = new GameEventSoundPlayer(data, speech -> lines.add(new Line(recipient, speech)));
+                var player = new GameEventSoundPlayer(data, speech -> lines.add(new Line(recipient, speech)), () -> true);
                 player.newEvent(ClientEvents.GAME_EVENT, new GameEvent((GameEventType) args[0], null, 0, null, 0, null, null));
             }
             return null;
