@@ -314,7 +314,11 @@ public final class CustomTabGroupControl extends AbstractController implements T
                     element.markForRemoval();
                 } else {
                     initTab(tabControl);
-                    selectedIndex = 0;
+
+                    // Nifty initialises the control each time its screen starts, a tab that is open stays open
+                    if (selectedIndex == -1) {
+                        selectedIndex = 0;
+                    }
                 }
             }
         }
@@ -654,6 +658,11 @@ public final class CustomTabGroupControl extends AbstractController implements T
         }
         pinnedIndex = pinnedIndex == index ? -1 : index;
         setSelectedTabIndex(index);
+    }
+
+    /** Opens the first tab when the screen starts the next time. */
+    public void resetSelectedTab() {
+        selectedIndex = -1;
     }
 
     public int getPinnedTabIndex() {

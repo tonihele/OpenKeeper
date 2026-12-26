@@ -1120,8 +1120,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }
 
-        // Load the HUD
+        // Load the HUD, the screen stays in memory from level to level but each level starts on the first tab
         initHud = true;
+        hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class).resetSelectedTab();
         this.entityData = entityData;
 
         nifty.gotoScreen(IPlayerScreenController.SCREEN_HUD_ID);

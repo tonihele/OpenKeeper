@@ -116,6 +116,33 @@ class CustomTabGroupControlTest {
     }
 
     @Test
+    void openTabStaysOpenAcrossAnotherScreenUntilItIsReset() {
+        Nifty nifty = createHud(true);
+        new ScreenBuilder("possession").build(nifty);
+        var group = nifty.getCurrentScreen().findNiftyControl("tabs", CustomTabGroupControl.class);
+        assertEquals(0, group.getSelectedTabIndex());
+        group.setSelectedTabIndex(2);
+
+        nifty.gotoScreen("possession");
+        nifty.update();
+        nifty.gotoScreen("hud");
+        nifty.update();
+        assertEquals(2, group.getSelectedTabIndex());
+        assertTrue(group.getTabAtIndex(2).isVisible());
+        assertFalse(group.getTabAtIndex(0).isVisible());
+
+        // The next level
+        nifty.gotoScreen("possession");
+        nifty.update();
+        group.resetSelectedTab();
+        nifty.gotoScreen("hud");
+        nifty.update();
+        assertEquals(0, group.getSelectedTabIndex());
+        assertTrue(group.getTabAtIndex(0).isVisible());
+        assertFalse(group.getTabAtIndex(2).isVisible());
+    }
+
+    @Test
     void dimmedTabKeepsItsTintWhenSelectedAndRestoresItWhenAvailable() {
         Nifty nifty = createHud(true);
         var screen = nifty.getCurrentScreen();
