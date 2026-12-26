@@ -38,6 +38,7 @@ import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -158,6 +159,24 @@ class PrisonerIdleTest {
 
         assertEquals(new Point(13, 11), entityData.getComponent(prisoner, Navigation.class).target);
         assertTrue(eaten.isEmpty());
+    }
+
+    @Test
+    void theChickenAPrisonerGoesForStaysWhereItIsUntilTheTimeRunsOut() {
+        CreatureController controller = createController();
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureHunger(0, 2));
+        EntityId chicken = placeChicken(new Point(13, 11));
+        EntityId other = placeChicken(new Point(14, 13));
+        entityData.setComponent(chicken, new Navigation(new Point(13, 11), null, List.of()));
+
+        for (int tick = 0; tick < TICKS && entityData.getComponent(prisoner, Navigation.class) == null; tick++) {
+            controller.idleInPrison();
+        }
+
+        // The chicken it goes for stops and gets its mark, 33 ticks of the 4 in a second
+        assertNull(entityData.getComponent(chicken, Navigation.class));
+        assertEquals(33 / 4.0, entityData.getComponent(chicken, StayThere.class).endTime);
+        assertNull(entityData.getComponent(other, StayThere.class));
     }
 
     @Test

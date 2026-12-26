@@ -35,10 +35,12 @@ import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Placeable;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrapComponent;
@@ -169,6 +171,12 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * How many random tiles a creature that explores tries (DK II 0x45A290)
      */
     private static final int EXPLORE_TRIES = 20;
+
+    /**
+     * How many turns a chicken picked to eat stays where it is: DK II sets its
+     * pecking timer to 32 on its first pecking turn (DKII.EXE 0x4A24A0)
+     */
+    private static final int STAY_THERE_TURNS = 33;
 
     private final IMapController mapController;
     private final IGameWorldController gameWorldController;
@@ -1635,6 +1643,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
                 task.assign(creature, true);
                 tasksByIds.put(task.getId(), task);
+
+                // DK II marks the chicken to stay there: it stops and pecks where it is (DKII.EXE 0x49CE70)
+                entityData.removeComponent(food, Navigation.class);
+                entityData.setComponent(food, new StayThere(gameTimer.getGameTime()
+                        + STAY_THERE_TURNS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
                 return true;
             }
         }
