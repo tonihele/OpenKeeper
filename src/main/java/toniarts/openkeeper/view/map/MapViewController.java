@@ -1135,8 +1135,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         // Torch (see https://github.com/tonihele/OpenKeeper/issues/128). Only on
         // lit revealed ground: a tile that is merely perceived (claim scan) shows no torches.
-        // After the room is found, as some rooms put their torches between the wall furniture
-        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+        // After the room is found, as some rooms put their torches between the wall furniture.
+        // DK II hangs none over a tile with a door (CBridge 0x439B90)
+        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                && (deformer == null || !deformer.isDoor(p.x, p.y))) {
             handleTorch(tile, pageNode, roomInstance);
         }
 

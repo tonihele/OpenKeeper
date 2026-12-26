@@ -166,6 +166,17 @@ public final class TerrainDeformer {
     }
 
     /**
+     * Does a door stand on the tile
+     *
+     * @param x tile x
+     * @param y tile y
+     * @return true if {@link #setDoor(int, int, boolean)} put one there
+     */
+    public boolean isDoor(int x, int y) {
+        return doorTiles.contains(((long) x << 32) | (y & 0xFFFFFFFFL));
+    }
+
+    /**
      * A tile must be completely straight (or stops being): no wibble, no
      * lean and not even the wave over the tops. The lattice points on the tile
      * (corners, edge middles, centre) stay put, and with them the edges of
