@@ -74,15 +74,8 @@ public final class MapData implements IMapData {
 
         mapTileComponent.terrainId = setupTerrainOwner(kwdFile, tile, entityData, entityId, playersById);
 
-        // The water/lava under the bridge is set only when there is an actual bridge, but we might as well set it here, it doesn't change
-        Terrain terrain = kwdFile.getTerrain(mapTileComponent.terrainId);
-        if (terrain.getFlags().contains(Terrain.TerrainFlag.LAVA)) {
-            mapTileComponent.bridgeTerrainType = Tile.BridgeTerrainType.LAVA;
-        } else if (terrain.getFlags().contains(Terrain.TerrainFlag.WATER)) {
-            mapTileComponent.bridgeTerrainType = Tile.BridgeTerrainType.WATER;
-        }
-
         // Set attributes
+        Terrain terrain = kwdFile.getTerrain(mapTileComponent.terrainId);
         setAttributesFromTerrain(entityData, entityId, mapTileComponent, terrain);
 
         // A bridge of the level gives its owner mana like a built one

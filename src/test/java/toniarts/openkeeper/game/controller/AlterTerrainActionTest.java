@@ -24,11 +24,14 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.map.BridgeRoomFixtures;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -51,14 +54,21 @@ class AlterTerrainActionTest {
     private static final short KEEPER_ID = 3;
     private static final short PATH_ID = 0;
     private static final short ROOM_TERRAIN_ID = 20;
+    private static final short WATER_ID = 4;
+    private static final short LAVA_ID = 5;
     private static final int EFFECT_ID = 326;
 
     private final EntityData entityData = new DefaultEntityData();
     private final Terrain path = TerrainFixtures.terrain(PATH_ID, flags(Terrain.TerrainFlag.OWNABLE), 0, 10, 10, PATH_ID);
     private final Terrain roomTerrain = TerrainFixtures.terrain(ROOM_TERRAIN_ID,
             flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 10, 10, ROOM_TERRAIN_ID);
+    private final Terrain water = TerrainFixtures.terrain(WATER_ID, flags(Terrain.TerrainFlag.WATER), 0, 1, 1, WATER_ID);
+    private final Terrain lava = TerrainFixtures.terrain(LAVA_ID, flags(Terrain.TerrainFlag.LAVA), 0, 1, 1, LAVA_ID);
     private final Room room = RoomFixtures.room("Test Room", (short) 12, ROOM_TERRAIN_ID, Room.TileConstruction.NORMAL,
             Room.RoomFlag.PLACEABLE_ON_LAND);
+    private final Terrain bridgeTerrain = TerrainFixtures.terrain(BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID,
+            flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 10, 10, LAVA_ID);
+    private final Room bridge = BridgeRoomFixtures.woodenBridge();
     private final List<Vector3f> effects = new ArrayList<>();
     private final List<Integer> effectIds = new ArrayList<>();
 
@@ -102,11 +112,42 @@ class AlterTerrainActionTest {
         assertEquals(List.of(EFFECT_ID), effectIds);
     }
 
+    @Test
+    void bridgeIsOverTheLiquidTheTileWasTurnedInto() {
+        GameWorldController world = world();
+        Point p = new Point(2, 2);
+        IMapTileInformation tile = world.getMapController().getMapData().getTile(p);
+
+        world.alterTerrain(p, LAVA_ID, KEEPER_ID);
+        assertEquals(Tile.BridgeTerrainType.LAVA, tile.getBridgeTerrainType());
+
+        world.alterTerrain(p, WATER_ID, KEEPER_ID);
+        assertEquals(Tile.BridgeTerrainType.WATER, tile.getBridgeTerrainType());
+    }
+
+    /**
+     * As in secret level 3, where the bridges the script puts on the lava don't burn away
+     */
+    @Test
+    void woodenBridgeOfTheScriptIsOverWaterAndDoesNotBurn() {
+        GameWorldController world = world();
+        Point p = new Point(2, 2);
+        IMapTileInformation tile = world.getMapController().getMapData().getTile(p);
+        world.alterTerrain(p, LAVA_ID, KEEPER_ID);
+
+        world.alterTerrain(p, BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID, KEEPER_ID);
+
+        assertEquals(BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID, tile.getTerrainId());
+        assertEquals(KEEPER_ID, tile.getOwnerId());
+        assertEquals(Tile.BridgeTerrainType.WATER, tile.getBridgeTerrainType());
+        assertNull(entityData.getComponent(tile.getEntityId(), WoodenBridgeDecay.class));
+    }
+
     /**
      * A 5x5 map of path owned by player 3, with a one tile room at (1, 1)
      */
     private GameWorldController world() {
-        GameMap map = new GameMap(5, 5);
+        GameMap map = BridgeRoomFixtures.map(5, 5, water, lava);
         for (int x = 0; x < 5; x++) {
             for (int y = 0; y < 5; y++) {
                 boolean inRoom = x == 1 && y == 1;
@@ -128,8 +169,16 @@ class AlterTerrainActionTest {
             case "getMap" ->
                 map;
             case "getTerrain" ->
-                (short) args[0] == PATH_ID ? path : roomTerrain;
-            case "getRoomByTerrain", "getRoomById" ->
+                switch ((short) args[0]) {
+                    case PATH_ID -> path;
+                    case WATER_ID -> water;
+                    case LAVA_ID -> lava;
+                    case BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID -> bridgeTerrain;
+                    default -> roomTerrain;
+                };
+            case "getRoomByTerrain" ->
+                (short) args[0] == BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID ? bridge : room;
+            case "getRoomById" ->
                 room;
             case "getPlayer" ->
                 new toniarts.openkeeper.tools.convert.map.Player();

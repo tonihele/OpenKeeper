@@ -1393,6 +1393,19 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // And in the top resource there is the actual lava/water
         if (terrain.getFlags().contains(Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER)) {
 
+            // The level script can turn lava into water, or water into lava
+            EntityInstance<Terrain> oldBatch = terrainBatchCoordinates.get(p);
+            if (oldBatch != null && !oldBatch.getEntity().equals(terrain)) {
+                terrainBatchCoordinates.remove(p);
+                oldBatch.removeCoordinate(p);
+                if (oldBatch.getCoordinates().isEmpty()) {
+                    waterBatches.remove(oldBatch);
+                    lavaBatches.remove(oldBatch);
+                }
+                waterOutdated = true;
+                lavaOutdated = true;
+            }
+
             // Store the batch instance
             if (!terrainBatchCoordinates.containsKey(p)) {
                 EntityInstance<Terrain> entityInstance = new EntityInstance<>(terrain);
