@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Point;
@@ -36,7 +37,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
-public final class SendToActionPoint extends GoToTask {
+public final class SendToActionPoint extends AbstractTunnelTask {
 
     /**
      * The four side neighbours a creature milling about at the point steps to
@@ -56,8 +57,8 @@ public final class SendToActionPoint extends GoToTask {
     private Vector2f spotPosition;
 
     private SendToActionPoint(final INavigationService navigationService, final IMapController mapController, ActionPoint actionPoint, Point destination,
-            short playerId, int ticksPerSecond) {
-        super(navigationService, mapController, destination, playerId);
+            ICreatureController creature, int ticksPerSecond) {
+        super(navigationService, mapController, destination, creature);
 
         this.actionPoint = actionPoint;
         this.ticksPerSecond = ticksPerSecond;
@@ -65,9 +66,12 @@ public final class SendToActionPoint extends GoToTask {
     }
 
     /**
-     * Sends the creature to the action point. In DK II the objective fails
-     * for that try when the creature can't get to the point (0x471EB0): it goes
-     * back to doing nothing and tries again later
+     * Sends the creature to the action point. Like the original, it heads for a
+     * random tile of the point that it can get to. The middle of the area can
+     * well be a wall. In DK II a hero that can dig tunnels to a tile it can't
+     * walk to, just as it does to a keeper's heart (0x471890). When the
+     * creature can't get to the point at all, the objective fails for that try
+     * (0x471EB0): it goes back to doing nothing and tries again later
      *
      * @param navigationService the navigation
      * @param mapController the map
@@ -80,18 +84,9 @@ public final class SendToActionPoint extends GoToTask {
      */
     public static SendToActionPoint create(final INavigationService navigationService, final IMapController mapController, ActionPoint actionPoint,
             ICreatureController creature, int ticksPerSecond) {
-        Point destination = getDestination(navigationService, mapController, actionPoint, creature);
-        return destination != null
-                ? new SendToActionPoint(navigationService, mapController, actionPoint, destination, creature.getOwnerId(), ticksPerSecond) : null;
-    }
-
-    /**
-     * Like the original, the creature heads for a random tile of the action
-     * point that it can get to. The middle of the area can well be a wall
-     */
-    private static Point getDestination(INavigationService navigationService, IMapController mapController, ActionPoint actionPoint,
-            ICreatureController creature) {
         Point start = creature.getCreatureCoordinates();
+        boolean tunneller = canTunnel(creature);
+        boolean solidAllowed = tunneller && !actionPoint.getFlags().contains(Thing.ActionPoint.ActionPointFlag.IGNORE_SOLID);
         List<Point> tiles = new ArrayList<>(actionPoint.getPoints());
         Collections.shuffle(tiles, Utils.getRandom());
         int tries = 0;
@@ -99,11 +94,13 @@ public final class SendToActionPoint extends GoToTask {
 
             // No path leads into a solid tile, and a path search that fails goes
             // through every tile the creature can get to
-            if (!tile.equals(start) && isSolid(mapController, tile)) {
+            boolean solid = !tile.equals(start) && isSolid(mapController, tile);
+            if (solid && !solidAllowed) {
                 continue;
             }
-            if (navigationService.isReachable(start, tile, creature)) {
-                return tile;
+            SendToActionPoint task = new SendToActionPoint(navigationService, mapController, actionPoint, tile, creature, ticksPerSecond);
+            if ((!solid && navigationService.isReachable(start, tile, creature)) || (tunneller && task.findWay(tile, tile))) {
+                return task;
             }
             if (++tries == MAX_TRIES) {
                 break;
@@ -171,6 +168,11 @@ public final class SendToActionPoint extends GoToTask {
                 return;
             }
         }
+    }
+
+    @Override
+    public TaskType getTaskType() {
+        return TaskType.GO_TO_LOCATION;
     }
 
 }

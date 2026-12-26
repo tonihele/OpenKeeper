@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.task.objective;
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import com.jme3.math.Vector2f;
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.function.Predicate;
 import org.junit.jupiter.api.Test;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -27,10 +29,12 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ActionPointFixtures;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
@@ -44,6 +48,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * arrival state at 0x00472150 sets the wait timer, the patrol state at
  * 0x004721C0 steps to a side neighbour until it has passed). It goes to a
  * random tile of the point that it can get to (0x00471EB0), not to its middle.
+ * A hero that can dig tunnels there when it can't walk (0x00471890).
  */
 class SendToActionPointTest {
 
@@ -55,6 +60,8 @@ class SendToActionPointTest {
     private Predicate<Point> reachable = tile -> true;
     private Predicate<Point> solid = tile -> false;
     private int pathSearches;
+    private boolean worker = false;
+    private boolean workerInParty = false;
 
     private ICreatureController creature(int actionPointId) {
         objectiveActionPointId = actionPointId;
@@ -71,6 +78,19 @@ class SendToActionPointTest {
                     return (short) 1;
                 case "getCreatureCoordinates":
                     return new Point(0, 0);
+                case "hashCode":
+                    return System.identityHashCode(proxy);
+                case "equals":
+                    return proxy == args[0];
+                case "isWorker":
+                    return worker;
+                case "getParty":
+                    return Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IPartyController.class},
+                            (party, partyMethod, partyArgs) -> switch (partyMethod.getName()) {
+                        case "isWorkersAvailable" -> workerInParty;
+                        case "getActualMembers" -> Set.of();
+                        default -> null;
+                    });
                 default:
                     return null;
             }
@@ -85,6 +105,9 @@ class SendToActionPointTest {
     private SendToActionPoint task(Thing.ActionPoint actionPoint) {
         INavigationService navigationService = (INavigationService) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{INavigationService.class},
                 (proxy, method, args) -> {
+                    if ("isAccessible".equals(method.getName())) {
+                        return !solid.test(((IMapTileInformation) args[0]).getLocation()) && !solid.test(((IMapTileInformation) args[1]).getLocation());
+                    }
                     if (!"findPath".equals(method.getName()) && !"isReachable".equals(method.getName())) {
                         return null;
                     }
@@ -98,8 +121,9 @@ class SendToActionPointTest {
         IMapController mapController = (IMapController) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IMapController.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getMapData" -> mapData;
+            case "isSolid" -> solid.test((Point) args[0]);
             case "getTerrain" -> TerrainFixtures.terrain((short) 1, solid.test(((IMapTileInformation) args[0]).getLocation())
-                    ? TerrainFixtures.flags(Terrain.TerrainFlag.SOLID) : TerrainFixtures.flags(), 0, 0, 0, (short) 1);
+                    ? TerrainFixtures.flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.DWARF_CAN_DIG_THROUGH) : TerrainFixtures.flags(), 0, 0, 0, (short) 1);
             default -> null;
         });
         return SendToActionPoint.create(navigationService, mapController, new ActionPoint(actionPoint), creature, TICKS_PER_SECOND);
@@ -132,6 +156,56 @@ class SendToActionPointTest {
 
         assertNull(task(ActionPointFixtures.actionPoint(1, 4, 9, 6, 11)));
         assertEquals(0, pathSearches);
+    }
+
+    @Test
+    void workerTunnelsToAPointItCanNotWalkTo() {
+        ICreatureController creature = creature(1);
+        worker = true;
+        Set<Point> floor = new HashSet<>(Set.of(new Point(0, 0), new Point(5, 5)));
+        solid = tile -> !floor.contains(tile);
+        reachable = tile -> false;
+
+        SendToActionPoint task = task(1, 20, 2);
+
+        // The way to 5, 5 is even, so the first step is on the y axis
+        assertEquals(TaskType.DIG_TILE, task.getCurrentTask().getTaskType());
+        assertEquals(new Point(0, 1), task.getCurrentTask().getTaskLocation());
+
+        // Once the whole tunnel is dug it walks to the point and waits there
+        while (task.getCurrentTask() != task) {
+            floor.add(task.getCurrentTask().getTaskLocation());
+            task.getCurrentTask().executeTask(creature, 0f);
+        }
+        assertEquals(TaskType.GO_TO_LOCATION, task.getTaskType());
+        assertEquals(WorldUtils.pointToVector2f(5, 5), task.getTarget(creature));
+        assertTrue(task.isValid(creature));
+    }
+
+    @Test
+    void leaderTunnelsWithAWorkerInItsParty() {
+        creature(1);
+        workerInParty = true;
+        solid = tile -> tile.x == 3;
+        reachable = tile -> tile.x < 3;
+
+        SendToActionPoint task = task(1, 20, 2);
+
+        assertEquals(TaskType.DIG_TILE, task.getCurrentTask().getTaskType());
+        assertEquals(3, task.getCurrentTask().getTaskLocation().x);
+    }
+
+    @Test
+    void workerDigsOutATileOfThePointUnlessThePointIgnoresSolidTiles() {
+        creature(1);
+        worker = true;
+        solid = tile -> tile.equals(new Point(5, 5));
+        Thing.ActionPoint actionPoint = ActionPointFixtures.actionPoint(1, 20, 2);
+
+        assertEquals(new Point(5, 5), task(actionPoint).getCurrentTask().getTaskLocation());
+
+        actionPoint.getFlags().add(Thing.ActionPoint.ActionPointFlag.IGNORE_SOLID);
+        assertNull(task(actionPoint));
     }
 
     @Test
