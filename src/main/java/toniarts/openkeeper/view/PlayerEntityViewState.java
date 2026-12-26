@@ -639,7 +639,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
     }
 
-    private boolean isWater(Vector3f position) {
+    boolean isWater(Vector3f position) {
         if (mapData == null) {
             return false;
         }

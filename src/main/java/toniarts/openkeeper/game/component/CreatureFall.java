@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.component;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityComponent;
 
 /**
@@ -44,9 +45,25 @@ public final class CreatureFall implements EntityComponent {
     }
 
     public FallType fallType = FallType.DROPPED;
+    public boolean thrown; // Flies with its velocity, or just drops
+    public Vector3f velocity = new Vector3f(); // Tiles per turn. Never null, that can't be sent to the clients
+    public int damage; // Taken on landing
 
     public CreatureFall() {
         // For serialization
+    }
+
+    /**
+     * A creature thrown through the air, it flies with gravity and bounces off
+     * the walls
+     *
+     * @param velocity tiles per turn
+     * @param damage the damage it takes as it lands
+     */
+    public CreatureFall(Vector3f velocity, int damage) {
+        this.thrown = true;
+        this.velocity = velocity;
+        this.damage = damage;
     }
 
     public CreatureFall(FallType fallType) {
