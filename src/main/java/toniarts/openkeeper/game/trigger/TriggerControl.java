@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.ConversionUtils;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -493,6 +494,10 @@ public class TriggerControl extends Control {
             case SET_MUSIC_LEVEL:
                 return true; // Not implemented in the reference DKII executable either
 
+            case DISPLAY_SLAB_OWNER:
+                displaySlabOwner(trigger);
+                return true;
+
             default:
                 return doStubAction(trigger);
         }
@@ -509,10 +514,6 @@ public class TriggerControl extends Control {
             // the gate's own collapse sequence and removes the gate for good
             case COLLAPSE_HERO_GATE ->
                 "there is no hero gate collapse sequence";
-            // STUB: highlight the owner of a tile (or switch it off). There is no such
-            // highlight in the game's view
-            case DISPLAY_SLAB_OWNER ->
-                "the view has no tile owner highlight";
             // STUB: GUI hint for the next room to build, the HUD has no such hint
             case DISPLAY_NEXT_ROOM_TYPE ->
                 "the HUD has no next room hint";
@@ -578,6 +579,24 @@ public class TriggerControl extends Control {
         Point p = new Point(trigger.getUserData("posX", int.class) - 1,
                 trigger.getUserData("posY", int.class) - 1);
         mapController.changeRoomOwner(p, trigger.getUserData("playerId", short.class));
+    }
+
+    /**
+     * On names the owner that the tile has right now as the crown holder, it
+     * is not followed when the tile changes hands later. Off takes the crown
+     * holder away. Every player sees the same one (DKII.EXE 0x518AD0, case
+     * 0x2E).
+     */
+    private void displaySlabOwner(TriggerActionData trigger) {
+        if (trigger.getUserData("available", short.class) == 0) {
+            gameController.setCrownHolder((short) 0);
+            return;
+        }
+        IMapTileInformation tile = mapController.getMapData().getTile(trigger.getUserData("posX", int.class) - 1,
+                trigger.getUserData("posY", int.class) - 1);
+        if (tile != null) {
+            gameController.setCrownHolder(tile.getOwnerId());
+        }
     }
 
     /**

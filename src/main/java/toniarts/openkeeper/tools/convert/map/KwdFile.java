@@ -2829,11 +2829,10 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                 break;
 
             case DISPLAY_SLAB_OWNER:
-                // FIXME Show wrong values in editor
                 trigger.setUserData("available", reader.readUnsignedByte());  // 0 = Off, !0 = On
-                //trigger.setActionTargetValue1(ConversionUtils.toUnsignedInteger(reader)); // limit 4 bytes
-                // 1635984
-                reader.readAndCheckNull(7); // reader.skipBytes(7);
+                reader.readAndCheckNull(3); // reader.skipBytes(3);
+                trigger.setUserData("posX", reader.readUnsignedShort()); // posX + 1
+                trigger.setUserData("posY", reader.readUnsignedShort()); // posY + 1
                 break;
 
             case DISPLAY_NEXT_ROOM_TYPE: // 0 = Off or roomId
