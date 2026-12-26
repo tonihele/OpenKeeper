@@ -33,8 +33,12 @@ import com.jme3.input.event.TouchEvent;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.Camera;
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.control.AbstractControl;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -43,11 +47,13 @@ import com.simsilica.es.EntitySet;
 import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.elements.Element;
 import toniarts.openkeeper.utils.Point;
+import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.console.ConsoleState;
@@ -62,6 +68,7 @@ import toniarts.openkeeper.game.controller.KeeperSpellCastValidator;
 import toniarts.openkeeper.game.controller.RoomPlacementValidator;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
 import toniarts.openkeeper.game.controller.TrapSellRules;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -73,6 +80,7 @@ import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.gui.nifty.MapHoverHint;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -161,6 +169,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private boolean inputListenerAdded = false;
     private final Set<Integer> keys = new HashSet<>();
     private IEntityViewControl interactiveControl;
+    // How far the vertices of a model reach from the middle of its bounding box, worked out once per model
+    private static final Map<Mesh, Float> PICK_RADIUSES = new WeakHashMap<>();
     /**
      * The creature clicked with the Query Tool, its text stays in the tooltip
      * until the tool is put away
@@ -542,14 +552,21 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         playerEntityViewState.getRoot().collideWith(ray, results);
 
         IEntityViewControl hit = null;
-        for (int i = 0; i < results.size(); i++) {
-            IEntityViewControl control = findEntityViewControl(results.getCollision(i).getGeometry());
-            if (control != null) {
+        for (int i = 0; i < results.size() && hit == null; i++) {
+            hit = findEntityViewControl(results.getCollision(i).getGeometry());
+        }
 
-                // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
-                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(control.getSpatial());
-                hit = victim != null ? victim : control;
-                break;
+        // The cursor doesn't have to be on the model itself
+        if (hit == null) {
+            hit = findEntityViewControlNear(playerEntityViewState.getRoot(), app.getCamera(), mousePosition,
+                    selectionHandler.getPointedPositionAtHeight(WorldUtils.FLOOR_HEIGHT));
+        }
+
+        // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
+        if (hit != null) {
+            IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(hit.getSpatial());
+            if (victim != null) {
+                hit = victim;
             }
         }
 
@@ -571,6 +588,88 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             }
         }
         return null;
+    }
+
+    /**
+     * Finds what the hand points at when the cursor is on no model. Like in
+     * DK II, the cursor inside the circle a model's bounding sphere draws on
+     * the screen is enough, of several the model nearest to the camera
+     * (0x572820, 0x585AD0). Without one, it is the nearest creature within
+     * half a tile of the spot on the floor the cursor points at, or else the
+     * nearest object that can be picked up, or Dungeon Heart, within a quarter
+     * of a tile (0x44DEC0).
+     *
+     * @param root the entities in the scene
+     * @param camera the camera the player looks through
+     * @param cursor the cursor on the screen
+     * @param pointedPosition the spot on the floor the cursor points at
+     * @return the entity, {@code null} if there is none near
+     */
+    static IEntityViewControl<?, ?> findEntityViewControlNear(Spatial root, Camera camera, Vector2f cursor, Vector2f pointedPosition) {
+        float focalLength = camera.getHeight() / 2f * camera.getFrustumNear() / camera.getFrustumTop();
+        Set<IEntityViewControl<?, ?>> controls = new HashSet<>();
+        IEntityViewControl<?, ?>[] nearest = new IEntityViewControl<?, ?>[1];
+        float[] nearestDepth = {Float.MAX_VALUE};
+        Vector3f store = new Vector3f();
+        root.depthFirstTraversal(spatial -> {
+            IEntityViewControl<?, ?> control;
+            if (!(spatial instanceof Geometry geometry) || geometry.getWorldBound() == null
+                    || geometry.getCullHint() == Spatial.CullHint.Always || (control = findEntityViewControl(geometry)) == null) {
+                return;
+            }
+            controls.add(control);
+            Vector3f center = geometry.getWorldBound().getCenter();
+            float depth = center.subtract(camera.getLocation(), store).dot(camera.getDirection());
+            if (depth > camera.getFrustumNear() && depth < nearestDepth[0]) {
+                Vector3f scale = geometry.getWorldScale();
+                float radius = focalLength * getPickRadius(geometry.getMesh()) * Math.max(scale.x, Math.max(scale.y, scale.z)) / depth;
+                camera.getScreenCoordinates(center, store);
+                if (cursor.distanceSquared(store.x, store.y) < radius * radius) {
+                    nearest[0] = control;
+                    nearestDepth[0] = depth;
+                }
+            }
+        });
+        if (nearest[0] != null) {
+            return nearest[0];
+        }
+
+        // The original measures this distance as the longer side plus half the shorter one
+        IEntityViewControl<?, ?> nearestCreature = null;
+        IEntityViewControl<?, ?> nearestObject = null;
+        float creatureDistance = 0.5f;
+        float objectDistance = 0.25f;
+        for (IEntityViewControl<?, ?> control : controls) {
+            Vector3f position = control.getSpatial().getWorldTranslation();
+            float x = Math.abs(position.x - pointedPosition.x);
+            float y = Math.abs(position.z - pointedPosition.y);
+            float distance = Math.max(x, y) + Math.min(x, y) / 2;
+            if (control.getDataObject() instanceof Creature && distance < creatureDistance) {
+                nearestCreature = control;
+                creatureDistance = distance;
+            } else if (distance < objectDistance && control.getDataObject() instanceof GameObject object
+                    && (object.getFlags().contains(GameObject.ObjectFlag.CAN_BE_PICKED_UP)
+                    || object.getObjectId() == FiveByFiveRotatedController.OBJECT_HEART_ID)) {
+                nearestObject = control;
+                objectDistance = distance;
+            }
+        }
+        return nearestCreature != null ? nearestCreature : nearestObject;
+    }
+
+    private static float getPickRadius(Mesh mesh) {
+        return PICK_RADIUSES.computeIfAbsent(mesh, m -> {
+            float radius = 0;
+            VertexBuffer buffer = m.getBuffer(VertexBuffer.Type.Position);
+            if (buffer != null && m.getBound() != null && buffer.getData() instanceof FloatBuffer positions) {
+                Vector3f center = m.getBound().getCenter();
+                Vector3f position = new Vector3f();
+                for (int i = 0; i + 2 < positions.limit(); i += 3) {
+                    radius = Math.max(radius, center.distanceSquared(position.set(positions.get(i), positions.get(i + 1), positions.get(i + 2))));
+                }
+            }
+            return (float) Math.sqrt(radius);
+        });
     }
 
     private void setInteractiveControl(IEntityViewControl interactiveControl) {
