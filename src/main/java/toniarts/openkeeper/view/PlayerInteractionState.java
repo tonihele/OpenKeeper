@@ -16,6 +16,9 @@
  */
 package toniarts.openkeeper.view;
 
+import com.jme3.anim.AnimClip;
+import com.jme3.anim.AnimComposer;
+import com.jme3.anim.AnimTrack;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
@@ -36,12 +39,13 @@ import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.scene.AssetLinkNode;
 import com.jme3.scene.Geometry;
-import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.jme3.scene.control.AbstractControl;
+import com.jme3.util.BufferUtils;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -51,6 +55,7 @@ import de.lessvoid.nifty.elements.Element;
 import toniarts.openkeeper.utils.Point;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +63,8 @@ import java.util.Set;
 import java.util.WeakHashMap;
 import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.animation.Pose;
+import toniarts.openkeeper.animation.PoseTrack;
 import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -173,7 +180,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private final Set<Integer> keys = new HashSet<>();
     private IEntityViewControl interactiveControl;
     // How far the vertices of a model reach from the middle of its bounding box, worked out once per model
-    private static final Map<Mesh, Float> PICK_RADIUSES = new WeakHashMap<>();
+    private static final Map<VertexBuffer, float[]> PICK_SPHERES = new WeakHashMap<>();
     /**
      * The creature clicked with the Query Tool, its text stays in the tooltip
      * until the tool is put away
@@ -600,7 +607,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      * (0x572820, 0x585AD0). Without one, it is the nearest creature within
      * half a tile of the spot on the floor the cursor points at, or else the
      * nearest object that can be picked up, or Dungeon Heart, within a quarter
-     * of a tile (0x44DEC0).
+     * of a tile. A creature that is falling, stunned or getting up is passed
+     * over there (0x44DEC0).
      *
      * @param root the entities in the scene
      * @param camera the camera the player looks through
@@ -609,33 +617,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      * @return the entity, {@code null} if there is none near
      */
     static IEntityViewControl<?, ?> findEntityViewControlNear(Spatial root, Camera camera, Vector2f cursor, Vector2f pointedPosition) {
-        float focalLength = camera.getHeight() / 2f * camera.getFrustumNear() / camera.getFrustumTop();
         Set<IEntityViewControl<?, ?>> controls = new HashSet<>();
         IEntityViewControl<?, ?>[] nearest = new IEntityViewControl<?, ?>[1];
-        float[] nearestDepth = {Float.MAX_VALUE};
-        Vector3f store = new Vector3f();
-        root.depthFirstTraversal(spatial -> {
-            IEntityViewControl<?, ?> control;
-
-            // Only the meshes of the model have a circle, not its sparks or the flower above it
-            if (!(spatial instanceof Geometry geometry) || geometry instanceof ParticleEmitter
-                    || Boolean.FALSE.equals(geometry.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE)) || geometry.getWorldBound() == null
-                    || geometry.getCullHint() == Spatial.CullHint.Always || (control = findEntityViewControl(geometry)) == null) {
-                return;
-            }
-            controls.add(control);
-            Vector3f center = geometry.getWorldBound().getCenter();
-            float depth = center.subtract(camera.getLocation(), store).dot(camera.getDirection());
-            if (depth > camera.getFrustumNear() && depth < nearestDepth[0]) {
-                Vector3f scale = geometry.getWorldScale();
-                float radius = focalLength * getPickRadius(geometry.getMesh()) * Math.max(scale.x, Math.max(scale.y, scale.z)) / depth;
-                camera.getScreenCoordinates(center, store);
-                if (cursor.distanceSquared(store.x, store.y) < radius * radius) {
-                    nearest[0] = control;
-                    nearestDepth[0] = depth;
-                }
-            }
-        });
+        findPickCircle(root, null, camera, cursor, controls, nearest, new float[]{Float.MAX_VALUE});
         if (nearest[0] != null) {
             return nearest[0];
         }
@@ -650,9 +634,13 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             float x = Math.abs(position.x - pointedPosition.x);
             float y = Math.abs(position.z - pointedPosition.y);
             float distance = Math.max(x, y) + Math.min(x, y) / 2;
-            if (control.getDataObject() instanceof Creature && distance < creatureDistance) {
-                nearestCreature = control;
-                creatureDistance = distance;
+            if (control.getDataObject() instanceof Creature) {
+                Object state = control.getCurrentState();
+                if (distance < creatureDistance && state != Creature.AnimationType.FALLBACK
+                        && state != Creature.AnimationType.STUNNED && state != Creature.AnimationType.GET_UP) {
+                    nearestCreature = control;
+                    creatureDistance = distance;
+                }
             } else if (distance < objectDistance && control.getDataObject() instanceof GameObject object
                     && (object.getFlags().contains(GameObject.ObjectFlag.CAN_BE_PICKED_UP)
                     || object.getObjectId() == FiveByFiveRotatedController.OBJECT_HEART_ID)) {
@@ -663,22 +651,114 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         return nearestCreature != null ? nearestCreature : nearestObject;
     }
 
-    private static float getPickRadius(Mesh mesh) {
-        return PICK_RADIUSES.computeIfAbsent(mesh, m -> {
-            float radius = 0;
-            VertexBuffer buffer = m.getBuffer(VertexBuffer.Type.Position);
-            if (buffer != null && m.getBound() != null && buffer.getData() instanceof FloatBuffer positions) {
-                Vector3f center = m.getBound().getCenter();
-                Vector3f position = new Vector3f();
+    /**
+     * Goes through the models of the entities and keeps the one nearest to the
+     * camera that has the cursor inside its circle. A model is what an entity
+     * has loaded from one model file, the animation it shows or each part of a
+     * group, it has one circle like in DK II
+     */
+    private static void findPickCircle(Spatial spatial, IEntityViewControl<?, ?> control, Camera camera, Vector2f cursor,
+            Set<IEntityViewControl<?, ?>> controls, IEntityViewControl<?, ?>[] nearest, float[] nearestDepth) {
+
+        // Nothing that is hidden, and not the sparks, the flower or the lock that are put on a model
+        if (spatial.getCullHint() == Spatial.CullHint.Always || spatial instanceof ParticleEmitter
+                || Boolean.FALSE.equals(spatial.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE))) {
+            return;
+        }
+        IEntityViewControl<?, ?> own = spatial.getControl(IEntityViewControl.class);
+        if (spatial instanceof Node node && (own != null || control == null || spatial instanceof AssetLinkNode)) {
+            for (Spatial child : node.getChildren()) {
+                findPickCircle(child, own != null ? own : control, camera, cursor, controls, nearest, nearestDepth);
+            }
+            return;
+        }
+        if (own != null) {
+            control = own;
+        }
+        Geometry mesh = control != null ? findMesh(spatial) : null;
+        if (mesh == null) {
+            return;
+        }
+        controls.add(control);
+
+        // Every copy of a model shares these vertices, so the sphere is worked out once for all of them
+        float[] sphere = PICK_SPHERES.computeIfAbsent(getVertices(mesh), key -> getPickSphere(spatial));
+        Vector3f center = mesh.localToWorld(new Vector3f(sphere[0], sphere[1], sphere[2]), null);
+        Vector3f store = new Vector3f();
+        float depth = center.subtract(camera.getLocation(), store).dot(camera.getDirection());
+        if (depth > camera.getFrustumNear() && depth < nearestDepth[0]) {
+            Vector3f scale = mesh.getWorldScale();
+            float radius = camera.getHeight() / 2f * camera.getFrustumNear() / camera.getFrustumTop()
+                    * sphere[3] * Math.max(scale.x, Math.max(scale.y, scale.z)) / depth;
+            camera.getScreenCoordinates(center, store);
+            if (cursor.distanceSquared(store.x, store.y) < radius * radius) {
+                nearest[0] = control;
+                nearestDepth[0] = depth;
+            }
+        }
+    }
+
+    private static Geometry findMesh(Spatial spatial) {
+        if (spatial instanceof ParticleEmitter || Boolean.FALSE.equals(spatial.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE))) {
+            return null;
+        }
+        if (spatial instanceof Geometry geometry) {
+            return getVertices(geometry) != null ? geometry : null;
+        }
+        for (Spatial child : ((Node) spatial).getChildren()) {
+            Geometry mesh = findMesh(child);
+            if (mesh != null) {
+                return mesh;
+            }
+        }
+        return null;
+    }
+
+    private static VertexBuffer getVertices(Geometry geometry) {
+        VertexBuffer vertices = geometry.getMesh().getBuffer(VertexBuffer.Type.BindPosePosition);
+        return vertices != null ? vertices : geometry.getMesh().getBuffer(VertexBuffer.Type.Position);
+    }
+
+    /**
+     * The sphere around a model as DK II has it: its middle is the middle of
+     * the box around every vertex of every frame of the animation, and it
+     * reaches to the furthest of them
+     *
+     * @return the middle in the space of the model's meshes, and the radius
+     */
+    private static float[] getPickSphere(Spatial model) {
+        List<Vector3f> vertices = new ArrayList<>();
+        Set<Pose> poses = new HashSet<>();
+        model.depthFirstTraversal(spatial -> {
+            if (spatial instanceof Geometry geometry && findMesh(geometry) != null
+                    && getVertices(geometry).getData() instanceof FloatBuffer positions) {
                 for (int i = 0; i + 2 < positions.limit(); i += 3) {
-                    radius = Math.max(radius, center.distanceSquared(position.set(positions.get(i), positions.get(i + 1), positions.get(i + 2))));
+                    vertices.add(new Vector3f(positions.get(i), positions.get(i + 1), positions.get(i + 2)));
                 }
             }
-
-            // The vertices may be shared with other parts of the model, the box is only around the ones the mesh draws
-            return Math.min((float) Math.sqrt(radius), m.getBound() instanceof BoundingBox box
-                    ? box.getExtent(null).length() : Float.MAX_VALUE);
+            AnimComposer composer = spatial.getControl(AnimComposer.class);
+            for (AnimClip clip : composer != null ? composer.getAnimClips() : List.<AnimClip>of()) {
+                for (AnimTrack<?> track : clip.getTracks()) {
+                    if (track instanceof PoseTrack poseTrack) {
+                        for (PoseTrack.PoseFrame frame : poseTrack.getFrames()) {
+                            for (Pose pose : frame.getPoses()) {
+                                if (pose != null && poses.add(pose)) {
+                                    vertices.addAll(Arrays.asList(pose.getOffsets()));
+                                }
+                            }
+                        }
+                    }
+                }
+            }
         });
+        BoundingBox box = new BoundingBox();
+        box.computeFromPoints(BufferUtils.createFloatBuffer(vertices.toArray(Vector3f[]::new)));
+        Vector3f center = box.getCenter();
+        float radius = 0;
+        for (Vector3f vertex : vertices) {
+            radius = Math.max(radius, center.distanceSquared(vertex));
+        }
+        return new float[]{center.x, center.y, center.z, (float) Math.sqrt(radius)};
     }
 
     private void setInteractiveControl(IEntityViewControl interactiveControl) {

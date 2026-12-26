@@ -16,7 +16,9 @@
  */
 package toniarts.openkeeper.view;
 
-import com.jme3.bounding.BoundingBox;
+import com.jme3.anim.AnimClip;
+import com.jme3.anim.AnimComposer;
+import com.jme3.anim.AnimTrack;
 import com.jme3.collision.CollisionResults;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
@@ -24,12 +26,17 @@ import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.scene.AssetLinkNode;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.shape.Box;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.animation.Pose;
+import toniarts.openkeeper.animation.PoseTrack;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
@@ -98,25 +105,91 @@ class PlayerInteractionStateTest {
     }
 
     @Test
-    void theCircleIsAroundWhatTheModelDraws() {
-        var model = (Node) add(PassiveExperienceFixtures.creature((short) 1), new Box(0.01f, 0.01f, 0.01f), 0, 0).getSpatial();
+    void aModelHasOneCircleAroundAllOfItsMeshes() {
+        var model = new Node("Imp_Run");
+        ((Node) add(PassiveExperienceFixtures.creature((short) 1), new Box(0.01f, 0.01f, 0.01f), 0, 0).getSpatial()).attachChild(model);
 
-        // A mesh that shares the vertices of the whole model but draws only the middle of it
-        var part = new Box(0.3f, 0.01f, 0.3f);
-        part.setBound(new BoundingBox(Vector3f.ZERO, 0.05f, 0.05f, 0.05f));
-        model.attachChild(new Geometry("Part", part));
+        // Two meshes that share the vertices of the whole model, the box spans -0.3 to 0.1
+        var vertices = new Box(new Vector3f(-0.3f, 0, 0), new Vector3f(0.1f, 0, 0));
+        model.attachChild(new Geometry("Imp_Run_0", vertices));
+        model.attachChild(new Geometry("Imp_Run_1", vertices));
 
         // Neither its sparks, however far they fly, nor the flower above it
         var sparks = new ParticleEmitter("Sparks", ParticleMesh.Type.Triangle, 1);
         sparks.setMesh(new Box(3, 0.01f, 3));
         model.attachChild(sparks);
-        var flower = new Geometry("Flower", new Box(3, 0.01f, 3));
+        var flower = new Node("Flower");
+        flower.attachChild(new Geometry("Flower", new Box(3, 0.01f, 3)));
         flower.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
-        model.attachChild(flower);
+        model.getParent().attachChild(flower);
         root.updateGeometricState();
 
-        assertNull(pick(0.2f, 0, 5, 5));
-        assertNotNull(pick(0.05f, 0, 5, 5));
+        // The circle is 0.2 around -0.1
+        assertNotNull(pick(-0.29f, 0, 5, 5));
+        assertNotNull(pick(0.09f, 0, 5, 5));
+        assertNull(pick(0.15f, 0, 5, 5));
+        assertNull(pick(-0.35f, 0, 5, 5));
+    }
+
+    @Test
+    void theCircleCoversEveryFrameOfTheAnimation() {
+        var model = new Node("Imp_Run");
+        ((Node) add(PassiveExperienceFixtures.creature((short) 1), new Box(0.01f, 0.01f, 0.01f), 2, 2).getSpatial()).attachChild(model);
+        var mesh = new Geometry("Imp_Run_0", new Box(0.01f, 0.01f, 0.01f));
+        model.attachChild(mesh);
+
+        // In a later frame a vertex reaches out to 0.4, the circle is 0.205 around 0.195
+        var pose = new Pose("Reach", new Vector3f[]{new Vector3f(0.4f, 0, 0)}, new int[]{0});
+        var clip = new AnimClip("Run");
+        clip.setTracks(new AnimTrack[]{new PoseTrack(mesh, new float[]{1}, new PoseTrack.PoseFrame[]{
+            new PoseTrack.PoseFrame(new Pose[]{pose, pose, null, null}, new float[]{1, 0})})});
+        var composer = new AnimComposer();
+        composer.addAnimClip(clip);
+        model.addControl(composer);
+        model.getParent().setLocalTranslation(0, 0, 0);
+        root.updateGeometricState();
+
+        assertNotNull(pick(0.39f, 0, 5, 5));
+        assertNull(pick(-0.05f, 0, 5, 5));
+    }
+
+    @Test
+    void aHiddenAnimationHasNoCircleAndThePartsOfAGroupHaveTheirOwn() {
+        var entity = (Node) add(GameObjectFixtures.goldPile(), new Box(0.01f, 0.01f, 0.01f), 0, 0).getSpatial();
+        entity.detachAllChildren();
+        var hidden = new Node("Imp_Idle1");
+        hidden.attachChild(new Geometry("Imp_Idle1_0", new Box(1, 0.01f, 1)));
+        hidden.setCullHint(Spatial.CullHint.Always);
+        entity.attachChild(hidden);
+        for (float x : new float[]{-0.3f, 0.3f}) {
+            var part = new AssetLinkNode();
+            part.attachChild(new Geometry("Part", new Box(new Vector3f(x - 0.05f, 0, 0), new Vector3f(x + 0.05f, 0, 0))));
+            entity.attachChild(part);
+        }
+        root.updateGeometricState();
+
+        // Between the two parts, one circle around both would reach
+        assertNull(pick(0, 0, 5, 5));
+        assertNotNull(pick(0.27f, 0, 5, 5));
+        assertNotNull(pick(-0.33f, 0, 5, 5));
+    }
+
+    @Test
+    void aFallingStunnedOrLandingCreatureIsPassedOverNearThePointedSpot() {
+        var imp = add(PassiveExperienceFixtures.creature((short) 1), new Box(0.01f, 0.01f, 0.01f), 0, 0);
+        var other = add(PassiveExperienceFixtures.creature((short) 2), new Box(0.01f, 0.01f, 0.01f), 0.3f, 0);
+        root.updateGeometricState();
+
+        for (var state : Creature.AnimationType.values()) {
+            imp.setTargetState(state);
+            boolean passedOver = state == Creature.AnimationType.FALLBACK || state == Creature.AnimationType.STUNNED
+                    || state == Creature.AnimationType.GET_UP;
+
+            assertSame(passedOver ? other : imp, pick(5, 5, 0.1f, 0), state.name());
+
+            // Its own circle still gives it to the hand
+            assertSame(imp, pick(0.005f, 0, 0.1f, 0), state.name());
+        }
     }
 
     @Test
@@ -132,11 +205,16 @@ class PlayerInteractionStateTest {
         }
     }
 
-    private <T> EntityViewControl<T, Void> add(T data, Box shape, float x, float z) {
-        var control = new EntityViewControl<T, Void>(entityData.createEntity(), entityData, data, null, null, null) {
+    private <T> EntityViewControl<T, Creature.AnimationType> add(T data, Box shape, float x, float z) {
+        var control = new EntityViewControl<T, Creature.AnimationType>(entityData.createEntity(), entityData, data, null, null, null) {
             @Override
-            protected ArtResource getAnimationData(Void state) {
+            protected ArtResource getAnimationData(Creature.AnimationType state) {
                 return null;
+            }
+
+            @Override
+            public Creature.AnimationType getCurrentState() {
+                return targetState;
             }
         };
         var model = new Node("Model");
