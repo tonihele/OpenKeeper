@@ -51,6 +51,7 @@ import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
@@ -289,8 +290,12 @@ public final class TrapSystem implements IGameLogicUpdatable {
 
         Vector3f trapPosition = trapEntity.get(Position.class).position;
         if (!fireFlyingShot(trapEntity, trap, ownerId, trapPosition, target)) {
+
+            // The Lightning Trap's bolt starts at the trap's shot offset, like a flying shot (0x4A7FD0)
+            boolean lightning = target != null
+                    && kwdFile.getShotById(trap.getShotTypeId()).getProcessType() == Shot.ProcessType.LIGHTNING;
             shotsController.createShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId,
-                    trapPosition.clone(), target, null);
+                    lightning ? getShotStart(trap, trapPosition, target) : trapPosition.clone(), target, trapEntity.getId());
         }
 
         // The trap makes its trigger sound (0x4A80E0), besides the shot's own launch cue

@@ -66,8 +66,10 @@ import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
+import toniarts.openkeeper.view.animation.LoopMode;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.PortalGemEffect;
+import toniarts.openkeeper.view.effect.procedural.ProceduralMeshFactory;
 import toniarts.openkeeper.view.text.EntityTextParser;
 
 /**
@@ -251,13 +253,23 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public boolean isStopAnimation() {
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
-                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
+                && currentState != Creature.AnimationType.IN_HAND
+                && currentState != Creature.AnimationType.TORTURED_CHAIR_SKELETON
+                && !isWorkAnimation());
     }
 
     private void playAnimation(Creature.AnimationType animation) {
-        AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
-        if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
+        // DK II keeps advancing the skeleton descriptor during a shock (0x48C124).
+        // Its animation clock wraps back to the start at the end of each cycle (0x4B3F67).
+        LoopMode playbackMode = animation == Creature.AnimationType.TORTURED_CHAIR_SKELETON ? LoopMode.Loop : null;
+        ArtResource resource = getAnimationData(animation);
+        AnimationLoader.playAnimation(getSpatial(), resource, assetManager, false, playbackMode);
+        if (resource == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
+        }
+        if (animation == Creature.AnimationType.TORTURED_CHAIR && resource != null
+                && ((Node) getSpatial()).getChild(resource.getName()) instanceof Node seatedMesh) {
+            ProceduralMeshFactory.attachElectricChairBodyArc(seatedMesh, assetManager);
         }
         isAnimationPlaying = true;
         currentState = animation;

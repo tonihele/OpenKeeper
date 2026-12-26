@@ -17,11 +17,14 @@
 package toniarts.openkeeper.game.task.creature;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.Set;
+import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -41,6 +44,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * tortured itself, as it likes (0x484110, 0x484590).
  */
 public final class Torture extends AbstractCapacityCriticalRoomTask {
+
+    private static final short ELECTRIC_CHAIR_OBJECT_ID = 61;
 
     private final EntityData entityData;
     private final boolean whip;
@@ -101,8 +106,29 @@ public final class Torture extends AbstractCapacityCriticalRoomTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+        if (whip) {
+            return;
+        }
 
-        // Nothing changes, the creature just likes it
+        EntityId creatureId = creature.getEntityId();
+        if (entityData.getComponent(creatureId, Navigation.class) != null) {
+            return;
+        }
+        EntityId device = getDevice();
+        ObjectComponent object = device != null ? entityData.getComponent(device, ObjectComponent.class) : null;
+        if (object == null || object.objectId != ELECTRIC_CHAIR_OBJECT_ID) {
+            return;
+        }
+
+        // On entering the chair voluntarily, DK II centers the creature and resets its heading (0x48447C).
+        Position chair = entityData.getComponent(device, Position.class);
+        Position occupant = entityData.getComponent(creatureId, Position.class);
+        if (chair != null && occupant != null && (occupant.rotation != chair.rotation
+                || occupant.position.x != chair.position.x || occupant.position.z != chair.position.z
+                || occupant.position.y != WorldUtils.FLOOR_HEIGHT)) {
+            entityData.setComponent(creatureId, new Position(chair.rotation,
+                    new Vector3f(chair.position.x, WorldUtils.FLOOR_HEIGHT, chair.position.z)));
+        }
     }
 
     @Override

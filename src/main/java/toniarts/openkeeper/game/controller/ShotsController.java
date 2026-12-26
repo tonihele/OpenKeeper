@@ -335,17 +335,20 @@ public final class ShotsController implements IShotsController {
     public void createShot(short shotTypeId, int shotData1, int shotData2, short playerId, Vector3f position, EntityId target, EntityId shooter) {
 
         // Creature attacks still apply their damage themselves, see CreatureController#executeAttack. Processing
-        // their shots here too would hit twice (Mistress and Fairy lightning share the keeper's process type).
+        // their shots here too would hit twice. Their lightning is processed to show the bolt, start the target's
+        // lightning timer and knock it down, without the damage.
         // What a creature casts on its own side is no attack and is processed here, and so is a shot that only
         // hands its values on to its death shot
         Shot shot = kwdFile.getShotById(shotTypeId);
-        if (shooter != null && shot.getCollideType() != Shot.CollideType.OWN_CREATURES && shot.getProcessType() != INSTANTANEOUS_HIT) {
+        boolean attack = shooter != null && entityData.getComponent(shooter, CreatureComponent.class) != null
+                && shot.getCollideType() != Shot.CollideType.OWN_CREATURES && shot.getProcessType() != INSTANTANEOUS_HIT;
+        ShotRequest request = new ShotRequest(shot, shotData1, shotData2, playerId, position, target, shooter);
+        if (!attack) {
+            notifyShotHit(shot, target);
+            damage(request);
+        } else if (shot.getProcessType() != Shot.ProcessType.LIGHTNING) {
             return;
         }
-
-        ShotRequest request = new ShotRequest(shot, shotData1, shotData2, playerId, position, target);
-        notifyShotHit(shot, target);
-        damage(request);
         process(request);
     }
 

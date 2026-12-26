@@ -6,6 +6,7 @@ import com.jme3.scene.Mesh;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer.Type;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import static org.junit.jupiter.api.Assertions.*;
@@ -83,6 +84,30 @@ class AnimationLoaderTest {
         assertEquals(new Vector3f(13, 25, 37),
                 AnimationLoader.getControlPoint(
                         root, CONTROL_ID, new Vector3f()));
+    }
+
+    @Test
+    void controlPointsInARangeComeInIdOrder() {
+        Node root = new Node();
+
+        Node hidden = createAnimation(10, 20, 30);
+        hidden.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 5, "0 1");
+        hidden.setCullHint(Spatial.CullHint.Always);
+        root.attachChild(hidden);
+
+        Node animation = new Node();
+        animation.attachChild(createGeometry(1, 2, 3));
+        animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 1001, "0 1");
+        animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 0, "0 2");
+        animation.setUserData(KmfModelLoader.ANIM_CONTROL_POINT + 2000, "0 0");
+        animation.setUserData(KmfModelLoader.ANIM_FRONT_POINT, "0 0");
+        root.attachChild(animation);
+
+        var points = AnimationLoader.getControlPoints(root, 0, 1999);
+
+        assertEquals(List.of(0, 1001), List.copyOf(points.keySet()));
+        assertEquals(new Vector3f(0, 0, 0), points.get(0));
+        assertEquals(new Vector3f(1, 2, 3), points.get(1001));
     }
 
     @Test

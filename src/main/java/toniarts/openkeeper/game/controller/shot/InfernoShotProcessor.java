@@ -50,7 +50,7 @@ public final class InfernoShotProcessor implements IShotProcessor {
     @Override
     public void process(ShotRequest request) {
         double now = gameTimer.getGameTime();
-        EntityId fire = ShotEntityFactory.create(entityData, request.shot(), request.position(), now);
+        EntityId fire = ShotEntityFactory.create(entityData, request.shot(), request.position(), null, now);
         entityData.setComponent(fire, new Decay(now, getLifetime(request.shot())));
 
         entityData.setComponent(fire, new InfernoArea(request.shotData1(), request.shotData2(), 0));
