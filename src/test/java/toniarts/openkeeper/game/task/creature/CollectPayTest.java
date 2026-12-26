@@ -203,7 +203,8 @@ class CollectPayTest {
     private float turnOnTheSpot(CollectPay task, Vector2f position, float orientation) {
         SteerableEntity steerable = new SteerableEntity(goblin, 1, 0.25f, position.x, position.y, orientation);
         List<Vector2> path = List.of(new Vector2(6, 3), new Vector2(position.x, position.y));
-        EntitySteeringFactory.navigateToPoint(path, task.getTaskLocation(), steerable, task.getTaskLocation()).updateOrientation(1 / 60f, true);
+        EntitySteeringFactory.navigateToPoint(path, task.getTaskLocation(), steerable, task.getTaskLocation(),
+                v -> 0.0, v -> false, false).updateOrientation(1 / 60f, true);
         return steerable.getOrientation() - orientation;
     }
 

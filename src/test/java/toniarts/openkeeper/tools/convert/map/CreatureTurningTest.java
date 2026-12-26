@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.logic.MovementSystem;
+import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.utils.Point;
 
@@ -102,6 +103,8 @@ class CreatureTurningTest {
                     }
                     default -> throw new AssertionError(method.getName());
                 });
-        return new MovementSystem(data, null, level);
+        IMapInformation map = (IMapInformation) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(), new Class<?>[]{IMapInformation.class},
+                (proxy, method, args) -> false);
+        return new MovementSystem(data, map, level);
     }
 }

@@ -135,7 +135,7 @@ class CreatureViewSystemTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
         EntityId sulker = entityData.createEntity();
-        entityData.setComponents(sulker, new CreatureViewState((short) 4, 0, Creature.AnimationType.WALK),
+        entityData.setComponents(sulker, new CreatureViewState((short) 4, 0, Creature.AnimationType.STAND_STILL),
                 new Position(0, new Vector3f()),
                 new CreatureAi(0, CreatureState.WORK, (short) 4),
                 new TaskComponent(1, null, null, TaskType.SULK, 0, true));
@@ -178,6 +178,42 @@ class CreatureViewSystemTest {
                 ArtResource.ArtResourceType.ANIMATING_MESH);
 
         assertEquals(Creature.AnimationType.MELEE_ATTACK, CreatureViewSystem.getManufactureAnimation(creature));
+    }
+
+    /**
+     * The movement ends a walk before the animation is chosen. The work the
+     * creature came for starts in its next turn.
+     */
+    @Test
+    void aCreatureStandsInTheTurnItsWalkEnds() {
+        EntityId imp = entityData.createEntity();
+        entityData.setComponents(imp, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f(5, 0, 5)),
+                new Navigation(new Point(5, 5), null, null),
+                new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, null, TaskType.DIG_TILE, 0, true));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.WALK, entityData.getComponent(imp, CreatureViewState.class).state);
+
+        entityData.removeComponent(imp, Navigation.class);
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(imp, CreatureViewState.class).state);
+
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(imp, CreatureViewState.class).state);
+    }
+
+    @Test
+    void aCreatureThatStopsForAFightStrikesAtOnce() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f(5, 0, 5)),
+                new CreatureAi(0.25, CreatureState.MELEE_ATTACK, (short) 1));
+
+        new CreatureViewSystem(entityData, null).processTick(0.25f);
+
+        assertEquals(Creature.AnimationType.MELEE_ATTACK, entityData.getComponent(creature, CreatureViewState.class).state);
     }
 
     @Test
