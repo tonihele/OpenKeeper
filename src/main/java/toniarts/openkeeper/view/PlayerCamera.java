@@ -157,12 +157,7 @@ public final class PlayerCamera {
      * The direction the camera faces on the map plane, as an angle
      */
     private float currentYaw() {
-        Vector3f facing = cam.getDirection();
-        if (facing.x * facing.x + facing.z * facing.z < 1e-4f) {
-            // Looking straight down, the top of the screen tells the way
-            facing = cam.getUp();
-        }
-        return FastMath.atan2(facing.x, facing.z);
+        return MinimapCoordinates.cameraYawRadians(cam) - FastMath.PI;
     }
 
     /**
