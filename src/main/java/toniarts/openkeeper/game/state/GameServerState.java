@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.state.loop.GameLoopManager;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.GameSessionServiceListener;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 
 /**
  * The game state that actually runs the game. Has no relation to visuals.
@@ -55,6 +56,8 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 public final class GameServerState extends AbstractAppState {
 
     private static final Logger logger = System.getLogger(GameServerState.class.getName());
+
+    private static final short CHICKEN_SPELL_ID = 11;
 
     private Main app;
 
@@ -182,6 +185,7 @@ public final class GameServerState extends AbstractAppState {
             mapController = gameWorldController.getMapController();
             gameWorldController.addListener(playerActionListener);
             gameWorldController.addSpecialListener(specialListener);
+            giveSecretLevelReward();
             cheatController = multiplayer ? new NoopCheatController() : new CheatController(kwdFile, game.getGameController(), gameService.getServerEntityData(), game.getPayDaySystem());
 
             // Send the the initial game data
@@ -203,6 +207,19 @@ public final class GameServerState extends AbstractAppState {
                 gameLoaded = true;
                 loadingObject.notifyAll();
             }
+        }
+    }
+
+    /**
+     * Gives the player the Chicken spell on a campaign or a secret level when
+     * the finished secret levels have earned it, whatever the level says about
+     * the spell
+     */
+    private void giveSecretLevelReward() {
+        if (levelObject != null && levelObject.getType() != CampaignLevel.LevelType.MPD
+                && SecretLevels.isChickenSpellEarned(Main.getUserSettings()::getSecredLevelStatus)) {
+            game.getGameController().getPlayerController(Player.KEEPER1_ID).getSpellControl()
+                    .setTypeAvailable(kwdFile.getKeeperSpellById(CHICKEN_SPELL_ID), true, true);
         }
     }
 

@@ -84,4 +84,23 @@ class SecretLevelsTest {
         assertTrue(discover(new CampaignLevel(LevelType.Level, 3)).isEmpty());
         assertFalse(statuses.containsKey(1));
     }
+
+    @Test
+    void exactlyFourFinishedSecretLevelsGiveTheChickenSpell() {
+        statuses.put(4, SecretLevelStatus.IN_PROGRESS);
+        statuses.put(5, SecretLevelStatus.DISCOVERED);
+        for (int level = 1; level <= 3; level++) {
+            assertFalse(SecretLevels.isChickenSpellEarned(this::status));
+            statuses.put(level, SecretLevelStatus.COMPLETED);
+        }
+        assertFalse(SecretLevels.isChickenSpellEarned(this::status));
+
+        // Any four of the five will do
+        statuses.put(5, SecretLevelStatus.COMPLETED);
+        assertTrue(SecretLevels.isChickenSpellEarned(this::status));
+
+        // The fifth one takes it away again
+        statuses.put(4, SecretLevelStatus.COMPLETED);
+        assertFalse(SecretLevels.isChickenSpellEarned(this::status));
+    }
 }

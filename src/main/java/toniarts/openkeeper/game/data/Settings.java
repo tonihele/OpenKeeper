@@ -58,7 +58,7 @@ public final class Settings {
 
     public enum SecretLevelStatus {
 
-        NOT_DISCOVED, DISCOVERED, IN_PROGRESS
+        NOT_DISCOVED, DISCOVERED, IN_PROGRESS, COMPLETED
     }
 
     /**
@@ -69,6 +69,7 @@ public final class Settings {
         // Campaign
         LEVEL_NUMBER(Integer.class, 0, SettingCategory.CAMPAIGN),
         LEVEL_ATTEMPTS(Integer.class, 0, SettingCategory.CAMPAIGN),
+        LEVEL_EVIL_RATING(Integer.class, 0, SettingCategory.CAMPAIGN),
         LEVEL_STATUS(LevelStatus.class, LevelStatus.NOT_COMPLETED, SettingCategory.CAMPAIGN),
         SECRET_LEVEL_STATUS(LevelStatus.class, SecretLevelStatus.NOT_DISCOVED, SettingCategory.CAMPAIGN),
         MPD_LEVEL_STATUS(LevelStatus.class, LevelStatus.NOT_COMPLETED, SettingCategory.CAMPAIGN),
@@ -423,7 +424,15 @@ public final class Settings {
      * @return number of attempts to a level
      */
     public int getLevelAttempts(CampaignLevel level) {
-        return (int) getSetting(Setting.LEVEL_ATTEMPTS.toString() + level.getLevel() + level.getVariation(), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+        return (int) getSetting(getLevelAttemptsKey(level), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+    }
+
+    /**
+     * The secret and My Pet Dungeon levels count their attempts apart from the campaign levels of
+     * the same number, as DK II does (0x53C830 reads them after the 25 campaign levels)
+     */
+    private static String getLevelAttemptsKey(CampaignLevel level) {
+        return Setting.LEVEL_ATTEMPTS.toString() + (level.getType() == Level ? "" : level.getType()) + level.getLevel() + level.getVariation();
     }
 
     /**
@@ -462,7 +471,57 @@ public final class Settings {
      * @param level the level
      */
     public void increaseLevelAttempts(CampaignLevel level) {
-        setSetting(Setting.LEVEL_ATTEMPTS.toString() + level.getLevel() + level.getVariation(), getLevelAttempts(level) + 1);
+        setSetting(getLevelAttemptsKey(level), getLevelAttempts(level) + 1);
+    }
+
+    /**
+     * Set the Evil Rating of the last game of a campaign level. The variations
+     * of a level share it.
+     *
+     * @param level the campaign level
+     * @param evilRating the Evil Rating
+     */
+    public void setLevelEvilRating(CampaignLevel level, int evilRating) {
+        setSetting(Setting.LEVEL_EVIL_RATING.toString() + level.getLevel(), evilRating);
+    }
+
+    /**
+     * Record the end of a game of a campaign level. A won level is completed
+     * and a campaign level moves the campaign on to the next one (0x4BE630 only
+     * advances it for those), a lost game is an attempt
+     * (DK II counts the lost games, 0x4BE630 calls 0x561940 on a loss). The
+     * Evil Rating of the game replaces the earlier one of the level.
+     *
+     * @param level the campaign level
+     * @param won true if the level was won
+     * @param evilRating the Evil Rating of the game, can be {@code null}
+     */
+    public void recordLevelResult(CampaignLevel level, boolean won, Integer evilRating) {
+        if (won) {
+            setLevelStatus(level, LevelStatus.COMPLETED);
+            if (level.getType() == CampaignLevel.LevelType.Level) {
+                setSetting(Setting.LEVEL_NUMBER, level.getLevel() + 1);
+            }
+        } else {
+            increaseLevelAttempts(level);
+        }
+        if (evilRating != null && level.getType() == CampaignLevel.LevelType.Level) {
+            setLevelEvilRating(level, evilRating);
+        }
+    }
+
+    /**
+     * Get the overall Evil Rating of the campaign, the sum of the Evil Ratings
+     * of the campaign levels
+     *
+     * @return the overall Evil Rating
+     */
+    public int getOverallEvilRating() {
+        int evilRating = 0;
+        for (int i = 1; i <= 20; i++) {
+            evilRating += (int) getSetting(Setting.LEVEL_EVIL_RATING.toString() + i, Setting.LEVEL_EVIL_RATING.getDefaultValue());
+        }
+        return evilRating;
     }
 
     /**
@@ -478,6 +537,10 @@ public final class Settings {
                 break;
             case MPD:
                 setSetting(Setting.MPD_LEVEL_STATUS.toString() + level.getLevel(), status);
+                break;
+            case Secret:
+                // DK II: PlayerCfg_setSecretLevelCompleted (0x5615F0)
+                setSetting(Setting.SECRET_LEVEL_STATUS.toString() + level.getLevel(), SecretLevelStatus.COMPLETED);
                 break;
         }
     }
@@ -585,11 +648,18 @@ public final class Settings {
         for (int i = 1; i < 6; i++) {
             CampaignLevel secretLevel = new CampaignLevel(Secret, i);
             setSetting(Setting.SECRET_LEVEL_STATUS.toString() + secretLevel.getLevel(), SecretLevelStatus.NOT_DISCOVED);
+            setSetting(getLevelAttemptsKey(secretLevel), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+        }
+
+        // Reset the attempts of the My Pet Dungeon levels, a new campaign clears all the counts (0x538B90)
+        for (int i = 1; i <= 6; i++) {
+            setSetting(getLevelAttemptsKey(new CampaignLevel(CampaignLevel.LevelType.MPD, i)), Setting.LEVEL_ATTEMPTS.getDefaultValue());
         }
     }
 
     private void resetCampaignLevel(CampaignLevel level) {
         setLevelStatus(level, LevelStatus.NOT_COMPLETED);
-        setSetting(Setting.LEVEL_ATTEMPTS.toString() + level.getLevel() + level.getVariation(), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+        setSetting(getLevelAttemptsKey(level), Setting.LEVEL_ATTEMPTS.getDefaultValue());
+        setLevelEvilRating(level, 0);
     }
 }

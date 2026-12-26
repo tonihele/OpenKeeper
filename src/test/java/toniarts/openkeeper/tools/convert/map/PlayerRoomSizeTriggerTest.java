@@ -185,7 +185,7 @@ class PlayerRoomSizeTriggerTest {
         }
 
         IPlayerController player(PlayerRoomControl rooms) {
-            PlayerStatsControl stats = new PlayerStatsControl();
+            PlayerStatsControl stats = new PlayerStatsControl(new toniarts.openkeeper.game.data.Keeper());
             return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                     new Class<?>[]{IPlayerController.class}, (p, m, a) -> switch (m.getName()) {
                         case "getRoomControl" -> rooms;

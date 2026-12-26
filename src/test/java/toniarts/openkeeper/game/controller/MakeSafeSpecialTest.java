@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -183,6 +184,8 @@ class MakeSafeSpecialTest {
                 roomControl;
             case "getGoldControl" ->
                 goldControl;
+            case "getStatsControl" ->
+                new PlayerStatsControl(keeper);
             default ->
                 null;
         });
