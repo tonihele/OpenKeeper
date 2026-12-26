@@ -222,6 +222,15 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void showMentorMessage(int speechId, Vector3f position, short playerId) {
+        if (playerId == PLAYER_ID) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onShowMentorMessage(speechId, position);
+            }
+        }
+    }
+
+    @Override
     public void goldGiven(short giverId, short receiverId, int amount) {
         if (giverId == PLAYER_ID || receiverId == PLAYER_ID) {
             for (GameSessionListener listener : listeners.getArray()) {
@@ -540,13 +549,6 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     @Override
     public void removeGameSessionServiceListener(GameSessionServiceListener l) {
         serverListeners.remove(l);
-    }
-
-    @Override
-    public void onGoldChange(short keeperId, int gold) {
-        for (GameSessionListener listener : listeners.getArray()) {
-            listener.onGoldChange(keeperId, gold);
-        }
     }
 
     @Override
