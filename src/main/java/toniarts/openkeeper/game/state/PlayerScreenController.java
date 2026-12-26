@@ -149,6 +149,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private WatchedEntity possessedCreature;
     private EntitySet keeperCreatures;
     private EntitySet keeperTraps;
+    private EntitySet keeperMagicDoors;
     private String playerInformation;
     private boolean possessedCreatureHealthShown;
     private int possessedCreatureLevelShown;
@@ -354,6 +355,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             keeperCreatures = null;
             keeperTraps.release();
             keeperTraps = null;
+            keeperMagicDoors.release();
+            keeperMagicDoors = null;
         }
 
 
@@ -1339,6 +1342,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         spellCasts = entityData.getEntities(new FieldFilter(KeeperSpellCast.class, "keeperId", state.getPlayer().getId()), KeeperSpellCast.class);
         keeperCreatures = entityData.getEntities(CreatureComponent.class, CreatureExperience.class, CreatureMood.class, Owner.class);
         keeperTraps = entityData.getEntities(TrapComponent.class, Owner.class);
+        keeperMagicDoors = entityData.getEntities(TrapComponent.class, DoorComponent.class);
         playerInformation = null;
         // Rooms
 //        state.getRoomControl().addRoomAvailabilityListener(new PlayerRoomControl.IRoomAvailabilityListener() {
@@ -1660,6 +1664,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         // Taken in while the window is hidden too, or the changes pile up in the sets
         keeperCreatures.applyChanges();
         keeperTraps.applyChanges();
+        keeperMagicDoors.applyChanges();
         if (window == null || !window.isVisible()) {
             return;
         }
@@ -1699,7 +1704,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 anger += (mood.general + mood.noFood + mood.noLair + mood.noWork + mood.noPay + mood.other) / 6;
             }
             int count = creatures + imps;
-            int traps = (int) keeperTraps.stream().filter(trap -> trap.get(Owner.class).ownerId == keeper.getId()).count();
+
+            // A Magic Door shoots like a trap, but it is a door
+            int traps = (int) keeperTraps.stream()
+                    .filter(trap -> trap.get(Owner.class).ownerId == keeper.getId() && !keeperMagicDoors.containsId(trap.getId())).count();
             row[3] = formatPlayerStat(keeper.getGold() + gameState.getPlayerController(keeper.getId()).getStatsControl().getGoldSpentOnBuilding());
             row[4] = formatPlayerStat(keeper.getMaxMana());
             row[5] = formatPlayerStat(creatures);
