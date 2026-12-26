@@ -16,6 +16,8 @@
  */
 package toniarts.openkeeper.tools.convert.map;
 
+import java.util.EnumSet;
+
 /**
  * Builds level variable and creature fixtures for the casino tests. Lives in
  * the data classes' own package because their setters are {@code protected}
@@ -49,9 +51,18 @@ public final class CasinoVariableFixtures {
             resource.setType(ArtResource.ArtResourceType.ANIMATING_MESH);
             resource.setData(ArtResource.KEY_FRAMES, 30);
             resource.setData(ArtResource.KEY_FPS, 30);
+            resource.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
             creature.setAnimation(animation, resource);
         }
         return creature;
+    }
+
+    public static void setAnimationParts(ArtResource animation, int startFrames, int frames, int endFrames) {
+        animation.setData(ArtResource.KEY_START_AF, startFrames);
+        animation.setData(ArtResource.KEY_FRAMES, frames);
+        animation.setData(ArtResource.KEY_END_AF, endFrames);
+        animation.getFlags().add(ArtResource.ArtResourceFlag.HAS_START_ANIMATION);
+        animation.getFlags().add(ArtResource.ArtResourceFlag.HAS_END_ANIMATION);
     }
 
 }

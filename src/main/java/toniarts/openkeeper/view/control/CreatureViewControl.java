@@ -37,6 +37,7 @@ import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
@@ -46,6 +47,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.FootstepSounds;
 import toniarts.openkeeper.game.sound.SoundEngine;
@@ -118,6 +120,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
     private boolean markersRendered;
 
+    private double pickedAnimationTime;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -131,6 +134,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private boolean drawnAsChicken;
     private int ticksPerSecond;
     private Vector3f walkedFrom;
+    private int playsDone;
 
     /**
      * Creates a creature view control
@@ -162,6 +166,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
         components.add(CreatureComponent.class);
+        components.add(CreatureViewState.class);
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(OnFire.class);
@@ -255,6 +260,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     private void playAnimation(Creature.AnimationType animation) {
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        pickedAnimationTime = viewState != null ? viewState.stateStartTime : 0;
         AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
         if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
@@ -262,6 +269,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         isAnimationPlaying = true;
         currentState = animation;
         previousStepTime = -1;
+        playsDone = 0;
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        playsDone++;
     }
 
     @Override
@@ -271,6 +284,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
         updateFieryFeet(tpf);
+
+        // A gambler can pick the same animation again
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        if (viewState != null && viewState.state == currentState && viewState.stateStartTime != pickedAnimationTime) {
+            playAnimation(currentState);
+        }
 
         // The Chicken spell changes the look, and back again when it wears off
         boolean nowChicken = isDrawnAsChicken();
@@ -316,10 +335,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         walkedFrom.set(position);
         for (Spatial child : ((Node) spatial).getChildren()) {
             AnimComposer animComposer = child.getControl(AnimComposer.class);
-
-            // A cycling animation keeps the direction it plays in
-            if (animComposer != null && Math.abs(animComposer.getGlobalSpeed()) != speed) {
-                animComposer.setGlobalSpeed(Math.copySign(speed, animComposer.getGlobalSpeed()));
+            if (animComposer != null && animComposer.getGlobalSpeed() != speed) {
+                animComposer.setGlobalSpeed(speed);
             }
         }
     }
@@ -723,7 +740,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private boolean isWorkAnimation() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
-        if (creatureAi != null) {
+        if (creatureAi != null && !isPlayedOut()) {
             CreatureState state = creatureAi.getCreatureState();
 
             // Dancing in the Casino, the jackpot celebration and sleeping go on until the state changes. DK II starts
@@ -732,6 +749,21 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                     || state == CreatureState.SLEEPING || state == CreatureState.RECUPERATING;
         }
         return false;
+    }
+
+    /**
+     * A gambler plays its animation four times and the big winner its dance
+     * once. The next animation only comes on a game turn, until then they stay
+     * on the last frame instead of starting another play (DKII.EXE 0x496AA0)
+     */
+    private boolean isPlayedOut() {
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (task != null && task.taskType == TaskType.GAMBLE) {
+            return playsDone >= CreatureViewSystem.GAMBLE_PLAYS;
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.DANCE && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.CELEBRATING && playsDone > 0;
     }
 
 }
