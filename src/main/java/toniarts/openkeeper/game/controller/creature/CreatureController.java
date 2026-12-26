@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureHunger;
@@ -259,11 +260,9 @@ public final class CreatureController extends EntityController implements ICreat
     private static final int STRIKE_POINT = ControlPointType.ATTACK_TRAIL.getFirstId();
 
     /**
-     * Every creature's work modifier, which the attack recharges are divided
-     * by. DK II starts it at 0.8 (0x4872A0) and the creature data of the
-     * original creatures never raises it.
+     * The efficiency every creature starts with (0x4872A0), in percent
      */
-    private static final float ATTACK_WORK_MODIFIER = 0.8f;
+    private static final int BASE_EFFICIENCY = 80;
 
     /**
      * The possessed melee attack hits what is at most 341/2048 of a full
@@ -2368,9 +2367,11 @@ public final class CreatureController extends EntityController implements ICreat
 
     private boolean isAttackRecharged(Attack attack) {
 
-        // The recharge is divided by the creature's work modifier, which is 0.8 for every creature, and the attack is
+        // The recharge is divided by the creature's efficiency, so a slapped creature is quicker, and the attack is
         // ready only once that much time has fully passed (0x48C9B0 melee, 0x48C800 spells)
-        return attack.attactStartTime == null || attack.attactStartTime + attack.rechargeTime / ATTACK_WORK_MODIFIER < gameTimer.getGameTime();
+        CreatureEfficiency efficiency = entityData.getComponent(entityId, CreatureEfficiency.class);
+        float rechargeTime = attack.rechargeTime * 100 / (efficiency != null ? efficiency.efficiencyPercentage : BASE_EFFICIENCY);
+        return attack.attactStartTime == null || attack.attactStartTime + rechargeTime < gameTimer.getGameTime();
     }
 
     @Override
