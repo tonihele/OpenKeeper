@@ -111,6 +111,25 @@ class FogOfWarControllerTest {
     }
 
     @Test
+    void cinematicRevealDoesNotDiscoverObjectivesButExplorationDuringItCounts() {
+        controller.start();
+        controller.seedLevelStart();
+        Point temporary = new Point(10, 10);
+        Point claimed = new Point(11, 10);
+        List<Point> area = List.of(temporary, claimed);
+        controller.revealActionPointTiles(area, true);
+        assertTrue(controller.isExplored(temporary));
+        assertFalse(controller.isPermanentlyExplored(temporary));
+
+        ownedTiles.add(claimed);
+        controller.onTileOwnerChanged(List.of(claimed));
+        assertTrue(controller.isPermanentlyExplored(claimed));
+        controller.revealActionPointTiles(area, false);
+        assertFalse(controller.isExplored(temporary));
+        assertTrue(controller.isPermanentlyExplored(claimed));
+    }
+
+    @Test
     void sightOfEvilLightsRevealedTilesWithoutExploringAndRedrawsThemOnExpiry() {
         controller.start();
         controller.seedLevelStart();

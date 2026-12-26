@@ -69,6 +69,11 @@ public interface IFogOfWarInformation {
      */
     boolean isExplored(Point p);
 
+    /** Has the viewer explored this tile independently of temporary scripted reveals? */
+    default boolean isPermanentlyExplored(Point p) {
+        return isExplored(p);
+    }
+
     /**
      * Should this tile receive normal lighting? Includes temporary Sight of
      * Evil coverage without granting permanent exploration or interaction.
