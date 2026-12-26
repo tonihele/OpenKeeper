@@ -55,7 +55,7 @@ final class ChosenCreatureEmitter extends ParticleEmitter {
         setStartSize(element.getMinScale() / 2);
         setEndSize(element.getMinScale() / 2);
         var color = element.getColor();
-        setStartColor(new ColorRGBA(color.getRed() / 255f, color.getGreen() / 255f,
+        setStartColor(new ColorRGBA().setAsSrgb(color.getRed() / 255f, color.getGreen() / 255f,
                 color.getBlue() / 255f, 1));
         setEndColor(getStartColor());
         setParticleInfluencer(new EffectParticleInfluencer(element) {
@@ -115,11 +115,12 @@ final class ChosenCreatureEmitter extends ParticleEmitter {
         int life = Math.round(particle.life / STEP);
         if (element.getFlags().contains(EffectElement.EffectElementFlag.FADE) && life > 0) {
             // The native 100% fade setting darkens RGB; it leaves alpha opaque.
-            int r = Math.round(particle.color.r * 255);
-            int g = Math.round(particle.color.g * 255);
-            int b = Math.round(particle.color.b * 255);
+            ColorRGBA color = particle.color.getAsSrgb();
+            int r = Math.round(color.r * 255);
+            int g = Math.round(color.g * 255);
+            int b = Math.round(color.b * 255);
             if (Math.max(r, Math.max(g, b)) >= life) {
-                particle.color.set((r * (life - 1) / life) / 255f,
+                particle.color.setAsSrgb((r * (life - 1) / life) / 255f,
                         (g * (life - 1) / life) / 255f, (b * (life - 1) / life) / 255f, 1);
             }
         }

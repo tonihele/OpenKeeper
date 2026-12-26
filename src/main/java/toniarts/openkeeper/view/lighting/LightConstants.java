@@ -123,6 +123,12 @@ public final class LightConstants {
      */
     public static final float TERRAIN_LIGHT_INTENSITY = 0.4f;
 
+    /**
+     * Intensity of terrain lights on the sprites of effects, as in DK II. The
+     * terrain itself gets less, see {@link #TERRAIN_LIGHT_INTENSITY}.
+     */
+    public static final float TERRAIN_LIGHT_SPRITE_INTENSITY = 1f;
+
     public static final int TERRAIN_OVER_BRIGHT_BONUS = 255;
 
     /**

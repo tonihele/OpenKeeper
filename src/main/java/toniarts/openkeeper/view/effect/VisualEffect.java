@@ -227,7 +227,7 @@ public class VisualEffect {
                 g.setMaterial(material);
                 if (resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
                     java.awt.Color color = getPlayerColor(ownerId, System.nanoTime() / 1_000_000);
-                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA(color.getRed() / 255f,
+                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA().setAsSrgb(color.getRed() / 255f,
                             color.getGreen() / 255f, color.getBlue() / 255f, 1f));
                 }
                 if (!resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)) {
@@ -482,8 +482,14 @@ public class VisualEffect {
 
     private void applyParticleColor(ParticleEmitter emitter, EffectElement element) {
         ColorRGBA rgb = getElementColor(element);
-        emitter.setStartColor(rgb);
-        emitter.setEndColor(rgb);
+        boolean lit = isLit(element.getArtResource());
+        ColorRGBA color = lit ? rgb : new ColorRGBA().setAsSrgb(rgb.r, rgb.g, rgb.b, rgb.a);
+        emitter.setStartColor(color);
+        emitter.setEndColor(color);
+        if (lit) {
+            // Until the light around it is known, see lightElements()
+            ((EffectParticleEmitter) emitter).setLight(ColorRGBA.White);
+        }
         if (!element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
             return;
         }
@@ -491,16 +497,7 @@ public class VisualEffect {
         // DK II fades the colour channels to black at the end of the life
         // (0x4364dd..0x436566), and the alpha only by the fade percentage
         EffectParticleEmitter effectEmitter = (EffectParticleEmitter) emitter;
-        Color color = element.getColor();
-        int brightest = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA
-                || element.getArtResource().getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
-            effectEmitter.setColorFade(new ParticleColorFade(rgb, true));
-        } else if (brightest > 0) {
-            // Drawn with the brightest channel at full brightness, see getElementColor()
-            effectEmitter.setColorFade(new ParticleColorFade(color.getRed(), color.getGreen(), color.getBlue(),
-                    brightest, true));
-        }
+        effectEmitter.setColorFade(new ParticleColorFade(rgb, true, !lit));
         effectEmitter.setAlphaFade(element.getFadePercentage());
     }
 
@@ -538,19 +535,23 @@ public class VisualEffect {
                     playerColor.getBlue() / 255f, playerColor.getAlpha() / 255f);
         }
 
-        Color color = element.getColor();
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA) {
-            // Native initialization copies the authored bytes, without normalizing
-            // the largest channel to white (0x43639b..0x4363b4).
-            return new ColorRGBA(color.getRed() / 255f, color.getGreen() / 255f,
-                    color.getBlue() / 255f, 1f);
-        }
-        int maxComponent = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
-        if (maxComponent == 0) {
+        // Native initialization copies the authored bytes, without normalizing
+        // the largest channel to white (0x43639b..0x4363b4). A sprite is always white.
+        if (element.getArtResource().getType() == ArtResourceType.SPRITE) {
             return new ColorRGBA(1f, 1f, 1f, 1f);
         }
-        return new ColorRGBA(color.getRed() / (float) maxComponent, color.getGreen() / (float) maxComponent,
-                color.getBlue() / (float) maxComponent, 1f);
+        Color color = element.getColor();
+        return new ColorRGBA(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f, 1f);
+    }
+
+    /**
+     * Most of the alpha elements have a dark colour of their own, like rock chips
+     * and feathers, and get their brightness from the light around them. The
+     * additive ones glow by themselves.
+     */
+    static boolean isLit(ArtResource resource) {
+        return resource.getType() == ArtResourceType.ALPHA
+                && !resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED);
     }
 
     private void applyParticleScale(ParticleEmitter emitter, EffectElement element) {
@@ -761,7 +762,7 @@ public class VisualEffect {
         if (lightRules != null && lightTarget != null && lightRules.getThingLight(this) != null) {
             AssetUtils.applyVertexLight(assetManager, lightTarget, lightRules, false);
         }
-        lightMeshElements(lightRules);
+        lightElements(lightRules);
 
         // Update the child effects
         effects.removeIf(visualEffect -> !visualEffect.update(tpf));
@@ -790,13 +791,17 @@ public class VisualEffect {
     /**
      * Lights the spawned mesh elements (dig rock / gold debris...). They move
      * on their own, so each one is vertex lit; they need no thing light of their own to be lit.
+     * Each particle of an emitter is lit at its own place too.
      */
-    private void lightMeshElements(LightRules lightRules) {
+    private void lightElements(LightRules lightRules) {
         if (lightRules == null) {
             return;
         }
-        for (Spatial element : effectElements.keySet()) {
-            if (element instanceof EffectEmitter emitter) {
+        for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
+            Spatial element = entry.getKey();
+            if (element instanceof EffectParticleEmitter emitter && isLit(entry.getValue().getArtResource())) {
+                emitter.updateLights(lightRules);
+            } else if (element instanceof EffectEmitter emitter) {
                 for (Spatial instance : emitter.getChildren()) {
                     AssetUtils.applyVertexLight(assetManager, instance, lightRules, false);
                 }

@@ -338,37 +338,51 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
      */
     public static ColorRGBA computeFlatLight(Vector3f worldPos, Iterable<LightSource> lights,
             boolean ignoreObjectLights) {
-        float r = 0, g = 0, b = 0;
+        ColorRGBA sum = new ColorRGBA(0, 0, 0, 1f);
         for (LightSource light : lights) {
             // objects, creatures are not lit by terrain lights
             if (!light.isEnabled() || light.getKind() == LightSource.Kind.TERRAIN
                     || (ignoreObjectLights && light.isObjectLight())) {
                 continue;
             }
-            Vector3f pos = light.getPosition();
-            float dx = pos.x - worldPos.x;
-            float dy = pos.y - worldPos.y;
-            float dz = pos.z - worldPos.z;
-            float d2 = dx * dx + dy * dy + dz * dz;
-            float radius = light.getRadius() + LightConstants.SOFT_FALLOFF_TAIL_TILES;
-            float r2 = radius * radius;
-            if (r2 <= 0f || d2 >= r2) {
-                continue;
-            }
-
-            float n = (float) Math.floor(16.0 * d2);
-            float f = light.needsSmoothFalloff() ? dkFalloffMonotonic(n) : dkFalloff(n);
-            float k = (r2 - d2) * f * (1f / r2) * litIntensity(light);
-            k = Math.min(k, 1f);
-            if (k <= 0f) {
-                continue;
-            }
-
-            r += (light.getRed() / LightConstants.COLOUR_SCALE) * k;
-            g += (light.getGreen() / LightConstants.COLOUR_SCALE) * k;
-            b += (light.getBlue() / LightConstants.COLOUR_SCALE) * k;
+            addFlatLight(sum, worldPos, light, litIntensity(light));
         }
-        return new ColorRGBA(r, g, b, 1f);
+        return sum;
+    }
+
+    /**
+     * The light on a sprite of an effect. DK II lights them with every light
+     * (0x57F3D0), also with the terrain lights.
+     */
+    public static ColorRGBA computeSpriteLight(Vector3f worldPos, Iterable<LightSource> lights) {
+        ColorRGBA sum = new ColorRGBA(0, 0, 0, 1f);
+        for (LightSource light : lights) {
+            if (light.isEnabled()) {
+                addFlatLight(sum, worldPos, light, light.getKind() == LightSource.Kind.TERRAIN
+                        ? LightConstants.TERRAIN_LIGHT_SPRITE_INTENSITY : litIntensity(light));
+            }
+        }
+        return sum;
+    }
+
+    private static void addFlatLight(ColorRGBA sum, Vector3f worldPos, LightSource light, float intensity) {
+        float d2 = light.getPosition().distanceSquared(worldPos);
+        float radius = light.getRadius() + LightConstants.SOFT_FALLOFF_TAIL_TILES;
+        float r2 = radius * radius;
+        if (r2 <= 0f || d2 >= r2) {
+            return;
+        }
+
+        float n = (float) Math.floor(16.0 * d2);
+        float f = light.needsSmoothFalloff() ? dkFalloffMonotonic(n) : dkFalloff(n);
+        float k = Math.min((r2 - d2) * f * (1f / r2) * intensity, 1f);
+        if (k <= 0f) {
+            return;
+        }
+
+        sum.r += (light.getRed() / LightConstants.COLOUR_SCALE) * k;
+        sum.g += (light.getGreen() / LightConstants.COLOUR_SCALE) * k;
+        sum.b += (light.getBlue() / LightConstants.COLOUR_SCALE) * k;
     }
 
     /**
