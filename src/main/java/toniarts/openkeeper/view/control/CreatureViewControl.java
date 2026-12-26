@@ -119,7 +119,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private boolean markersRendered;
 
     private long nextInHandSound;
-    private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
     private long nextDigSound;
     private static final Logger LOGGER = System.getLogger(CreatureViewControl.class.getName());
@@ -203,7 +202,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public void cleanup() {
-        playResearchSound(null);
         digSound = SoundEngine.NO_HANDLE;
         clearPortalGemEffect();
         clearFireEffect();
@@ -620,20 +618,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return animNode != null ? animNode.getControl(AnimComposer.class) : null;
     }
 
-    /**
-     * The paper of the library rustles for as long as the creature researches
-     */
-    private void playResearchSound(Creature.AnimationType state) {
-        if (researchSound != SoundEngine.NO_HANDLE) {
-            SoundManager.stopSound(researchSound);
-            researchSound = SoundEngine.NO_HANDLE;
-        }
-        if (state == Creature.AnimationType.RESEARCHING) {
-            researchSound = ThingSounds.play(ThingSounds.CATEGORY_LIBRARY, ThingSounds.ROOM_LIBRARY_PAPER,
-                    spatial.getWorldTranslation());
-        }
-    }
-
     @Override
     public void setTargetState(Creature.AnimationType state) {
         super.setTargetState(state);
@@ -656,7 +640,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                         : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
                 digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
-                playResearchSound(state);
             }
         }
     }
