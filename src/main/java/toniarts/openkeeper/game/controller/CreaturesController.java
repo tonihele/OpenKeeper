@@ -267,24 +267,29 @@ public final class CreaturesController implements ICreaturesController {
         }
 
         return spawnCreature(creature.getCreatureId(), ownerId, level, position, healthPercentage, creature.getGoldHeld(),
-                triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly);
+                triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly, isRoomDestroyer(creature));
     }
 
     @Override
     public EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position,
             EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly) {
-        return spawnCreature(creatureId, playerId, level, position, 100, 0, null, null, (short) 0, 0, flags, diesInstantly);
+        return spawnCreature(creatureId, playerId, level, position, 100, 0, null, null, (short) 0, 0, flags, diesInstantly, false);
     }
 
     private EntityId spawnCreature(short creatureId, short ownerId, int level, Vector2f position, Integer healthPercentage, int money,
             Integer triggerId, Thing.HeroParty.Objective objective, short objectiveTargetPlayerId, int objectiveTargetActionPointId,
-            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly) {
+            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly, boolean destroysRooms) {
 
         // Only a creature set to act as dropped is taken in by a prison or a torture chamber it stands in
         boolean startsDying = flags != null && flags.contains(Thing.Creature.CreatureFlag.START_AS_DYING);
         SpawnType spawnType = !startsDying && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED) ? SpawnType.DROP : SpawnType.PLACE;
         EntityId entityId = loadCreature(creatureId, ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, money,
                 triggerId, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
+        if (destroysRooms) {
+            CreatureComponent creatureComponent = new CreatureComponent(entityData.getComponent(entityId, CreatureComponent.class));
+            creatureComponent.destroysRooms = true;
+            entityData.setComponent(entityId, creatureComponent);
+        }
         if (ownerId == Player.GOOD_PLAYER_ID && flags != null && flags.contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK)) {
             entityData.setComponent(entityId, new JailBreaker());
         }
@@ -303,6 +308,18 @@ public final class CreaturesController implements ICreaturesController {
             entityData.setComponent(entityId, new ReturnToHeroLair());
         }
         return entityId;
+    }
+
+    /**
+     * Does the hero wreck the keepers' rooms on his way, i.e. has he the
+     * DESTROY_ROOMS flag
+     *
+     * @param creature the creature placed on the map or in a hero party
+     * @return true if the creature destroys rooms
+     */
+    static boolean isRoomDestroyer(Thing.Creature creature) {
+        return creature instanceof Thing.GoodCreature goodCreature && goodCreature.getFlags2() != null
+                && goodCreature.getFlags2().contains(Thing.Creature.CreatureFlag2.DESTROY_ROOMS);
     }
 
     /** Apply the editor's knock-out after level-scaled health has been initialized. */
