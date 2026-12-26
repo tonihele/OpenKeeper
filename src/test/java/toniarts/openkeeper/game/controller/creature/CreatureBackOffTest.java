@@ -38,9 +38,11 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -59,6 +61,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -333,22 +336,59 @@ class CreatureBackOffTest {
     @Test
     void scaredCreatureDoesNotWithdrawFromAnEnemyAtItsGuardRoom() {
         AtomicReference<CreatureState> state = new AtomicReference<>(CreatureState.BACK_OFF);
-        AtomicReference<Boolean> scared = new AtomicReference<>(true);
+        AtomicReference<Boolean> over = new AtomicReference<>(true);
         AtomicReference<Boolean> canBackOff = new AtomicReference<>(true);
-        ICreatureController creature = creature(state, scared, new AtomicReference<>(true), canBackOff,
+        ICreatureController creature = creature(state, new AtomicReference<>(true), over, canBackOff,
                 new AtomicReference<>(true));
         enemyAtGuardRoom.set(true);
 
-        // The back-off time is up. Still scared, it doesn't walk away: it is back in the fight, as in DK II, where
-        // the state ends without a withdrawal (0x4602E0)
+        // The back-off time is up. Still scared, it neither walks away nor fights: DK II's state ends without a
+        // withdrawal, which leaves the creature idle (0x4602E0, 0x476FC0)
         CreatureState.BACK_OFF.update(creature);
-        assertEquals(CreatureState.FIGHT, state.get());
+        assertEquals(CreatureState.IDLE, state.get());
 
         // The same when it can't step back
         state.set(CreatureState.BACK_OFF);
+        over.set(false);
         canBackOff.set(false);
         CreatureState.BACK_OFF.update(creature);
-        assertEquals(CreatureState.FIGHT, state.get());
+        assertEquals(CreatureState.IDLE, state.get());
+    }
+
+    @Test
+    void workerThatDroppedOutOfAFightAtAGuardRoomWorksOnAndPicksATargetAgainFourTurnsLater() {
+        settings.put(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, CreatureSleepFixtures.variable(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, 7));
+        EntityId imp = creature(Player.KEEPER1_ID, 10, 5, 2, 1.84f);
+        EntityId giant = creature(Player.GOOD_PLAYER_ID, 11, 400, GIANT_THREAT, 0.9f);
+        data.getComponent(giant, CreatureComponent.class).creatureId = 2;
+        fight(giant, imp);
+        walkable.add(new Point(11, 10));
+        guardRoom(new Point(8, 8), new Point(12, 12));
+        CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
+
+        // A target state stands in for the idle one, which looks for work
+        data.setComponent(imp, new CreatureAi(0, CreatureState.BACK_OFF, (short) 1, CreatureState.DEAD));
+        data.setComponent(imp, new Mobile(false, false, false, 1.84f, true));
+        fight(imp, giant);
+        controller.startBackOff();
+        controller.dropOutOfFight();
+        assertFalse(data.getComponent(imp, Mobile.class).running);
+
+        time = 0.75;
+        assertFalse(controller.shouldFleeOrAttack());
+        assertNull(data.getComponent(imp, AttackTarget.class));
+
+        // It notices the Giant again, and still doesn't withdraw from it
+        time = 1;
+        assertFalse(controller.shouldFleeOrAttack());
+        assertEquals(giant, data.getComponent(imp, AttackTarget.class).entityId);
+
+        // On another tile it does so at once
+        data.removeComponent(imp, AttackTarget.class);
+        time = 0.25;
+        data.setComponent(imp, new Position(0, new Vector3f(11, WorldUtils.FLOOR_HEIGHT, 10)));
+        assertFalse(controller.shouldFleeOrAttack());
+        assertEquals(giant, data.getComponent(imp, AttackTarget.class).entityId);
     }
 
     @Test
@@ -362,12 +402,7 @@ class CreatureBackOffTest {
         assertFalse(controller.isEnemyAtOurGuardRoom());
 
         // A Guard Room from 20 to 24 across: the knight at 31 is just outside its bounds widened by 7
-        RoomInstance roomInstance = new RoomInstance(new Room());
-        roomInstance.addCoordinates(List.of(new Point(20, 8), new Point(24, 12)));
-        guardRooms.add(proxy(IRoomController.class, (method, args) -> switch (method) {
-            case "getRoomInstance" -> roomInstance;
-            default -> throw new UnsupportedOperationException(method);
-        }));
+        guardRoom(new Point(20, 8), new Point(24, 12));
         assertFalse(controller.isEnemyAtOurGuardRoom());
 
         data.setComponent(knight, new Position(0, new Vector3f(30, WorldUtils.FLOOR_HEIGHT, 10)));
@@ -502,6 +537,15 @@ class CreatureBackOffTest {
         data.setComponent(attacker, new AttackTarget(target));
     }
 
+    private void guardRoom(Point... corners) {
+        RoomInstance roomInstance = new RoomInstance(new Room());
+        roomInstance.addCoordinates(List.of(corners));
+        guardRooms.add(proxy(IRoomController.class, (method, args) -> switch (method) {
+            case "getRoomInstance" -> roomInstance;
+            default -> throw new UnsupportedOperationException(method);
+        }));
+    }
+
     private CreatureController controller(EntityId entity) {
         return controller(entity, CreatureSleepFixtures.sleeper(1));
     }
@@ -524,6 +568,7 @@ class CreatureBackOffTest {
         });
         IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            case "getImp" -> CreatureSleepFixtures.worker();
             case "getCreature" -> (Short) args[0] == 1 ? CreatureSleepFixtures.worker() : CreatureSleepFixtures.sleeper(1);
             default -> throw new UnsupportedOperationException(method);
         });
@@ -537,8 +582,13 @@ class CreatureBackOffTest {
             case "getRoomsByFunction" -> (Short) args[1] == Player.KEEPER1_ID ? guardRooms : List.of();
             default -> throw new UnsupportedOperationException(method);
         });
+        ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> switch (method) {
+            case "isValidEntity" -> creatures.contains((EntityId) args[0]);
+            case "createController" -> controller((EntityId) args[0]);
+            default -> throw new UnsupportedOperationException(method);
+        });
         return new CreatureController(entity, data, definition, navigation, null, () -> time,
-                settings, null, lookup, mapController, levelInfo, null, null, null);
+                settings, creaturesController, lookup, mapController, levelInfo, null, null, null);
     }
 
     private ICreatureController creature(AtomicReference<CreatureState> state, AtomicReference<Boolean> scared,
@@ -561,6 +611,10 @@ class CreatureBackOffTest {
             case "isWithinAttackDistance" -> true;
             case "stopCreature", "executeAttack", "getEntityId" -> null;
             case "isStopped", "turnToAttackTarget" -> true;
+            case "dropOutOfFight" -> {
+                state.set(CreatureState.IDLE);
+                yield null;
+            }
             case "isBackOffOver" -> over.get();
             case "backOff" -> canBackOff.get();
             case "withdrawToHeroLair" -> false;
