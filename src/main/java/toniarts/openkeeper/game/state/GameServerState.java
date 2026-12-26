@@ -398,6 +398,16 @@ public final class GameServerState extends AbstractAppState {
                 }
             });
         }
+
+        @Override
+        public void onBreakPrisonOpen(short playerId) {
+            game.runPlayerAction(() -> {
+                EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
+                if (possessed != null) {
+                    gameWorldController.getCreaturesController().createController(possessed).breakPrisonOpen();
+                }
+            });
+        }
     }
 
     /**

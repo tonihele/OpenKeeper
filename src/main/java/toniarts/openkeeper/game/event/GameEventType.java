@@ -50,6 +50,12 @@ public enum GameEventType {
      * A prisoner died and rose as a Skeleton, only the keeper of the Prison gets this
      */
     PRISON_SKELETON_RISEN,
+    PRISON_DOOR_OPENED,
+    PRISON_DOOR_CLOSED,
+    /**
+     * Prisoners are on their way out of a Prison, only the keeper of the Prison gets this
+     */
+    PRISONERS_ESCAPING,
     CREATURE_CLAIM_TILE,
     CREATURE_REINFORCE_WALL,
     /**

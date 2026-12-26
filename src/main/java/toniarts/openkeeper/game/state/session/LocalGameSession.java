@@ -505,6 +505,13 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void breakPrisonOpen() {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onBreakPrisonOpen(PLAYER_ID);
+        }
+    }
+
+    @Override
     public void castKeeperSpell(short keeperSpellId, EntityId target, Point tile, Vector2f position) {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onCastKeeperSpell(keeperSpellId, target, tile, position, PLAYER_ID);

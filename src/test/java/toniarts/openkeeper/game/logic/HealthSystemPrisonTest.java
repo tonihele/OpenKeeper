@@ -63,7 +63,7 @@ class HealthSystemPrisonTest {
     private static final short SKELETON_ID = 9;
 
     private final EntityData entityData = new DefaultEntityData();
-    private final List<Short> skeletonsFor = new ArrayList<>();
+    private final List<List<Object>> skeletons = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
 
     @Test
@@ -80,7 +80,7 @@ class HealthSystemPrisonTest {
             healthSystem.processTick(0.25f);
         }
 
-        assertEquals(List.of(KEEPER), skeletonsFor);
+        assertEquals(List.of(List.of(prisoner, KEEPER, SKELETON_ID, ICreaturesController.SpawnType.RISE_IN_PRISON)), skeletons);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
     }
 
@@ -105,7 +105,7 @@ class HealthSystemPrisonTest {
         });
         ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> {
             if (method.equals("turnCreatureIntoAnother")) {
-                skeletonsFor.add((Short) args[1]);
+                skeletons.add(List.of(args));
             }
             return null;
         });
