@@ -93,6 +93,7 @@ import toniarts.openkeeper.game.task.creature.Sulk;
 import toniarts.openkeeper.game.task.creature.Torture;
 import toniarts.openkeeper.game.task.creature.Train;
 import toniarts.openkeeper.game.task.creature.WatchCombatPit;
+import toniarts.openkeeper.game.task.hero.DestroyRoomTile;
 import toniarts.openkeeper.game.task.objective.AbstractObjectiveTask;
 import toniarts.openkeeper.game.task.objective.KillCreatures;
 import toniarts.openkeeper.game.task.objective.KillPlayer;
@@ -1295,6 +1296,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 task = new StealGold(navigationService, mapController, gameWorldController, entityData, creature, escapedThieves::add);
                 break;
             }
+            case DESTROY_ROOMS: {
+                return assignDestroyRoomsTask(creature, true);
+            }
             default: {
 
                 // The other objectives don't give the creature a task of its own
@@ -1453,12 +1457,57 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 }
                 return true;
             }
+            case DESTROY_ENEMY_ROOMS: {
+                return assignDestroyRoomsTask(creature, assign);
+            }
             case COMBAT_PIT_SPECTATE: {
                 return assignWatchCombatPitTask(creature, assign);
             }
             default:
                 return false;
         }
+    }
+
+    /**
+     * Like in DK II (0x458370, 0x458510), a creature that is to destroy rooms
+     * goes to the nearest room of its target keeper that can be wrecked,
+     * measured to the room's reference tile, and wrecks the tile it gets to.
+     * With that tile gone it is sent again, to what is then the nearest room
+     */
+    private boolean assignDestroyRoomsTask(ICreatureController creature, boolean assign) {
+        Point position = creature.getCreatureCoordinates();
+        IRoomController nearest = null;
+        int nearestDistance = Integer.MAX_VALUE;
+        for (IRoomController room : mapController.getRoomControllers()) {
+            if (room.getOwnerId() != creature.getObjectiveTargetPlayerId()
+                    || !DestroyRoomTile.isDestroyable(mapController, room.getRoomInstance().getCoordinates().getFirst(), creature.getOwnerId())) {
+                continue;
+            }
+            int distance = getShortestDistance(position, room.getRoomInstance().getReferenceTile());
+            if (distance < nearestDistance) {
+                nearest = room;
+                nearestDistance = distance;
+            }
+        }
+        if (nearest == null) {
+            return false;
+        }
+
+        // The tile of the room it gets to first
+        List<Point> tiles = new ArrayList<>(nearest.getRoomInstance().getCoordinates());
+        tiles.sort(Comparator.comparingInt(tile -> getShortestDistance(position, tile)));
+        for (Point tile : tiles) {
+            DestroyRoomTile task = new DestroyRoomTile(navigationService, mapController, gameWorldController, gameSettings,
+                    levelInfo.getLevelData().getGameLevel().getTicksPerSec(), tile, creature.getOwnerId());
+            if (task.isValid(creature) && task.isReachable(creature)) {
+                if (assign) {
+                    task.assign(creature, true);
+                    tasksByIds.put(task.getId(), task);
+                }
+                return true;
+            }
+        }
+        return false;
     }
 
     /**
@@ -1562,6 +1611,18 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public boolean assignSleepTask(ICreatureController creature) {
         GoToSleep task = new GoToSleep(navigationService, mapController, creature);
         if (task.isReachable(creature)) {
+            task.assign(creature, true);
+            tasksByIds.put(task.getId(), task);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean assignDestroyRoomTask(ICreatureController creature, Point tile) {
+        DestroyRoomTile task = new DestroyRoomTile(navigationService, mapController, gameWorldController, gameSettings,
+                levelInfo.getLevelData().getGameLevel().getTicksPerSec(), tile, creature.getOwnerId());
+        if (task.isValid(creature)) {
             task.assign(creature, true);
             tasksByIds.put(task.getId(), task);
             return true;
