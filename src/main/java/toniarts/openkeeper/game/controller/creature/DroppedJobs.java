@@ -69,8 +69,9 @@ public final class DroppedJobs {
 
     /**
      * The job a creature takes on when the keeper drops it into a room.
-     * Workers have their own work around the drop, and a keeper's creature
-     * refuses a job it hates
+     * A keeper's workers have their own work around the drop, but a hero Dwarf
+     * takes the job like any other hero (DKII.EXE 0x46EAB0). A keeper's
+     * creature refuses a job it hates
      *
      * @param room the room the creature lands in, {@code null} if none
      * @param roomOwnerId the owner of the room
@@ -80,7 +81,7 @@ public final class DroppedJobs {
      * @return the job, {@code null} if the creature takes on no job
      */
     public static JobType getDroppedJob(Room room, short roomOwnerId, Creature creature, short creatureOwnerId, boolean worker) {
-        if (room == null || worker || roomOwnerId != creatureOwnerId) {
+        if (room == null || worker && isKeeper(creatureOwnerId) || roomOwnerId != creatureOwnerId) {
             return null;
         }
         JobType job = getRoomJob(room.getId());
