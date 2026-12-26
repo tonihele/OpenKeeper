@@ -250,8 +250,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     }
 
     public void setCameraLookAt(Point point) {
-        Vector3f location = WorldUtils.pointToVector3f(point);
-        camera.setLookAt(location);
+        setCameraLookAt(WorldUtils.pointToVector3f(point));
     }
 
     public void setCameraLookAt(Spatial spatial) {
@@ -259,6 +258,11 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     }
 
     public void setCameraLookAt(Vector3f position) {
+
+        // A glide that still runs would pull the view away again
+        if (glideControl != null) {
+            container.removeControl(glideControl);
+        }
         camera.setLookAt(position);
     }
 

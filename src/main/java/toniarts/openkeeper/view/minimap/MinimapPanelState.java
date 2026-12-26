@@ -386,12 +386,12 @@ public final class MinimapPanelState extends AbstractAppState {
     }
 
     /**
-     * Click -&gt; tile resolution and camera jump. Returns {@code true}
+     * Click -&gt; tile resolution and camera glide. Returns {@code true}
      * if the click landed on the panel and resolved to a tile
      * (so drag-scroll can keep following the cursor), {@code false}
      * otherwise.
      */
-    private boolean jumpCameraToClickedTile(float mouseXJme, float mouseYJme) {
+    private boolean glideCameraToClickedTile(float mouseXJme, float mouseYJme) {
         Vector2f local = toPanelLocal(mouseXJme, mouseYJme);
         if (local == null) {
             return false;
@@ -407,8 +407,8 @@ public final class MinimapPanelState extends AbstractAppState {
         }
 
         PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
-        if (cameraState != null) {
-            cameraState.setCameraLookAt(tile);
+        if (cameraState != null && cameraState.isEnabled()) { // not while possessing, like DK II (0x44A150)
+            cameraState.zoomToPoint(WorldUtils.pointToVector3f(tile));
         }
         return true;
     }
@@ -501,7 +501,7 @@ public final class MinimapPanelState extends AbstractAppState {
         public void onMouseMotionEvent(MouseMotionEvent evt) {
             if (leftButtonDown) {
                 // drag-to-scroll - keep resolving on every move while held.
-                jumpCameraToClickedTile(evt.getX(), evt.getY());
+                glideCameraToClickedTile(evt.getX(), evt.getY());
             }
         }
 
@@ -509,7 +509,7 @@ public final class MinimapPanelState extends AbstractAppState {
         public void onMouseButtonEvent(MouseButtonEvent evt) {
             if (evt.getButtonIndex() == MouseInput.BUTTON_LEFT) {
                 if (evt.isPressed()) {
-                    leftButtonDown = jumpCameraToClickedTile(evt.getX(), evt.getY());
+                    leftButtonDown = glideCameraToClickedTile(evt.getX(), evt.getY());
 
 		    if (leftButtonDown) {
             		SoundManager.playSound(GlobalCategory.GUI_MINIMAP, GlobalType.GUI_BUTTON_CKICK);

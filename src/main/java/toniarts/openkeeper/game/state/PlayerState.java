@@ -56,6 +56,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
@@ -566,7 +567,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void zoomToDungeon() {
-        cameraState.setCameraLookAt(stateManager.getState(GameClientState.class).getPlayer(playerId).getDungeonHeartLocation());
+        Point heart = stateManager.getState(GameClientState.class).getPlayer(playerId).getDungeonHeartLocation();
+        zoomToPosition(WorldUtils.pointToVector3f(heart), true);
     }
 
     /**

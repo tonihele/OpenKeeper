@@ -31,7 +31,6 @@ import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
-import com.jme3.math.Vector3f;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.controls.Console;
 import de.lessvoid.nifty.controls.TextField;
@@ -194,7 +193,7 @@ public final class FullscreenMapState extends AbstractAppState {
 
         PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
         if (jumpTo != null) {
-            cameraState.setCameraLookAt(new Vector3f(jumpTo.x + 0.5f, 0, jumpTo.y + 0.5f)); // keeps the height
+            cameraState.setCameraLookAt(jumpTo); // keeps the height
         }
         cameraState.getCamera().resetYawToNorth();
 
