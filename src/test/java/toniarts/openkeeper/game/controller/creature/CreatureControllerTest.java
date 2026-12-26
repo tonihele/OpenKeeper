@@ -69,6 +69,7 @@ import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -85,6 +86,8 @@ import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.game.task.creature.GoToSleep;
+import toniarts.openkeeper.game.task.objective.SendToActionPoint;
+import toniarts.openkeeper.tools.convert.map.ActionPointFixtures;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
@@ -1229,6 +1232,28 @@ class CreatureControllerTest {
             f.time = 3;
             f.controller.getStateMachine().update();
             assertEquals(CreatureState.FIGHT, f.state());
+        }
+    }
+
+    @Test
+    void walkToAnActionPointEndsWhenThereIsNoWay() {
+        try (Fixture f = new Fixture(9)) {
+            IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (method, args) -> null);
+            SendToActionPoint task = SendToActionPoint.create(proxy(INavigationService.class, (method, args) -> true),
+                    proxy(IMapController.class, (method, args) -> mapData), new ActionPoint(ActionPointFixtures.actionPoint(1, 10, 10, 10, 10)),
+                    f.controller, 4);
+            f.data.setComponent(f.entity, new Objective(Thing.HeroParty.Objective.SEND_TO_ACTION_POINT, (short) 0, 1));
+            f.tasks.put(task.getId(), task);
+            task.assign(f.controller, true);
+
+            f.controller.navigateToAssignedTask();
+            assertNotNull(f.data.getComponent(f.entity, Navigation.class));
+            assertEquals(task, f.controller.getAssignedTask());
+
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.walkable = tile -> false;
+            f.controller.navigateToAssignedTask();
+            assertNull(f.controller.getAssignedTask());
         }
     }
 
