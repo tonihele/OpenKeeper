@@ -50,6 +50,7 @@ public abstract class EffectElementControl extends AbstractControl {
     private float hpCurrent;
     private float hp;
     private FloatLimit scale;
+    private Vector3f modelScale;
     private float scaleRatio;
     private Vector3f velocity;
     private float spinX;
@@ -98,6 +99,10 @@ public abstract class EffectElementControl extends AbstractControl {
         // or expanding element ends its life at the start scale times the
         // scale ratio (0x436290)
         float startScale = effect.getMinScale() + FastMath.nextRandomFloat() * (effect.getMaxScale() - effect.getMinScale());
+        if (effect.getMaxScale() == 0) {
+            // The parts of a mesh collection have no scale, like the slabs of the dungeon heart's plug
+            startScale = 1;
+        }
         scale = new FloatLimit(startScale);
         if (effect.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
                 || effect.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
@@ -105,6 +110,13 @@ public abstract class EffectElementControl extends AbstractControl {
         } else {
             scaleRatio = 0;
         }
+    }
+
+    /**
+     * @param seconds added to the life of this element
+     */
+    void prolong(float seconds) {
+        hpCurrent += seconds;
     }
 
     public float getSpinX() {
@@ -124,7 +136,9 @@ public abstract class EffectElementControl extends AbstractControl {
         super.setSpatial(spatial);
 
         if (spatial != null) {
-            this.spatial.setLocalScale(scale.getValue());
+            // The model's own scale comes on top, the light of the dungeon heart's plug is three times its mesh
+            modelScale = spatial.getLocalScale().clone();
+            spatial.setLocalScale(modelScale.mult(scale.getValue()));
         }
     }
 
@@ -143,7 +157,7 @@ public abstract class EffectElementControl extends AbstractControl {
     private void updateScale(float tpf) {
         if (scaleRatio != 0) {
             scale.add(scaleRatio * tpf);
-            spatial.setLocalScale(Math.max(0, scale.getValue()));
+            spatial.setLocalScale(modelScale.mult(Math.max(0, scale.getValue())));
         }
     }
 
@@ -168,7 +182,8 @@ public abstract class EffectElementControl extends AbstractControl {
 
         applyWhirlpool(location, preTickLocation, tpf);
 
-        if (location.y < floorHeightLocal) {
+        // On its way up it doesn't land, the slabs of the dungeon heart's plug start below the floor
+        if (location.y < floorHeightLocal && velocity.y <= 0) {
             applyFloorCollision(location, floorHeightLocal);
         }
 
@@ -200,6 +215,11 @@ public abstract class EffectElementControl extends AbstractControl {
     }
 
     private void applyFloorCollision(Vector3f location, float floorHeightLocal) {
+        if (effect.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID)) {
+            // Gone where it lands (0x446C70), like the slabs of the dungeon heart's plug
+            hpCurrent = 0;
+            return;
+        }
         boolean directionalFriction = effect.getFlags().contains(EffectElement.EffectElementFlag.DIRECTIONAL_FRICTION);
         if (directionalFriction) {
             // Sticks where it lands instead of bouncing - elasticity is

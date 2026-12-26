@@ -17,15 +17,20 @@
 package toniarts.openkeeper.view.control;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.material.MatParamOverride;
+import com.jme3.material.RenderState;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Geometry;
 import com.jme3.scene.Spatial;
+import com.jme3.shader.VarType;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
 import java.util.Objects;
+import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -34,6 +39,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
+import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.EntityPickupValidator;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -62,6 +68,14 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     private static final float SPIN_SPEED = 1536;
     private static final float SPIN_SLOW_DOWN = 64;
 
+    /**
+     * The steps and the arches of a new dungeon heart fade in from 7 to 9
+     * seconds after its start (0x4D9A60)
+     */
+    private static final Set<Short> FADING_OBJECT_IDS = Set.of(FiveByFiveRotatedController.OBJECT_BIG_STEPS_ID,
+            FiveByFiveRotatedController.OBJECT_ARCHES_ID);
+    private static final float FADE_IN_SECONDS = 2;
+
     private boolean initialized = false;
     private int loopHandle = SoundEngine.NO_HANDLE;
     private final IMapDataInformation<? extends IMapTileInformation> mapData;
@@ -70,6 +84,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     private float spinTicks = -1;
     private float spinDirection;
     private float spinAngle;
+    private MatParamOverride opacity;
     private Vector3f normalScale;
     private boolean storedSpecial;
 
@@ -269,6 +284,11 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             } else {
                 playAnimation(state);
             }
+            if (state.visible && !currentState.visible && FADING_OBJECT_IDS.contains(getDataObject().getObjectId())) {
+                opacity = new MatParamOverride(VarType.Float, "Opacity", 0f);
+                spatial.addMatParamOverride(opacity);
+                setTranslucent(true);
+            }
             currentState = targetState;
 
             // Every spin starts over, one way or the other
@@ -290,6 +310,10 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             storedSpecial = special;
         }
 
+        if (opacity != null) {
+            fadeIn(tpf);
+        }
+
         if (spinTicks >= 0) {
             float speed = SPIN_SPEED / ((int) spinTicks + 3) - SPIN_SLOW_DOWN;
             if (speed > 0) {
@@ -307,6 +331,27 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         if (position != null) {
             spatial.setLocalRotation(spatial.getLocalRotation().fromAngles(0, position.rotation + spinAngle, 0));
         }
+    }
+
+    private void fadeIn(float tpf) {
+        float value = (float) opacity.getValue() + tpf / FADE_IN_SECONDS;
+        if (value < 1) {
+            opacity.setValue(value);
+        } else {
+            spatial.removeMatParamOverride(opacity);
+            setTranslucent(false);
+            opacity = null;
+        }
+    }
+
+    private void setTranslucent(boolean translucent) {
+        spatial.setQueueBucket(translucent ? RenderQueue.Bucket.Transparent : RenderQueue.Bucket.Inherit);
+        spatial.depthFirstTraversal(child -> {
+            if (child instanceof Geometry geometry) {
+                geometry.getMaterial().getAdditionalRenderState().setBlendMode(
+                        translucent ? RenderState.BlendMode.Alpha : RenderState.BlendMode.Off);
+            }
+        });
     }
 
     /**

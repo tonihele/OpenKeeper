@@ -41,54 +41,41 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class DungeonHeartConstruction extends GameTimeCounter {
 
-    private static final float GRAVITY = 9.81f;
-
     /**
-     * Seconds from the start of the construction to the removal of the plug
+     * Seconds from the start of the construction to the removal of the plug.
+     * DK II has no such object, the effect of the start draws the plug. It is
+     * the same plug until it cracks at 2.75 seconds, and ours covers the heart
+     * until the effect has loaded
      */
-    private static final double PLUG_REMOVAL_TIME = 6;
-
-    /**
-     * Seconds from the start of the construction to the plug pieces falling
-     */
-    private static final double PLUG_PIECES_FALL_TIME = 9;
+    private static final double PLUG_REMOVAL_TIME = 2;
 
     /**
      * Seconds from the start of the construction to the end of it, when the
-     * steps and the arches show up
+     * steps and the arches start to fade in
      */
-    private static final double CONSTRUCTION_TIME = 11;
-
-    /**
-     * Seconds from the start of the construction to the arches starting to
-     * fade in
-     */
-    private static final double ARCHES_FADE_IN_TIME = 7;
+    private static final double CONSTRUCTION_TIME = 7;
 
     /**
      * The effects DKII.EXE's dungeon heart tick (0x4D9A60) sets off at the
      * heart: the static on the plug while the level waits to begin, the start
-     * of the level and the arches fading in
+     * of the level, which cracks the plug and breaks it apart, and the arches
+     * fading in
      */
     private static final int PLUG_STATIC_LIT_EFFECT_ID = 223;
     private static final int START_LEVEL_EFFECT_ID = 225;
     private static final int ARCHES_FADE_IN_EFFECT_ID = 314;
 
-    private final float velocity = 7f;
     private final EntityData entityData;
     private final GameEventService gameEventService;
     private final Set<EntityId> dungeonHeartPlugs;
-    private final Map<EntityId, Set<PlugPiece>> dungeonHeartPlugPieces;
     private final Map<EntityId, Set<EntityId>> dungeonHeartStairs;
     private final Map<EntityId, Set<EntityId>> dungeonHeartArches;
     private final Map<EntityId, Vector3f> dungeonHeartPositions;
     private final float delay;
-    private final int plugEffectId;
     private final double tickTime;
     private double nextPlugStaticTime = 0;
     private boolean started = false;
     private boolean plugsRemoved = false;
-    private boolean archesFadingIn = false;
     private boolean done = false;
 
     /**
@@ -96,25 +83,20 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
      *
      * @param entityData the entity data
      * @param delay seconds before the construction begins
-     * @param plugEffectId the plug's effect when it breaks apart
      * @param ticksPerSecond the game ticks per second, the static on the plug
      * is set off every tick
      * @param gameEventService tells the clients to play the effects
      */
-    public DungeonHeartConstruction(EntityData entityData, float delay, int plugEffectId, int ticksPerSecond,
+    public DungeonHeartConstruction(EntityData entityData, float delay, int ticksPerSecond,
             GameEventService gameEventService) {
         this.entityData = entityData;
         this.gameEventService = gameEventService;
         this.delay = delay;
-        this.plugEffectId = plugEffectId;
         this.tickTime = 1.0 / ticksPerSecond;
 
         dungeonHeartPlugs = entityData.findEntities(new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_PLUG_ID), ObjectComponent.class, Position.class, Owner.class);
-        dungeonHeartPlugPieces = new HashMap<>();
         dungeonHeartPositions = new HashMap<>();
         for (EntityId entityId : dungeonHeartPlugs) {
-            dungeonHeartPlugPieces.put(entityId, new HashSet<>());
-
             // The plug sits in the middle of the heart, the effects play on the floor there
             Vector3f position = new Vector3f(entityData.getComponent(entityId, Position.class).position);
             position.y = WorldUtils.FLOOR_HEIGHT;
@@ -196,46 +178,22 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
         double constructionTimeElapsed = timeElapsed - delay;
         if (!plugsRemoved && constructionTimeElapsed > PLUG_REMOVAL_TIME) {
             for (EntityId entityId : dungeonHeartPlugs) {
-
-                // Remove the plug, it breaks apart with its own effect
                 entityData.removeEntity(entityId);
-                gameEventService.emitEffect(plugEffectId, dungeonHeartPositions.get(entityId), 0);
             }
             plugsRemoved = true;
         }
 
-        if (!archesFadingIn && constructionTimeElapsed >= ARCHES_FADE_IN_TIME) {
+        if (constructionTimeElapsed >= CONSTRUCTION_TIME) {
             triggerAtHearts(ARCHES_FADE_IN_EFFECT_ID);
-            archesFadingIn = true;
-        }
-
-        // Process ticks
-        for (EntityId entityId : dungeonHeartPlugs) {
-            if (constructionTimeElapsed > CONSTRUCTION_TIME) {
-                //plugDecay.removeFromParent();
-                //spatial.removeControl(this);
+            for (EntityId entityId : dungeonHeartPlugs) {
                 showStepsAndArches(entityId);
-                done = true;
-            } else if (constructionTimeElapsed > PLUG_PIECES_FALL_TIME) {
-
-                // This I think is effect rather than real objects, so purely on client then?
-//                    velocity -= GRAVITY * tpf;
-//                    for (Spatial piece : plugDecay.getChildren()) {
-//                        float rotate = (float) piece.getUserData("rotate") * 10 * tpf;
-//                        float pv = (float) piece.getUserData("velocity") - GRAVITY * tpf;
-//                        piece.setUserData("velocity", pv);
-//                        piece.move(0, pv * tpf, 0);
-//                        //float step = (float) piece.getUserData("yAngle");
-//                        //piece.move(tpf * FastMath.cos(step), velocity * tpf, tpf * FastMath.sin(step));
-//                        piece.rotate(rotate, rotate, rotate);
-//                    }
             }
+            done = true;
         }
 
         // If done, cleanup
         if (done) {
             dungeonHeartPlugs.clear();
-            dungeonHeartPlugPieces.clear();
             dungeonHeartStairs.clear();
             dungeonHeartArches.clear();
             dungeonHeartPositions.clear();
@@ -266,12 +224,6 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
         for (EntityId archesEntityId : dungeonHeartArches.get(entityId)) {
             ObjectViewState originalState = entityData.getComponent(archesEntityId, ObjectViewState.class);
             entityData.setComponent(archesEntityId, new ObjectViewState(originalState.objectId, originalState.state, originalState.animState, true));
-        }
-    }
-
-    private static final class PlugPiece {
-
-        public PlugPiece() {
         }
     }
 

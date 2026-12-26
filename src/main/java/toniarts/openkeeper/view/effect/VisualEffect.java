@@ -17,6 +17,7 @@
 package toniarts.openkeeper.view.effect;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.ModelKey;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.material.Material;
@@ -26,6 +27,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.*;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
@@ -38,6 +40,7 @@ import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
 
+import java.io.File;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;
@@ -88,6 +91,7 @@ public class VisualEffect {
     private final EffectManagerState effectManagerState;
     private final short ownerId;
     private boolean infinite;
+    private boolean generatingThroughoutLifetime;
     private int generationStepsRemaining;
     private double generationStepRemainder;
     private Spatial lightTarget;
@@ -346,6 +350,9 @@ public class VisualEffect {
         VisualEffect visualEffect = new VisualEffect(effectManagerState, effectNode, location, kwdFile.getEffect(id), false, ownerId);
         effects.add(visualEffect);
         effectNode.attachChild(visualEffect.effectNode);
+        if (generatingThroughoutLifetime) {
+            visualEffect.generateThroughoutLifetime();
+        }
     }
 
     private void addEffectElement(Integer id, Vector3f location) {
@@ -609,18 +616,18 @@ public class VisualEffect {
      * The group's own art is never rendered; only these parts are.
      */
     private List<MeshCollectionPart> loadMeshCollectionParts(ArtResource resource) {
-        Spatial group = AssetUtils.loadModel(assetManager, resource.getName(), resource);
-        if (!(group instanceof Node groupNode)) {
-            return Collections.emptyList();
-        }
+        // Not through AssetUtils.loadModel(), it sets every part back to the middle
+        Spatial group = assetManager.loadModel(new ModelKey(AssetUtils.getCanonicalAssetKey(
+                AssetsConverter.MODELS_FOLDER + File.separator + resource.getName() + ".j3o")));
+        List<MeshCollectionPart> parts = new ArrayList<>();
 
-        List<MeshCollectionPart> parts = new ArrayList<>(groupNode.getQuantity());
-        for (Spatial child : groupNode.getChildren()) {
+        // The parts are not right below the model's root, the converted group has a node of its own there
+        group.depthFirstTraversal(child -> {
             String partName = child.getUserData(KmfModelLoader.GROUP_PART_NAME);
             if (partName != null) {
-                parts.add(new MeshCollectionPart(partName, child.getLocalTranslation()));
+                parts.add(new MeshCollectionPart(partName, child.getLocalTranslation().clone()));
             }
-        }
+        });
         return parts;
     }
 
@@ -714,17 +721,44 @@ public class VisualEffect {
     /**
      * Emit particle elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
+     * The effects this one generates, chains to or dies into do the same, each
+     * for its own lifetime, and the death effect comes when that is over.
      */
     public void generateThroughoutLifetime() {
+        generatingThroughoutLifetime = true;
         generationStepsRemaining = FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp());
         generationStepRemainder = 0;
         for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
             if (entry.getKey() instanceof ParticleEmitter emitter) {
                 int perTick = effect.getElementsPerTurn();
-                emitter.setNumParticles(Math.max(perTick, perTick * (entry.getValue().getMaxHp() + 1)));
+                int liveTicks = Math.min(effect.getMaxHp(), entry.getValue().getMaxHp()) + 1;
+                emitter.setNumParticles(Math.max(perTick, perTick * liveTicks));
                 emitter.setParticlesPerSec(0);
             }
         }
+        // A mesh of one tick is there on every tick, the intact plug of the dungeon heart is one. The same one
+        // stays, a new one would be drawn without light in its first frame
+        oneTickMeshes().forEach(emitter -> prolong(emitter, generationStepsRemaining * EFFECT_TICK));
+        effects.forEach(VisualEffect::generateThroughoutLifetime);
+    }
+
+    private List<EffectEmitter> oneTickMeshes() {
+        List<EffectEmitter> emitters = new ArrayList<>();
+        for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
+            if (entry.getKey() instanceof EffectEmitter emitter && entry.getValue().getMaxHp() <= 1) {
+                emitters.add(emitter);
+            }
+        }
+        return emitters;
+    }
+
+    private static void prolong(Node node, float seconds) {
+        node.depthFirstTraversal(spatial -> {
+            EffectElementControl control = spatial.getControl(EffectElementControl.class);
+            if (control != null) {
+                control.prolong(seconds);
+            }
+        });
     }
 
     /**
@@ -745,12 +779,19 @@ public class VisualEffect {
                 generationStepRemainder -= steps * 0.05;
                 // Native CBridge advances life by elapsed 50 ms steps, but CUBE_GEN
                 // emits one packet per update call, including when that call catches up.
+                // It skips calls at random, only one in generateRandomness + 1 emits (0x4386F0).
+                boolean emits = effect.getGenerationType() != Effect.GenerationType.CUBE_GEN
+                        || FastMath.nextRandomInt(0, effect.getGenerateRandomness()) == 0;
                 for (Spatial element : effectElements.keySet()) {
-                    if (element instanceof ParticleEmitter emitter) {
+                    if (emits && element instanceof ParticleEmitter emitter) {
                         emitter.emitParticles(effect.getElementsPerTurn());
                     }
                 }
                 generationStepsRemaining -= steps;
+                if (generationStepsRemaining <= 0) {
+                    // Gone in the frame the next effect shows up
+                    oneTickMeshes().forEach(EffectEmitter::killAllParticles);
+                }
             }
         }
         updateCircularPath(tpf);
@@ -772,7 +813,8 @@ public class VisualEffect {
         spawnDeathElements(updateElements());
 
         // If the whole effect has died, create the death effect
-        if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS) && effectElements.isEmpty()
+        boolean dead = generatingThroughoutLifetime ? generationStepsRemaining <= 0 : effectElements.isEmpty();
+        if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS) && dead
                 && effect.getDeathEffectId() != 0 && !deathEffectSpawned) {
             deathEffectSpawned = true;
             if (kwdFile.getEffect(effect.getDeathEffectId()) == effect) {
@@ -781,6 +823,14 @@ public class VisualEffect {
                 infinite = true;
             } else {
                 addEffect(effect.getDeathEffectId(), null);
+                if (generatingThroughoutLifetime) {
+                    // It starts at the end of this one's life, not at the start of a frame that may be a slow
+                    // one, like the first of a level. Its meshes get the time of the whole frame after this
+                    VisualEffect deathEffect = effects.getLast();
+                    float left = (float) (generationStepRemainder - generationStepsRemaining * 0.05);
+                    deathEffect.update(left);
+                    prolong(deathEffect.effectNode, tpf - left);
+                }
             }
         }
 
@@ -892,6 +942,9 @@ public class VisualEffect {
                     lightRules.removeThingLight(this);
                 }
                 load();
+                if (generatingThroughoutLifetime) {
+                    generateThroughoutLifetime();
+                }
             } else {
                 if (lightRules != null) {
                     lightRules.removeThingLight(this);

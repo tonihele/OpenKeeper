@@ -49,7 +49,6 @@ class DungeonHeartConstructionTest {
 
     private static final short PLAYER_ID = 3;
     private static final float TICK = 1 / 60f;
-    private static final int PLUG_EFFECT_ID = 208;
     private static final int TICKS_PER_SECOND = 4;
 
     private final List<Object[]> effects = new ArrayList<>();
@@ -81,7 +80,7 @@ class DungeonHeartConstructionTest {
 
     @Test
     void stepsAndArchesAreHiddenUntilTheHeartIsBuilt() {
-        new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 
         assertFalse(isVisible(steps));
         assertFalse(isVisible(arches));
@@ -90,17 +89,20 @@ class DungeonHeartConstructionTest {
 
     @Test
     void heartOpensWithoutADelay() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 
-        runFor(construction, 5.9f);
+        runFor(construction, 1.9f);
         assertPlugPresent();
 
+        // The effect of the start cracks its plug at 2.75 seconds
         runFor(construction, 0.2f);
         assertPlugRemoved();
+
+        runFor(construction, 4.8f);
+        assertFalse(isVisible(steps));
         assertFalse(isVisible(arches));
 
-        runFor(construction, 5f);
-        assertPlugRemoved();
+        runFor(construction, 0.2f);
         assertTrue(isVisible(steps));
         assertTrue(isVisible(arches));
     }
@@ -109,25 +111,26 @@ class DungeonHeartConstructionTest {
     void heartOpensAfterTheLevelsDelay() {
 
         // Level 2 waits 15 seconds and level 8 16 seconds before the construction begins
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 15, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 15, TICKS_PER_SECOND, gameEventService);
 
-        runFor(construction, 20.9f);
+        runFor(construction, 16.9f);
         assertPlugPresent();
-        assertFalse(isVisible(arches));
 
         runFor(construction, 0.2f);
         assertPlugRemoved();
+
+        runFor(construction, 4.8f);
+        assertFalse(isVisible(steps));
         assertFalse(isVisible(arches));
 
-        runFor(construction, 5f);
-        assertPlugRemoved();
+        runFor(construction, 0.2f);
         assertTrue(isVisible(steps));
         assertTrue(isVisible(arches));
     }
 
     @Test
     void plugIsRemovedEvenIfATickSkipsPastTheWholeConstruction() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 
         construction.processTick(12f);
 
@@ -138,7 +141,7 @@ class DungeonHeartConstructionTest {
 
     @Test
     void levelStartsWithItsEffectAtTheHeart() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 
         runFor(construction, TICK);
 
@@ -148,7 +151,7 @@ class DungeonHeartConstructionTest {
 
     @Test
     void plugCracklesWithStaticWhileTheLevelWaits() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 15, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 15, TICKS_PER_SECOND, gameEventService);
 
         runFor(construction, 2f);
 
@@ -158,19 +161,19 @@ class DungeonHeartConstructionTest {
     }
 
     @Test
-    void plugBreaksApartWithItsEffect() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+    void plugBreaksApartOnceWithTheEffectOfTheStart() {
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 
-        runFor(construction, 5.9f);
-        assertEquals(0, countEffects(PLUG_EFFECT_ID));
-
-        runFor(construction, 0.2f);
-        assertEquals(1, countEffects(PLUG_EFFECT_ID));
+        // The effect of the start sets off the one that breaks the plug (208) by itself, a second one brings the
+        // cracked plug back
+        runFor(construction, 12f);
+        assertEquals(1, countEffects(225));
+        assertEquals(0, countEffects(208));
     }
 
     @Test
     void archesFadeInWithTheirEffect() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 
         runFor(construction, 6.9f);
         assertEquals(0, countEffects(314));
@@ -181,7 +184,7 @@ class DungeonHeartConstructionTest {
 
     @Test
     void effectsPlayOnTheFloorInTheMiddleOfTheHeart() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 
         runFor(construction, TICK);
 
@@ -190,8 +193,7 @@ class DungeonHeartConstructionTest {
 
     @Test
     void openingSoundWaitsForTheLevelDelayAndDoesNotRepeat() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 5, PLUG_EFFECT_ID,
-                TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 5, TICKS_PER_SECOND, gameEventService);
         construction.processTick(4);
         assertTrue(openingEvents.isEmpty());
         construction.processTick(1);
@@ -210,8 +212,7 @@ class DungeonHeartConstructionTest {
         EntityId other = createObject(FiveByFiveRotatedController.OBJECT_PLUG_ID);
         entityData.setComponents(other, new Owner((short) 4, (short) 4),
                 new Position(0, new Vector3f(7, 0, 8)));
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID,
-                TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
         construction.processTick(TICK);
         assertEquals(2, openingEvents.size());
         assertTrue(openingEvents.stream().anyMatch(e -> e[1].equals(new Point(3, 4)) && e[2].equals(PLAYER_ID)));
@@ -220,8 +221,7 @@ class DungeonHeartConstructionTest {
 
     @Test
     void removedPlugDoesNotProduceAnOpeningCue() {
-        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 5, PLUG_EFFECT_ID,
-                TICKS_PER_SECOND, gameEventService);
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 5, TICKS_PER_SECOND, gameEventService);
         entityData.removeEntity(plug);
         construction.processTick(5);
         assertTrue(openingEvents.isEmpty());
