@@ -226,6 +226,22 @@ public enum GameEventType {
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,
 
+    // Alliances
+    /**
+     * A keeper offered an alliance, only the keeper it was offered to gets
+     * this. The subject id is the offering keeper
+     */
+    ALLIANCE_OFFERED,
+    /**
+     * Two keepers became allies, every keeper gets this. The subject id is the
+     * keeper who accepted and the target id the keeper who offered
+     */
+    ALLIANCE_FORMED,
+    /**
+     * An alliance ended, only its two keepers get this. The subject id is the
+     * keeper who broke it and the target id the other keeper
+     */
+    ALLIANCE_BROKEN,
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
     RAISE_DEAD_HIT,
 
