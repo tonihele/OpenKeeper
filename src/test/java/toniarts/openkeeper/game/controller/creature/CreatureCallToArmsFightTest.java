@@ -107,7 +107,7 @@ class CreatureCallToArmsFightTest {
     private CreatureController controller() {
         EntityId enemy = entityData.createEntity();
         entityData.setComponents(enemy, new Health(100, 100), new Owner(ENEMY_KEEPER, ENEMY_KEEPER),
-                new Position(0, new Vector3f(30 * WorldUtils.TILE_WIDTH, WorldUtils.FLOOR_HEIGHT, WorldUtils.TILE_WIDTH)));
+                new Position(0, new Vector3f(2 * WorldUtils.TILE_WIDTH, WorldUtils.FLOOR_HEIGHT, WorldUtils.TILE_WIDTH)));
         entityData.setComponents(creature, new CreatureComponent(), new Health(100, 100), new Owner(KEEPER, KEEPER),
                 new Position(0, new Vector3f(WorldUtils.TILE_WIDTH, WorldUtils.FLOOR_HEIGHT, WorldUtils.TILE_WIDTH)),
                 new Fearless(), new AttackTarget(enemy), new CreatureMeleeAttack(0, 100, 1, 1.5f));

@@ -47,6 +47,7 @@ import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -799,6 +800,34 @@ class CreatureControllerTest {
     }
 
     @Test
+    void withdrawIsRunAndWalkedAgainOnceItIsOver() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            CreatureComponent component = new CreatureComponent(f.data.getComponent(f.entity, CreatureComponent.class));
+            component.speed = 0.5f;
+            component.runSpeed = 0.9f;
+            f.data.setComponents(f.entity, component, new Mobile(false, false, false, 0.5f));
+            EntityId hero = heroNextToWorker(f, 3.5f, 3);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+            Mobile mobile = f.data.getComponent(f.entity, Mobile.class);
+            assertTrue(mobile.running);
+            assertEquals(0.9f, mobile.maxSpeed);
+
+            // There, with the enemy on someone else
+            f.data.setComponent(hero, new AttackTarget(f.data.createEntity()));
+            f.data.setComponent(hero, new Position(0, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 4)));
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+            mobile = f.data.getComponent(f.entity, Mobile.class);
+            assertFalse(mobile.running);
+            assertEquals(0.5f, mobile.maxSpeed);
+        }
+    }
+
+    @Test
     void workerWithdrawsWhenTheEnemyTurnsOnItDuringItsOwnSwing() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             EntityId hero = heroNextToWorker(f, 3.5f, 3);
@@ -839,12 +868,14 @@ class CreatureControllerTest {
     void dropsAnAttackTargetThatIsNoLongerOnTheMap() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             EntityId hero = heroNextToWorker(f, 4, 3);
+            f.data.setComponent(hero, new CreatureComponent());
             f.data.setComponent(f.entity, new AttackTarget(hero));
 
             // Its keeper picks the enemy up
             f.data.removeComponent(hero, Position.class);
             f.sensed = Set.of();
 
+            assertFalse(f.controller.isChasing());
             assertNull(f.controller.getAttackTarget());
             assertNull(f.data.getComponent(f.entity, AttackTarget.class));
         }
@@ -1055,10 +1086,40 @@ class CreatureControllerTest {
             f.data.removeComponent(f.entity, CreatureSleep.class);
             f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5), room((short) 8, (short) 3, 20, 2, 1),
                     room((short) 1, (short) 4, 30, 2, 3), room((short) 1, (short) 3, 30, 10, 3));
-            f.walkable = p -> !Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(p);
+            f.walkable = p -> !Set.of(new Point(41, 15), new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(p);
 
             // The heart itself or the Treasury, never the bridge or the other keeper's room
             assertTrue(Set.of(new Point(44, 18), new Point(31, 11)).contains(withdrawalTile(f)));
+        }
+    }
+
+    @Test
+    void withdrawsToTheHeartCornerTileNextToTheCornerOfItsMiddleItCanNotWalkOn() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5));
+            // Of the heart only the outer tiles can be walked on, not its middle 3x3, and there is rock round it
+            f.walkable = p -> p.x < 40 || Math.max(Math.abs(p.x - 43), Math.abs(p.y - 17)) == 2;
+
+            // DK II's withdraw ends on 42,16, two off the heart's reference tile 44,18, or else on the reference tile
+            // itself, the heart being the only room. Both are corners of the middle, so we stop a tile further out
+            assertTrue(Set.of(new Point(41, 15), new Point(45, 19)).contains(withdrawalTile(f)));
+            for (int i = 0; i < 20; i++) {
+                f.data.removeComponent(f.entity, Navigation.class);
+                assertTrue(f.controller.flee());
+                assertTrue(Set.of(new Point(41, 15), new Point(45, 19))
+                        .contains(f.data.getComponent(f.entity, Navigation.class).target));
+            }
+        }
+    }
+
+    @Test
+    void withdrawsToItsOwnHeartNotToTheRuinOfAnEnemyHeartItHasClaimed() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5), room((short) 5, (short) 3, 20, 30, 5, true));
+
+            assertTrue(Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(withdrawalTile(f)));
         }
     }
 
@@ -1114,6 +1175,10 @@ class CreatureControllerTest {
      * A square room of a keeper, its top left tile at x, y
      */
     private static IRoomController room(short roomId, short ownerId, int x, int y, int size) {
+        return room(roomId, ownerId, x, y, size, false);
+    }
+
+    private static IRoomController room(short roomId, short ownerId, int x, int y, int size, boolean destroyed) {
         RoomInstance instance = new RoomInstance(CreatureAttractionFixtures.room(roomId));
         for (int j = 0; j < size; j++) {
             for (int i = 0; i < size; i++) {
@@ -1124,6 +1189,7 @@ class CreatureControllerTest {
         return proxy(IRoomController.class, (method, args) -> switch (method) {
             case "getRoomInstance" -> instance;
             case "isDungeonHeart" -> roomId == 5;
+            case "isDestroyed" -> destroyed;
             default -> throw new UnsupportedOperationException(method);
         });
     }
