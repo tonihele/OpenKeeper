@@ -149,6 +149,25 @@ class PossessionExitTest {
         assertEquals(0, app.getRootNode().getQuantity());
     }
 
+    @Test
+    void pauseMenuHasTheMouseUntilTheGameGoesOn() throws Exception {
+        InputManager input = app.getInputManager();
+        set(PossessionCameraState.class, app.getStateManager().getState(PossessionCameraState.class), "inputManager", input);
+        possession.setPaused(false);
+        assertFalse(input.isCursorVisible());
+        assertTrue(input.hasMapping("CAMERA_VIEW_LEFT"));
+
+        possession.setPaused(true);
+        assertTrue(input.isCursorVisible());
+        assertFalse(input.hasMapping("CAMERA_VIEW_LEFT"));
+
+        possession.setPaused(false);
+        assertFalse(input.isCursorVisible());
+        assertTrue(input.hasMapping("CAMERA_VIEW_LEFT"));
+        assertTrue(possession.isEnabled());
+        assertFalse(exited);
+    }
+
     /**
      * Leaving the level in the middle of the flight
      */

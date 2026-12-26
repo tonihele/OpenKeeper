@@ -189,6 +189,23 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     }
 
     /**
+     * Gives the mouse and the keys to the pause menu and back. The possession
+     * itself goes on.
+     *
+     * @param paused true when the game is paused
+     */
+    public void setPaused(boolean paused) {
+        inputManager.setCursorVisible(paused);
+        if (paused) {
+            useAttack(false);
+            inputManager.removeRawInputListener(inputListener);
+        } else {
+            inputManager.addRawInputListener(inputListener);
+        }
+        stateManager.getState(PossessionCameraState.class).setPaused(paused);
+    }
+
+    /**
      * Get the current interaction state item id
      *
      * @return current interaction state item id

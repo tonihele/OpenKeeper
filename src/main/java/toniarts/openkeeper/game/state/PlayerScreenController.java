@@ -504,8 +504,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 pauseMenuSettings = null;
             }
         }
-        // skipcq: JAVA-W1062
-        nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
+        setPause(paused);
         if (paused) {
             this.playButtonSound("GUI_BUTTON_OPTIONS");
             pauseMenuNavigate(PauseMenuState.MAIN.name(), null, null, null);
@@ -517,7 +516,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void pauseMenuNavigate(String menu, String backMenu, String confirmationTitle, String confirmMethod) {
-        Element optionsMenu = nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu");
+        Element optionsMenu = getPauseMenuScreen().findElementById("optionsMenu");
         MenuPage page = new MenuPage(optionsMenu.findNiftyControl("#title", Label.class),
                 optionsMenu.findElementById("#columnOne"), optionsMenu.findElementById("#columnTwo"),
                 optionsMenu.findElementById("#navigationColumnOne"), optionsMenu.findElementById("#navigationColumnTwo"));
@@ -620,7 +619,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void buildGraphicsPage(MenuPage page) {
         page.title.setText("${menu.96}");
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildGraphics(page.columnOne, page.columnTwo);
         page.items.add(new GameMenu("i-accept", "${menu.201}", "applyGraphicsSettings()", page.columnTwo));
         addContinueAndBack(page, PauseMenuState.GAME);
@@ -629,7 +628,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void buildSoundPage(MenuPage page) {
         page.title.setText("${menu.95}");
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildSound(page.columnOne);
         page.items.add(new GameMenu("i-accept", "${menu.201}", "applySoundSettings()", page.columnTwo));
         addContinueAndBack(page, PauseMenuState.GAME);
@@ -638,7 +637,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private void buildControlsPage(MenuPage page) {
         page.title.setText("${menu.98}");
 
-        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, nifty.getScreen(SCREEN_HUD_ID));
+        pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildControls(page.columnOne, page.columnTwo);
         addContinueAndBack(page, PauseMenuState.GAME);
     }
@@ -1137,8 +1136,20 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public void setPause(boolean paused) {
-        // skipcq: JAVA-W1062
-        nifty.getScreen(SCREEN_HUD_ID).findElementById("optionsMenu").setVisible(paused);
+        for (String screenId : new String[]{SCREEN_HUD_ID, SCREEN_POSSESSION_ID}) {
+            Screen menuScreen = nifty.getScreen(screenId);
+            // skipcq: JAVA-W1062
+            menuScreen.findElementById("optionsMenu").setVisible(paused && menuScreen == getPauseMenuScreen());
+        }
+    }
+
+    /**
+     * The pause menu opens over the view the player is in, like in DK II
+     * (0x405010) that can be the view out of a possessed creature
+     */
+    private Screen getPauseMenuScreen() {
+        Screen current = nifty.getCurrentScreen();
+        return SCREEN_POSSESSION_ID.equals(current.getScreenId()) ? current : nifty.getScreen(SCREEN_HUD_ID);
     }
 
     public Element getGuiConstraint() {
