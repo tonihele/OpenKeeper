@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntitySet;
@@ -27,17 +28,21 @@ import java.util.Random;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * Shakes the ground under the active tremors (the Tremor keeper spell). Every
- * tick each tremor picks a random open tile in its area and damages the
- * reinforced walls next to it. Walls of every keeper shake, the caster's own
- * too, only neutral ones are spared.
+ * tick each tremor picks a random open tile in its area, rocks fall there, it rumbles
+ * and the reinforced walls next to it take damage (DKII.EXE 0x510440). Walls
+ * of every keeper shake, the caster's own too, only neutral ones are spared.
  */
 public final class TremorSystem implements IGameLogicUpdatable {
 
@@ -53,6 +58,16 @@ public final class TremorSystem implements IGameLogicUpdatable {
     public static final int MAX_TREMORS = 8;
 
     /**
+     * "Tremor Rocks", the effect on the tile a tremor shakes
+     */
+    private static final int ROCKS_EFFECT_ID = 43;
+
+    /**
+     * The Tremor keeper spell, its sound category has the rumble
+     */
+    private static final int TREMOR_SPELL_ID = 8;
+
+    /**
      * The tiles around a tile, clockwise from the north, and the tile itself
      * last
      */
@@ -63,6 +78,7 @@ public final class TremorSystem implements IGameLogicUpdatable {
     private final EntityData entityData;
     private final IGameTimer gameTimer;
     private final IMapController mapController;
+    private final GameEventService gameEventService;
     private final int damagePerTile;
     private final Random random;
     private EntitySet tremors;
@@ -75,17 +91,20 @@ public final class TremorSystem implements IGameLogicUpdatable {
      * @param mapController the map controller
      * @param gameSettings the level variables, the system reads
      * {@code TREMOR_DAMAGE_PER_TERRAIN_TILE_PER_SECOND} from them
+     * @param gameEventService shows the falling rocks
      */
     public TremorSystem(EntityData entityData, IGameTimer gameTimer, IMapController mapController,
-            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings) {
-        this(entityData, gameTimer, mapController, gameSettings, new Random());
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, GameEventService gameEventService) {
+        this(entityData, gameTimer, mapController, gameSettings, gameEventService, new Random());
     }
 
     TremorSystem(EntityData entityData, IGameTimer gameTimer, IMapController mapController,
-            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, Random random) {
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, GameEventService gameEventService,
+            Random random) {
         this.entityData = entityData;
         this.gameTimer = gameTimer;
         this.mapController = mapController;
+        this.gameEventService = gameEventService;
         damagePerTile = (int) gameSettings.get(Variable.MiscVariable.MiscType.TREMOR_DAMAGE_PER_TERRAIN_TILE_PER_SECOND).getValue();
         this.random = random;
     }
@@ -121,6 +140,10 @@ public final class TremorSystem implements IGameLogicUpdatable {
         if (epicentre == null) {
             return;
         }
+
+        // Rocks fall on the middle of the tile, and it rumbles
+        gameEventService.emitEffect(ROCKS_EFFECT_ID, new Vector3f(epicentre.x, WorldUtils.FLOOR_HEIGHT, epicentre.y), 0);
+        gameEventService.emit(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, TREMOR_SPELL_ID, epicentre);
 
         // The walls around take damage. In DK II the creatures on the open tiles
         // around also run away from the tremor, that is not done here yet

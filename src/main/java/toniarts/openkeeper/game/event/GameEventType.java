@@ -115,6 +115,10 @@ public enum GameEventType {
      */
     ALARM_RAISED,
     /**
+     * A tremor shook a tile, the subject is the Tremor spell
+     */
+    TREMOR_SHAKE,
+    /**
      * The keeper tried to place a trap or a door without the gold for it, only
      * that keeper gets this
      */
