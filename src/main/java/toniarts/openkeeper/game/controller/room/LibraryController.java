@@ -61,7 +61,9 @@ public final class LibraryController extends NormalRoomController {
 
         // DK II's bookcase case in 0x4EDFC0 uses additional resources 1-3,
         // chosen from the absolute tile, and turns alternate rows half a turn.
-        float rotation = (p.y & 1) * FastMath.PI;
+        // At angle 0 the bookcase faces north, where the researcher stands
+        // (0x475A20). Our models look down their +Z, south, so add half a turn
+        float rotation = ((p.y & 1) + 1) * FastMath.PI;
         EntityId object = objectsController.loadObject(objectId, (short) 0, p.x, p.y, rotation);
         ObjectViewState view = entityData.getComponent(object, ObjectViewState.class);
         entityData.setComponent(object, new ObjectViewState(view.objectId, view.state,

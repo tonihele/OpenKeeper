@@ -59,6 +59,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.entity.EntityController;
@@ -91,6 +92,7 @@ public final class HealthSystem extends GameTimeCounter {
      * it by number where a frozen creature is removed (0x487C70)
      */
     private static final int FROZEN_BODY_EXPLODE_EFFECT_ID = 260;
+    private static final short JACK_EXPLOSION_SHOT_ID = 65;
 
     /**
      * The Hero Lair terrain, DK II tells it by its id (DKII.EXE 0x488930)
@@ -413,6 +415,19 @@ public final class HealthSystem extends GameTimeCounter {
      */
     private void triggerDestroyedEffect(EntityId entityId) {
         Position position = entityData.getComponent(entityId, Position.class);
+        CreatureComponent creature = entityData.getComponent(entityId, CreatureComponent.class);
+        if (creature != null && creature.creatureId == ShotsController.CREATURE_JACK_ID) {
+            // DK II (0x4B3108) plays Jack's fireworks only after spawning the explosion
+            // shot. This shot has no processing, just its creation effect.
+            var level = levelInfo.getLevelData();
+            var shot = level.getShotById(JACK_EXPLOSION_SHOT_ID);
+            if (position != null && shot != null && shot.getCreationEffectId() != 0
+                    && level.getEffect(shot.getCreationEffectId()) != null) {
+                gameEventService.emitEffect(shot.getCreationEffectId(), position.position, 0);
+                gameEventService.emit(GameEventType.JACK_EXPLODED, entityId);
+            }
+            return;
+        }
         int effectId = getDestroyedEffectId(entityId);
         if (position != null && effectId != 0) {
             gameEventService.emitEffect(effectId, position.position, 0);

@@ -29,9 +29,11 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -44,7 +46,8 @@ import toniarts.openkeeper.game.navigation.INavigationService;
  * keeper has less mana than that, the Reaper leaves. A Reaper summoned for a
  * set time leaves when the time is up, and costs nothing. Slapping the Reaper
  * sends him back too, and so does running out of things to destroy. A leaving
- * Reaper stops what he is doing and is gone six seconds later.
+ * Reaper stops what he is doing and is gone six seconds later. A Reaper sent for
+ * the Portal Gem at the end of the level only goes for the gem.
  */
 public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
@@ -59,6 +62,20 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     public static final double LEAVE_DURATION_SECONDS = 6;
 
     private static final double MANA_CHECK_INTERVAL_SECONDS = 1;
+
+    /**
+     * How long the Reaper holds the Portal Gem before its beams go up (DKII.EXE
+     * 0x4744F0)
+     */
+    public static final double GEM_PICK_UP_SECONDS = 13;
+
+    /**
+     * How long the level end waits for a Reaper who doesn't get to the Portal
+     * Gem, because he can't find a way or is held up. DK II has no such limit,
+     * its Reaper only looks for a way again on the next turn (DKII.EXE
+     * 0x474430), so this is only a safety net for the player.
+     */
+    public static final double GEM_FETCH_LIMIT_SECONDS = 120;
 
     /**
      * Decides what a Reaper does next
@@ -76,6 +93,15 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         boolean think(EntityId reaper, short ownerId);
 
         /**
+         * Lets the Reaper go for the Portal Gem and pick it up
+         *
+         * @param reaper the Reaper
+         * @param gem the Portal Gem object
+         */
+        default void fetchPortalGem(EntityId reaper, EntityId gem) {
+        }
+
+        /**
          * Releases the resources
          */
         default void stop() {
@@ -91,9 +117,10 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private final ReaperDecisions decisions;
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, INavigationService navigationService) {
+            ICreaturesController creaturesController, IGameTimer gameTimer, INavigationService navigationService,
+            IEntityPositionLookup entityPositionLookup, IDoorsController doorsController) {
         this(entityData, playerControllers, creaturesController, gameTimer,
-                keepers -> new ReaperAi(entityData, keepers, creaturesController, navigationService, new Random()));
+                keepers -> new ReaperAi(entityData, keepers, creaturesController, doorsController, navigationService, entityPositionLookup, new Random()));
     }
 
     SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
@@ -126,7 +153,20 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
             SummonedReaper summonedReaper = entity.get(SummonedReaper.class);
             short ownerId = entity.get(Owner.class).ownerId;
 
-            if (summonedReaper.isLeaving()) {
+            if (summonedReaper.gem != null) {
+
+                // Nothing can stop him now, he does it once he is on his feet
+                if (entityData.getComponent(entityId, CreatureAi.class) != null) {
+                    decisions.fetchPortalGem(entityId, summonedReaper.gem);
+                    if (entityData.getComponent(entityId, PortalGem.class) != null) {
+                        setGemTime(entityId, summonedReaper, gameTime, summonedReaper.complete);
+                        continue;
+                    }
+                }
+                if (!summonedReaper.complete && isDoneWithGem(summonedReaper, gameTime)) {
+                    setGemTime(entityId, summonedReaper, summonedReaper.gemTime, true);
+                }
+            } else if (summonedReaper.isLeaving()) {
                 if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS) {
                     creaturesController.createController(entityId).remove();
                 }
@@ -198,6 +238,27 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private void setSummonedReaper(EntityId entityId, SummonedReaper summonedReaper, double manaCheckTime, double leaveTime) {
         entityData.setComponent(entityId, new SummonedReaper(summonedReaper.summonTime, summonedReaper.lifetime,
                 summonedReaper.manaDrain, manaCheckTime, leaveTime));
+    }
+
+    private void setGemTime(EntityId entityId, SummonedReaper old, double gemTime, boolean complete) {
+        SummonedReaper summonedReaper = new SummonedReaper(old.summonTime, old.lifetime, old.manaDrain,
+                old.manaCheckTime, old.leaveTime);
+        summonedReaper.gem = old.gem;
+        summonedReaper.sentTime = old.sentTime;
+        summonedReaper.gemTime = gemTime;
+        summonedReaper.complete = complete;
+        entityData.setComponent(entityId, summonedReaper);
+    }
+
+    /**
+     * The gem's beams go up 13 seconds after the pick-up. A Reaper who hasn't
+     * picked it up is given up on after {@link #GEM_FETCH_LIMIT_SECONDS}.
+     */
+    private static boolean isDoneWithGem(SummonedReaper summonedReaper, double gameTime) {
+        if (summonedReaper.gemTime != SummonedReaper.NOT_YET) {
+            return gameTime >= summonedReaper.gemTime + GEM_PICK_UP_SECONDS;
+        }
+        return gameTime >= summonedReaper.sentTime + GEM_FETCH_LIMIT_SECONDS;
     }
 
     private void addManaGeneration(EntityId entityId, int amount) {

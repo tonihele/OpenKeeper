@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.map.WallSection;
 public final class TempleController extends DoubleQuadController {
 
     public static final short OBJECT_TEMPLE_HAND_ID = 66;
+    public static final short OBJECT_TEMPLE_CANDLESTICK_ID = 111;
     private static final int MIN_HAND_SIZE = 5;
 
     private final IGameTimer gameTimer;

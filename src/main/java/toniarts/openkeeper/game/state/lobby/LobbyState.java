@@ -29,8 +29,11 @@ import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.IKwdMap;
 import toniarts.openkeeper.utils.Utils;
 
+import java.lang.System.Logger;
+import java.lang.System.Logger.Level;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,6 +46,8 @@ import static java.util.stream.Collectors.toList;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class LobbyState extends AbstractAppState {
+
+    private static final Logger logger = System.getLogger(LobbyState.class.getName());
 
     private Main app;
     private AppStateManager stateManager;
@@ -119,7 +124,8 @@ public final class LobbyState extends AbstractAppState {
     }
 
     public void setRandomMap() {
-        mapSelector.random();
+        List<ClientInfo> players = lobbyClientService.getPlayers();
+        mapSelector.random(map -> LobbyUtils.fitsHumanPlayers(players, map.getGameLevel().getPlayerCount()));
         lobbyService.setMap(mapSelector.getMap());
     }
 
@@ -128,7 +134,15 @@ public final class LobbyState extends AbstractAppState {
         lobbyService.setMap(mapSelector.getMap());
     }
 
-    private void startGame(List<ClientInfo> players) {
+    private void startGame(String mapName, List<ClientInfo> players) {
+        IKwdMap map = mapSelector.getMap(mapName);
+        if (map == null) {
+
+            // Without the map we can't be ready, unless the host just changed it
+            logger.log(Level.ERROR, "Can''t start the game, there is no map {0}!", mapName);
+            return;
+        }
+
         GameSessionServerService gameSessionService;
         GameSessionClientService gameClientService;
 
@@ -148,7 +162,7 @@ public final class LobbyState extends AbstractAppState {
             }
         }
         // This might get read twice on the hosting machine
-        IKwdFile kwdFile = mapSelector.getMap().load();
+        IKwdFile kwdFile = map.load();
         if (isOnline() && !fallback) {
             gameSessionService = stateManager.getState(ConnectionState.class).getGameSessionServerService();
             gameClientService = stateManager.getState(ConnectionState.class).getGameClientService();
@@ -219,7 +233,7 @@ public final class LobbyState extends AbstractAppState {
                 runOnRenderThread(() -> {
                     listener.onGameStarted(mapName, players);
                 });
-                lobbyState.startGame(players);
+                lobbyState.startGame(mapName, players);
             }
 
             private void runOnRenderThread(Runnable runnable) {

@@ -84,7 +84,7 @@ public final class MapLoaderAppState extends AbstractAppState {
         mapEntityData = new DefaultEntityData();
 
         Node mapNode = new Node("Map");
-        gameController = new GameController(kwdFile, Collections.emptyList(), mapEntityData, kwdFile.getVariables(), new MapLoaderAppState.MapPlayerService());
+        gameController = new GameController(kwdFile, Collections.emptyList(), false, mapEntityData, kwdFile.getVariables(), new MapLoaderAppState.MapPlayerService());
         gameController.createNewGame();
 
         // Create the actual map
@@ -265,6 +265,11 @@ public final class MapLoaderAppState extends AbstractAppState {
         @Override
         public void setGamePaused(boolean paused) {
             throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void setSystemMessagesEnabled(boolean enabled) {
+            // The model viewer has no system messages
         }
 
         @Override

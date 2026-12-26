@@ -42,6 +42,9 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
     
     private static final Logger logger = System.getLogger(DKConverter.class.getName());
 
+    /** The progress bar's units for each step, so a long step fills it as it goes */
+    private static final int BAR_UNITS_PER_STEP = 1000;
+
     private static volatile boolean convertDone = false;
     private final String dungeonKeeperFolder;
     private final AssetManager assetManager;
@@ -69,7 +72,7 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
     private void initConversion() {
         List<AssetsConverter.ConvertProcess> processes = AssetsConverter.getConversionNeeded(Main.getApplicationSettings());
         totalProcesses = processes.size();
-        totalProgressBar.setMaximum(totalProcesses);
+        totalProgressBar.setMaximum(totalProcesses * BAR_UNITS_PER_STEP);
         totalProgressLabel.setText(createTotalProgressStatusText());
 
         for (AssetsConverter.ConvertProcess process : processes) {
@@ -224,6 +227,7 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
         progress.current = currentProgress;
         progress.max = totalProgress;
         SwingUtilities.invokeLater(() -> {
+            totalProgressBar.setValue(getProgressBarValue());
             totalProgressBar.setToolTipText(createProgressTooltip());
             totalProgressLabel.setText(createTotalProgressStatusText());
         });
@@ -233,7 +237,7 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
         conversionProgresses.get(process).done = true;
         SwingUtilities.invokeLater(() -> {
             currentProcessNumber++;
-            totalProgressBar.setValue(currentProcessNumber);
+            totalProgressBar.setValue(getProgressBarValue());
             totalProgressBar.setToolTipText(createProgressTooltip());
             totalProgressLabel.setText(createTotalProgressStatusText());
         });
@@ -276,19 +280,37 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
         return sb.toString();
     }
 
+    /**
+     * The finished steps, plus the part done of each step still running
+     */
+    private int getProgressBarValue() {
+        int value = currentProcessNumber * BAR_UNITS_PER_STEP;
+        for (Progress progress : conversionProgresses.values()) {
+            if (!progress.done && progress.current != null && progress.max != null && progress.max > 0) {
+                value += (int) ((long) progress.current * BAR_UNITS_PER_STEP / progress.max);
+            }
+        }
+        return value;
+    }
+
     private String createTotalProgressStatusText() {
         StringBuilder sb = new StringBuilder();
-        sb.append("Total progress (");
+        sb.append("Steps done (");
         sb.append(currentProcessNumber);
         sb.append(" / ");
         sb.append(totalProcesses);
         sb.append(")");
         for (Map.Entry<AssetsConverter.ConvertProcess, Progress> entry : conversionProgresses.entrySet()) {
-            String timeLeft = entry.getValue().done ? null : entry.getValue().timeLeft();
+            Progress progress = entry.getValue();
+            String timeLeft = progress.done ? null : progress.timeLeft();
             if (timeLeft != null) {
                 sb.append(", ");
                 sb.append(entry.getKey().toString().toLowerCase().replace('_', ' '));
                 sb.append(" ");
+                sb.append(progress.current);
+                sb.append(" / ");
+                sb.append(progress.max);
+                sb.append(", ");
                 sb.append(timeLeft);
             }
         }

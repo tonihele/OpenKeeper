@@ -461,7 +461,7 @@
             </panel>
             <panel childLayout="horizontal" height="*">
                 <image filename="Textures/GUI/Windows/text_box-l.png" width="16px" height="100%" imageMode="repeat:0,0,16,16" />
-                <panel width="*" height="*" backgroundImage="Textures/GUI/Windows/text_box-m.png" imageMode="repeat:0,0,16,16" childLayout="vertical">
+                <panel id="#messageBackground" width="*" height="*" backgroundImage="Textures/GUI/Windows/text_box-m.png" imageMode="repeat:0,0,16,16" childLayout="vertical">
                     <control name="scrollPanel" horizontal="false" height="*" stepSizeY="20" paddingBottom="10px">
                         <control id="#messageText" width="98%" name="label" textHAlign="left" style="text" wrap="true" text="$text" />
                     </control>
@@ -589,7 +589,7 @@
         <panel style="#mainPanel">
             <panel style="#chatPanel">
                 <panel style="#chatArea">
-                    <control id="#chatBox" name="listBox" vertical="optional" horizontal="off" selection="Disabled"
+                    <control id="#chatBox" name="listBox" vertical="on" horizontal="off" selection="Disabled"
                              displayItems="$lines" style="nifty-chat-control"
                              viewConverterClass="toniarts.openkeeper.gui.nifty.chat.ChatBoxViewConverter">
                         <control name="nifty-chat-line" chatLineHeight="$chatLineHeight"/>

@@ -88,7 +88,9 @@ public abstract class AbstractNiftyJmeControl extends AbstractController {
     protected abstract void cleanup();
 
     protected boolean isControlVisible() {
-        return getElement().isVisibleWithParent();
+
+        // The elements of a screen stay visible when another screen is shown
+        return nifty.getCurrentScreen() == screen && getElement().isVisibleWithParent();
     }
 
     protected int getControlX() {

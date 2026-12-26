@@ -85,6 +85,9 @@ public final class ResearchEffectControl extends AbstractNiftyJmeControl {
             if (frontPicture != null) {
                 getApp().getGuiNode().detachChild(frontPicture);
             }
+
+            // Attached again with the next progress, the HUD may come back
+            initialized = false;
         }
     }
 

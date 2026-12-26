@@ -114,7 +114,8 @@ public final class CutsceneState extends AbstractAppState {
     private void playMovie() {
         moviePlaying = true;
         try {
-            MovieState movieState = new MovieState(getDkIIFolder() + PathUtils.DKII_MOVIES_FOLDER + cutscene.click + ".TGQ") {
+            MovieState movieState = new MovieState(PathUtils.getRealFileName(getDkIIFolder(),
+                    PathUtils.DKII_MOVIES_FOLDER + cutscene.click + ".TGQ")) {
                 @Override
                 protected void onPlayingEnd() {
                     finish();

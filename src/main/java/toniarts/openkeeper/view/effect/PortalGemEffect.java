@@ -19,8 +19,9 @@ import toniarts.openkeeper.utils.AssetUtils;
 
 /**
  * Native marker-driven effect, made at model points each time the model is
- * drawn (DKII.EXE 0x5A3AA0): 257 for the carried portal gem, or 262 at the
- * fire points of a burning creature. Particles outlive and trail the carrier.
+ * drawn (DKII.EXE 0x5A3AA0): 257 for the carried portal gem, 262 at the fire
+ * points of a burning creature, or 268, 282 and 292 at the Horned Reaper's
+ * feet. Particles outlive and trail the carrier.
  */
 public final class PortalGemEffect extends EffectParticleEmitter {
     public static final int EFFECT_ID = 257;
@@ -174,7 +175,16 @@ public final class PortalGemEffect extends EffectParticleEmitter {
             appearance.step = step;
         }
         particle.color.set(appearance.red / 255f, appearance.green / 255f, appearance.blue / 255f, 1);
-        particle.size = appearance.size;
+
+        // Like the other effect elements, a shrinking one goes from its largest size to its smallest over its life
+        float age = 1 - particle.life / particle.startlife;
+        if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
+            particle.size = element.getMaxScale() + (element.getMinScale() - element.getMaxScale()) * age;
+        } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
+            particle.size = element.getMinScale() + (element.getMaxScale() - element.getMinScale()) * age;
+        } else {
+            particle.size = appearance.size;
+        }
         particle.imageIndex = (appearance.frame + step) % getImagesX();
     }
 

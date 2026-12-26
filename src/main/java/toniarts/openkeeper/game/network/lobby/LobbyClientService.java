@@ -41,7 +41,7 @@ public final class LobbyClientService extends AbstractClientService
 
     private RmiClientService rmiService;
     private LobbySession delegate;
-    private boolean ready = false;
+    private volatile boolean ready = false;
 
     private final LobbySessionCallback sessionCallback = new LobbySessionCallback();
     private final List<LobbySessionListener> listeners = new CopyOnWriteArrayList<>();
@@ -129,6 +129,9 @@ public final class LobbyClientService extends AbstractClientService
         @Override
         public void onMapChanged(String mapName) {
             logger.log(Level.TRACE, "mapChanged({0})", new Object[]{mapName});
+
+            // The server has cleared this too, we were ready for the old map
+            ready = false;
             for (LobbySessionListener l : listeners) {
                 l.onMapChanged(mapName);
             }

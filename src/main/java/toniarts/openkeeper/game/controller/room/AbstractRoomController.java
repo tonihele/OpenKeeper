@@ -578,7 +578,7 @@ public abstract class AbstractRoomController extends AbstractRoomInformation imp
                 return 82;
             case 13:  // Temple
                 //return 83; // This is the actual model, but place candle sticks instead...
-                return 111;
+                return TempleController.OBJECT_TEMPLE_CANDLESTICK_ID;
             case 14: // Graveyard
                 return 84;
             case 15: // Casino

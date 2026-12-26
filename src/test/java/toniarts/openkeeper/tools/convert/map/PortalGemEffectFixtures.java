@@ -10,6 +10,7 @@ import com.jme3.util.BufferUtils;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Set;
 import toniarts.openkeeper.utils.Color;
 
 /** Synthetic definitions and texture for carrier-effect regression tests. */
@@ -17,7 +18,7 @@ public final class PortalGemEffectFixtures {
     private PortalGemEffectFixtures() {
     }
 
-    public static IKwdFile level() {
+    public static IKwdFile level(EffectElement.EffectElementFlag... flags) {
         Effect effect = new Effect();
         effect.setName("Gem dust sparkles");
         effect.setFlags(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS));
@@ -34,7 +35,7 @@ public final class PortalGemEffectFixtures {
         EffectElement element = new EffectElement();
         element.setName("Gem dust sparkle element");
         element.setArtResource(art);
-        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.FADE));
+        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.FADE, flags));
         element.setColor(new Color(180, 180, 250));
         element.setMinHp(40);
         element.setMaxHp(40);
@@ -42,8 +43,8 @@ public final class PortalGemEffectFixtures {
         element.setMaxScale(0.15f);
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    // The fire on a burning creature (262) is made the same way
-                    case "getEffect" -> (int) args[0] == 257 || (int) args[0] == 262 ? effect : null;
+                    // The fire on a burning creature (262) and the Horned Reaper's feet (268, 282, 292) are made the same way
+                    case "getEffect" -> Set.of(257, 262, 268, 282, 292).contains((int) args[0]) ? effect : null;
                     case "getEffectElement" -> (int) args[0] == 444 ? element : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
@@ -59,9 +60,9 @@ public final class PortalGemEffectFixtures {
         };
     }
 
-    public static Creature creature() {
+    public static Creature creature(Creature.CreatureFlag... flags) {
         Creature creature = new Creature();
-        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        creature.setFlags(flags.length == 0 ? EnumSet.noneOf(Creature.CreatureFlag.class) : EnumSet.copyOf(List.of(flags)));
         return creature;
     }
 }

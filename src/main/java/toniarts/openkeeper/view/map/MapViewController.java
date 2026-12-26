@@ -41,6 +41,7 @@ import toniarts.openkeeper.utils.Color;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.control.TorchControl;
+import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
@@ -83,6 +84,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private final static ColorRGBA FLASH_BASE = new ColorRGBA(1f, 0f, 0f, 1);
     public final static ColorRGBA FLASH_OVERLAY = new ColorRGBA(1f, 64 / 255f, 65 / 255f, 1);
     private final static int PAGE_SQUARE_SIZE = 8; // Divide the terrain to square "pages"
+    private final static int MAX_TILES_AT_ONCE = PAGE_SQUARE_SIZE * PAGE_SQUARE_SIZE; // More queued tiles than this are updated page by page
     private final static int FLOOR_INDEX = 0;
     private final static int WALL_INDEX = 1;
     private final static int TOP_INDEX = 2;
@@ -116,19 +118,25 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     private Node roomsNode;
     private final short playerId;
     private final Set<Point> flashedTiles = new HashSet<>();
-    private short[] drawnTerrainIds; // The terrain each tile and its neighbours were last built with, by tile index
-    private short[] drawnOwnerIds; // And the owner
+    private final Set<Point> queuedTiles = new HashSet<>(); // Waiting to be updated, see queueTiles()
+    private TileLook[] drawnTiles; // What each tile and its neighbours were last built with, by tile index
     private final List<EntityInstance<Terrain>> waterBatches = new ArrayList<>(); // Lakes and rivers
     private final List<EntityInstance<Terrain>> lavaBatches = new ArrayList<>(); // Lakes and rivers, but hot
     private Spatial waterSurface; // Currently attached merged water mesh, if any
     private Spatial lavaSurface; // Currently attached merged lava mesh, if any
+    private boolean waterOutdated; // The tiles it covers or their shores have changed since it was built
+    private boolean lavaOutdated; // And the lava
     private Spatial ceilingSurface; // Currently attached merged ceiling mesh, if any
     private boolean ceilingVisible = true; // Runtime show/hide toggle, independent of ceilingEnabled (which decides whether it's built at all)
+    private boolean ceilingOutdated; // Something it is made of has changed since it was built
     private final Map<Point, RoomInstance> roomCoordinates = new HashMap<>(); // A quick glimpse whether room at specific coordinates is already "found"
+    private final EffectManagerState effectManager;
+    private RoomFlameManager roomFlames;
     private final Map<RoomInstance, Spatial> roomNodes = new HashMap<>(); // Room instances by node
     private final Map<Point, Thing.Room> roomThings = new HashMap<>();
     private final Map<RoomInstance, RoomConstructor> roomActuals = new HashMap<>(); // Rooms by room constructor
     private final Map<Point, EntityInstance<Terrain>> terrainBatchCoordinates = new HashMap<>(); // A quick glimpse whether terrain batch at specific coordinates is already "found"
+    private final Map<RoomInstance, float[]> roomShapes = new HashMap<>(); // How the terrain bent the rooms when they were built
     private final Map<RoomInstance, Set<Point>> roomPillars = new HashMap<>(); // The straight tiles of the rooms
     private TerrainDeformer deformer; // Bends the terrain and the rooms, null if turned off
     private boolean initialLoadDone; // Pillars changing after this leave already built neighbours stale
@@ -140,12 +148,14 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
     protected MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
             short playerId, boolean torchesEnabled, boolean ceilingEnabled) {
-        this(assetManager, kwdFile, mapClientService, IFogOfWarInformation.ALWAYS_VISIBLE, playerId, torchesEnabled, ceilingEnabled);
+        this(assetManager, kwdFile, mapClientService, playerId, torchesEnabled, false, ceilingEnabled);
     }
 
     protected MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
-            IFogOfWarInformation fogOfWarInformation, short playerId, boolean torchesEnabled, boolean ceilingEnabled) {
-        this(assetManager, kwdFile, mapClientService, fogOfWarInformation, playerId, torchesEnabled, false, ceilingEnabled);
+            IFogOfWarInformation fogOfWarInformation, EffectManagerState effectManager, short playerId,
+            boolean torchesEnabled, boolean ceilingEnabled) {
+        this(assetManager, kwdFile, mapClientService, fogOfWarInformation, Objects.requireNonNull(effectManager),
+                playerId, torchesEnabled, false, ceilingEnabled);
     }
 
     /**
@@ -154,12 +164,14 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      */
     protected MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
             short playerId, boolean torchesEnabled, boolean litSolidTerrain, boolean ceilingEnabled) {
-        this(assetManager, kwdFile, mapClientService, IFogOfWarInformation.ALWAYS_VISIBLE, playerId, torchesEnabled, litSolidTerrain, ceilingEnabled);
+        this(assetManager, kwdFile, mapClientService, IFogOfWarInformation.ALWAYS_VISIBLE, null,
+                playerId, torchesEnabled, litSolidTerrain, ceilingEnabled);
     }
 
     private MapViewController(AssetManager assetManager, IKwdFile kwdFile, IMapInformation mapClientService,
-            IFogOfWarInformation fogOfWarInformation, short playerId, boolean torchesEnabled,
-            boolean litSolidTerrain, boolean ceilingEnabled) {
+            IFogOfWarInformation fogOfWarInformation, EffectManagerState effectManager, short playerId,
+            boolean torchesEnabled, boolean litSolidTerrain, boolean ceilingEnabled) {
+        this.effectManager = effectManager;
         this.litSolidTerrain = litSolidTerrain;
         this.kwdFile = kwdFile;
         this.assetManager = assetManager;
@@ -205,6 +217,12 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // The tiles of the pillars have to be known by then
         straightenAllPillars();
 
+        // Before anything is built: a tile that changes while we are loading is updated afterwards
+        drawnTiles = new TileLook[getMapData().getSize()];
+        for (IMapTileInformation tile : getMapData()) {
+            drawnTiles[tile.getIndex()] = getTileLook(tile);
+        }
+
         // Go through the fixed rooms and construct them
         // We might not need the room list on the client ever, we can draw them without
         for (Thing.Room room : kwdFile.getThings(Thing.Room.class)) {
@@ -215,13 +233,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         // Go through the map
         int index = 0;
         int tilesCount = getMapData().getSize();
-        drawnTerrainIds = new short[tilesCount];
-        drawnOwnerIds = new short[tilesCount];
 
         for (IMapTileInformation tile : getMapData()) {
 
             try {
-                isDrawnTileChanged(tile);
                 handleTile(tile, terrain);
             } catch (Exception e) {
                 logger.log(Level.ERROR, "Failed to handle tile at " + tile.getLocation() + "!", e);
@@ -270,6 +285,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             return;
         }
         deformer.setDoor(x, y, present);
+        drawnTiles[getMapData().getTile(x, y).getIndex()] = null;
         updateTiles(new Point(x, y));
     }
 
@@ -413,14 +429,16 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      * the current map, a patch for every open tile the fog-of-war currently
      * reveals, grouped into one merged mesh per resolved material. Like
      * {@link #refreshWaterAndLavaSurfaces}, there's no incremental variant -
-     * every dig, room change or fog reveal just rebuilds the whole thing.
+     * every dig, room change or fog reveal just rebuilds the whole thing. That
+     * is slow, so there is no ceiling at all while it is hidden.
      */
     private void refreshCeilingSurface() {
+        ceilingOutdated = false;
         if (ceilingSurface != null) {
             ceilingSurface.removeFromParent();
             ceilingSurface = null;
         }
-        if (!ceilingEnabled) {
+        if (!ceilingEnabled || !ceilingVisible) {
             return;
         }
 
@@ -476,9 +494,6 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             ceilingMaterials.add(ceilingGeometry.getMaterial());
         }
         lightRules.bindMaterials(ceilingMaterials);
-        if (!ceilingVisible) {
-            surface.setCullHint(Spatial.CullHint.Always);
-        }
         ceilingSurface = surface;
         map.attachChild(ceilingSurface);
     }
@@ -532,17 +547,52 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     }
 
     /**
-     * Shows or hides the already-built ceiling without rebuilding it - a
-     * runtime debug toggle, e.g. for the model viewer. Has no effect if this
-     * scene was constructed with the ceiling disabled entirely.
+     * Shows or hides the ceiling. It is built when it is shown and dropped
+     * when it is hidden. Has no effect if this scene was constructed with the
+     * ceiling disabled entirely.
      *
-     * @param visible show the ceiling if built
+     * @param visible show the ceiling
      */
     public void setCeilingVisible(boolean visible) {
         ceilingVisible = visible;
-        if (ceilingSurface != null) {
-            ceilingSurface.setCullHint(visible ? Spatial.CullHint.Inherit : Spatial.CullHint.Always);
+        if (map != null) {
+            refreshCeilingSurface();
         }
+    }
+
+    /**
+     * Have the tiles updated by the next {@link #updateQueuedTiles(Vector3f)}
+     *
+     * @param points tile coordinates to update
+     */
+    public void queueTiles(Point... points) {
+        for (Point point : points) {
+            if (isLookChanged(getMapData().getTile(point))) {
+                queuedTiles.add(point);
+            }
+        }
+    }
+
+    /**
+     * Update the queued tiles. When there are many of them, as when the fog is
+     * lifted for a possession, only the page closest to the viewer. Call this
+     * every frame.
+     *
+     * @param viewer where the map is looked at from
+     */
+    public void updateQueuedTiles(Vector3f viewer) {
+        if (queuedTiles.isEmpty()) {
+            return;
+        }
+        List<Point> tiles = new ArrayList<>(queuedTiles);
+        if (tiles.size() > MAX_TILES_AT_ONCE) {
+            Point closest = Collections.min(tiles, Comparator.comparingDouble(
+                    p -> FastMath.sqr(p.x - viewer.x) + FastMath.sqr(p.y - viewer.z)));
+            tiles.removeIf(p -> p.x / PAGE_SQUARE_SIZE != closest.x / PAGE_SQUARE_SIZE
+                    || p.y / PAGE_SQUARE_SIZE != closest.y / PAGE_SQUARE_SIZE);
+        }
+        tiles.forEach(queuedTiles::remove);
+        updateTiles(tiles.toArray(Point[]::new));
     }
 
     /**
@@ -552,43 +602,67 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      */
     public void updateTiles(Point... points) {
         Set<Point> pointsToUpdate = new HashSet<>();
-
-        // The shape of the walls around the changed tiles changes too
-        if (deformer != null) {
-            for (Point point : points) {
-                deformer.invalidateTile(point.x, point.y);
-            }
-        }
+        Set<RoomInstance> roomsNextTo = new HashSet<>();
 
         // FIXME: This is really quite heavy and unneeded, just a quick "fix"
         // If this touches any rooms, reconstruct them and add the neighbouring tiles to update list
         for (Point point : points) {
-            pointsToUpdate.add(point);
 
-            // Most updates (a dig or claim hit, gold, mana, a tag or a flash)
-            // change only the tile's own look, not its neighbours or rooms
-            if (!isDrawnTileChanged(getMapData().getTile(point))) {
+            // Most updates (a dig or claim hit, gold, mana) change nothing we
+            // show, and a tag or a flash only the tile itself, not its
+            // neighbours or rooms
+            IMapTileInformation tile = getMapData().getTile(point);
+            TileLook look = getTileLook(tile);
+            TileLook drawn = drawnTiles[tile.getIndex()];
+            if (look.equals(drawn)) {
                 continue;
             }
+            drawnTiles[tile.getIndex()] = look;
+            pointsToUpdate.add(point);
+            if (drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId) {
+                continue;
+            }
+
+            // The shape of the walls around the tile changes too
+            Point[] surroundingTiles = WorldUtils.getSurroundingTiles(getMapData(), point, true);
+            if (deformer != null) {
+                deformer.invalidateTile(point.x, point.y);
+            }
+            ceilingOutdated = true;
+            pointsToUpdate.addAll(Arrays.asList(surroundingTiles));
             RoomInstance roomInstance = roomCoordinates.get(point);
             if (roomInstance != null) {
-                pointsToUpdate.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(getMapData(), point, true)));
                 for (Point roomCoordinate : roomInstance.getCoordinates()) {
                     pointsToUpdate.addAll(Arrays.asList(WorldUtils.getSurroundingTiles(getMapData(), roomCoordinate, true)));
                     pointsToUpdate.add(roomCoordinate);
                 }
                 removeRoomInstances(roomInstance);
             } else {
-                Point[] surroundingTiles = WorldUtils.getSurroundingTiles(getMapData(), point, true);
-                pointsToUpdate.addAll(Arrays.asList(surroundingTiles));
 
                 // Also remove the surrounding rooms, if this room needs to be merged to other rooms
+                boolean newRoom = kwdFile.getTerrain(tile.getTerrainId()).getFlags().contains(Terrain.TerrainFlag.ROOM);
                 for (Point surroundingPoint : surroundingTiles) {
                     roomInstance = roomCoordinates.get(surroundingPoint);
-                    if (roomInstance != null) {
+                    if (roomInstance != null && newRoom) {
                         removeRoomInstances(roomInstance);
+                    } else if (roomInstance != null) {
+                        roomsNextTo.add(roomInstance);
                     }
                 }
+            }
+        }
+
+        // Claiming a tile rarely changes anything but the walls of the rooms next to it. They are
+        // only reconstructed if they are bent differently now
+        for (RoomInstance roomInstance : roomsNextTo) {
+            if (!roomActuals.containsKey(roomInstance)) {
+                continue; // Removed already
+            }
+            if (hasOwnWalls(roomInstance)
+                    || !Arrays.equals(roomShapes.get(roomInstance), getRoomShape(roomInstance))) {
+                removeRoomInstances(roomInstance);
+            } else {
+                updateRoomWalls(roomInstance);
             }
         }
 
@@ -597,16 +671,14 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         int lavaBatchesBefore = lavaBatches.size();
 
         // The banks of the liquids may have changed shape, the surface follows them
-        boolean waterShoreChanged = false;
-        boolean lavaShoreChanged = false;
         if (deformer != null) {
             for (Point point : pointsToUpdate) {
                 EntityInstance<Terrain> liquid = terrainBatchCoordinates.get(point);
                 if (liquid != null) {
                     if (liquid.getEntity().getFlags().contains(Terrain.TerrainFlag.LAVA)) {
-                        lavaShoreChanged = true;
+                        lavaOutdated = true;
                     } else {
-                        waterShoreChanged = true;
+                        waterOutdated = true;
                     }
                 }
             }
@@ -637,18 +709,53 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
         }
 
-        // A newly fog-revealed water/lava batch needs its merged surface rebuilt
-        refreshWaterAndLavaSurfaces(waterShoreChanged || waterBatches.size() != waterBatchesBefore,
-                lavaShoreChanged || lavaBatches.size() != lavaBatchesBefore);
+        // These cover the whole map and there's no incremental variant of them,
+        // so rebuild them just once if more tiles are on their way. Only a newly
+        // fog-revealed lake doesn't wait for its surface
+        boolean last = queuedTiles.isEmpty();
+        boolean refreshWater = waterBatches.size() != waterBatchesBefore || waterOutdated && last;
+        boolean refreshLava = lavaBatches.size() != lavaBatchesBefore || lavaOutdated && last;
+        refreshWaterAndLavaSurfaces(refreshWater, refreshLava);
+        if (last) {
+            waterOutdated = false;
+            lavaOutdated = false;
 
-        // Dig, fog and room changes all reshape which tiles get a ceiling patch
-        // and how tall it is - always rebuild it whole, there's no incremental
-        // variant, same as the water/lava surfaces above
-        refreshCeilingSurface();
+            // Dig, fog and room changes all reshape which tiles get a ceiling
+            // patch and how tall it is
+            if (ceilingOutdated) {
+                refreshCeilingSurface();
+            }
+        }
+        if (roomFlames != null) {
+            roomFlames.retainRooms(roomNodes.keySet());
+        }
+    }
+
+    private float[] getRoomShape(RoomInstance roomInstance) {
+        return deformer != null ? deformer.getShape(roomInstance.getCoordinates()) : null;
+    }
+
+    /**
+     * Only the hero gates do. Those walls reach past the tiles of the room, so
+     * they bend with the tiles around it. The walls of other rooms are built
+     * with the tiles they are on
+     */
+    private boolean hasOwnWalls(RoomInstance roomInstance) {
+        return roomNodes.get(roomInstance) instanceof Node roomNode && roomNode.getChild("Wall") != null;
     }
 
     private void rebuildTile(Point point, Node terrainNode, Set<BatchNode> nodesNeedBatching) {
         IMapTileInformation tile = getMapData().getTile(point);
+
+        // The tile is built from its neighbours too, and they may have changed before
+        // their own update. That one still has to be done, even if they have changed
+        // back by then
+        for (Point neighbour : WorldUtils.getSurroundingTiles(getMapData(), point, true)) {
+            IMapTileInformation neighbourTile = getMapData().getTile(neighbour);
+            if (isLookChanged(neighbourTile)) {
+                drawnTiles[neighbourTile.getIndex()] = null;
+            }
+        }
 
         // Reconstruct and mark for patching
         // The tile node needs to created anew, somehow the BatchNode just doesn't get it if I remove children from subnode
@@ -677,23 +784,27 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
     }
 
     /**
-     * Checks whether the tile now shows another terrain or owner than it was
-     * last built with, and remembers the current ones. Rooms and neighbouring
-     * walls are built from just these.
+     * Everything a tile is built from. Rooms and neighbouring walls are built
+     * from just the first two.
      *
-     * @param tile the tile
-     * @return true if the terrain or the owner changed
+     * @param terrainId the terrain it shows, see {@link #getTerrain(IMapTileInformation)}
+     * @param realTerrainId the terrain it is, it gives a tile in the fog its light
+     * @param health only of the terrains that show it
      */
-    private boolean isDrawnTileChanged(IMapTileInformation tile) {
-        int index = tile.getIndex();
-        short terrainId = getTerrain(tile).getTerrainId();
-        short ownerId = tile.getOwnerId();
-        if (drawnTerrainIds[index] == terrainId && drawnOwnerIds[index] == ownerId) {
-            return false;
-        }
-        drawnTerrainIds[index] = terrainId;
-        drawnOwnerIds[index] = ownerId;
-        return true;
+    private record TileLook(short terrainId, short ownerId, short realTerrainId, Tile.BridgeTerrainType bridgeTerrainType,
+            Integer health, boolean tagged, boolean flashing, boolean lightingRevealed, boolean perceived) {
+    }
+
+    private TileLook getTileLook(IMapTileInformation tile) {
+        Terrain terrain = getTerrain(tile);
+        Point p = tile.getLocation();
+        return new TileLook(terrain.getTerrainId(), tile.getOwnerId(), tile.getTerrainId(), tile.getBridgeTerrainType(),
+                terrain.getFlags().contains(Terrain.TerrainFlag.DECAY) ? tile.getHealthPercent() : null,
+                isTagged(tile), isFlashing(tile), fogOfWarInformation.isLightingRevealed(p), fogOfWarInformation.isPerceived(p));
+    }
+
+    private boolean isLookChanged(IMapTileInformation tile) {
+        return !getTileLook(tile).equals(drawnTiles[tile.getIndex()]);
     }
 
     /**
@@ -705,7 +816,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         // Change the material on geometries
         Terrain terrain = getTerrain(tile);
-        final boolean tagged = tile.isSelected(playerId) || fogOfWarInformation.isPendingTagged(tile.getLocation());
+        final boolean tagged = isTagged(tile);
         if (!isFlashing(tile) && !tagged
                 && !terrain.getFlags().contains(Terrain.TerrainFlag.DECAY)) {
             return;
@@ -801,6 +912,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         if (material.getMaterialDef().getMaterialParam("UseMaterialColors") != null) {
             material.setBoolean("UseMaterialColors", true);
         }
+    }
+
+    private boolean isTagged(IMapTileInformation tile) {
+        return tile.isSelected(playerId) || fogOfWarInformation.isPendingTagged(tile.getLocation());
     }
 
     private boolean isFlashing(final IMapTileInformation tile) {
@@ -1203,6 +1318,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         }
 
         RoomInstance roomInstance = new RoomInstance(room, thing != null ? thing : roomThings.get(p));
+        roomInstance.setOwnerId(getMapData().getTile(p).getOwnerId());
         findRoom(p, roomInstance, thing);
         findRoomWallSections(roomInstance);
         straightenPillars(roomInstance);
@@ -1475,7 +1591,8 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
 
             if (!roomCoordinates.containsKey(p)) {
-                if (roomInstance.getRoom().equals(kwdFile.getRoomByTerrain(terrain.getTerrainId()))) {
+                if (tile.getOwnerId() == roomInstance.getOwnerId()
+                        && roomInstance.getRoom().equals(kwdFile.getRoomByTerrain(terrain.getTerrainId()))) {
 
                     // Add the coordinate
                     roomCoordinates.put(p, roomInstance);
@@ -1558,6 +1675,13 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             roomConstructor.setAmbient(getVertexAmbient(roomTerrain, roomInstance.getOwnerId()));
 
             Spatial roomNode = roomConstructor.construct(fogOfWarInformation, deformer);
+            roomShapes.put(roomInstance, getRoomShape(roomInstance));
+            if (effectManager != null && kwdFile.getEffect(20) != null && RoomFlameControl.isEligible(roomInstance)) {
+                if (roomFlames == null) {
+                    roomFlames = new RoomFlameManager(roomsNode, effectManager, fogOfWarInformation);
+                }
+                roomFlames.add(roomInstance);
+            }
             List<Material> materials = roomConstructor.getLightingMaterials();
             if (!materials.isEmpty()) {
                 lightRules.bindMaterials(materials);
@@ -1976,6 +2100,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             }
 
             roomActuals.remove(instance);
+            roomShapes.remove(instance);
             releasePillars(instance);
             for (Point p : instance.getCoordinates()) {
                 roomCoordinates.remove(p);

@@ -17,20 +17,19 @@
 package toniarts.openkeeper.game.controller.room;
 
 import com.jme3.math.FastMath;
+import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.utils.Point;
 import java.util.ArrayList;
-import java.util.EnumSet;
 import java.util.List;
-import java.util.Set;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomCrateControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomManufacturerControl;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
-import toniarts.openkeeper.game.map.WallSection;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * The workshop
@@ -38,6 +37,17 @@ import toniarts.openkeeper.game.map.WallSection;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class WorkshopController extends NormalRoomController {
+
+    /**
+     * How far from the middle of the tile a pillar stands, 0x82A of DK II's
+     * 0x1000 units to a tile
+     */
+    private static final float PILLAR_DISTANCE = 0x82A / 4096f * WorldUtils.TILE_WIDTH;
+    /**
+     * The direction of the first pillar from north towards east, 0x10C of DK
+     * II's 0x800 units to a full turn. The other corners are quarter turns on
+     */
+    private static final float FIRST_PILLAR_ANGLE = 0x10C / 2048f * FastMath.TWO_PI;
 
     private final IGameTimer gameTimer;
 
@@ -77,47 +87,26 @@ public final class WorkshopController extends NormalRoomController {
         List<EntityId> pillars = new ArrayList<>();
         for (Point p : roomInstance.getCoordinates()) {
 
-            // See that we have 2 "free" neigbouring tiles
-            Set<WallSection.WallDirection> freeDirections = EnumSet.noneOf(WallSection.WallDirection.class);
-            if (!hasSameTile(map, p.x - start.x, p.y - start.y - 1)) { // North
-                freeDirections.add(WallSection.WallDirection.NORTH);
-            }
-            if (!hasSameTile(map, p.x - start.x, p.y - start.y + 1)) { // South
-                freeDirections.add(WallSection.WallDirection.SOUTH);
-            }
-            if (!hasSameTile(map, p.x - start.x + 1, p.y - start.y)) { // East
-                freeDirections.add(WallSection.WallDirection.EAST);
-            }
-            if (!hasSameTile(map, p.x - start.x - 1, p.y - start.y)) { // West
-                freeDirections.add(WallSection.WallDirection.WEST);
-            }
-
-            // We may have up to 4 pillars in the same tile even, every corner gets one, no need to check anything else
-            // Add a pillar
-            // Face "in" diagonally
-            if (freeDirections.contains(WallSection.WallDirection.NORTH) && freeDirections.contains(WallSection.WallDirection.EAST)) {
-                float yAngle = -FastMath.HALF_PI;
-                pillars.add(constructPillar(p, yAngle));
-            }
-            if (freeDirections.contains(WallSection.WallDirection.SOUTH) && freeDirections.contains(WallSection.WallDirection.EAST)) {
-                float yAngle = FastMath.PI;
-                pillars.add(constructPillar(p, yAngle));
-            }
-            if (freeDirections.contains(WallSection.WallDirection.SOUTH) && freeDirections.contains(WallSection.WallDirection.WEST)) {
-                float yAngle = FastMath.HALF_PI;
-                pillars.add(constructPillar(p, yAngle));
-            }
-            if (freeDirections.contains(WallSection.WallDirection.NORTH) && freeDirections.contains(WallSection.WallDirection.WEST)) {
-                pillars.add(constructPillar(p, 0));
+            // One pillar in every corner of the tile where neither the two sides nor the diagonal are part of the room,
+            // so a tile can have up to 4 (DKII.EXE 0x4F5650)
+            int x = p.x - start.x;
+            int y = p.y - start.y;
+            for (int corner = 0; corner < 4; corner++) {
+                int stepX = corner < 2 ? 1 : -1; // North-east, south-east, south-west and north-west
+                int stepY = corner == 1 || corner == 2 ? 1 : -1;
+                if (!hasSameTile(map, x + stepX, y) && !hasSameTile(map, x, y + stepY) && !hasSameTile(map, x + stepX, y + stepY)) {
+                    pillars.add(constructPillar(p, FIRST_PILLAR_ANGLE + corner * FastMath.HALF_PI));
+                }
             }
         }
         return pillars;
     }
 
-    private EntityId constructPillar(Point p, float yAngle) {
+    private EntityId constructPillar(Point p, float angle) {
 
-        // Construct a pillar
-        return objectsController.loadObject(getPillarObject(roomInstance.getRoom().getRoomId()), roomInstance.getOwnerId(), p.x, p.y, yAngle);
+        // The model is centered, so move it towards the corner. DK II doesn't turn it
+        Vector2f pos = WorldUtils.pointToVector2f(p).addLocal(FastMath.sin(angle) * PILLAR_DISTANCE, -FastMath.cos(angle) * PILLAR_DISTANCE);
+        return objectsController.loadObject(getPillarObject(roomInstance.getRoom().getRoomId()), roomInstance.getOwnerId(), pos, 0);
     }
 
     @Override

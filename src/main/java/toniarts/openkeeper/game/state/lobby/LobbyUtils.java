@@ -50,6 +50,18 @@ public final class LobbyUtils {
     }
 
     /**
+     * Has the map a slot for every human player of the game. Computer players
+     * don't count, they are removed when the map is too small for them
+     *
+     * @param players the current player list
+     * @param maxPlayers the player limit of the map
+     * @return {@code true} if nobody has to leave for the map
+     */
+    public static boolean fitsHumanPlayers(Collection<ClientInfo> players, int maxPlayers) {
+        return players.stream().filter(c -> !c.getKeeper().isAi()).count() <= maxPlayers;
+    }
+
+    /**
      * Can the player be removed from the lobby. Like in DK II, the only
      * remaining computer player can't be removed (Button_kickPlayer,
      * DKII.EXE 0x545610).

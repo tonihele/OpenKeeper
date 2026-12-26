@@ -20,6 +20,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +40,11 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -67,6 +73,7 @@ class PayDaySystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Map<Short, Creature> creatures = new HashMap<>();
     private final PlayerStatsControl keeperStats = new PlayerStatsControl();
+    private final List<String> events = new ArrayList<>();
     private final PayDaySystem payDaySystem;
     private double gameTime;
 
@@ -75,7 +82,32 @@ class PayDaySystemTest {
         creatures.put(IMP, PayDayFixtures.creature(IMP, 0));
         payDaySystem = new PayDaySystem(entityData, kwdFile(), () -> gameTime,
                 List.of(playerController(Player.GOOD_PLAYER_ID, new PlayerStatsControl()), playerController(KEEPER, keeperStats)),
-                gameSettings());
+                gameSettings(),
+                (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class},
+                        (proxy, method, args) -> {
+                            // Who is owed at that moment shows that the keeper is told before anybody is paid
+                            events.add(args[0] + " to " + args[1] + ", owed " + entityData.findEntities(null, CreaturePay.class).size());
+                            return null;
+                        }));
+    }
+
+    /**
+     * DK II posts message 0x2E to the keeper on the pay day tick, before the
+     * wages (0x4BE1A0). Its speech is 1153.
+     */
+    @Test
+    void theKeeperIsToldThatItIsPayDay() {
+        addCreature(KEEPER, GOBLIN, WAGE, false);
+
+        tick(0);
+        tick(FIRST_PAY_DAY - 0.25);
+        assertEquals(List.of(), events);
+
+        tick(FIRST_PAY_DAY);
+        assertEquals(List.of("PAY_DAY to " + KEEPER + ", owed 0"), events);
+        assertEquals(List.of(new GameEventSounds.Sound("SPEECH_MENTOR", MentorType.MISC007.getId(), null)),
+                GameEventSounds.getSounds(new GameEvent(GameEventType.PAY_DAY, null, 0, null, 0, null, null), kwdFile()));
+        assertEquals(1153, MentorType.MISC007.getId());
     }
 
     @Test

@@ -21,6 +21,18 @@ public final class SoundFixtures {
         return creature;
     }
 
+    public static Creature jack() {
+        Creature jack = creature("JACK_BANK");
+        jack.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));
+        return jack;
+    }
+
+    public static Shot jackExplosion() {
+        Shot shot = shot(Shot.ProcessType.NONE, "");
+        shot.setCreationEffectId(367);
+        return shot;
+    }
+
     public static Room room(String soundCategory) {
         Room room = new Room();
         room.setSoundCategory(soundCategory);

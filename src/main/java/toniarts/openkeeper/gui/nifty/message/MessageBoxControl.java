@@ -22,10 +22,14 @@ import de.lessvoid.nifty.controls.AbstractController;
 import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.controls.Parameters;
 import de.lessvoid.nifty.elements.Element;
+import de.lessvoid.nifty.elements.render.ImageRenderer;
 import de.lessvoid.nifty.input.NiftyInputEvent;
+import de.lessvoid.nifty.render.image.CompoundImageMode;
+import de.lessvoid.nifty.render.image.areaprovider.SubImageAreaProvider;
 import de.lessvoid.nifty.screen.Screen;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
+import toniarts.openkeeper.gui.nifty.FixedSizeRepeatStrategy;
 import toniarts.openkeeper.gui.nifty.NiftyUtils;
 import static toniarts.openkeeper.game.state.IPlayerScreenController.SCREEN_HUD_ID;
 
@@ -58,6 +62,12 @@ public final class MessageBoxControl extends AbstractController {
 
     @Override
     public void onStartScreen() {
+
+        // DK II draws the 16x16 background at twice its size (0x411D00)
+        SubImageAreaProvider wholeImage = new SubImageAreaProvider();
+        wholeImage.setParameters("0,0,16,16");
+        element.findElementById("#messageBackground").getRenderer(ImageRenderer.class).getImage().setImageMode(
+                new CompoundImageMode(wholeImage, new FixedSizeRepeatStrategy(32, 32)));
     }
 
     @Override

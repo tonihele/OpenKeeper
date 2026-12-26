@@ -21,6 +21,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -28,6 +29,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -48,6 +50,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * Like in DK II, each torture device holds one victim
  */
 class RoomTortureeControlTest {
+
+    private static final short CHAMBER_OWNER = 3;
 
     private final EntityData entityData = new DefaultEntityData();
     private final EntityId roomEntity = entityData.createEntity();
@@ -111,6 +115,31 @@ class RoomTortureeControlTest {
 
         assertNull(entityData.getComponent(victim, Stored.class));
         assertNull(entityData.getComponent(victim, CreatureTortured.class));
+    }
+
+    @Test
+    void newOwnerOfTheChamberHoldsTheVictims() {
+        short newOwner = 4;
+        EntityId ownCreature = victim(newOwner, new Point(3, 3));
+        EntityId enemy = victim((short) 5, new Point(6, 3));
+
+        control.captured(newOwner);
+
+        for (EntityId victim : List.of(ownCreature, enemy)) {
+            assertEquals(newOwner, entityData.getComponent(victim, Owner.class).controlId);
+            assertNotNull(entityData.getComponent(victim, Stored.class));
+            assertEquals(5, entityData.getComponent(victim, CreatureTortured.class).timeTortured);
+        }
+        assertEquals(newOwner, entityData.getComponent(ownCreature, Owner.class).ownerId);
+        assertEquals(5, entityData.getComponent(enemy, Owner.class).ownerId);
+        assertEquals(2, control.getCurrentCapacity());
+    }
+
+    private EntityId victim(short ownerId, Point p) {
+        EntityId victim = entityData.createEntity();
+        entityData.setComponent(victim, new Owner(ownerId, CHAMBER_OWNER));
+        entityData.setComponent(victim, new CreatureTortured(5, 0, 0, control.addItem(victim, p)));
+        return victim;
     }
 
     @Test
@@ -219,7 +248,7 @@ class RoomTortureeControlTest {
         return (IRoomController) Proxy.newProxyInstance(IRoomController.class.getClassLoader(),
                 new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> roomEntity;
-                    case "getOwnerId" -> (short) 3;
+                    case "getOwnerId" -> CHAMBER_OWNER;
                     case "getFloorFurniture" -> devices;
                     case "getWallFurniture" -> Set.of();
                     case "getFloorFurnitureCount" -> devices.size();

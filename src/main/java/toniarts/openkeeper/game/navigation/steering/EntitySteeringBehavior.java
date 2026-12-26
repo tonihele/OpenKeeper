@@ -31,10 +31,44 @@ public final class EntitySteeringBehavior extends PrioritySteering<Vector2> impl
 
     private final ISteerableEntity steerableEntity;
 
+    private TargetLocation finalOrientation;
+
     public EntitySteeringBehavior(ISteerableEntity owner) {
         super(owner);
 
         this.steerableEntity = owner;
+    }
+
+    void setFinalOrientation(TargetLocation target) {
+        finalOrientation = target;
+    }
+
+    /**
+     * Face the direction of travel, then the requested facing once stopped.
+     * @return true when no more turning is needed
+     */
+    public boolean updateOrientation(float tpf, boolean arrived) {
+        Vector2 velocity = steerableEntity.getLinearVelocity();
+        float speed = steerableEntity.getMaxAngularSpeed();
+        if ((arrived && finalOrientation == null) || speed == 0) {
+            steerableEntity.setAngularVelocity(0);
+            return true;
+        }
+
+        float target = arrived ? finalOrientation.getOrientation() : SteeringUtils.calculateVectorToAngle(velocity);
+        float current = steerableEntity.getOrientation();
+        double remaining = Math.IEEEremainder((double) target - current, 2 * Math.PI);
+        float limit = speed * tpf;
+        if (Math.abs(remaining) <= limit) {
+            steerableEntity.setOrientation(target);
+            steerableEntity.setAngularVelocity(0);
+            return true;
+        }
+
+        float step = Math.copySign(limit, (float) remaining);
+        steerableEntity.setOrientation((float) Math.IEEEremainder(current + step, 2 * Math.PI));
+        steerableEntity.setAngularVelocity(Math.copySign(speed, step));
+        return false;
     }
 
     @Override

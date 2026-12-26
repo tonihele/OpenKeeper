@@ -35,6 +35,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.List;
+import java.util.function.Predicate;
 
 /**
  * Class isolate map selection
@@ -81,11 +82,21 @@ public final class MapSelector {
     }
 
     public void random() {
+        random(kwd -> true);
+    }
+
+    /**
+     * Picks a random map, another one than the current map if there is a choice
+     *
+     * @param allowed the maps to pick from, if there is none the current map
+     * stays
+     */
+    public void random(Predicate<IKwdMap> allowed) {
         IKwdMap current;
-        List<IKwdMap> maps = getMaps();
+        List<IKwdMap> maps = getMaps().stream().filter(allowed).toList();
 
         if (maps.isEmpty()) {
-            current = null;
+            current = map;
         } else if (maps.size() == 1) {
             current = maps.get(0);
         } else {

@@ -59,4 +59,14 @@ public class LobbyUtilsTest {
         assertFalse(LobbyUtils.canJoin(1, 1));
         assertFalse(LobbyUtils.canJoin(0, 1));
     }
+
+    @Test
+    public void onlyHumanPlayersNeedASlotOnTheMap() {
+        List<ClientInfo> players = List.of(client(0, false, Player.KEEPER1_ID), client(1, false, Player.KEEPER2_ID),
+                client(2, false, Player.KEEPER3_ID), client(3, true, Player.KEEPER4_ID));
+
+        assertFalse(LobbyUtils.fitsHumanPlayers(players, 2));
+        assertTrue(LobbyUtils.fitsHumanPlayers(players, 3));
+        assertTrue(LobbyUtils.fitsHumanPlayers(players, 4));
+    }
 }
