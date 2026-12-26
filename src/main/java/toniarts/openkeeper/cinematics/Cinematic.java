@@ -56,6 +56,7 @@ public final class Cinematic extends com.jme3.cinematic.Cinematic {
     private final Vector3f start;
     private final Listener audioListener;
     private CameraNode camNode;
+    private boolean skipPending;
 
     /**
      * Creates a new cinematic ready for consumption
@@ -109,8 +110,6 @@ public final class Cinematic extends com.jme3.cinematic.Cinematic {
 
         // Add the listener, it is critical that this listener is executed before any custom ones
         addListener(new CinematicEventListener() {
-            private boolean executed = false;
-
             @Override
             public void onPlay(CinematicEvent cinematic) {
             }
@@ -122,25 +121,46 @@ public final class Cinematic extends com.jme3.cinematic.Cinematic {
             @Override
             public void onStop(CinematicEvent cinematic) {
 
-                if (!executed) {
-                    executed = true;
-
-                    // We never reach the final point
-                    CameraSweepDataEntry entry = cameraSweepData.getEntries().get(cameraSweepData.getEntries().size() - 1);
-                    applyCameraSweepEntry(cam, start, entry, audioListener);
-
-                    // Detach, the camera node only exists once the cinematic has started, it can be
-                    // skipped before that
-                    if (camNode != null) {
-                        scene.detachChild(camNode);
-                    }
-
-                    // Remove us, this will cause stack over flow loop without the executed flag
-                    // Dirty but, working in a way
-                    stateManager.detach(Cinematic.this);
+                // The motion path stops just short of its final point.
+                applyCameraSweepEntry(cam, start, cameraSweepData.getEntries().getLast(), audioListener);
+                if (camNode != null) {
+                    scene.detachChild(camNode);
                 }
+                stateManager.detach(Cinematic.this);
             }
         });
+    }
+
+    /**
+     * A skip can arrive in the frame that starts the cinematic, while Nifty
+     * is still switching screens. It would ignore a request to restore the
+     * HUD then, so finish the skip on the first update after initialization.
+     */
+    public void skip() {
+        if (isInitialized()) {
+            stop();
+        } else {
+            skipPending = true;
+        }
+    }
+
+    @Override
+    public void update(float tpf) {
+        if (skipPending) {
+            skipPending = false;
+            stop();
+            return;
+        }
+        super.update(tpf);
+    }
+
+    @Override
+    public void stateDetached(AppStateManager manager) {
+        // jME calls stop() on detach. Our stop listener itself detaches the
+        // cinematic, so calling it again would notify every listener twice.
+        if (getPlayState() != PlayState.Stopped) {
+            super.stateDetached(manager);
+        }
     }
 
     @Override
