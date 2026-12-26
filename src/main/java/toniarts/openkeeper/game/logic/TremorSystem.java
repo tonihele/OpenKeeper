@@ -28,7 +28,9 @@ import java.util.Random;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
@@ -38,7 +40,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * Shakes the ground under the active tremors (the Tremor keeper spell). Every
- * tick each tremor picks a random open tile in its area, rocks fall there
+ * tick each tremor picks a random open tile in its area, rocks fall there, it rumbles
  * and the reinforced walls next to it take damage (DKII.EXE 0x510440). Walls
  * of every keeper shake, the caster's own too, only neutral ones are spared.
  */
@@ -59,6 +61,11 @@ public final class TremorSystem implements IGameLogicUpdatable {
      * "Tremor Rocks", the effect on the tile a tremor shakes
      */
     private static final int ROCKS_EFFECT_ID = 43;
+
+    /**
+     * The Tremor keeper spell, its sound category has the rumble
+     */
+    private static final int TREMOR_SPELL_ID = 8;
 
     /**
      * The tiles around a tile, clockwise from the north, and the tile itself
@@ -134,8 +141,9 @@ public final class TremorSystem implements IGameLogicUpdatable {
             return;
         }
 
-        // Rocks fall on the middle of the tile
+        // Rocks fall on the middle of the tile, and it rumbles
         gameEventService.emitEffect(ROCKS_EFFECT_ID, new Vector3f(epicentre.x, WorldUtils.FLOOR_HEIGHT, epicentre.y), 0);
+        gameEventService.emit(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, TREMOR_SPELL_ID, epicentre);
 
         // The walls around take damage. In DK II the creatures on the open tiles
         // around also run away from the tremor, that is not done here yet

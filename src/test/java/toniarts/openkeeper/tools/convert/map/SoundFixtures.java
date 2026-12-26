@@ -45,6 +45,12 @@ public final class SoundFixtures {
         return terrain;
     }
 
+    public static KeeperSpell keeperSpell(String soundCategory) {
+        var spell = new KeeperSpell();
+        spell.setSoundCategory(soundCategory);
+        return spell;
+    }
+
     public static Trap trap(String soundCategory) {
         Trap trap = new Trap();
         trap.setSoundCategory(soundCategory);

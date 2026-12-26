@@ -32,7 +32,9 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -67,6 +69,7 @@ class TremorSystemTest {
     private final Map<Point, Integer> damageDone = new HashMap<>();
     private final ScriptedRandom random = new ScriptedRandom();
     private final List<String> effects = new ArrayList<>();
+    private final List<List<Object>> events = new ArrayList<>();
     private double gameTime = 10;
     private TremorSystem tremorSystem;
 
@@ -126,7 +129,7 @@ class TremorSystemTest {
      * tile each tremor shakes (0x510440)
      */
     @Test
-    void rocksFallOnTheEpicentreEveryTickWhileTheTremorLasts() {
+    void rocksFallOnTheRumblingEpicentreEveryTickWhileTheTremorLasts() {
         setTile(new Point(4, 3), FLOOR, Player.KEEPER1_ID);
         addTremor(CENTRE, 1, 5);
         random.values.add(0);
@@ -135,9 +138,11 @@ class TremorSystemTest {
 
         tremorSystem.processTick(0.25f);
         assertEquals(List.of("43 at (4.0, 1.0, 3.0)"), effects);
+        assertEquals(List.of(List.of(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, 8, new Point(4, 3))), events);
 
         tremorSystem.processTick(0.25f);
         assertEquals(2, effects.size());
+        assertEquals(2, events.size());
 
         // Over, and none where no tile is open
         gameTime += 10;
@@ -146,6 +151,7 @@ class TremorSystemTest {
         addTremor(CENTRE, 1, 5);
         tremorSystem.processTick(0.25f);
         assertEquals(2, effects.size());
+        assertEquals(2, events.size());
     }
 
     @Test
@@ -290,7 +296,11 @@ class TremorSystemTest {
     private GameEventService gameEventService() {
         return (GameEventService) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
-                    effects.add(args[0] + " at " + args[1]);
+                    if (method.getName().equals("emitEffect")) {
+                        effects.add(args[0] + " at " + args[1]);
+                    } else {
+                        events.add(List.of(args));
+                    }
                     return null;
                 });
     }
