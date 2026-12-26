@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
@@ -1364,8 +1365,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         switch (jobType) {
             case EAT: {
 
-                // The job of the Hatchery (0x4633D0) is only for a hungry creature
-                return creature.isHungry() && assignEatTask(creature, assign);
+                // One that was just dropped on the Hatchery eats a chicken, hungry or not (0x4E8DA0, 0x463500). Later
+                // the job is only for a hungry creature (0x4633D0)
+                DroppedJob droppedJob = entityData.getComponent(creature.getEntityId(), DroppedJob.class);
+                return (creature.isHungry() || droppedJob != null && droppedJob.justDropped) && assignEatTask(creature, assign);
             }
             case RESEARCH: {
                 return assignClosestRoomTask(creature, ObjectType.RESEARCHER, null, assign);

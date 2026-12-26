@@ -957,16 +957,17 @@ public final class CreatureController extends EntityController implements ICreat
         if (!DroppedJobs.isDue(droppedJob, needsFirst && droppedJob != null && !droppedJob.justDropped && hasNeedBeforeDroppedJob())) {
             return false;
         }
-        if (droppedJob.justDropped) {
-            entityData.setComponent(entityId, new DroppedJob(droppedJob.jobType, false));
-        }
 
         // Like in DK II, a job that can't be done any more is forgotten
         if (!taskManager.isTaskAvailable(this, droppedJob.jobType)) {
             entityData.removeComponent(entityId, DroppedJob.class);
             return false;
         }
-        return taskManager.assignTask(this, droppedJob.jobType);
+        boolean assigned = taskManager.assignTask(this, droppedJob.jobType);
+        if (droppedJob.justDropped) {
+            entityData.setComponent(entityId, new DroppedJob(droppedJob.jobType, false));
+        }
+        return assigned;
     }
 
     private boolean hasNeedBeforeDroppedJob() {

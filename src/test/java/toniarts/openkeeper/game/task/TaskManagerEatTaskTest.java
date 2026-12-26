@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -57,11 +58,13 @@ public class TaskManagerEatTaskTest {
     private static final short OTHER_PLAYER_ID = 4;
 
     private final EntityData entityData = new DefaultEntityData();
+    private final EntityId creatureId = entityData.createEntity();
     private Task assignedTask;
     private boolean hungry;
     private EntityId unknownToLookup;
     private final ICreatureController creature = stub(ICreatureController.class, (name, args) -> switch (name) {
         case "getOwnerId" -> PLAYER_ID;
+        case "getEntityId" -> creatureId;
         case "isHungry" -> hungry;
         case "getCreatureCoordinates" -> new Point(1, 1);
         case "setAssignedTask" -> assignedTask = (Task) args[0];
@@ -115,6 +118,21 @@ public class TaskManagerEatTaskTest {
         assertNull(assignedTask);
         assertTrue(taskManager.assignTask(creature, Creature.JobType.EAT));
         assertEquals(new Vector2f(5, 1), assignedTask.getTarget(creature));
+    }
+
+    @Test
+    public void aCreatureJustDroppedOnTheHatcheryEatsEvenIfItIsNotHungry() {
+        TaskManager taskManager = createTaskManager();
+        createFood(PLAYER_ID, 5, 1);
+        entityData.setComponent(creatureId, new DroppedJob(Creature.JobType.EAT, true));
+
+        assertTrue(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+        assertTrue(taskManager.assignTask(creature, Creature.JobType.EAT));
+        assertTrue(assignedTask.isValid(creature));
+
+        // The next chicken is only for a hungry one
+        entityData.setComponent(creatureId, new DroppedJob(Creature.JobType.EAT, false));
+        assertFalse(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
     }
 
     private EntityId createFood(short ownerId, int x, int y) {
