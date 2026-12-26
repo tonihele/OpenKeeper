@@ -52,6 +52,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.KeeperSpellCost;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
@@ -143,6 +144,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int lastImpCount = -1;
     private EntitySet spellCasts;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
+    private EntitySet storedSpecials;
+    private final List<EntityId> specialButtons = new ArrayList<>();
     private PossessionInteractionState.Action possessionAction = PossessionInteractionState.Action.MELEE;
 
     private final TrapIconTextParser trapIconTextParser = new TrapIconTextParser();
@@ -178,7 +181,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 // into the icon tooltips, so rebuild the tab, which also updates
                 // the affordability
                 int impCount = creatureCardManager.getImpCount();
-                if (impCount != lastImpCount) {
+                boolean specialsChanged = updateSpecialButtons();
+                if (impCount != lastImpCount || specialsChanged) {
                     lastImpCount = impCount;
                     populateSpellTab();
                 }
@@ -315,6 +319,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
             spellCasts = null;
         }
         spellRechargeLeft.clear();
+        if (storedSpecials != null) {
+            storedSpecials.release();
+            storedSpecials = null;
+        }
+        specialButtons.clear();
         if (creatureCardManager != null) {
             creatureCardManager.cleanup();
             creatureCardManager = null;
@@ -1317,6 +1326,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         // Keeper spell recharge, a cast that is already in the set is not tracked, the changes are
         spellCasts = entityData.getEntities(new FieldFilter(KeeperSpellCast.class, "keeperId", state.getPlayer().getId()), KeeperSpellCast.class);
+
+        // The specials stored in the Libraries, the keeper's own get a button on the spell tab
+        storedSpecials = entityData.getEntities(new FieldFilter(ObjectComponent.class, "objectType", AbstractRoomController.ObjectType.SPECIAL),
+                ObjectComponent.class, Stored.class, Owner.class);
+        updateSpecialButtons();
         // Rooms
 //        state.getRoomControl().addRoomAvailabilityListener(new PlayerRoomControl.IRoomAvailabilityListener() {
 //
@@ -1693,8 +1707,53 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 }
             }
         }
+
+        // After the spells, like DK II (0x412FC0, 0x416BB0)
+        for (EntityId special : specialButtons) {
+            contentPanel.addElement(createSpecialIcon(storedSpecials.getEntity(special)));
+        }
         unaffordableSpells.clear();
         updateSpellAffordability(state.getPlayer().getMana() - state.getPlayer().getManaLoose());
+    }
+
+    /**
+     * Keeps the list of the specials that lie in the player's own Libraries.
+     * Each box has a button of its own on the spell tab, and the box stored
+     * last comes first, like in DK II (0x416BB0 counts them, 0x4E5FF0 puts a
+     * stored object in front of the room's list). A box in the hand, on the
+     * floor or on its way with an Imp is not stored, so it has no button
+     *
+     * @return {@code true} if the buttons need to be made again
+     */
+    private boolean updateSpecialButtons() {
+        if (storedSpecials == null) {
+            return false;
+        }
+        storedSpecials.applyChanges();
+        List<EntityId> old = List.copyOf(specialButtons);
+        specialButtons.removeIf(special -> !isOwnSpecial(storedSpecials.getEntity(special)));
+        for (Entity special : storedSpecials) {
+            if (isOwnSpecial(special) && !specialButtons.contains(special.getId())) {
+                specialButtons.add(0, special.getId());
+            }
+        }
+        return !old.equals(specialButtons);
+    }
+
+    private boolean isOwnSpecial(Entity special) {
+        return special != null && special.get(Owner.class).ownerId == state.getPlayer().getId();
+    }
+
+    /**
+     * A click on a special's button uses it, with the same request as a click
+     * on the box itself, so the server checks that it lies on the player's
+     * land (DKII.EXE 0x411140). Kill Creatures goes to the hand, to be dropped
+     * on a creature
+     *
+     * @param entityId the special's entity id
+     */
+    public void useSpecial(String entityId) {
+        state.stateManager.getState(GameClientState.class).getGameClientService().pickUp(new EntityId(Long.parseLong(entityId)));
     }
 
     /**
@@ -1932,6 +1991,20 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 "spell", "gui\\spells\\s-tba", null, null, false, false);
     }
 
+    /**
+     * A special has its own picture, its name as the hint and its own
+     * description as the tooltip. It has no cost and is never dark (DKII.EXE
+     * 0x412FC0, 0x42D820)
+     */
+    private ControlBuilder createSpecialIcon(Entity special) {
+        GameObject object = state.getKwdFile().getObject(special.get(ObjectComponent.class).objectId);
+        ResourceBundle texts = Utils.getMainTextResourceBundle();
+        return createIcon("special_" + special.getId().getId(), "spell", object.getGuiIconResource().getName(),
+                object.getTooltipStringId() != 0 ? texts.getString(Integer.toString(object.getTooltipStringId())) : null,
+                object.getNameStringId() != 0 ? texts.getString(Integer.toString(object.getNameStringId())) : null,
+                "useSpecial(" + special.getId().getId() + ")", false);
+    }
+
     /** Right-click navigation is separate from selecting an item for placement. */
     public void cycleDoor(String doorId) {
         state.cycleDoor(Short.parseShort(doorId));
@@ -1977,17 +2050,21 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public ControlBuilder createIcon(final int id, final String type, final String guiIcon, final String tooltip, final String hint, final boolean allowSelect, final boolean hilightGold) {
-        ControlBuilder cb = new GuiIconBuilder(type + "_" + id,
+        ControlBuilder cb = createIcon(type + "_" + id, type, guiIcon, tooltip, hint, "select(" + type + ", " + id + ")", hilightGold);
+        if (!allowSelect) {
+            cb.parameter("enabled", Boolean.toString(false));
+        }
+        return cb;
+    }
+
+    private ControlBuilder createIcon(final String elementId, final String type, final String guiIcon, final String tooltip, final String hint, final String onClick, final boolean hilightGold) {
+        return new GuiIconBuilder(elementId,
                 AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + File.separator + guiIcon + ".png"),
                 AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + File.separator + (hilightGold ? "GUI/Icons/Hilight-2.png" : "GUI/Icons/hilight.png")),
                 AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER + File.separator + "GUI/Icons/selected-" + type + ".png"),
                 hint != null ? hint : "",
                 tooltip != null ? tooltip : "",
-                "select(" + type + ", " + id + ")");
-        if (!allowSelect) {
-            cb.parameter("enabled", Boolean.toString(false));
-        }
-        return cb;
+                onClick);
     }
 
     @Override
