@@ -22,10 +22,14 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, as in
@@ -52,11 +56,52 @@ class CarryGoldToTreasuryTaskTest {
         assertEquals(List.of("substractGold 0"), calls);
     }
 
+    /**
+     * The room is only looked at again once the creature is there, one that
+     * fills up on the way doesn't turn it around (0x470C80)
+     */
+    @Test
+    void walksOnWhenTheTreasuryFillsUp() {
+        CarryGoldToTreasuryTask task = task(300, room(KEEPER));
+
+        assertTrue(task.isValid(creature(300)));
+
+        task.executeTask(creature(300), 0);
+
+        assertFalse(task.isValid(creature(300)), "The trip ends at the Treasury, full or not");
+    }
+
+    @Test
+    void turnsAroundWhenTheTreasuryIsLost() {
+        assertFalse(task(0, room((short) (KEEPER + 1))).isValid(creature(300)));
+    }
+
+    /**
+     * A Treasury with no space left
+     */
+    private IRoomController room(short ownerId) {
+        IRoomObjectControl<?> full = (IRoomObjectControl<?>) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IRoomObjectControl.class},
+                (proxy, method, args) -> method.getName().equals("isFullCapacity"));
+        return (IRoomController) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IRoomController.class},
+                (proxy, method, args) -> switch (method.getName()) {
+            case "getOwnerId" ->
+                ownerId;
+            case "getObjectControl" ->
+                full;
+            default ->
+                false;
+        });
+    }
+
     private CarryGoldToTreasuryTask task(int goldLeft) {
+        return task(goldLeft, null);
+    }
+
+    private CarryGoldToTreasuryTask task(int goldLeft, IRoomController room) {
         IGameWorldController gameWorldController = (IGameWorldController) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IGameWorldController.class},
                 (proxy, method, args) -> method.getName().equals("addGold") ? goldLeft : null);
-        return new CarryGoldToTreasuryTask(null, null, TILE, KEEPER, null, gameWorldController);
+        return new CarryGoldToTreasuryTask(null, null, TILE, KEEPER, room, gameWorldController);
     }
 
     private ICreatureController creature(int gold) {
