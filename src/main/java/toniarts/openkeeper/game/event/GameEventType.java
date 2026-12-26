@@ -202,6 +202,9 @@ public enum GameEventType {
     /** A special was successfully activated; the subject is its object type. */
     SPECIAL_ACTIVATED,
 
+    /** A keeper's Dungeon Heart was destroyed, at the Heart's tile. */
+    DUNGEON_HEART_DESTROYED,
+
     /** Terrain reached full health and changed type; the subject is its original terrain type. */
     TERRAIN_CONVERTED,
 

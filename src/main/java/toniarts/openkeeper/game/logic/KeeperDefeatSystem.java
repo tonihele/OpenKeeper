@@ -50,6 +50,8 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
@@ -90,6 +92,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     private final IGameController gameController;
     private final IMapController mapController;
     private final IObjectsController objectsController;
+    private final GameEventService gameEventService;
     private final boolean lastKeeperWins;
     private final EntitySet hearts;
     private final EntitySet defeats;
@@ -104,16 +107,19 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
      * @param gameController ends the game for the keepers
      * @param mapController the map, for the heart rooms
      * @param objectsController creates the Portal Gem
+     * @param gameEventService tells of the destroyed hearts
      * @param lastKeeperWins whether the last keeper standing wins the game,
      * as in a skirmish or multiplayer game
      */
     public KeeperDefeatSystem(EntityData entityData, ILevelInfo levelInfo, IGameController gameController,
-            IMapController mapController, IObjectsController objectsController, boolean lastKeeperWins) {
+            IMapController mapController, IObjectsController objectsController, GameEventService gameEventService,
+            boolean lastKeeperWins) {
         this.entityData = entityData;
         this.levelInfo = levelInfo;
         this.gameController = gameController;
         this.mapController = mapController;
         this.objectsController = objectsController;
+        this.gameEventService = gameEventService;
         this.lastKeeperWins = lastKeeperWins;
 
         hearts = entityData.getEntities(new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
@@ -226,6 +232,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
             goldControl.subGold(room.getUsedCapacity(ObjectType.GOLD));
             goldControl.setGoldMax(goldControl.getGoldMax() - room.getMaxCapacity(ObjectType.GOLD));
             room.destroy();
+            gameEventService.emit(GameEventType.DUNGEON_HEART_DESTROYED, keeper.getDungeonHeartLocation());
         }
     }
 
