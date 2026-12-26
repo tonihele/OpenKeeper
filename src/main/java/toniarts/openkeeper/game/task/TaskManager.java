@@ -144,6 +144,7 @@ import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
 import java.util.TreeMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -189,13 +190,18 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     private final EntitySet crateEntities;
     private final Map<EntityId, Task> fetchCrateTasks = new HashMap<>();
     private boolean crateDeliveryTasksScanned = false;
+
+    /**
+     * The queues, the tasks by ID and the unemployed are used by the logic loop
+     * and by the thread that brings in what a player does (build, sell, tag)
+     */
     private final Map<Short, Set<Task>> taskQueues;
-    private final Map<Long, Task> tasksByIds = new HashMap<>();
+    private final Map<Long, Task> tasksByIds = Collections.synchronizedMap(new HashMap<>());
     private final Map<EntityId, Long> tasksIdsByEntities = new HashMap<>();
     private final Map<EntityId, ICreatureController> creaturesByEntities = new HashMap<>();
     private final Map<Short, IPlayerController> playerControllers;
     private final Map<IRoomController, Map<Long, Point>> roomTasks = new HashMap<>();
-    private final Map<ICreatureController, Consumer<Boolean>> unemployedCreatures = new HashMap<>();
+    private final Map<ICreatureController, Consumer<Boolean>> unemployedCreatures = new ConcurrentHashMap<>();
     private final Set<ICreatureController> escapedThieves = new HashSet<>();
     private final TaskWorkerPriorityComparator taskWorkerPriorityComparator = new TaskWorkerPriorityComparator();
 
@@ -232,7 +238,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             playerControllers.put(keeper.getId(), playerController);
 
             if (keeper.getId() != Player.GOOD_PLAYER_ID && keeper.getId() != Player.NEUTRAL_PLAYER_ID) {
-                taskQueues.put(keeper.getId(), new HashSet<>());
+                taskQueues.put(keeper.getId(), ConcurrentHashMap.newKeySet());
             }
         }
 
@@ -464,12 +470,16 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     private void removeUnusedTasks() {
         Set<Long> usedTaskIds = new HashSet<>(tasksIdsByEntities.values());
-        for (Set<Task> tasks : taskQueues.values()) {
-            for (Task task : tasks) {
-                usedTaskIds.add(task.getId());
+
+        // A task that addTask() queues meanwhile would be missing from the used ones and be forgotten
+        synchronized (tasksByIds) {
+            for (Set<Task> tasks : taskQueues.values()) {
+                for (Task task : tasks) {
+                    usedTaskIds.add(task.getId());
+                }
             }
+            tasksByIds.values().removeIf(task -> task.getAssigneeCount() == 0 && !usedTaskIds.contains(task.getId()));
         }
-        tasksByIds.values().removeIf(task -> task.getAssigneeCount() == 0 && !usedTaskIds.contains(task.getId()));
     }
 
     private void processAddedUnconsciousEntities(Set<Entity> entities) {
@@ -854,8 +864,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public void addTask(short playerId, Task task) {
         Set<Task> tasks = taskQueues.get(playerId);
         if (!tasks.contains(task)) {
-            tasks.add(task);
-            tasksByIds.put(task.getId(), task);
+            synchronized (tasksByIds) {
+                tasks.add(task);
+                tasksByIds.put(task.getId(), task);
+            }
             logger.log(Level.INFO, "Added task {0} for player {1}!", new Object[]{task, playerId});
         } else {
             logger.log(Level.DEBUG, "Already a task {0} for player {1}!", new Object[]{task, playerId});
