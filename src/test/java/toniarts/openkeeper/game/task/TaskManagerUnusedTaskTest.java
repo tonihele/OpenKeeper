@@ -118,7 +118,8 @@ class TaskManagerUnusedTaskTest {
         });
         TaskManager manager = new TaskManager(entityData, stub(IGameWorldController.class, TaskManagerUnusedTaskTest::defaultHandler),
                 mapController, stub(IObjectsController.class, TaskManagerUnusedTaskTest::defaultHandler), creaturesController,
-                stub(INavigationService.class, TaskManagerUnusedTaskTest::defaultHandler), List.of(player), levelInfo,
+                stub(INavigationService.class, (proxy, method, args) -> method.getName().equals("isReachable") ? true : defaultValue(proxy, method)),
+                List.of(player), levelInfo,
                 stub(IEntityPositionLookup.class, TaskManagerUnusedTaskTest::defaultHandler), Map.of());
         manager.addTask(PLAYER_ID, stub(Task.class, (proxy, method, args) -> method.getName().equals("getId") ? QUEUED_TASK_ID : defaultValue(proxy, method)));
         return manager;
