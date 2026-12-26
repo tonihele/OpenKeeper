@@ -126,6 +126,10 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+
+        // Like in DK II the worker counts in the workshop once it is in the room (0x4E5A70)
+        getRoom().getObjectControl(ObjectType.MANUFACTURER).addItem(creature.getEntityId(), null);
+
         // DK II adds the creature's manufacture points per tick on every game tick
         ManufactureOrders.Order order = manufactureControl.getOrder();
         if (order == null || !manufactureControl.manufacture(creature.getManufacturePerTick(), order.manufToBuild())) {
@@ -156,6 +160,12 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
         if (effects.get(1) != 0) {
             gameEventService.emitEffect(effects.get(1), cratePosition, 0);
         }
+    }
+
+    @Override
+    public void unassign(ICreatureController creature) {
+        getRoom().getObjectControl(ObjectType.MANUFACTURER).removeItem(creature.getEntityId());
+        super.unassign(creature);
     }
 
     @Override

@@ -108,6 +108,17 @@ class RoomTextParserTest {
     }
 
     @Test
+    void workshopShowsTheWorkersAndTheCrateSpace() {
+        RoomTextParser parser = new RoomTextParser(roomsInformation(ObjectType.MANUFACTURER,
+                Map.of(ObjectType.MANUFACTURER, new int[]{2, 4}, ObjectType.CRATE, new int[]{3, 33})));
+
+        String result = parser.parseText("Workers: %38 / %39.  Crate space filled: %79 / %80.", new EntityId(1),
+                new Keeper(false, OWNER));
+
+        assertEquals("Workers: 2 / 4.  Crate space filled: 3 / 33.", result);
+    }
+
+    @Test
     void prisonShowsTheCaptivesAndTheMaximumSkeletons() {
         RoomTextParser parser = new RoomTextParser(roomsInformation(ObjectType.PRISONER,
                 Map.of(ObjectType.PRISONER, new int[]{1, 5})));
