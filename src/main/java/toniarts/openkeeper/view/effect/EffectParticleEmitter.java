@@ -44,6 +44,9 @@ public class EffectParticleEmitter extends ParticleEmitter {
     private ParticleColorFade colorFade;
     // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
     private int alphaFadePercentage = 100;
+    // How far the animation goes on in a turn, 4096 is all of it. 0 = it takes the whole life
+    private int animationStep;
+    private boolean animationLoops;
 
     private final float airFriction;
     private final float elasticity;
@@ -76,6 +79,19 @@ public class EffectParticleEmitter extends ParticleEmitter {
         alphaFadePercentage = fadePercentage;
     }
 
+    /**
+     * Like DK II, the animation goes on by one frame every 50 ms turn, however
+     * long the particle lives. At its end it starts again or stays on the last
+     * image (0x4B37D0, 0x4B3AD0)
+     *
+     * @param frames the turns the animation takes
+     * @param loops whether it starts again
+     */
+    void setAnimation(int frames, boolean loops) {
+        animationStep = 4096 / Math.max(1, frames);
+        animationLoops = loops;
+    }
+
     @Override
     protected void updateParticle(Particle p, float tpf, Vector3f min, Vector3f max) {
         if (airFriction != 0) {
@@ -105,6 +121,11 @@ public class EffectParticleEmitter extends ParticleEmitter {
         // upkeep are all private to the base class, so they still have to
         // run through here rather than being reimplemented.
         super.updateParticle(p, tpf, min, max);
+        if (animationStep != 0) {
+            int position = (int) Math.floor((p.startlife - p.life) * 20f + 0.0001f) * animationStep;
+            position = animationLoops ? position % 4096 : Math.min(position, 4095);
+            p.imageIndex = position * getImagesX() / 4096;
+        }
         if (colorFade != null) {
             colorFade.update(p, justSpawned);
         }
