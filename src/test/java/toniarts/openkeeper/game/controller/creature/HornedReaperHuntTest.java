@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.SummonReaperFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -100,6 +101,7 @@ class HornedReaperHuntTest {
         Keeper keeper = new Keeper(false, PLAYER_ID);
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method) {
             case "getPlayer" -> keeper;
+            case "getLevelData" -> proxy(IKwdFile.class, (kwdMethod, kwdArgs) -> reaperDefinition);
             default -> throw new UnsupportedOperationException(method);
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {

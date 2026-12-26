@@ -1614,6 +1614,22 @@ public final class CreatureController extends EntityController implements ICreat
         return entityData.getComponent(entityId, CreatureMeleeAttack.class).range;
     }
 
+    /**
+     * How far the creature reaches a target in melee. DK II adds half the
+     * width of a creature target to the melee range (0x45A550) and measures
+     * from centre to centre (0x45E8F0).
+     *
+     * @param target the target
+     * @return the reach
+     */
+    private float getMeleeReach(EntityId target) {
+        CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
+        if (creatureComponent == null) {
+            return getMeleeRange();
+        }
+        return getMeleeRange() + levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getAttributes().getWidth() / 2;
+    }
+
     private boolean isHeartToAttack(EntityId heart) {
         Health health = entityData.getComponent(heart, Health.class);
         return health != null && health.health > 0 && isEnemy(heart)
@@ -1815,7 +1831,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)) {
             return DungeonHeartTarget.isInReach(WorldUtils.vector3fToVector2f(getPosition()), getHeartTile(attackTarget), getMeleeRange());
         }
-        float distanceNeeded = Math.max(getPreferredAttackDistance(), getPossibleAttackDistance());
+        float distanceNeeded = Math.max(getMeleeReach(attackTarget), Math.max(getPreferredAttackDistance(), getPossibleAttackDistance()));
 
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
         return isInRange(distanceNeeded, attackTarget);
@@ -1920,7 +1936,7 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Optional<CreatureSpell> spellToCast = getPreferredAttackSpell(attackTarget);
         if ((DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
-                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget))
+                ? isWithinAttackDistance(attackTarget) : isInRange(getMeleeReach(attackTarget), attackTarget))
                 && CombatRules.shouldMelee(spellToCast.isPresent(), spellToCast.isPresent() && levelInfo.getLevelData().getCreatureSpellById(spellToCast.get().creatureSpellId).getFlags().contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES) && entityData.getComponent(attackTarget, CreatureComponent.class) == null, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle())) {
             if (isAttackRecharged(creatureMeleeAttack)) {
                 // Half of the swings play the second melee animation, if the first one is flagged for it (0x4B37D0)
