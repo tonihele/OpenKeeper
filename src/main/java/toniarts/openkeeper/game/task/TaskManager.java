@@ -1516,7 +1516,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         if (assign) {
             Task task = new WatchCombatPit(navigationService, mapController, nearestPit, nearestSpot, creature.getOwnerId(),
-                    entityData, entityPositionLookup, FastMath.rand);
+                    entityData, entityPositionLookup, FastMath.rand, gameSettings);
             task.assign(creature, true);
             tasksByIds.put(task.getId(), task);
         }
