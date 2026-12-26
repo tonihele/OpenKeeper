@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.controller.room;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.HashMap;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -26,6 +28,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.RoomFixtures.roomWithObjects;
 
 class TrainingRoomControllerTest {
@@ -44,6 +47,34 @@ class TrainingRoomControllerTest {
 
         assertEquals(0, room.getFurnitureCount());
         assertEquals(0, room.getMaxCapacity(ObjectType.TRAINEE));
+    }
+
+    @Test
+    void dummiesFaceTileSeededRandomDirections() {
+        Map<Point, Float> rotations = new HashMap<>();
+        EntityData entityData = new DefaultEntityData();
+        IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
+                IObjectsController.class.getClassLoader(),
+                new Class<?>[]{IObjectsController.class},
+                (proxy, method, args) -> {
+                    if (method.getName().equals("loadObject") && args.length == 5) {
+                        rotations.put(new Point((Integer) args[2], (Integer) args[3]), (Float) args[4]);
+                    }
+                    return method.getName().equals("loadObject") ? entityData.createEntity() : null;
+                });
+        RoomInstance roomInstance = new RoomInstance(roomWithObjects((short) 7, (short) 14, (short) 0, (short) 0, (short) 29, (short) 0, (short) 0));
+        for (int x = 10; x < 15; x++) {
+            for (int y = 20; y < 25; y++) {
+                roomInstance.addCoordinate(new Point(x, y));
+            }
+        }
+
+        new TrainingRoomController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null).construct();
+
+        assertEquals(9, rotations.size());
+        rotations.forEach((tile, rotation) -> assertEquals(
+                AbstractRoomController.getTileRandom(tile, 0x800) * 2 * Math.PI / 2048, rotation, 1e-4));
+        assertTrue(rotations.values().stream().distinct().count() > 1);
     }
 
     private static TrainingRoomController buildTrainingRoom(int size) {
