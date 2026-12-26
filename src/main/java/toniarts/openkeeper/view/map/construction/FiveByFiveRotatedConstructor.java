@@ -101,6 +101,9 @@ public final class FiveByFiveRotatedConstructor extends RoomConstructor {
             } else if (y == 3) { // Bottom
                 piece = 1;
                 yAngle = -FastMath.PI;
+            } // The middle, only a ruin has a piece there, the living heart with its arches and steps are objects
+            else if (roomInstance.isDestroyed()) {
+                piece = 4;
             }
 
             if (piece != -1) {

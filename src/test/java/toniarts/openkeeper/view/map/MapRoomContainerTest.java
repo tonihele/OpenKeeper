@@ -19,6 +19,8 @@ package toniarts.openkeeper.view.map;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,6 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MapRoomContainerTest {
 
+    private final List<Point> redrawn = new ArrayList<>();
     private EntityData entityData;
     private MapRoomContainer container;
 
@@ -49,7 +52,7 @@ class MapRoomContainerTest {
     void setUp() {
         entityData = new DefaultEntityData();
         // As in the game, the view reads through the client entity data, which refuses lookups
-        container = new MapRoomContainer(new ClientEntityData(entityData), null);
+        container = new MapRoomContainer(new ClientEntityData(entityData), null, points -> redrawn.addAll(List.of(points)));
     }
 
     @AfterEach
@@ -131,6 +134,31 @@ class MapRoomContainerTest {
         entityData.setComponent(prison, new PrisonStatus(false));
         container.update();
         assertFalse(container.getRoomInformation(prison).isPrisonOpen());
+    }
+
+    @Test
+    void asksForARedrawWhenARoomIsDestroyed() {
+        EntityId gate = createRoom((short) 20);
+
+        container.start();
+        entityData.setComponent(gate, new Owner((short) 1, (short) 1));
+        container.update();
+        assertEquals(List.of(), redrawn);
+
+        entityData.setComponent(gate, new RoomComponent((short) 20, true, new Point(45, 14)));
+        container.update();
+        assertEquals(List.of(new Point(45, 14)), redrawn);
+    }
+
+    @Test
+    void asksForARedrawForARoomThatWasDestroyedBeforeTheClientJoined() {
+        container.start();
+
+        // Over the network the rooms can arrive after the map has been drawn
+        entityData.setComponent(createRoom((short) 20), new RoomComponent((short) 20, true, new Point(45, 14)));
+        container.update();
+
+        assertEquals(List.of(new Point(45, 14)), redrawn);
     }
 
     private EntityId createRoom(short roomId) {

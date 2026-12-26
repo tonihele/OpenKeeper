@@ -137,6 +137,19 @@ class DungeonHeartConstructionTest {
     }
 
     @Test
+    void heartDestroyedWhileItOpensGetsNoStepsAndArches() {
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
+        runFor(construction, 5f);
+
+        entityData.removeEntity(steps);
+        entityData.removeEntity(arches);
+        runFor(construction, 7f);
+
+        assertNull(entityData.getComponent(steps, ObjectViewState.class));
+        assertNull(entityData.getComponent(arches, ObjectViewState.class));
+    }
+
+    @Test
     void levelStartsWithItsEffectAtTheHeart() {
         DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, PLUG_EFFECT_ID, TICKS_PER_SECOND, gameEventService);
 
