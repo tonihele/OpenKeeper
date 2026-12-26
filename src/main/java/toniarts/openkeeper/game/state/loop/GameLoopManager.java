@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.logic.KeeperAiSystem;
 import toniarts.openkeeper.game.logic.KeeperDefeatSystem;
+import toniarts.openkeeper.game.logic.LavaSpitSystem;
 import toniarts.openkeeper.game.logic.LooseObjectSystem;
 import toniarts.openkeeper.game.logic.ManaCalculatorLogic;
 import toniarts.openkeeper.game.logic.MovementSystem;
@@ -81,6 +82,7 @@ import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameLoop;
+import toniarts.openkeeper.utils.Utils;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -198,6 +200,7 @@ public final class GameLoopManager {
                 new HaulingSystem(entityData),
                 new SpecialIdleEffectSystem(entityData, gameController.getGameTimer(),
                         level.getGameLevel().getTicksPerSec(), gameWorldController.getMapController(), gameEventService),
+                new LavaSpitSystem(gameWorldController.getMapController(), gameEventService, Utils.getRandom()),
                 new TrapSystem(entityData, level, gameController.getGameTimer(), positionSystem, playerControllers,
                         gameWorldController.getShotsController(), gameEventService),
                 new FreezeSystem(entityData, gameWorldController.getCreaturesController(), gameController.getGameTimer()),
