@@ -139,6 +139,13 @@ public class PlayerEntityViewState extends AbstractAppState {
     private static final int CALL_TO_ARMS_EFFECT_ID = 330;
 
     /**
+     * The shots that hit a creature at once, with no shot entity to show their
+     * effects by: Possession and the Chicken and Turncoat spells
+     */
+    private static final Set<Shot.ProcessType> INSTANT_HIT_SHOTS = Set.of(Shot.ProcessType.POSSESS_CREATURE,
+            Shot.ProcessType.CHICKEN, Shot.ProcessType.TURNCOAT);
+
+    /**
      * Used where no fog of war applies: everything is simply always visible.
      */
     private static final IFogOfWarInformation ALWAYS_VISIBLE = new IFogOfWarInformation() {
@@ -995,15 +1002,16 @@ public class PlayerEntityViewState extends AbstractAppState {
         return effect.position();
     }
 
-    private void showPossessionEffect(GameEvent event) {
+    private void showInstantShotEffects(GameEvent event) {
         if (!isInitialized() || event.entity == null) {
             return;
         }
         Shot shot = kwdFile.getShotById((short) event.subjectId);
-        if (shot == null || shot.getProcessType() != Shot.ProcessType.POSSESS_CREATURE) {
+        if (shot == null || !INSTANT_HIT_SHOTS.contains(shot.getProcessType())) {
             return;
         }
-        // Instant possession shots have no ShotViewState. Use the client model, since
+        // Like in DK II (0x4AB180), every shot shows its creation effect where it starts. Shots that
+        // hit at once have no ShotViewState. Use the client model, since
         // client entity data does not support individual component lookups.
         Spatial creature = getEntitySpatial(event.entity);
         if (creature != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(creature.getLocalTranslation()))) {
@@ -1021,7 +1029,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
         } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
-            stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
+            stateManager.getApplication().enqueue(() -> showInstantShotEffects(event));
         }
     }
 
