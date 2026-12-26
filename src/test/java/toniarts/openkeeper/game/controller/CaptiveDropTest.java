@@ -63,8 +63,18 @@ class CaptiveDropTest {
     }
 
     @Test
-    void ownCreatureIsNotImprisoned() {
-        assertNull(GameWorldController.getCaptiveState(room(ObjectType.PRISONER), KEEPER_ID, false));
+    void ownCreatureIsImprisoned() {
+        assertEquals(CreatureState.IMPRISONED, GameWorldController.getCaptiveState(room(ObjectType.PRISONER), KEEPER_ID, false));
+    }
+
+    @Test
+    void ownImpIsNotImprisoned() {
+        assertNull(GameWorldController.getCaptiveState(room(ObjectType.PRISONER), KEEPER_ID, true));
+    }
+
+    @Test
+    void enemyImpIsImprisoned() {
+        assertEquals(CreatureState.IMPRISONED, GameWorldController.getCaptiveState(room(ObjectType.PRISONER), HERO_ID, true));
     }
 
     @Test

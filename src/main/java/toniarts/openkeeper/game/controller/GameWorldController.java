@@ -1742,9 +1742,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * Get the state of a creature the keeper drops into a room. Enemies are
-     * imprisoned in a prison. Like in DK II, a torture chamber tortures any
-     * creature, also the keeper's own except its Imps, only enemies can be
+     * Get the state of a creature the keeper drops into a room. Like in DK II
+     * (DKII.EXE 0x46EAB0), a prison imprisons and a torture chamber tortures
+     * any creature, also the keeper's own except its Imps, only enemies can be
      * converted there.
      *
      * @param roomController the room the creature is dropped into, may be
@@ -1755,17 +1755,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
      * or {@code null} if the creature is just dropped
      */
     static CreatureState getCaptiveState(IRoomController roomController, short creatureOwnerId, boolean imp) {
-        if (roomController == null) {
+        if (roomController == null || (imp && roomController.getRoomInstance().getOwnerId() == creatureOwnerId)) {
             return null;
         }
         if (roomController.hasObjectControl(AbstractRoomController.ObjectType.TORTUREE)) {
-            return (imp && roomController.getRoomInstance().getOwnerId() == creatureOwnerId ? null : CreatureState.TORTURED);
+            return CreatureState.TORTURED;
         }
-        if (roomController.getRoomInstance().getOwnerId() != creatureOwnerId
-                && roomController.hasObjectControl(AbstractRoomController.ObjectType.PRISONER)) {
-            return CreatureState.IMPRISONED;
-        }
-        return null;
+        return roomController.hasObjectControl(AbstractRoomController.ObjectType.PRISONER) ? CreatureState.IMPRISONED : null;
     }
 
     /** Restores captive AI or a pending rest target; falling creatures wait for landing. */

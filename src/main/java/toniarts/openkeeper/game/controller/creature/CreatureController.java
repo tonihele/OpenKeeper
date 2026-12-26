@@ -3649,6 +3649,11 @@ public final class CreatureController extends EntityController implements ICreat
         return true;
     }
 
+    @Override
+    public boolean isEscapingPrison() {
+        return entityData.getComponent(entityId, PrisonEscape.class) != null;
+    }
+
     private boolean isFleeing(EntityId entity) {
         CreatureAi creatureAi = entityData.getComponent(entity, CreatureAi.class);
         if (creatureAi != null) {
