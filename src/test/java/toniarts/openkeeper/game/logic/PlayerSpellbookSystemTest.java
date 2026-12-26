@@ -29,6 +29,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.object.IObjectController;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableType;
@@ -101,7 +102,7 @@ class PlayerSpellbookSystemTest {
             }
             throw new UnsupportedOperationException(method.getName());
         });
-        PlayerResearchControl researchControl = new PlayerResearchControl(keeper, kwdFile);
+        PlayerResearchControl researchControl = new PlayerResearchControl(keeper, kwdFile, new PlayerStatsControl(keeper));
         IPlayerController player = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(), new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> {
             return switch (method.getName()) {
                 case "getKeeper" -> keeper;

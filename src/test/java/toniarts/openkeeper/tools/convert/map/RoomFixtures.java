@@ -44,6 +44,11 @@ public final class RoomFixtures {
         return room;
     }
 
+    public static Room withCost(Room room, int cost) {
+        room.setCost(cost);
+        return room;
+    }
+
     public static Thing.Room roomThing(int initialHealth) {
         return roomThing(initialHealth, 0, 0);
     }
