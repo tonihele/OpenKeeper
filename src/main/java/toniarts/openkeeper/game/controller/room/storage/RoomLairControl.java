@@ -117,6 +117,21 @@ public abstract class RoomLairControl extends AbstractRoomObjectControl<EntityId
         return objects;
     }
 
+    /**
+     * The new owner gets an empty Lair. The beds are gone, so whoever slept in
+     * them has to find a new one (0x4E00D0)
+     *
+     * @param playerId the new owner
+     */
+    @Override
+    public void captured(short playerId) {
+        for (Collection<EntityId> objects : new ArrayList<>(objectsByCoordinate.values())) {
+            for (EntityId bed : new ArrayList<>(objects)) {
+                removeItem(bed);
+            }
+        }
+    }
+
     @Override
     public void destroy() {
         super.destroy();
