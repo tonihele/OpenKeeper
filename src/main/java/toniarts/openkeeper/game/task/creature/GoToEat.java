@@ -78,6 +78,12 @@ public final class GoToEat extends AbstractTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
+
+        // Like in DK II (0x463760), the chicken a creature goes for heals it even if it isn't hungry. The hungry one
+        // gets its health when it has eaten
+        if (!creature.isHungry()) {
+            creature.setDamage(-creature.getCreature().getAttributes().getHpFromChicken());
+        }
         creature.eat(entityPositionLookup.getEntityController(target));
 
         // This is a one timer
