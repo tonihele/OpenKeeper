@@ -263,6 +263,11 @@ public final class ShotFixtures {
         return spell;
     }
 
+    public static Shot withDamageType(Shot shot, Shot.DamageType damageType) {
+        shot.setDamageType(damageType);
+        return shot;
+    }
+
     public static Shot withSoundCategory(Shot shot, String category) {
         shot.setSoundCategory(category);
         return shot;

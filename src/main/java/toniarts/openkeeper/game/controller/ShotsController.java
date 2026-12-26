@@ -775,7 +775,51 @@ public final class ShotsController implements IShotsController {
             return;
         }
 
-        damage(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null));
+        ShotRequest request = new ShotRequest(kwdFile.getShotById(flight.shotId), flight.shotData1, flight.shotData2, flight.ownerId,
+                EntityController.getPosition(entityData, shotEntity), null);
+        if (request.shot().getDamageType() == Shot.DamageType.RING_CONSTANT) {
+            damageRing(request, flight.health);
+        } else {
+            damage(request);
+        }
+    }
+
+    /**
+     * An expanding shot (0x4ACAF0) hurts, with the full damage, every creature,
+     * door and object of another player in a square of tiles twice its reach
+     * wide, laid out as in {@link #damageCreatures(ShotRequest)}. The reach
+     * grows from nothing to shot data 2 as the shot's health runs out. An
+     * invulnerable creature is spared.
+     *
+     * @param request the shot
+     * @param health the shot's health now
+     */
+    private void damageRing(ShotRequest request, int health) {
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        Point tile = WorldUtils.vectorToPoint(request.position());
+        int reach = ShotFlightRules.getRingReach(request.shot().getHealth(), health, request.shotData2());
+        for (int x = tile.x - reach; x < tile.x + reach; x++) {
+            for (int y = tile.y - reach; y < tile.y + reach; y++) {
+                for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    Owner owner = entityData.getComponent(entityId, Owner.class);
+                    if (owner == null || owner.ownerId == request.playerId()
+                            || entityData.getComponent(entityId, Health.class) == null) {
+                        continue;
+                    }
+                    boolean creature = entityData.getComponent(entityId, CreatureComponent.class) != null;
+                    if (creature ? entityData.getComponent(entityId, Invulnerable.class) != null
+                            : entityData.getComponent(entityId, DoorComponent.class) == null
+                            && entityData.getComponent(entityId, ObjectComponent.class) == null) {
+                        continue;
+                    }
+
+                    // One picked up this tick is still in the lookup, but not on the map
+                    if (EntityController.getPosition(entityData, entityId) != null) {
+                        EntityController.setDamage(entityData, entityId, request.shotData1());
+                    }
+                }
+            }
+        }
     }
 
     /**
