@@ -110,7 +110,10 @@ final class ReaperGemWalk implements SummonedReaperSystem.PortalGemFetch {
             new Point(from.x, from.y - 1), new Point(from.x, from.y + 1)}) {
             for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
                 Health health = entityData.getComponent(entityId, Health.class);
-                if (entityData.getComponent(entityId, TrapComponent.class) != null && health != null) {
+                DoorComponent door = entityData.getComponent(entityId, DoorComponent.class);
+
+                // A Magic Door shoots like a trap, but it is a door to him
+                if (door == null && entityData.getComponent(entityId, TrapComponent.class) != null && health != null) {
 
                     // Once is enough, the trap goes when the damage is dealt
                     if (entityData.getComponent(entityId, Damage.class) == null) {
@@ -118,7 +121,6 @@ final class ReaperGemWalk implements SummonedReaperSystem.PortalGemFetch {
                     }
                     continue;
                 }
-                DoorComponent door = entityData.getComponent(entityId, DoorComponent.class);
                 if (door == null || door.blueprint) {
                     continue;
                 }

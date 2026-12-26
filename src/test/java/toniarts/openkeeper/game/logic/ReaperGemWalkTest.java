@@ -144,6 +144,18 @@ class ReaperGemWalkTest {
     }
 
     @Test
+    void magicDoorIsADoorAndNoTrap() {
+        EntityId gem = addGem(new Point(20, 14));
+        EntityId magicDoor = addThing(new DoorComponent((short) 1, true, false), PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);
+        entityData.setComponent(magicDoor, new TrapComponent((short) 1));
+
+        walk().fetchPortalGem(reaper, gem);
+
+        assertNull(entityData.getComponent(magicDoor, Damage.class));
+        assertFalse(entityData.getComponent(magicDoor, DoorComponent.class).locked);
+    }
+
+    @Test
     void unlocksHisKeepersLockedDoorNextToHimOnHisWayToTheGem() {
         EntityId gem = addGem(new Point(20, 14));
         EntityId own = addThing(new DoorComponent((short) 1, true, false), PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);
