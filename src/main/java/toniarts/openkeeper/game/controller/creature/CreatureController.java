@@ -759,7 +759,7 @@ public final class CreatureController extends EntityController implements ICreat
 
             // Waiting in the pit is no work, DK II adds the no work anger each time too (0x478B80)
             addNoWorkAnger();
-            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(), null);
+            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(getCreatureCoordinates()), null);
         }
     }
 
@@ -1516,7 +1516,19 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isCombatPitOpponent(EntityId entity, EntityId pit) {
         CombatPitFighter pitFighter = entityData.getComponent(entity, CombatPitFighter.class);
         return !entity.equals(entityId) && pitFighter != null && pit.equals(pitFighter.pit)
-                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity);
+                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity) && isInSameCombatPit(entity, pit);
+    }
+
+    /**
+     * A Combat Pit room can have several pits in it, the fighters of one don't
+     * get to those of another
+     */
+    private boolean isInSameCombatPit(EntityId entity, EntityId pit) {
+        Vector3f ourPosition = getPosition();
+        Vector3f theirPosition = getPosition(entityData, entity);
+        return ourPosition != null && theirPosition != null
+                && mapController.getRoomController(pit) instanceof CombatPitController pitController
+                && pitController.isSameInside(WorldUtils.vectorToPoint(ourPosition), WorldUtils.vectorToPoint(theirPosition));
     }
 
     /**
