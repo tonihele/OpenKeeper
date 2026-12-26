@@ -274,10 +274,10 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
-        public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
+        public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId) {
             Point dropTile = copy(tile);
             Vector2f dropCoordinates = copy(coordinates);
-            game.runPlayerAction(() -> gameWorldController.drop(entity, dropTile, dropCoordinates, dropOnEntity, playerId));
+            game.runPlayerAction(() -> gameWorldController.drop(entity, dropTile, dropCoordinates, dropOnEntity, rotation, playerId));
         }
 
         @Override

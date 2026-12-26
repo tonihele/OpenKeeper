@@ -287,7 +287,7 @@ final class KeeperAiCreatures {
                 IRoomController room = roomId != null ? getRandomRoom(playerController, roomId) : null;
                 if (room != null) {
                     Point tile = room.getRoomInstance().getReferenceTile();
-                    gameWorldController.drop(held, tile, WorldUtils.pointToVector2f(tile), null, keeperAi.playerId);
+                    gameWorldController.drop(held, tile, WorldUtils.pointToVector2f(tile), null, 0, keeperAi.playerId);
                     if (!held.equals(playerController.getHandControl().peek())) {
                         decisionLog.log(keeperAi, "drop " + held.getId() + " from its hand", tile,
                                 "the creature likes to " + job.getJobType().name().toLowerCase() + " there");
@@ -412,7 +412,7 @@ final class KeeperAiCreatures {
             Point tile = WorldUtils.vectorToPoint(position);
             decisionLog.log(keeperAi, "drop " + (reason == CreatureMood.REASON_NO_FOOD ? "a chicken" : "its pay")
                     + " on creature " + creatureId.getId(), tile, "unhappy");
-            gameWorldController.drop(gift, tile, new Vector2f(position.x, position.z), creatureId, keeperAi.playerId);
+            gameWorldController.drop(gift, tile, new Vector2f(position.x, position.z), creatureId, 0, keeperAi.playerId);
         }
     }
 

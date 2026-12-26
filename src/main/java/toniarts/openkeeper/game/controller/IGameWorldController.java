@@ -194,9 +194,11 @@ public interface IGameWorldController {
      * @param tile tile to drop to
      * @param coordinates real world coordinates inside
      * @param dropOnEntity if there is already an entity at the position
+     * @param rotation the way the player's camera looks, around the y-axis.
+     * A dropped creature faces that way
      * @param playerId the player dropping this entity
      */
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId);
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId);
 
     /**
      * Get gold, substract the amount of gold and places it to the keeper's hand

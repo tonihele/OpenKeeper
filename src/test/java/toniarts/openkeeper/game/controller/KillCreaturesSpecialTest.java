@@ -80,7 +80,7 @@ class KillCreaturesSpecialTest {
         EntityId enemy = creature(ENEMY_ID);
         EntityId kill = specialInHand();
 
-        world.drop(kill, TILE, new Vector2f(1.5f, 1.5f), enemy, KEEPER_ID);
+        world.drop(kill, TILE, new Vector2f(1.5f, 1.5f), enemy, 0, KEEPER_ID);
 
         assertEquals(HEALTH, entityData.getComponent(enemy, Damage.class).damage);
         assertNull(entityData.getComponent(kill, ObjectComponent.class));
@@ -92,7 +92,7 @@ class KillCreaturesSpecialTest {
         EntityId own = creature(KEEPER_ID);
         EntityId kill = specialInHand();
 
-        world.drop(kill, TILE, new Vector2f(1.5f, 1.5f), own, KEEPER_ID);
+        world.drop(kill, TILE, new Vector2f(1.5f, 1.5f), own, 0, KEEPER_ID);
 
         assertNull(entityData.getComponent(own, Damage.class));
         assertNull(entityData.getComponent(kill, ObjectComponent.class));

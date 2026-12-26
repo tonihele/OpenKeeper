@@ -33,6 +33,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -140,9 +141,20 @@ class DyingCreaturePickUpTest {
         }
 
         // And the hand can let go of what it held before
-        world.drop(held, TILE, new Vector2f(1, 1), null, KEEPER_ID);
+        world.drop(held, TILE, new Vector2f(1, 1), null, 0, KEEPER_ID);
         assertEquals(0, hand.getCount());
         assertNotNull(entityData.getComponent(held, Position.class));
+    }
+
+    @Test
+    void droppedCreatureFacesTheWayTheCameraLooks() {
+        EntityId held = creature(IMP_ID, KEEPER_ID, 0);
+        entityData.setComponent(held, new CreatureViewState(IMP_ID, 0, Creature.AnimationType.IDLE_1));
+        world.pickUp(held, KEEPER_ID);
+
+        world.drop(held, TILE, new Vector2f(1, 1), null, 1.25f, KEEPER_ID);
+
+        assertEquals(1.25f, entityData.getComponent(held, Position.class).rotation);
     }
 
     @Test
