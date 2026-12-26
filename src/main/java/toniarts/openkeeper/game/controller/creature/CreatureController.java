@@ -54,6 +54,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorTarget;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.FollowTarget;
@@ -185,6 +186,11 @@ public final class CreatureController extends EntityController implements ICreat
      * The least distance, in tiles, a creature backs off from its target
      */
     private static final float BACK_OFF_RANGE = 2f;
+    /**
+     * Within this many tiles of our own Dungeon Heart, a badly hurt creature
+     * still fights (DK II 0x45EDA0)
+     */
+    private static final int BADLY_HURT_HEART_DISTANCE = 5;
 
     private static final Logger logger = System.getLogger(CreatureController.class.getName());
 
@@ -209,6 +215,8 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int OWN_LAND_WANDER_DISTANCE = 10;
 
+    private static final float FACING_TOLERANCE = 0.2f; // Radians
+    private static final int FACE_DISTANCE = 32; // Tiles
     /**
      * Possessed movement speed relative to walking forward
      */
@@ -310,6 +318,14 @@ public final class CreatureController extends EntityController implements ICreat
             CreatureState.WANDER, CreatureState.WORK, CreatureState.DANCING);
 
     /**
+     * Of the attack spells, the one that was ready first: the smallest last
+     * cast plus recharge, and the earlier slot on a tie (DK II 0x45CB00,
+     * 0x48C800). A spell never cast counts as cast at 0.
+     */
+    private static final Comparator<CreatureSpell> READY_FIRST = Comparator.comparingDouble(
+            creatureSpell -> (creatureSpell.attactStartTime != null ? creatureSpell.attactStartTime : 0) + creatureSpell.rechargeTime);
+
+    /**
      * DK II's fight states (state class 0x16). A creature has a fight target
      * only in these: changing to any other state clears it (0x476D30 runs the
      * class's exit 0x47A980, which calls 0x45ADC0)
@@ -397,8 +413,25 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
 
-        // A non-fighter (imp) only hits back at an enemy in reach and otherwise keeps working
+        // A fighter that finds an enemy goes into the fight with it, and only there weighs the threat against
+        // its fear and backs off when scared. Only a badly hurt one withdraws instead (DK II 0x45CB00, 0x45EDA0)
         boolean fighter = creature.getFightStyle() != Creature.FightStyle.NON_FIGHTER;
+        IEntityController fighterTarget = fighter && (stateMachine.isInState(CreatureState.FIGHT) || isNearCallToArms())
+                ? getAttackTarget() : null;
+        if (fighterTarget != null) {
+
+            // With nowhere to withdraw to it fights on (0x45F030). One that got to where it withdrew to and is
+            // still in danger withdraws again
+            if (isBadlyHurt() && (stateMachine.isInState(CreatureState.FLEE) && !isStopped() || flee())) {
+                return true;
+            }
+            if (!stateMachine.isInState(CreatureState.FIGHT)) {
+                stateMachine.changeState(CreatureState.FIGHT);
+            }
+            return true;
+        }
+
+        // A non-fighter (imp) only hits back at an enemy in reach and otherwise keeps working
         IEntityController enemyInReach = fighter ? null : getAttackTarget();
         // DK II gives it a reach of one tile (0x45BDF0)
         if (enemyInReach != null && !isInRange(WorldUtils.TILE_WIDTH, enemyInReach.getEntityId())) {
@@ -1258,14 +1291,24 @@ public final class CreatureController extends EntityController implements ICreat
         List<Point> tiles = new ArrayList<>(path.getCount());
         path.forEach(tile -> tiles.add(tile.getLocation()));
         int doorIndex = DoorAttackTarget.getDoorIndex(tiles, this::isDoorToBreak);
-        if (doorIndex == DoorAttackTarget.ADJACENT_DOOR_INDEX) {
-            attackDoor(getBlockingDoor(tiles.get(doorIndex)));
+        EntityId door = doorIndex >= DoorAttackTarget.ADJACENT_DOOR_INDEX ? getBlockingDoor(tiles.get(doorIndex)) : null;
+        if (doorIndex == DoorAttackTarget.ADJACENT_DOOR_INDEX
+                || door != null && isDoorInReach(door, WorldUtils.vector3fToVector2f(getPosition()))) {
+            breakDoor(door);
             return false;
-        } else if (doorIndex > DoorAttackTarget.ADJACENT_DOOR_INDEX) {
-            path = DoorAttackTarget.stopBefore(path, doorIndex);
-            destination = tiles.get(doorIndex - 1);
+        } else if (door != null) {
+
+            // The walk ends on the first tile from where the door is in reach, at the latest on the one next to it
+            int stop = DoorAttackTarget.ADJACENT_DOOR_INDEX;
+            while (stop < doorIndex - 1 && !isDoorInReach(door, WorldUtils.pointToVector2f(tiles.get(stop)))) {
+                stop++;
+            }
+            path = DoorAttackTarget.stopBefore(path, stop + 1);
+            destination = tiles.get(stop);
             faceTarget = tiles.get(doorIndex);
             workPosition = null;
+        } else {
+            entityData.removeComponent(entityId, DoorTarget.class);
         }
 
         List<Vector2> navigationPath = SteeringUtils.pathToList(path);
@@ -1323,11 +1366,17 @@ public final class CreatureController extends EntityController implements ICreat
         }
         Position position = entityData.getComponent(entityId, Position.class);
         Point tile = position != null ? WorldUtils.vectorToPoint(position.position) : null;
-        EntityId door = DoorAttackTarget.findAdjacent(tile, this::getBlockingDoor, this::canBreakDoor);
+
+        // The door we break stays our target while it is in our reach, also after we backed off from it (0x45F030)
+        DoorTarget doorTarget = entityData.getComponent(entityId, DoorTarget.class);
+        EntityId door = doorTarget != null && tile != null && canBreakDoor(doorTarget.door)
+                && isDoorInReach(doorTarget.door, WorldUtils.vector3fToVector2f(position.position))
+                ? doorTarget.door : DoorAttackTarget.findAdjacent(tile, this::getBlockingDoor, this::canBreakDoor);
         if (door == null) {
+            entityData.removeComponent(entityId, DoorTarget.class);
             return false;
         }
-        attackDoor(door);
+        breakDoor(door);
         return true;
     }
 
@@ -1352,22 +1401,147 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Hits a door that is next to us with the melee attack, as often as the
-     * attack recharges
+     * Breaks a door in our way: attacks it when it is in reach, and otherwise
+     * steps up to it first, the door then being next to us. The door is a
+     * target of the original's fight state like any other (0x481400), and we
+     * keep it with the attack we go for it with.
+     *
+     * @param door the door
+     */
+    private void breakDoor(EntityId door) {
+        DoorTarget doorTarget = entityData.getComponent(entityId, DoorTarget.class);
+        boolean melee = getDoorAttackSpell(door).isEmpty();
+        if (doorTarget == null || !door.equals(doorTarget.door) || doorTarget.melee != melee) {
+            entityData.setComponent(entityId, new DoorTarget(door, melee));
+        }
+
+        Vector3f position = getPosition();
+        if (isDoorInReach(door, WorldUtils.vector3fToVector2f(position))) {
+            attackDoor(door);
+            return;
+        }
+
+        Point tile = getCreatureCoordinates();
+        Point doorTile = getCreatureCoordinates(entityData, door);
+        Vector2f spot = DoorAttackTarget.getApproachPoint(doorTile, tile, getDoorReach(door));
+        entityData.setComponent(entityId, new Navigation(tile, doorTile, new ArrayList<>(List.of(
+                new Vector2(position.x, position.z), new Vector2(spot.x, spot.y)))));
+    }
+
+    /**
+     * Is a door in reach from a spot. Like DK II (0x45E8F0), the door also
+     * needs to be in sight.
+     *
+     * @param door the door
+     * @param from the spot
+     * @return true if we can attack the door from the spot
+     */
+    private boolean isDoorInReach(EntityId door, Vector2f from) {
+        Vector3f doorPosition = getPosition(entityData, door);
+        return WorldUtils.vector3fToVector2f(doorPosition).distance(from) < getDoorReach(door)
+                && entityPositionLookup.hasLineOfSight(new Vector3f(from.x, doorPosition.y, from.y), doorPosition);
+    }
+
+    /**
+     * How far from a door's centre we attack it: the range of the attack spell
+     * we cast at it, or else our melee reach for a door (0x45CB00)
+     *
+     * @param door the door
+     * @return the reach
+     */
+    private float getDoorReach(EntityId door) {
+        Optional<CreatureSpell> spell = getDoorAttackSpell(door);
+        return spell.isPresent() ? spell.get().range : DoorAttackTarget.getMeleeReach(levelInfo.getLevelData().getDoorById(
+                entityData.getComponent(door, DoorComponent.class).doorId), getMeleeRange());
+    }
+
+    /**
+     * The attack spell we cast at a door. DK II picks it as against other
+     * targets, the one that was ready first, but leaves out the spells that
+     * only work on creatures, and a support creature also takes one that
+     * still recharges and waits for it (0x45CB00, 0x45F030). A door is a
+     * target given to the creature, so DK II doesn't look at its distance
+     * here: the spell is cast even from right next to the door. Once the
+     * creature goes for the door in melee it doesn't pick again (0x45F030).
+     *
+     * @param door the door
+     * @return the spell, empty to hit the door in melee
+     */
+    private Optional<CreatureSpell> getDoorAttackSpell(EntityId door) {
+        DoorTarget doorTarget = entityData.getComponent(entityId, DoorTarget.class);
+        if (doorTarget != null && doorTarget.melee && door.equals(doorTarget.door)) {
+            return Optional.empty();
+        }
+
+        boolean support = creature.getFightStyle() == Creature.FightStyle.SUPPORT;
+        return getCreatureSpells()
+                .stream()
+                .filter(creatureSpell -> {
+                    EnumSet<CreatureSpellFlag> flags = levelInfo.getLevelData().getCreatureSpellById(creatureSpell.creatureSpellId).getFlags();
+                    return (support || isAttackRecharged(creatureSpell)) && flags.contains(CreatureSpellFlag.IS_ATTACKING)
+                            && !flags.contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES);
+                })
+                .min(READY_FIRST);
+    }
+
+    /**
+     * Attacks a door in reach as often as the attack recharges, with the
+     * attack spell or else in melee. The creature turns to it before every
+     * attack, and the hit is a normal melee hit (0x45F030, 0x498E30).
      *
      * @param door the door
      */
     private void attackDoor(EntityId door) {
+        Optional<CreatureSpell> spell = getDoorAttackSpell(door);
+        boolean waitingForSpell = spell.isPresent() && !isAttackRecharged(spell.get());
+        if (waitingForSpell && !isStopped() || !faceAttackTarget(door)) {
+            return; // Waiting for its spell, a support creature first finishes its step back
+        }
+
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        if (creatureMeleeAttack != null && isAttackRecharged(creatureMeleeAttack)) {
-            entityData.setComponent(entityId, new CreatureMeleeAttack(creatureMeleeAttack, gameTimer.getGameTime()));
+        if (spell.isPresent()) {
+            if (waitingForSpell) {
+                backOffFromDoor(door, spell.get().range);
+            } else {
+                castAttackSpell(spell.get(), door);
+            }
+        } else if (creatureMeleeAttack != null && isAttackRecharged(creatureMeleeAttack)) {
 
             // The swing leads into the fight, which only sets the run speed when it doesn't come from a swing
             if (!stateMachine.isInState(CreatureState.FIGHT)) {
                 setMovementSpeed(true);
             }
-            stateMachine.changeState(CreatureState.MELEE_ATTACK);
-            setDamage(door, creatureMeleeAttack.damage);
+            swingMelee(door, creatureMeleeAttack);
+        }
+    }
+
+    /**
+     * A support creature that waits for its spell nearer to the door than half
+     * the spell's range and half the distance it can see backs away from it,
+     * facing it. DK II shuffles it straight back, or else along the wall
+     * behind it (0x45F030, 0x460DA0). Here it steps back a tile.
+     *
+     * @param door the door
+     * @param range the range of the spell
+     */
+    private void backOffFromDoor(EntityId door, float range) {
+        Vector3f position = getPosition();
+        Vector2f away = WorldUtils.vector3fToVector2f(position).subtractLocal(WorldUtils.vector3fToVector2f(getPosition(entityData, door)));
+        float distance = away.length();
+        if (distance >= range / 2 || distance >= creature.getAttributes().getDistanceCanSee() / 2 || distance == 0) {
+            return;
+        }
+
+        Point tile = getCreatureCoordinates();
+        away.divideLocal(distance);
+        int x = Math.round(away.x);
+        int y = Math.round(away.y);
+        for (Point step : List.of(new Point(tile.x + x, tile.y + y), new Point(tile.x, tile.y + y), new Point(tile.x + x, tile.y))) {
+            if (!step.equals(tile) && navigationService.findPath(tile, step, this) != null) {
+                entityData.setComponent(entityId, new Navigation(step, getCreatureCoordinates(entityData, door), new ArrayList<>(List.of(
+                        new Vector2(position.x, position.z), WorldUtils.pointToVector2(step)))));
+                return;
+            }
         }
     }
 
@@ -1674,7 +1848,7 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Finds the nearest enemy Dungeon Heart we sense and can get next to
+     * Finds the nearest enemy Dungeon Heart we see and can get next to
      *
      * @param maxDistance the heart needs to be nearer than this
      * @return the heart, or {@code null} if there is none
@@ -1682,9 +1856,9 @@ public final class CreatureController extends EntityController implements ICreat
     private EntityId getNearestEnemyHeart(float maxDistance) {
         EntityId nearestHeart = null;
         float nearestDistance = maxDistance;
-        for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
+        for (EntityId entity : getEntitiesInNoticeRange()) {
             if (DungeonHeartTarget.isDungeonHeart(entityData, entity) && isHeartToAttack(entity)
-                    && getHeartAttackTile(entity) != null) {
+                    && isHeartInSight(entity) && getHeartAttackTile(entity) != null) {
                 float distance = getDistanceToHeart(entity);
                 if (distance < nearestDistance) {
                     nearestDistance = distance;
@@ -1694,6 +1868,25 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         return nearestHeart;
+    }
+
+    /**
+     * Whether we see the centre of the heart. DK II sees it up to the sight
+     * distance in a straight line over the map (0x45CB00), with no wall and no
+     * door but a Barricade in between (0x4512F0, 0x4511A0). A heart is never
+     * heard.
+     */
+    private boolean isHeartInSight(EntityId heart) {
+        Senses senses = entityData.getComponent(entityId, Senses.class);
+        if (senses == null) {
+            return true; // Only the position lookup limits what it notices
+        }
+        Vector3f ourPosition = getPosition();
+        Vector3f heartPosition = getPosition(entityData, heart);
+        float distance = WorldUtils.vector3fToVector2f(ourPosition).distance(WorldUtils.vector3fToVector2f(heartPosition));
+        return distance <= senses.distanceCanSee * WorldUtils.TILE_WIDTH
+                && entityPositionLookup.hasLineOfSight(heartPosition, ourPosition, door -> !door.blueprint
+                && !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE));
     }
 
     private float getMeleeRange() {
@@ -1910,10 +2103,39 @@ public final class CreatureController extends EntityController implements ICreat
         if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)) {
             return DungeonHeartTarget.isInReach(WorldUtils.vector3fToVector2f(getPosition()), getHeartTile(attackTarget), getMeleeRange());
         }
-        float distanceNeeded = Math.max(getPreferredAttackDistance(), getPossibleAttackDistance());
+        if (isAtMeleeDistance(attackTarget)) {
+            return isInRange(getMeleeReach(attackTarget), attackTarget);
+        }
+        float distanceNeeded = Math.max(getMeleeReach(attackTarget), Math.max(getPreferredAttackDistance(), getPossibleAttackDistance()));
 
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
         return isInRange(distanceNeeded, attackTarget);
+    }
+
+    /**
+     * Tells if the target is so near that it is fought in melee, whatever
+     * spells are ready. In DK II's target pick a creature that isn't a support
+     * fighter takes the melee mode when its enemy is closer than a tile
+     * (0x45CB00)
+     *
+     * @param attackTarget the target
+     * @return true if the target is a creature to fight in melee
+     */
+    private boolean isAtMeleeDistance(EntityId attackTarget) {
+        return entityData.getComponent(attackTarget, CreatureComponent.class) != null
+                && CombatRules.shouldMelee(true, false, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle());
+    }
+
+    /**
+     * Gets how far the melee attack reaches to the target. To a creature DK
+     * II adds half the target's width to the melee range (0x45A550)
+     *
+     * @param attackTarget the target
+     * @return the reach in tiles
+     */
+    private float getMeleeReach(EntityId attackTarget) {
+        CreatureComponent target = entityData.getComponent(attackTarget, CreatureComponent.class);
+        return getMeleeRange() + (target != null ? levelInfo.getLevelData().getCreature(target.creatureId).getAttributes().getWidth() / 2 : 0);
     }
 
     /**
@@ -2034,49 +2256,73 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public void executeAttack(EntityId attackTarget) {
 
+        // Like the original, turn to the target first and attack only when there is no turn left (0x45F030)
+        if (!faceAttackTarget(attackTarget)) {
+            return;
+        }
+
         // TODO: how to apply the damage? Create a component for THIS creature that adds the damage to enemy after the countdown is finished?
         // Always prefer melee if in range
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Optional<CreatureSpell> spellToCast = getPreferredAttackSpell(attackTarget);
         if ((DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
-                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget))
+                ? isWithinAttackDistance(attackTarget) : isInRange(getMeleeReach(attackTarget), attackTarget))
                 && CombatRules.shouldMelee(spellToCast.isPresent(), spellToCast.isPresent() && levelInfo.getLevelData().getCreatureSpellById(spellToCast.get().creatureSpellId).getFlags().contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES) && entityData.getComponent(attackTarget, CreatureComponent.class) == null, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle())) {
             if (isAttackRecharged(creatureMeleeAttack)) {
-                // Half of the swings play the second melee animation, if the first one is flagged for it (0x4B37D0)
-                CreatureMeleeAttack swing = new CreatureMeleeAttack(creatureMeleeAttack, gameTimer.getGameTime());
-                ArtResource melee = creature.getAnimation(Creature.AnimationType.MELEE_ATTACK);
-                swing.swipe = melee != null && melee.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_SWIPE)
-                        && creature.getAnimation(Creature.AnimationType.SWIPE) != null && FastMath.rand.nextBoolean();
-                entityData.setComponent(entityId, swing);
-                stateMachine.changeState(CreatureState.MELEE_ATTACK);
-
-                // The hit lands the creature's shot delay into the swing (0x498E30), counted in whole turns rounded
-                // down (0x492320)
-                int ticksPerSec = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
-                double hitDelay = (int) (creature.getShotDelay() * ticksPerSec) / (double) ticksPerSec;
-                entityData.setComponent(entityId, new MeleeHit(attackTarget, gameTimer.getGameTime() + hitDelay));
-                releaseMeleeHit();
+                swingMelee(attackTarget, creatureMeleeAttack);
                 turnOnUs(attackTarget);
             }
         } else {
-            Optional<CreatureSpell> attack = spellToCast;
-            if (attack.isPresent()) {
-                CreatureSpells creatureSpells = entityData.getComponent(entityId, CreatureSpells.class);
-                for (EntityId creatureSpellEntity : creatureSpells.creatureSpells) {
-                    CreatureSpell spell = entityData.getComponent(creatureSpellEntity, CreatureSpell.class);
-                    if (spell.creatureSpellId == attack.get().creatureSpellId) {
-                        entityData.setComponent(creatureSpellEntity, new CreatureSpell(attack.get(), gameTimer.getGameTime()));
-                        break;
-                    }
-                }
-                stateMachine.changeState(CreatureState.CAST_SPELL);
+            spellToCast.ifPresent(attack -> castAttackSpell(attack, attackTarget));
+        }
+    }
 
-                // The shot leaves during the cast, after the spell's shot delay (0x4984D0)
-                entityData.setComponent(entityId, new CastShot(attack.get().creatureSpellId, attackTarget, attack.get().range,
-                        gameTimer.getGameTime() + getShotDelay(attack.get().creatureSpellId)));
-                turnOnUs(attackTarget);
+    /**
+     * Swings the melee attack at a creature or a door. The hit lands the
+     * creature's shot delay into the swing
+     *
+     * @param attackTarget the target to hit
+     * @param creatureMeleeAttack our melee attack, recharged
+     */
+    private void swingMelee(EntityId attackTarget, CreatureMeleeAttack creatureMeleeAttack) {
+
+        // Half of the swings play the second melee animation, if the first one is flagged for it (0x4B37D0)
+        CreatureMeleeAttack swing = new CreatureMeleeAttack(creatureMeleeAttack, gameTimer.getGameTime());
+        ArtResource melee = creature.getAnimation(Creature.AnimationType.MELEE_ATTACK);
+        swing.swipe = melee != null && melee.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_SWIPE)
+                && creature.getAnimation(Creature.AnimationType.SWIPE) != null && FastMath.rand.nextBoolean();
+        entityData.setComponent(entityId, swing);
+        stateMachine.changeState(CreatureState.MELEE_ATTACK);
+
+        // The hit lands the creature's shot delay into the swing (0x498E30), counted in whole turns rounded
+        // down (0x492320)
+        int ticksPerSec = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+        double hitDelay = (int) (creature.getShotDelay() * ticksPerSec) / (double) ticksPerSec;
+        entityData.setComponent(entityId, new MeleeHit(attackTarget, gameTimer.getGameTime() + hitDelay));
+        releaseMeleeHit();
+    }
+
+    /**
+     * Casts an attack spell at the target, the spell then needs to recharge
+     *
+     * @param attack the spell
+     * @param attackTarget the target
+     */
+    private void castAttackSpell(CreatureSpell attack, EntityId attackTarget) {
+        CreatureSpells creatureSpells = entityData.getComponent(entityId, CreatureSpells.class);
+        for (EntityId creatureSpellEntity : creatureSpells.creatureSpells) {
+            CreatureSpell spell = entityData.getComponent(creatureSpellEntity, CreatureSpell.class);
+            if (spell.creatureSpellId == attack.creatureSpellId) {
+                entityData.setComponent(creatureSpellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
+                break;
             }
         }
+        stateMachine.changeState(CreatureState.CAST_SPELL);
+
+        // The shot leaves during the cast, after the spell's shot delay (0x4984D0)
+        entityData.setComponent(entityId, new CastShot(attack.creatureSpellId, attackTarget, attack.range,
+                gameTimer.getGameTime() + getShotDelay(attack.creatureSpellId)));
+        turnOnUs(attackTarget);
     }
 
     /**
@@ -2457,12 +2703,11 @@ public final class CreatureController extends EntityController implements ICreat
             return Optional.empty();
         }
 
-        // Sort in order of preference
+        // Of the attack spells that are ready, the one that was ready first
         return creatureSpells
                 .stream()
                 .filter(creatureSpell -> isAttackRecharged(creatureSpell) && isInRange(creatureSpell.range, attackTarget) && levelInfo.getLevelData().getCreatureSpellById(creatureSpell.creatureSpellId).getFlags().contains(CreatureSpellFlag.IS_ATTACKING))
-                .sorted(Comparator.<CreatureSpell>comparingInt(creatureSpell -> levelInfo.getLevelData().getCreatureSpellById(creatureSpell.creatureSpellId).getCombatPoints()).reversed())
-                .findFirst();
+                .min(READY_FIRST);
     }
 
     /**
@@ -2538,7 +2783,53 @@ public final class CreatureController extends EntityController implements ICreat
 
             // The original's chase walks to the spot the target stands on, also on our own tile (0x471D10)
             createNavigation(getCreatureCoordinates(), destination, null, new Vector2f(targetPosition.x, targetPosition.z));
+
+            // The call is made when setting off, not on every change of the target's tile. Without a path, or at a
+            // door to break, the creature doesn't set off
+            if (currentNavigation == null && entityData.getComponent(entityId, Navigation.class) != null) {
+                gameEventService.emit(GameEventType.CREATURE_BATTLE_CALL, ThingFlag.CREATURE, creature.getCreatureId(),
+                        getPosition());
+            }
         }
+    }
+
+    /**
+     * Turns the creature on the spot to face the target it attacks, for a heart
+     * the pillar it hits, the nearest one, as the original does (0x45CB00,
+     * 0x4B2AE0). Like the original, it faces from where it stands to where the
+     * target stands. Facing is steered through a navigation that only has the
+     * tile to face from, and it is only made when the creature isn't already
+     * facing the target.
+     *
+     * @param attackTarget the target being attacked
+     * @return true if the creature already faces the target
+     */
+    private boolean faceAttackTarget(EntityId attackTarget) {
+        Position position = entityData.getComponent(entityId, Position.class);
+        Vector3f targetPosition = getPosition(entityData, attackTarget);
+        if (targetPosition == null) {
+            return true;
+        }
+        Vector2f standing = WorldUtils.vector3fToVector2f(position.position);
+        Vector2f toTarget = (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
+                ? DungeonHeartTarget.getNearestPillar(standing, getHeartTile(attackTarget))
+                : WorldUtils.vector3fToVector2f(targetPosition)).subtractLocal(standing);
+        if (toTarget.lengthSquared() < FastMath.ZERO_TOLERANCE) {
+            return true; // Right on top of it, there is no way to turn to
+        }
+        double turn = Math.IEEEremainder(-position.rotation - SteeringUtils.calculateVectorToAngle(
+                new Vector2(toTarget.x, toTarget.y)), 2 * Math.PI);
+        if (Math.abs(turn) <= FACING_TOLERANCE) {
+            return true;
+        }
+
+        // The steering faces from the centre of a tile to the centre of another, the creature is often on the
+        // target's own tile. A tile far along the way to the target gives that way to within a degree or so.
+        Point tile = getCreatureCoordinates();
+        toTarget.normalizeLocal().multLocal(FACE_DISTANCE);
+        entityData.setComponent(entityId, new Navigation(tile,
+                new Point(tile.x + Math.round(toTarget.x), tile.y + Math.round(toTarget.y)), new ArrayList<>()));
+        return false;
     }
 
     private void navigateToHeart(EntityId heart) {
@@ -2591,6 +2882,27 @@ public final class CreatureController extends EntityController implements ICreat
         stateMachine.changeState(CreatureState.CALL_TO_ARMS);
         setFollowTarget(banner);
         entityData.setComponent(entityId, new Navigation(destination, null, SteeringUtils.pathToList(path)));
+        return true;
+    }
+
+    @Override
+    public boolean answerHeartCall(Point enemyTile) {
+        Health health = entityData.getComponent(entityId, Health.class);
+        if (entityData.getComponent(entityId, CreatureAi.class) == null
+                || !(stateMachine.isInState(CreatureState.IDLE) || stateMachine.isInState(CreatureState.WORK))
+                || isIncapacitated()
+                || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                || entityData.getComponent(entityId, Peaceful.class) != null
+                || health.health <= health.maxHealth / 4) {
+            return false;
+        }
+        GraphPath<IMapTileInformation> path = navigationService.findPath(getCreatureCoordinates(), enemyTile, this);
+        if (path == null) {
+            return false;
+        }
+
+        stateMachine.changeState(CreatureState.HEART_CALL);
+        entityData.setComponent(entityId, new Navigation(enemyTile, null, SteeringUtils.pathToList(path)));
         return true;
     }
 
@@ -3746,7 +4058,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean withdrawToHeroLair() {
         if (getOwnerId() != Player.GOOD_PLAYER_ID || entityData.getComponent(entityId, ReturnToHeroLair.class) == null
-                || !isBadlyHurt()) {
+                || !isBelowSixthOfHealth()) {
             return false;
         }
 
@@ -3767,11 +4079,19 @@ public final class CreatureController extends EntityController implements ICreat
         // More than 5 tiles from our heart, along either axis (DK II 0x45EDA0, the heroes' check is the lair one)
         Keeper keeper = levelInfo.getPlayer(getOwnerId());
         Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
-        if (getOwnerId() == Player.GOOD_PLAYER_ID || heart == null || !isBadlyHurt()) {
+        if (getOwnerId() == Player.GOOD_PLAYER_ID || heart == null || !isBelowSixthOfHealth()) {
             return false;
         }
         Point tile = getCreatureCoordinates();
-        return Math.max(Math.abs(tile.x - heart.x), Math.abs(tile.y - heart.y)) > 5;
+
+        // At its lair there is nowhere left to withdraw to: the withdraw is over and it fights back (state 0xCA, 0x45F030)
+        return Math.max(Math.abs(tile.x - heart.x), Math.abs(tile.y - heart.y)) > BADLY_HURT_HEART_DISTANCE
+                && !tile.equals(getLairLocation());
+    }
+
+    @Override
+    public boolean isBadlyHurt() {
+        return shouldWithdrawToHeart();
     }
 
     /**
@@ -3788,7 +4108,7 @@ public final class CreatureController extends EntityController implements ICreat
      * Below a sixth of its health, unless it is fearless or fighting in the
      * Combat Pit (DK II 0x45EDA0, 0x48F250)
      */
-    private boolean isBadlyHurt() {
+    private boolean isBelowSixthOfHealth() {
         Health health = entityData.getComponent(entityId, Health.class);
         return !isFearless() && !isCombatPitFighter()
                 && health != null && health.health < health.maxHealth / 6;

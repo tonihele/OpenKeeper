@@ -775,6 +775,74 @@ class CreatureControllerTest {
     }
 
     @Test
+    void scaredFighterGoesIntoTheFightFirst() {
+        assertEquals(CreatureState.FIGHT, stateWhenAttackedByAHero(250));
+    }
+
+    @Test
+    void badlyHurtFighterWithdrawsInsteadOfFighting() {
+        assertEquals(CreatureState.FLEE, stateWhenAttackedByAHero(165));
+    }
+
+    @Test
+    void badlyHurtFighterFightsBackOnceItHasWithdrawnToItsLair() {
+        try (Fixture f = new Fixture(9)) {
+            attackedByAHero(f, 165);
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+
+            // At its lair, still far from its heart, with the hero after it
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.data.setComponent(f.entity, f.data.getComponent(f.bed, Position.class));
+            CreatureState.FLEE.update(f.controller);
+            assertEquals(CreatureState.FIGHT, f.state());
+
+            // Not off to the same lair again
+            f.controller.getStateMachine().update();
+            assertNotEquals(CreatureState.FLEE, f.state());
+        }
+    }
+
+    @Test
+    void badlyHurtFighterWithoutALairRunsOnWhenItIsStillInDanger() {
+        try (Fixture f = new Fixture(9)) {
+            attackedByAHero(f, 165);
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
+            f.controller.shouldFleeOrAttack();
+            f.data.removeComponent(f.entity, Navigation.class);
+
+            CreatureState.FLEE.update(f.controller);
+
+            assertEquals(CreatureState.FLEE, f.state());
+            assertNotNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    private static CreatureState stateWhenAttackedByAHero(int health) {
+        try (Fixture f = new Fixture(9)) {
+            attackedByAHero(f, health);
+            f.controller.shouldFleeOrAttack();
+            return f.state();
+        }
+    }
+
+    private static void attackedByAHero(Fixture f, int health) {
+
+        // A hero with a threat well over our fear and no one of ours near, on our way to our lair
+        EntityId hero = f.data.createEntity();
+        f.data.setComponents(hero, new CreatureComponent(), new Owner((short) 1, (short) 1), new Health(1000, 1000),
+                new Threat(100), new AttackTarget(f.entity), new Position(0, new Vector3f(4, WorldUtils.FLOOR_HEIGHT, 4)));
+        f.data.setComponents(f.entity, new Health(health, 1000), new CreatureMeleeAttack(0, 30, 1.2f, 1));
+        f.data.removeComponent(f.entity, Fearless.class);
+        f.data.setComponent(f.bed, new Position(0, new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 4)));
+        f.sensed = Set.of(hero);
+        f.keeper.setDungeonHeartLocation(new Point(20, 4));
+        f.roomHere = null;
+        f.time = 2;
+    }
+
+    @Test
     void workerWithdrawsWhenTheEnemyTurnsOnItInTheMiddleOfAFight() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             EntityId hero = heroNextToWorker(f, 3.5f, 3);
@@ -1638,6 +1706,8 @@ class CreatureControllerTest {
             settings.put(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND, 0));
             settings.put(MiscType.WORKER_FULL_GOLD_MARGIN, CreatureSleepFixtures.variable(MiscType.WORKER_FULL_GOLD_MARGIN, 340));
+            settings.put(MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS,
+                    CreatureSleepFixtures.variable(MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS, 1));
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {
                 case "getSensedEntities" -> sensed;
                 case "hasLineOfSight" -> clearSight;
