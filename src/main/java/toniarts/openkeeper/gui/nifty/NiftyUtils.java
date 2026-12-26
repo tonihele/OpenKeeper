@@ -55,12 +55,22 @@ public final class NiftyUtils {
 
     /** Tints the element's own image without changing its selection overlay. */
     public static void setImageDimmed(@Nullable Element element, boolean dimmed) {
+        setImageColor(element, dimmed ? new Color("#808080ff") : Color.WHITE);
+    }
+
+    /**
+     * Tints the element's own image, not its effects or children
+     *
+     * @param element the image, does nothing without one
+     * @param color the tint, white shows the image as it is
+     */
+    public static void setImageColor(@Nullable Element element, Color color) {
         if (element == null) {
             return;
         }
         ImageRenderer renderer = element.getRenderer(ImageRenderer.class);
         if (renderer != null && renderer.getImage() != null) {
-            renderer.getImage().setColor(dimmed ? new Color("#808080ff") : new Color("#ffffffff"));
+            renderer.getImage().setColor(color);
         }
     }
 
