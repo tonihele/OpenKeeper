@@ -70,6 +70,7 @@ import toniarts.openkeeper.view.text.TextParserService;
 import javax.annotation.Nullable;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.util.ArrayDeque;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.HashMap;
@@ -108,6 +109,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     private final GameSessionListenerImpl gameSessionListener = new GameSessionListenerImpl();
     private IMapInformation mapInformation;
     private IFogOfWarInformation fogOfWarInformation;
+    private final ArrayDeque<Runnable> pendingTransitions = new ArrayDeque<>();
     private PlayerState playerState;
     @Nullable
     private final CampaignLevel campaignLevel;
@@ -248,6 +250,11 @@ public final class GameClientState extends AbstractPauseAwareState {
 
     @Override
     public void update(float tpf) {
+        // jME drains app.enqueue tasks before initializing newly attached states.
+        // Retry each waiting camera transition at most once per frame.
+        for (int remaining = pendingTransitions.size(); remaining > 0; remaining--) {
+            pendingTransitions.removeFirst().run();
+        }
         if (portalLimits != null && portalLimits.applyChanges()) {
             copyPortalLimits(portalLimits.getAddedEntities());
             copyPortalLimits(portalLimits.getChangedEntities());
@@ -752,7 +759,7 @@ public final class GameClientState extends AbstractPauseAwareState {
         private void startTransition(short pathId, Vector3f start) {
             PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
             if (cameraState == null || !cameraState.isInitialized()) {
-                app.enqueue(() -> startTransition(pathId, start));
+                pendingTransitions.addLast(() -> startTransition(pathId, start));
                 return;
             }
 
