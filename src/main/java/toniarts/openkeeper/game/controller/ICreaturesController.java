@@ -66,7 +66,8 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
     /**
      * Spawn a creature with the flags a level script creates it with. They
      * work like the flags of a creature placed in the level (DKII.EXE
-     * 0x518AD0, 0x520460).
+     * 0x518AD0, 0x520460), but act as dropped does nothing: only the start of
+     * the level looks at it (0x50B5B0).
      *
      * @param creatureId the creature ID to generate
      * @param playerId the owner
