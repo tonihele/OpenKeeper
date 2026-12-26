@@ -225,7 +225,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
             PlayerGoldControl goldControl = gameController.getPlayerControllers().get(keeper.getId()).getGoldControl();
             goldControl.subGold(room.getUsedCapacity(ObjectType.GOLD));
             goldControl.setGoldMax(goldControl.getGoldMax() - room.getMaxCapacity(ObjectType.GOLD));
-            room.destroy();
+
+            // By the map, so that the Imps beside it hear of the ruin they can claim now (0x454040)
+            mapController.destroyRoom(room);
         }
     }
 

@@ -191,7 +191,7 @@ class MapTileUpdateTest {
                 return false;
             }
         };
-        view = new MapViewController(assetManager, kwdFile, new MapInformation<>(map(), kwdFile, List.of()), fog,
+        view = new MapViewController(assetManager, kwdFile, new MapInformation<>(map(), kwdFile, List.of(), tile -> false), fog,
                 new EffectManagerState(kwdFile, assetManager), VIEWER, false, true) {
             @Override
             protected void updateProgress(float progress) {

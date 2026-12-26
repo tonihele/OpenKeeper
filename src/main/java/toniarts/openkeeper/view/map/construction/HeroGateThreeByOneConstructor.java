@@ -49,7 +49,9 @@ public final class HeroGateThreeByOneConstructor extends RoomConstructor {
         int j = 0;
         for (Point p : roomInstance.getCoordinates()) {
             int piece = (roomInstance.getDirection() == Direction.WEST || roomInstance.getDirection() == Direction.SOUTH) ? j + 3 : 5 - j;
-            Spatial tile = AssetUtils.loadModel(assetManager, modelName + piece, artResource, false, true);
+
+            // Only the floor collapses, DK II (0x444F10) leaves the arch and the walls as they are
+            Spatial tile = AssetUtils.loadModel(assetManager, modelName + piece + (roomInstance.isDestroyed() ? "_DESTROYED" : ""), artResource, false, true);
             j++;
             moveSpatial(tile, p);
             attachFloorTile(root, p, tile);
@@ -103,7 +105,7 @@ public final class HeroGateThreeByOneConstructor extends RoomConstructor {
                 }
                 //yAngle = -section.getDirection().ordinal() * FastMath.HALF_PI;
 
-                Spatial tile = AssetUtils.loadModel(assetManager, modelName + piece + (roomInstance.isDestroyed() ? "DESTROYED" : ""), artResource, false, true);
+                Spatial tile = AssetUtils.loadModel(assetManager, modelName + piece, artResource, false, true);
                 if (yAngle != 0) {
                     tile.rotate(0, yAngle, 0);
                 }

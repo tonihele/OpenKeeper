@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.map.IRoomInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
@@ -133,7 +134,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         }
 
         // Load and update rooms
-        mapRoomContainer = new MapRoomContainer(entityData, kwdFile);
+        mapRoomContainer = new MapRoomContainer(entityData, kwdFile, this::updateTiles);
 
         // Make sure we load the whole map before we continue
         mapTileContainer = new MapTileContainer(entityData, kwdFile, this::updateTiles) {
@@ -181,7 +182,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
         };
 
-        mapInformation = new MapInformation(mapTileContainer, kwdFile, players);
+        mapInformation = new MapInformation<>(mapTileContainer, kwdFile, players, this::isRoomDestroyed);
 
         fogOfWarController = new FogOfWarController(entityData, kwdFile, mapTileContainer, playerId,
                 this::updateTiles, enemySightedNotifier, centre -> ThingSounds.play(
@@ -197,6 +198,11 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
             @Override
             protected void updateProgress(float progress) {
                 PlayerMapViewState.this.updateProgress(progress);
+            }
+
+            @Override
+            protected boolean isRoomDestroyed(IMapTileInformation tile) {
+                return PlayerMapViewState.this.isRoomDestroyed(tile);
             }
 
         };
@@ -460,6 +466,11 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     public void addFogOfWarTilesDirtyListener(Consumer<Point[]> listener) {
         fogOfWarController.addTilesDirtyListener(listener);
+    }
+
+    private boolean isRoomDestroyed(IMapTileInformation tile) {
+        IRoomInformation room = mapRoomContainer.getRoomInformation(tile.getRoomId());
+        return room != null && room.isDestroyed();
     }
 
     private void updateTiles(Point[] points) {
