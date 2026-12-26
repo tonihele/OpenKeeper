@@ -54,7 +54,9 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PayDaySystemTest {
 
@@ -400,6 +402,33 @@ class PayDaySystemTest {
 
         payDaySystem.stop();
         assertEquals(0, entityData.getEntities(PayDayClock.class).size());
+    }
+
+    /**
+     * DK II's gold figure blinks while the pay day is less than the cut off
+     * time away, and for 10 seconds after a pay day it blinked for (0x414BC0)
+     */
+    @Test
+    void theClockWarnsBeforeThePayDayAndTenSecondsAfterIt() {
+        payDaySystem.start();
+        addCreature(KEEPER, GOBLIN, WAGE, false);
+
+        tick(0);
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, false), "Not at the start of the clock");
+        tick(FIRST_PAY_DAY - CUT_OFF);
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, false));
+        tick(FIRST_PAY_DAY - CUT_OFF + 1);
+        assertTrue(payDayClock(KEEPER).isWarning(CUT_OFF, false));
+
+        tick(FIRST_PAY_DAY);
+        assertTrue(payDayClock(KEEPER).isWarning(CUT_OFF, true));
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, false), "Only when it warned before the pay day");
+        tick(FIRST_PAY_DAY + 9);
+        assertTrue(payDayClock(KEEPER).isWarning(CUT_OFF, true));
+        tick(FIRST_PAY_DAY + 10);
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, true));
+
+        assertFalse(new PayDayClock(0, 0, 0).isWarning(CUT_OFF, true), "Not before the clock starts");
     }
 
     private PayDayClock payDayClock(short keeperId) {

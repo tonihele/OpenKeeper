@@ -65,6 +65,19 @@ public final class PayDayClock implements EntityComponent {
     }
 
     /**
+     * Whether the HUD's gold figure warns about the pay day (DKII.EXE
+     * 0x414BC0): while the pay day is less than the warning time away, and,
+     * once it has warned, for the 10 seconds after the pay day
+     *
+     * @param warningTime the seconds before the pay day in which to warn
+     * @param warned the figure has warned before
+     * @return true while the figure warns
+     */
+    public boolean isWarning(float warningTime, boolean warned) {
+        return period > 0 && (timeLeft < warningTime || (warned && period - timeLeft < 10));
+    }
+
+    /**
      * The same clock, so that the system only sets it again when the HUD
      * would show something else
      */
