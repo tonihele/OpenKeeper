@@ -2368,7 +2368,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
             private List<Entity> getCreatures(short creatureId, CreatureUIState state) {
                 List<Entity> creatures = new ArrayList<>();
-                for (EntityId entityId : creaturesByTypes.get(creatureId)) {
+                for (EntityId entityId : creaturesByTypes.getOrDefault(creatureId, Set.of())) {
                     Entity entity = creatureEntities.get(entityId);
                     if (entity.get(Position.class) != null
                             && (state == null || state.matches(entity, unhappyThreshold(creatureId)))) {
