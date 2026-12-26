@@ -20,6 +20,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -32,11 +33,14 @@ import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureHungerFixtures;
+import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -55,7 +59,8 @@ class CreatureNoFoodAngerTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Room hatchery = RoomFixtures.room((short) 4, 0, Room.RoomFlag.BUILDABLE);
-    private final Creature creature = CreatureHungerFixtures.creature((short) 110);
+    private final List<Integer> speeches = new ArrayList<>();
+    private Creature creature = CreatureHungerFixtures.creature((short) 110);
 
     @Test
     void hungryCreatureGetsAngryEveryTick() {
@@ -66,6 +71,21 @@ class CreatureNoFoodAngerTest {
         system.processTick(0.25f);
 
         assertEquals(54, entityData.getComponent(entityId, CreatureMood.class).noFood);
+    }
+
+    @Test
+    void keeperIsToldWhenTheHungryCreatureTurnsUnhappy() {
+        creature = CreatureMoodFixtures.withAngerNoFood(
+                CreatureMoodFixtures.creature((short) 6, "Knight", (short) 0, (short) 0, (short) 50, 711, 981), (short) 110);
+        EntityId entityId = creature(2);
+        entityData.setComponent(entityId, new CreatureMood(0, CreatureMood.toRuntimeThreshold(50) - 28, 0, 0, 0, 0));
+
+        // The creature type's first unhappy speech + 1 + reason 1 (DKII.EXE 0x478B80, 0x4C4600)
+        CreatureMoodSystem system = system(true);
+        system.processTick(0.25f);
+        assertEquals(List.of(), speeches);
+        system.processTick(0.25f);
+        assertEquals(List.of(713), speeches);
     }
 
     @Test
@@ -165,6 +185,13 @@ class CreatureNoFoodAngerTest {
                                 Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
                 Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
                         CreatureSleepFixtures.variable(
-                                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)), null);
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)), null,
+                new RoomAttackMessages(entityData, (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
+                        new Class<?>[]{PlayerService.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("showMentorMessage")) {
+                        speeches.add((Integer) args[0]);
+                    }
+                    return null;
+                }), () -> 0.0, 4));
     }
 }

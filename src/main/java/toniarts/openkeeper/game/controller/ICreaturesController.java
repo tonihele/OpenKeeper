@@ -20,6 +20,7 @@ import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
 import java.util.EnumSet;
 import java.util.List;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyType;
@@ -231,6 +232,18 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @param playerId the player whose enemies' creatures should be angered
      */
     void angerEnemyCreatures(short playerId);
+
+    /**
+     * A creature's anger went up. Tells its keeper when that turns the creature
+     * unhappy or angry
+     *
+     * @param entityId the creature
+     * @param before the mood before the anger was added
+     * @param after the mood after
+     * @param reason DK II's reason, one of the MOOD_REASON values of
+     * {@link RoomAttackMessages}
+     */
+    void creatureMoodWorsened(EntityId entityId, CreatureMood before, CreatureMood after, int reason);
 
     /**
      * Stuns all of the given player's workers, the "Stun Imps" special. A stunned creature lies down for its
