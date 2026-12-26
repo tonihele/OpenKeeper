@@ -3716,6 +3716,9 @@ public final class CreatureController extends EntityController implements ICreat
             case ENTERING_DUNGEON -> {
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.ENTRANCE);
             }
+            case RISING -> {
+                stateTargetTime = getAnimationTime(creature, Creature.AnimationType.IDLE_1);
+            }
             case TELLING_OFF -> {
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.MELEE_ATTACK);
             }

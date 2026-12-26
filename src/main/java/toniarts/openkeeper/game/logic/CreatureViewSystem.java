@@ -303,6 +303,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
     private static Creature.AnimationType getAnimation(CreatureState creatureState) {
         switch (creatureState) {
             case IDLE:
+            case RISING:
                 return Creature.AnimationType.IDLE_1;
             case STUNNED:
                 return Creature.AnimationType.STUNNED;

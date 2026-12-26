@@ -517,6 +517,35 @@ public enum CreatureState implements State<ICreatureController> {
         }
 
     },
+    /**
+     * A new Vampire stands in its Graveyard and plays its first idle animation
+     * once before it does anything else (DKII.EXE state 0xC6, 0x45A200).
+     */
+    RISING {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            if (entity.isStateTimeExceeded()) {
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+
+    },
     PICKED_UP {
 
         @Override
