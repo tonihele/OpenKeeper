@@ -44,6 +44,7 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -57,9 +58,11 @@ public class TaskManagerEatTaskTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private Task assignedTask;
+    private boolean hungry;
     private EntityId unknownToLookup;
     private final ICreatureController creature = stub(ICreatureController.class, (name, args) -> switch (name) {
         case "getOwnerId" -> PLAYER_ID;
+        case "isHungry" -> hungry;
         case "getCreatureCoordinates" -> new Point(1, 1);
         case "setAssignedTask" -> assignedTask = (Task) args[0];
         default -> null;
@@ -95,6 +98,23 @@ public class TaskManagerEatTaskTest {
         assertFalse(createTaskManager().assignEatTask(creature));
 
         assertNull(assignedTask);
+    }
+
+    @Test
+    public void theEatJobIsForAHungryCreatureWithFoodInReach() {
+        TaskManager taskManager = createTaskManager();
+        hungry = true;
+        assertFalse(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+
+        createFood(PLAYER_ID, 5, 1);
+        hungry = false;
+        assertFalse(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+
+        hungry = true;
+        assertTrue(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+        assertNull(assignedTask);
+        assertTrue(taskManager.assignTask(creature, Creature.JobType.EAT));
+        assertEquals(new Vector2f(5, 1), assignedTask.getTarget(creature));
     }
 
     private EntityId createFood(short ownerId, int x, int y) {
