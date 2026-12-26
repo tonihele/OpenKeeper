@@ -37,8 +37,11 @@ public final class PlayerCamera {
     private static final float MAX_TILT = FastMath.PI * 460 / 1024f;
 
     // tan(half the vertical field of view) * lens. A longer lens sees a narrower
-    // slice of the world. Equals the old lens * 45 degrees / 4 at lens 2.
-    private static final float LENS_FOV_SCALE = FastMath.tan(0.25f) * 2f;
+    // slice of the world. DK II's focal length is 320 times the lens in pixels
+    // whatever the screen (DKII.EXE 0x598880), so its view gets wider with the
+    // resolution. This is half the height of its 640 x 480 screen, the one the
+    // lens is made for. Wider screens keep the height.
+    private static final float LENS_FOV_SCALE = 240f / 320f;
 
     private final Camera cam;
     private Thing.Camera presets;
@@ -55,12 +58,12 @@ public final class PlayerCamera {
     private float toTilt;
     private float fromLens;
     private float toLens;
-    private float fromHeight;
-    private float toHeight;
+    private float fromZoom;
+    private float toZoom;
     private float fromFocusHeight;
     private float toFocusHeight;
     // The zoom to come back to, set when leaving the normal view
-    private Float savedHeight;
+    private Float savedZoom;
     private static final float ZOOM_IN_RATIO = 242f / 256f;
     private static final float ZOOM_OUT_RATIO = 270f / 256f;
 
@@ -102,8 +105,8 @@ public final class PlayerCamera {
         toTilt = tiltOf(mode);
         fromLens = lens;
         toLens = mode.getLensValue();
-        fromHeight = cam.getLocation().y;
-        toHeight = FastMath.clamp(fromHeight * toLens / fromLens, mode.getZoomValueMin(), mode.getZoomValueMax());
+        fromZoom = getZoom();
+        toZoom = FastMath.clamp(fromZoom * toLens / fromLens, mode.getZoomValueMin(), mode.getZoomValueMax());
         fromFocusHeight = focusHeight;
         toFocusHeight = focusHeightOf(mode);
 
@@ -142,7 +145,7 @@ public final class PlayerCamera {
         focusHeight = FastMath.interpolateLinear(t, fromFocusHeight, toFocusHeight);
         setLens(FastMath.interpolateLinear(t, fromLens, toLens));
         place(lookAt, yaw, FastMath.interpolateLinear(t, fromTilt, toTilt),
-                FastMath.interpolateLinear(t, fromHeight, toHeight));
+                FastMath.interpolateLinear(t, fromZoom, toZoom));
     }
 
     private float currentTilt() {
@@ -171,9 +174,9 @@ public final class PlayerCamera {
      * @param lookAt the map point to look at, on the focus plane
      * @param yaw facing on the map plane
      * @param tilt the angle from straight down
-     * @param height the height of the camera
+     * @param zoom the distance of the camera to the point it looks at
      */
-    private void place(Vector2f lookAt, float yaw, float tilt, float height) {
+    private void place(Vector2f lookAt, float yaw, float tilt, float zoom) {
         float sinTilt = FastMath.sin(tilt);
         float cosTilt = FastMath.cos(tilt);
         Vector3f forward = new Vector3f(FastMath.sin(yaw), 0, FastMath.cos(yaw));
@@ -186,9 +189,8 @@ public final class PlayerCamera {
         q.fromAxes(left, up, dir);
         q.normalizeLocal();
 
-        float distance = (height - focusHeight) / cosTilt;
         cam.setAxes(q);
-        cam.setLocation(new Vector3f(lookAt.x, focusHeight, lookAt.y).subtractLocal(dir.multLocal(distance)));
+        cam.setLocation(new Vector3f(lookAt.x, focusHeight, lookAt.y).subtractLocal(dir.multLocal(zoom)));
     }
 
     /**
@@ -197,7 +199,15 @@ public final class PlayerCamera {
      * for possession.
      */
     public void saveZoom() {
-        savedHeight = cam.getLocation().y;
+        savedZoom = getZoom();
+    }
+
+    /**
+     * The zoom is the distance of the camera to the point it looks at, along
+     * the way it looks (DKII.EXE 0x598880), and not its height
+     */
+    private float getZoom() {
+        return getLookAt().distance(cam.getLocation());
     }
 
     /**
@@ -205,10 +215,10 @@ public final class PlayerCamera {
      */
     public final void initialize() {
         // Coming back to a normal view, DK II (0x44ACE0) restores the zoom saved when leaving it
-        float height = savedHeight != null
-                ? FastMath.clamp(savedHeight, presets.getZoomValueMin(), presets.getZoomValueMax())
+        float zoom = savedZoom != null
+                ? FastMath.clamp(savedZoom, presets.getZoomValueMin(), presets.getZoomValueMax())
                 : presets.getZoomValue();
-        savedHeight = null;
+        savedZoom = null;
 
         // FIXME maybe another default angles
         Quaternion q = new Quaternion().fromAngles(FastMath.PI * (0.5f - presets.getAnglePitch() / 1024f),
@@ -216,8 +226,8 @@ public final class PlayerCamera {
                 FastMath.PI * (0 + presets.getAngleRoll() / 1024f));
 
         cam.setRotation(q);
-        cam.setLocation(new Vector3f(0, height, 0));
         focusHeight = focusHeightOf(presets);
+        cam.setLocation(new Vector3f(0, focusHeight, 0).subtractLocal(cam.getDirection().multLocal(zoom)));
         setLens(presets.getLensValue());
     }
 
@@ -242,12 +252,10 @@ public final class PlayerCamera {
         Vector3f pos = cam.getLocation().clone();
         cam.getDirection(vel);
 
-        // The limits are distances to the look at point, from the mode's own
-        // height range at its own tilt, so they do not change with the camera angle
-        float cosTilt = Math.max(FastMath.cos(tiltOf(presets)), 1e-3f);
-        float minDistance = Math.max(0f, (presets.getZoomValueMin() - focusHeight) / cosTilt);
-        float maxDistance = Math.max(minDistance, (presets.getZoomValueMax() - focusHeight) / cosTilt);
-        float distance = getLookAt().subtract(pos).length();
+        // The limits are distances to the look at point, so they do not change with the camera angle
+        float minDistance = presets.getZoomValueMin();
+        float maxDistance = presets.getZoomValueMax();
+        float distance = getZoom();
         value = zoomStep(distance, value);
         float requested = value;
         if (value > 0) {
