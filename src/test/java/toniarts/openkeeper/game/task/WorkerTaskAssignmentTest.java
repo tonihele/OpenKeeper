@@ -37,6 +37,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -380,6 +381,85 @@ class WorkerTaskAssignmentTest {
 
         assertEquals(1, ((TestTask) Proxy.getInvocationHandler(dirt)).assignees.get(), "Dirt next to the miner");
         assertNull(entityData.getComponent(miner.getEntityId(), JobPicked.class).goldTile);
+    }
+
+    @Test
+    void droppedWorkerWorksFasterUntilItFindsNoMoreOfThatWork() {
+        addLand(0, 30, 10);
+        TaskManager taskManager = taskManager();
+        ICreatureController imp = imp(new Point(5, 10));
+        entityData.setComponent(imp.getEntityId(), new CreatureEfficiency(80));
+        entityData.setComponent(imp.getEntityId(), new JobPicked(null, new Point(5, 10)));
+        taskManager.addTask(PLAYER_ID, task(TaskType.CLAIM_WALL, new Point(6, 10)));
+
+        // The wall next to the drop (DKII.EXE 0x46407F)
+        findWork(taskManager, imp);
+        assertEquals(TaskType.CLAIM_WALL, entityData.getComponent(imp.getEntityId(), JobPicked.class).droppedWork);
+        assertEquals(90, efficiency(imp));
+
+        // It keeps to the walls although there is digging nearer by (0x463EC2). Repairing is the same work
+        taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, task(TaskType.REPAIR_WALL, new Point(20, 10)));
+        taskManager.addTask(PLAYER_ID, task(TaskType.DIG_TILE, new Point(8, 10)));
+        findWork(taskManager, imp);
+        assertEquals(TaskType.REPAIR_WALL, entityData.getComponent(imp.getEntityId(), JobPicked.class).work);
+        assertEquals(90, efficiency(imp), "The bonus doesn't stack");
+
+        // No more walls (0x463EEC)
+        taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, task(TaskType.DIG_TILE, new Point(8, 10)));
+        findWork(taskManager, imp);
+        assertEquals(TaskType.DIG_TILE, entityData.getComponent(imp.getEntityId(), JobPicked.class).work);
+        assertNull(entityData.getComponent(imp.getEntityId(), JobPicked.class).droppedWork);
+        assertEquals(80, efficiency(imp));
+    }
+
+    @Test
+    void workFoundAwayFromTheDropGivesNoBonus() {
+        addLand(0, 30, 10);
+        TaskManager taskManager = taskManager();
+        ICreatureController imp = imp(new Point(5, 10));
+        entityData.setComponent(imp.getEntityId(), new CreatureEfficiency(80));
+        entityData.setComponent(imp.getEntityId(), new JobPicked(null, new Point(5, 10)));
+        taskManager.addTask(PLAYER_ID, task(TaskType.DIG_TILE, new Point(8, 10)));
+
+        findWork(taskManager, imp);
+
+        assertEquals(TaskType.DIG_TILE, entityData.getComponent(imp.getEntityId(), JobPicked.class).work);
+        assertEquals(80, efficiency(imp));
+    }
+
+    @Test
+    void workerKeepsTheBonusWhenItClaimsFloorOnTheWay() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, new Point(5, 10), PLAYER_ID, true));
+        ICreatureController imp = walkingImp(new Point(5, 10), new AtomicReference<>(work(TaskType.DIG_TILE, new Point(12, 10))));
+        entityData.setComponent(imp.getEntityId(), new CreatureEfficiency(90));
+        JobPicked digging = new JobPicked(TaskType.DIG_TILE, null);
+        digging.droppedWork = TaskType.DIG_TILE;
+        entityData.setComponent(imp.getEntityId(), digging);
+
+        assertTrue(taskManager.assignDugFloorOnTheWay(imp));
+
+        assertEquals(TaskType.DIG_TILE, entityData.getComponent(imp.getEntityId(), JobPicked.class).droppedWork);
+        assertEquals(90, efficiency(imp));
+    }
+
+    private static void findWork(TaskManager taskManager, ICreatureController imp) {
+        taskManager.addToUnemployedWorkerQueue(imp, gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+    }
+
+    private int efficiency(ICreatureController creature) {
+        return entityData.getComponent(creature.getEntityId(), CreatureEfficiency.class).efficiencyPercentage;
+    }
+
+    private Task task(TaskType taskType, Point location) {
+        Task task = task(location, creature -> true);
+        ((TestTask) Proxy.getInvocationHandler(task)).taskType = taskType;
+        return task;
     }
 
     private void addLand(int fromX, int toX, int y) {

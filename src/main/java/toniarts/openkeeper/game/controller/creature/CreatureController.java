@@ -960,7 +960,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         // Like in DK II, a job that can't be done any more is forgotten
         if (!taskManager.isTaskAvailable(this, droppedJob.jobType)) {
-            entityData.removeComponent(entityId, DroppedJob.class);
+            DroppedJobs.forgetDroppedJob(entityData, entityId);
             return false;
         }
         boolean assigned = taskManager.assignTask(this, droppedJob.jobType);
@@ -4553,7 +4553,7 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.setComponent(entity, new Owner(playerId, playerId));
 
         // The job the last keeper dropped it into means nothing to the new one
-        entityData.removeComponent(entity, DroppedJob.class);
+        DroppedJobs.forgetDroppedJob(entityData, entity);
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
 

@@ -25,7 +25,7 @@ import toniarts.openkeeper.utils.Point;
  * picking from its job list doesn't pick again for a while. A worker carries on
  * with the digging or claiming it got last, a miner goes on along the gold, and
  * after a drop its first search takes the closest work around the spot where
- * it landed
+ * it landed. It works faster until it finds no more of that work
  */
 public final class JobPicked implements EntityComponent {
 
@@ -45,6 +45,12 @@ public final class JobPicked implements EntityComponent {
      * the drop
      */
     public Point dropArea;
+
+    /**
+     * The work a worker found around the spot where the keeper dropped it,
+     * {@code null} once it found no more of it. It gives a work bonus
+     */
+    public TaskType droppedWork;
 
     /**
      * The gold tile a worker was last sent to mine, {@code null} when its last

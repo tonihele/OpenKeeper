@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureSleep;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Owner;
@@ -40,6 +41,8 @@ import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DroppedJobs;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
@@ -272,6 +275,21 @@ class SlapSystemTest {
         slapSystem.processTick(0.25f);
         assertEquals(90, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
         slapSystem.processTick(25f);
+        assertEquals(80, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
+    }
+
+    @Test
+    void slapBonusComesOnTopOfTheBonusForADroppedJob() {
+        EntityId creature = slappedCreature(2f);
+        entityData.setComponent(creature, new CreatureEfficiency(80));
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+        entityData.setComponent(creature, new DroppedJob(Creature.JobType.TRAIN, true));
+        EntityController.addEfficiency(entityData, creature, CreatureEfficiency.WORK_BONUS);
+        assertEquals(100, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
+
+        slapSystem.processTick(25f);
+        assertEquals(90, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
+        DroppedJobs.forgetDroppedJob(entityData, creature);
         assertEquals(80, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
     }
 

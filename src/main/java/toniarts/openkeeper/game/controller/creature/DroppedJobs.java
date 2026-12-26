@@ -20,8 +20,10 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.JobType;
@@ -108,9 +110,28 @@ public final class DroppedJobs {
             job = getDroppedJob(room.getRoom(), room.getRoomInstance().getOwnerId(),
                     kwdFile.getCreature(creatureComponent.creatureId), ownerId, creatureComponent.worker);
         }
-        if (job != null) {
-            entityData.setComponent(creature, new DroppedJob(job, true));
-        } else {
+        if (job == null) {
+            forgetDroppedJob(entityData, creature);
+            return;
+        }
+
+        // Another drop doesn't add the bonus again
+        if (entityData.getComponent(creature, DroppedJob.class) == null) {
+            EntityController.addEfficiency(entityData, creature, CreatureEfficiency.WORK_BONUS);
+        }
+        entityData.setComponent(creature, new DroppedJob(job, true));
+    }
+
+    /**
+     * Forgets the job the keeper dropped the creature into, and the work bonus
+     * it had for it (DKII.EXE 0x4895E4)
+     *
+     * @param entityData the entities
+     * @param creature the creature
+     */
+    public static void forgetDroppedJob(EntityData entityData, EntityId creature) {
+        if (entityData.getComponent(creature, DroppedJob.class) != null) {
+            EntityController.addEfficiency(entityData, creature, -CreatureEfficiency.WORK_BONUS);
             entityData.removeComponent(creature, DroppedJob.class);
         }
     }

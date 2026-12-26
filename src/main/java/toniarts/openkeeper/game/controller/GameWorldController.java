@@ -1710,10 +1710,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         restoreDroppedCreatureAi(entity, creatureState, targetState);
 
         // A dropped worker first looks for work right around it. What it was doing before it was picked up doesn't
-        // carry over to where it lands
+        // carry over to where it lands, only its work bonus until it finds work there (DKII.EXE 0x463DB0)
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
         if (creatureComponent.worker) {
-            entityData.setComponent(entity, new JobPicked(null, tortureOrImprisonment ? null : tile));
+            JobPicked lastWork = entityData.getComponent(entity, JobPicked.class);
+            JobPicked jobPicked = new JobPicked(null, tortureOrImprisonment ? null : tile);
+            jobPicked.droppedWork = lastWork != null ? lastWork.droppedWork : null;
+            entityData.setComponent(entity, jobPicked);
         }
 
         // Add the dropping component to the creature
