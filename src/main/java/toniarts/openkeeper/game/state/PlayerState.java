@@ -28,7 +28,6 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
-import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
 import toniarts.openkeeper.Main;
@@ -133,9 +132,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         assetManager = this.app.getAssetManager();
         this.stateManager = stateManager;
-        heartEntities = entityData.getEntities(new AndFilter(ObjectComponent.class,
-                        new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
-                        new FieldFilter(Owner.class, "ownerId", playerId)),
+        heartEntities = entityData.getEntities(
+                new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
                 ObjectComponent.class, Owner.class, Health.class);
     }
 
@@ -701,8 +699,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
      */
     private int getDungeonHeartHealth() {
         for (Entity heart : heartEntities) {
-            Health health = heart.get(Health.class);
-            return health.health * 100 / health.maxHealth;
+            if (heart.get(Owner.class).ownerId == playerId) {
+                Health health = heart.get(Health.class);
+                return health.health * 100 / health.maxHealth;
+            }
         }
 
         return 0;
