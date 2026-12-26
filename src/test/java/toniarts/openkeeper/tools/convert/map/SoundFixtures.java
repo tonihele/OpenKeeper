@@ -33,6 +33,12 @@ public final class SoundFixtures {
         return shot;
     }
 
+    public static GameLevel level(String soundCategory) {
+        GameLevel level = new GameLevel();
+        level.setSoundCategory(soundCategory);
+        return level;
+    }
+
     public static Room room(String soundCategory) {
         Room room = new Room();
         room.setSoundCategory(soundCategory);
