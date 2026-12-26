@@ -421,6 +421,11 @@ class ShotsControllerTest {
         assertEquals(4, args[2]);
         assertEquals(7, args[3]);
         assertEquals(1000, args[4]);
+
+        // The gold appears with the Create Gold effect
+        assertEquals(1, effects.size());
+        assertEquals(104, effects.get(0)[0]);
+        assertEquals(WorldUtils.pointToVector3f(4, 7).setY(WorldUtils.FLOOR_HEIGHT), effects.get(0)[1]);
     }
 
     @Test
