@@ -86,6 +86,14 @@ class PossessionEffectViewTest {
             model[0].setLocalTranslation(10, 1, 12);
             assertEquals(new Vector3f(8, 1, 9), positions.getFirst(), "Effects keep their starting position");
 
+            // The Chicken and Turncoat spells hit a creature at once too
+            set(shot, "processType", Shot.ProcessType.CHICKEN);
+            publish(id, 7);
+            set(shot, "processType", Shot.ProcessType.TURNCOAT);
+            publish(id, 7);
+            app.drain();
+            assertEquals(List.of(102, 103, 102, 103, 102, 103), effectIds);
+
             visible[0] = false;
             publish(id, 7);
             app.drain();
@@ -99,7 +107,7 @@ class PossessionEffectViewTest {
             set(shot, "processType", Shot.ProcessType.NONE);
             publish(id, 7);
             app.drain();
-            assertEquals(2, positions.size(), "Fog, missing targets and unrelated shots produce no effects");
+            assertEquals(6, positions.size(), "Fog, missing targets and unrelated shots produce no effects");
 
             set(shot, "processType", Shot.ProcessType.POSSESS_CREATURE);
             publish(id, 7);
@@ -108,10 +116,10 @@ class PossessionEffectViewTest {
             app.drain();
             server.close();
         }
-        assertEquals(2, positions.size(), "Queued events are ignored after cleanup");
+        assertEquals(6, positions.size(), "Queued events are ignored after cleanup");
         publish(id, 7);
         app.drain();
-        assertEquals(2, positions.size(), "Cleanup removes the event listener");
+        assertEquals(6, positions.size(), "Cleanup removes the event listener");
     }
 
     private static void publish(EntityId id, int shotId) {
