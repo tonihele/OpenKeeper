@@ -127,6 +127,16 @@ public final class NetworkClient implements ChatSession {
     }
 
     @Override
+    public void sendMessageToAllies(String message) {
+        client.getServices().getService(ChatClientService.class).sendMessageToAllies(message);
+    }
+
+    @Override
+    public void sendMessageToPlayer(String message, short keeperId) {
+        client.getServices().getService(ChatClientService.class).sendMessageToPlayer(message, keeperId);
+    }
+
+    @Override
     public List<String> getPlayerNames() {
         return client.getServices().getService(ChatClientService.class).getPlayerNames();
     }
