@@ -58,6 +58,14 @@ public final class ThingSounds {
     public static final int CREATURE_LAND = 0xF6;
     public static final int CREATURE_DIG_BLOCKED = 0x335;
     public static final int CREATURE_GAS_REACTION = 0x336;
+    // The Boulder's own sounds (DKII.EXE 0x4A0E30, 0x4A0930, 0x4A10E0)
+    public static final int BOULDER_HIT_WALL = 0x149;
+    public static final int BOULDER_HIT_DOOR = 0x14A;
+    public static final int BOULDER_IN_WATER = 0x14B;
+    public static final int BOULDER_ON_LAVA = 0x14C;
+    public static final int BOULDER_HIT_CREATURE = 0x14D;
+    public static final int BOULDER_CRUSH_CREATURE = 0x14E;
+    public static final int BOULDER_ROLL = 0x14F;
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;

@@ -229,6 +229,27 @@ public enum GameEventType {
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
     RAISE_DEAD_HIT,
 
+    /** A boulder is rolling, sent every tick it does. */
+    BOULDER_ROLLED,
+
+    /** A rolling boulder ran into something that blocks it and turned. */
+    BOULDER_TURNED,
+
+    /** A boulder ran over a creature that is still on its feet after it. */
+    BOULDER_HIT_CREATURE,
+
+    /** A boulder ran over a creature and took all the health it had. */
+    BOULDER_CRUSHED_CREATURE,
+
+    /** A boulder hit a door. */
+    BOULDER_HIT_DOOR,
+
+    /** A boulder is in water, sent every tick it is. */
+    BOULDER_IN_WATER,
+
+    /** A boulder is on lava, sent every tick it is. */
+    BOULDER_ON_LAVA,
+
     /** A creature begins the standing phase of Guard Room duty. */
     CREATURE_STANDING_GUARD,
 
