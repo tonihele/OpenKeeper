@@ -673,7 +673,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
 
-                CreatureFlowerControl flowerControl = new CreatureFlowerControl(e.getId(), entityData, creature, assetManager);
+                CreatureFlowerControl flowerControl = new CreatureFlowerControl(e.getId(), entityData, creature, assetManager, playerId);
                 result.addControl(flowerControl);
 
                 entityViewControls.put(e.getId(), control);

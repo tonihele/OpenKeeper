@@ -41,21 +41,21 @@ class CaptureEnemyCreatureTaskTest {
 
     @Test
     void enemyOnOurLandIsCaptured() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER, null);
 
         assertTrue(task.isValid(null));
     }
 
     @Test
     void enemyOnUnclaimedLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), null, enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
     }
 
     @Test
     void enemyOnEnemyLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), null, enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
     }

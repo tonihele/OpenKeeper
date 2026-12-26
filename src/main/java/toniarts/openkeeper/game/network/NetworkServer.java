@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.BackOff;
 import toniarts.openkeeper.game.component.Battle;
 import toniarts.openkeeper.game.component.BattleMember;
 import toniarts.openkeeper.game.component.CallToArms;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
@@ -253,6 +254,7 @@ public final class NetworkServer {
             Serializer.registerClass(Battle.class, new FieldSerializer());
             Serializer.registerClass(BattleMember.class, new FieldSerializer());
             Serializer.registerClass(CallToArms.class, new FieldSerializer());
+            Serializer.registerClass(CaptureMark.class, new FieldSerializer());
             Serializer.registerClass(Casino.class, new FieldSerializer());
             Serializer.registerClass(CastShot.class, new FieldSerializer());
             Serializer.registerClass(CreatureGenerator.class, new FieldSerializer());

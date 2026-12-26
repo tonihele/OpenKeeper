@@ -912,7 +912,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     // Flash the slap cursor once; the updateCursor() call below
                     // picks it up, and update(tpf) reverts it once it elapses
                     playReactionCursor(CursorFactory.CursorType.SLAP);
-                } else if (interactiveControl != null && interactiveControl.isInteractable(player.getPlayerId())) {
+                } else if (interactiveControl != null && (interactiveControl.isInteractable(player.getPlayerId())
+                        || interactiveControl instanceof CreatureViewControl)) {
+
+                    // On a creature that can't be slapped this sets or clears the capture mark (0x408EE0)
                     gameClientState.getGameClientService().interact(interactiveControl.getEntityId());
                     interactiveControl.interact(player.getPlayerId());
                 } else if (Main.isDebug()) {

@@ -16,19 +16,25 @@
  */
 package toniarts.openkeeper.game.task;
 
+import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.task.worker.ArmTrapTask;
 import toniarts.openkeeper.game.task.worker.BuildDoorTask;
+import toniarts.openkeeper.game.task.worker.CaptureEnemyCreatureTask;
 import toniarts.openkeeper.game.task.worker.ClaimTileTask;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -180,6 +186,42 @@ class WorkerTaskOrderTest {
         TaskManager.TaskWorkerPriority nextDig = sameWorkPair(TaskType.DIG_TILE, 0, 130);
 
         assertEquals(List.of(nextDig, trapCrate, dig, claim, dugFloor, crate), sorted(claim, crate, trapCrate, dig, dugFloor, nextDig));
+    }
+
+    @Test
+    void markedEnemyOnATileIsCapturedBeforeOurOwnAndTheOtherEnemies() {
+        EntityData entityData = new DefaultEntityData();
+        TaskManager.TaskWorkerPriority unmarked = capture(entityData, 0, 105);
+        TaskManager.TaskWorkerPriority markedByAnother = capture(entityData, 1 << 4, 105);
+        TaskManager.TaskWorkerPriority own = pair(TaskType.RESCUE_CREATURE, 0, 105);
+        TaskManager.TaskWorkerPriority marked = capture(entityData, 1 << 3 | 1 << 4, 105);
+        List<TaskManager.TaskWorkerPriority> sorted = sorted(markedByAnother, unmarked, own, marked);
+
+        assertEquals(List.of(marked, own), sorted.subList(0, 2));
+
+        // The mark doesn't reach further than the tile
+        TaskManager.TaskWorkerPriority nearer = capture(entityData, 0, 104);
+        assertEquals(List.of(nearer, marked), sorted(marked, nearer));
+    }
+
+    private static TaskManager.TaskWorkerPriority capture(EntityData entityData, int marks, int points) {
+        EntityId entityId = entityData.createEntity();
+        entityData.setComponent(entityId, new CaptureMark(marks));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
+                new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getEntityId" ->
+                entityId;
+            case "getPosition" ->
+                WorldUtils.pointToVector3f(5, 5);
+            case "hashCode" ->
+                entityId.hashCode();
+            case "equals" ->
+                proxy == args[0];
+            default ->
+                throw new UnsupportedOperationException(method.getName());
+        });
+        return new TaskManager.TaskWorkerPriority(new CaptureEnemyCreatureTask(null, null, entityData, creature, (short) 3, null),
+                null, points, Integer.MAX_VALUE, false, null);
     }
 
     private static Task dugFloorTask() {

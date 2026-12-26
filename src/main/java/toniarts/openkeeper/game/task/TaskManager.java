@@ -489,7 +489,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         && (noPrisoner == null || (noPrisoner.players & 1 << entry.getKey()) == 0)) {
 
                     // Capture, unless a computer player has decided to let it die
-                    task = new CaptureEnemyCreatureTask(navigationService, mapController, creaturesController.createController(entity.getId()), entry.getKey(), this);
+                    task = new CaptureEnemyCreatureTask(navigationService, mapController, entityData, creaturesController.createController(entity.getId()), entry.getKey(), this);
                 }
 
                 if (task == null) {
