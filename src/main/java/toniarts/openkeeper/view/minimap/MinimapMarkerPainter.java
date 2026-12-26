@@ -24,6 +24,7 @@ import com.simsilica.es.EntitySet;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Set;
+import toniarts.openkeeper.game.component.Battle;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.InHand;
@@ -43,7 +44,7 @@ import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 
 /**
  * The marker overlay drawn into the raster after the tile colours, before
- * upload. Owns the creature/door/trap/room/in-hand {@code EntitySet}s for the life of
+ * upload. Owns the creature/door/trap/room/in-hand/battle {@code EntitySet}s for the life of
  * the session ({@link #update()} must be called once a frame before
  * {@link #paint}; {@link #dispose()} releases them).
  */
@@ -59,6 +60,13 @@ public final class MinimapMarkerPainter {
      * Dungeon Heart reporting radius before it restarts
      */
     private static final int POSSESSION_PULSE_STEPS = 10;
+    private static final int BATTLE_COLOUR = 0xFF00FF00;
+    /**
+     * The circle on a battle grows a pixel each game tick and starts over after
+     * this many ticks
+     */
+    private static final int BATTLE_PULSE_TICKS = 32;
+    private static final int BATTLE_SHOWN_TICKS = 4 * BATTLE_PULSE_TICKS;
 
     private final MinimapPalette palette;
     private final short viewerId;
@@ -72,6 +80,7 @@ public final class MinimapMarkerPainter {
     private final EntitySet traps;
     private final EntitySet rooms;
     private final EntitySet inHand;
+    private final EntitySet battles;
 
     /**
      * @param entityData the entity data to read the markers from
@@ -101,6 +110,7 @@ public final class MinimapMarkerPainter {
         traps = entityData.getEntities(Position.class, Owner.class, TrapViewState.class);
         rooms = entityData.getEntities(RoomComponent.class, Owner.class);
         inHand = entityData.getEntities(InHand.class);
+        battles = entityData.getEntities(Battle.class);
     }
 
     /**
@@ -112,6 +122,7 @@ public final class MinimapMarkerPainter {
         traps.applyChanges();
         rooms.applyChanges();
         inHand.applyChanges();
+        battles.applyChanges();
     }
 
     public void dispose() {
@@ -120,6 +131,7 @@ public final class MinimapMarkerPainter {
         traps.release();
         rooms.release();
         inHand.release();
+        battles.release();
     }
 
     /**
@@ -155,6 +167,7 @@ public final class MinimapMarkerPainter {
         paintOwnHeartRing(raster, dungeonHeartTile, fit, fitGeometry, cameraTileX, cameraTileY, pixelsPerTile,
                 dungeonHeartReportingDistanceTiles);
         paintOwnGuardRooms(raster, mapWidth, mapHeight, fit, fitGeometry, cameraTileX, cameraTileY, pixelsPerTile);
+        paintBattles(raster, fit, fitGeometry, cameraTileX, cameraTileY, pixelsPerTile);
         paintCreatures(raster, fit, fitGeometry, cameraTileX, cameraTileY, pixelsPerTile, fogOfWarInformation,
                 blinkParity, rotationPhase, dungeonHeartReportingDistanceTiles * 1.5f, possessedCreature);
         paintTraps(raster, fit, fitGeometry, cameraTileX, cameraTileY, pixelsPerTile, fogOfWarInformation, blinkParity);
@@ -221,6 +234,23 @@ public final class MinimapMarkerPainter {
                     Math.round(toPixelX(x1, fit, fitGeometry, cameraTileX, pixelsPerTile)),
                     Math.round(toPixelY(y1, fit, fitGeometry, cameraTileY, pixelsPerTile)),
                     OWN_HEART_RING_COLOUR);
+        }
+    }
+
+    /*
+     * A green circle growing out of each new battle the viewer has creatures
+     * in, four times over, like DK II.
+     */
+    private void paintBattles(byte[] raster, boolean fit, MinimapRasteriser.FitGeometry fitGeometry,
+            float cameraTileX, float cameraTileY, int pixelsPerTile) {
+        for (Entity e : battles) {
+            Battle battle = e.get(Battle.class);
+            if (battle.age >= BATTLE_SHOWN_TICKS || !battle.playerIds.contains(viewerId)) {
+                continue;
+            }
+            float px = toPixelX(battle.position.x, fit, fitGeometry, cameraTileX, pixelsPerTile);
+            float py = toPixelY(battle.position.z, fit, fitGeometry, cameraTileY, pixelsPerTile);
+            MinimapMarkers.circleOutline(raster, Math.round(px), Math.round(py), battle.age % BATTLE_PULSE_TICKS, BATTLE_COLOUR);
         }
     }
 

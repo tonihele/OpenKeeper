@@ -158,6 +158,20 @@ class BattleSystemTest {
     }
 
     @Test
+    void battleAgesATickAtATimeAndKeepsItsAgeWhenACreatureJoins() {
+        EntityId imp = addCreature(KEEPER_ID, 10, 10);
+        EntityId dwarf = addCreature(HERO_ID, 12, 10);
+        fight(imp, dwarf);
+        battleSystem.processTick(0.25f);
+        assertEquals(0, entityData.getComponent(getBattle(), Battle.class).age);
+
+        battleSystem.processTick(0.25f);
+        fight(dwarf, imp);
+        battleSystem.processTick(0.25f);
+        assertEquals(2, entityData.getComponent(getBattle(), Battle.class).age);
+    }
+
+    @Test
     void creatureStillFightingStaysInTheBattle() {
         EntityId imp = addCreature(KEEPER_ID, 10, 10);
         fight(imp, addCreature(HERO_ID, 10, 10));
