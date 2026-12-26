@@ -453,12 +453,13 @@ public final class CreaturesController implements ICreaturesController {
 
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
 
-        // A new creature is heard where it appears, by its keeper only, and not the ones the level starts with:
-        // the game tick has to be 2 at least. The Horned Reaper always is, by everyone (DK II 0x4872A0)
+        // A new hero is heard where it appears, and not the ones the level starts with: the game tick has to be 2
+        // at least. The Horned Reaper always is (DK II 0x4872A0). A keeper's creature is heard by its keeper once it
+        // has come in through the portal, see CreatureController#completeDungeonEntrance
         boolean horny = creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY);
-        if (horny || Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec()) >= 2) {
-            gameController.getGameEventService().emitToPlayer(GameEventType.CREATURE_ARRIVED, entity,
-                    horny ? GameEventService.ALL_PLAYERS : ownerId);
+        if (horny || (ownerId == Player.GOOD_PLAYER_ID
+                && Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec()) >= 2)) {
+            gameController.getGameEventService().emitToPlayer(GameEventType.CREATURE_ARRIVED, entity, GameEventService.ALL_PLAYERS);
         }
 
         return entity;

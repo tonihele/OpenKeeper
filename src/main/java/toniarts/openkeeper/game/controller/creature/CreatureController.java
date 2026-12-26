@@ -360,6 +360,9 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void completeDungeonEntrance() {
+
+        // Like in DK II (0x459C20), the keeper of the creature hears it once it has come in
+        gameEventService.emitToPlayer(GameEventType.CREATURE_ARRIVED, entityId, getOwnerId());
         Position position = entityData.getComponent(entityId, Position.class);
         var offset = creature.getAnimationOffsets(Creature.OffsetType.PORTAL_ENTRANCE);
         if (position == null || offset == null) {
