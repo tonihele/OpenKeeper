@@ -895,22 +895,13 @@ public final class MapController extends Container implements IMapController {
             tile.setOwnerId(playerId);
         }
 
-        // If the terrain is not taggable anymore, reset the tagging data
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER1_ID)) {
-            tile.setSelected(false, Player.KEEPER1_ID);
-        }
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER2_ID)) {
-            tile.setSelected(false, Player.KEEPER2_ID);
-        }
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER3_ID)) {
-            tile.setSelected(false, Player.KEEPER3_ID);
-        }
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
-                || !TileWork.canDamageTile(terrain, tile.getOwnerId(), Player.KEEPER4_ID)) {
-            tile.setSelected(false, Player.KEEPER4_ID);
+        // If the terrain is not taggable anymore, reset the tagging data, of every player in the level: a dig job
+        // is on its keeper's own job list and goes once the tile is no longer there to dig (DKII.EXE 0x4655D0)
+        for (short playerId : levelInfo.getPlayers().keySet()) {
+            if (tile.isSelected(playerId) && (!terrain.getFlags().contains(Terrain.TerrainFlag.TAGGABLE)
+                    || !TileWork.canDamageTile(terrain, tile.getOwnerId(), playerId))) {
+                tile.setSelected(false, playerId);
+            }
         }
 
         updateRoomWalls(tile.getLocation());
