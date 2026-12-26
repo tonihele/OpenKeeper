@@ -541,26 +541,43 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         playerEntityViewState.getRoot().collideWith(ray, results);
 
-        IEntityViewControl hit = null;
-        for (int i = 0; i < results.size(); i++) {
-            IEntityViewControl control = findEntityViewControl(results.getCollision(i).getGeometry());
-            if (control != null) {
+        boolean objectsOnly = isKeyHeld(Settings.Setting.PICKUP_OBJECTS_ONLY);
+        IEntityViewControl hit = findEntityViewControl(results, objectsOnly);
+        if (hit != null && !objectsOnly) {
 
-                // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
-                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(control.getSpatial());
-                hit = victim != null ? victim : control;
-                break;
+            // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
+            IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(hit.getSpatial());
+            if (victim != null) {
+                hit = victim;
             }
         }
 
         // And so does the tile of the device, the cursor anywhere on it picks the victim
-        if (!(hit instanceof CreatureViewControl)) {
+        if (!objectsOnly && !(hit instanceof CreatureViewControl)) {
             IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(selectionHandler.getPointedTileIndex());
             if (victim != null) {
                 hit = victim;
             }
         }
         setInteractiveControl(hit);
+    }
+
+    /**
+     * Finds what the hand points at. Like in DK II (0x5992B0), the hand
+     * doesn't see the creatures while the pick up objects only key is held.
+     *
+     * @param results what the ray from the cursor hit, the nearest first
+     * @param objectsOnly whether to look past the creatures
+     * @return the nearest entity, {@code null} if there is none
+     */
+    static IEntityViewControl<?, ?> findEntityViewControl(CollisionResults results, boolean objectsOnly) {
+        for (int i = 0; i < results.size(); i++) {
+            IEntityViewControl<?, ?> control = findEntityViewControl(results.getCollision(i).getGeometry());
+            if (control != null && !(objectsOnly && control instanceof CreatureViewControl)) {
+                return control;
+            }
+        }
+        return null;
     }
 
     static IEntityViewControl<?, ?> findEntityViewControl(Spatial hit) {
@@ -588,6 +605,20 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         if (this.interactiveControl != null) {
             this.interactiveControl.onHoverStart(player.getPlayerId());
         }
+    }
+
+    /**
+     * Checks whether a key of the controls is held down. Like in DK II
+     * (0x4097E0), Ctrl and Alt must be held if and only if the key has them.
+     *
+     * @param setting the key
+     * @return {@code true} while the key is held
+     */
+    public boolean isKeyHeld(Settings.Setting setting) {
+        Integer modifier = setting.getSpecialKey();
+        return keys.contains(Main.getUserSettings().getInteger(setting))
+                && keys.contains(KeyInput.KEY_LCONTROL) == Integer.valueOf(KeyInput.KEY_LCONTROL).equals(modifier)
+                && keys.contains(KeyInput.KEY_LMENU) == Integer.valueOf(KeyInput.KEY_LMENU).equals(modifier);
     }
 
     private boolean isTaggable() {
@@ -972,6 +1003,14 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     } else {
                         keys.remove(Integer.valueOf(KeyInput.KEY_LMENU));
                         keys.remove(Integer.valueOf(KeyInput.KEY_RMENU));
+                    }
+                    break;
+
+                default:
+                    if (evt.isPressed()) {
+                        keys.add(evt.getKeyCode());
+                    } else {
+                        keys.remove(Integer.valueOf(evt.getKeyCode()));
                     }
                     break;
             }
