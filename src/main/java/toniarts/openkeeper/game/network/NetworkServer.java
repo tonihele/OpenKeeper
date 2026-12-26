@@ -106,6 +106,7 @@ import toniarts.openkeeper.game.component.KeeperAiMood;
 import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
 import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.KeeperInformation;
+import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.Mana;
@@ -167,6 +168,7 @@ import toniarts.openkeeper.game.component.ViewType;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
 import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ObjectiveType;
 import toniarts.openkeeper.game.data.PlayerSpell;
@@ -236,6 +238,8 @@ public final class NetworkServer {
             Serializer.registerClass(ResearchableEntity.class, new FieldSerializer());
             Serializer.registerClass(PlayerSpell.class, new FieldSerializer());
             Serializer.registerClass(ResearchableType.class, new EnumSerializer());
+            Serializer.registerClass(GameResult.class, new FieldSerializer());
+            Serializer.registerClass(GameResult.ResultType.class, new EnumSerializer());
             Serializer.registerClass(Casino.PayOut.class, new EnumSerializer());
             Serializer.registerClass(CreatureFall.FallType.class, new EnumSerializer());
 
@@ -322,6 +326,7 @@ public final class NetworkServer {
             Serializer.registerClass(KeeperAiNoPrisoner.class, new FieldSerializer());
             Serializer.registerClass(KeeperDefeated.class, new FieldSerializer());
             Serializer.registerClass(KeeperInformation.class, new FieldSerializer());
+            Serializer.registerClass(KeeperResult.class, new FieldSerializer());
             Serializer.registerClass(KeeperSpellCast.class, new FieldSerializer());
             Serializer.registerClass(LevelIndicator.class, new FieldSerializer());
             Serializer.registerClass(Mana.class, new FieldSerializer());

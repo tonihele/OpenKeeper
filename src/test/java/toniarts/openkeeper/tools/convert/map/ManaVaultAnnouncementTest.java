@@ -111,8 +111,9 @@ class ManaVaultAnnouncementTest {
             case "getThings" -> List.of();
             default -> null;
         });
-        var level = proxy(ILevelInfo.class, (name, args) -> Map.of(
-                KEEPER1_ID, new Keeper(false, KEEPER1_ID), KEEPER2_ID, new Keeper(false, KEEPER2_ID)));
+        Map<Short, Keeper> keepers = Map.of(
+                KEEPER1_ID, new Keeper(false, KEEPER1_ID), KEEPER2_ID, new Keeper(false, KEEPER2_ID));
+        var level = proxy(ILevelInfo.class, (name, args) -> name.equals("getPlayer") ? keepers.get((short) args[0]) : keepers);
         var events = proxy(GameEventService.class, (name, args) -> {
             if (name.equals("emitToPlayer")) {
                 short recipient = (short) args[1];

@@ -185,9 +185,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         entityData.setComponent(entityData.createEntity(), new KeeperDefeated(keeper.getId(), gameController.getGameTimer().getGameTime(), false));
         ruinHeartRoom(keeper);
         abandonLand(keeper.getId());
-        if (!isAi(keeper)) {
-            gameController.endGame(keeper.getId(), false);
-        }
+
+        // Every keeper's game ends with its heart, the computer keepers' too (0x4BB2A0 calls 0x4BE630)
+        gameController.endGame(keeper.getId(), false);
         if (lastKeeperWins) {
             checkLastKeeperStanding();
         } else {
