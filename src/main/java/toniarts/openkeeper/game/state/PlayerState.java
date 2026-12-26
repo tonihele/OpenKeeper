@@ -57,6 +57,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.CameraTargetCycler;
+import toniarts.openkeeper.view.ObjectiveIndicators;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerInteractionState;
@@ -95,6 +96,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     private EntitySet heartEntities;
     private CameraTargetCycler cameraTargetCycler;
+    private ObjectiveIndicators objectiveIndicators;
     private boolean paused = false;
     private boolean levelWon = false;
 
@@ -142,7 +144,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     @Override
     public void cleanup() {
         unregisterPauseKey();
-        releaseCameraTargetCycler();
+        releaseViewQueries();
         heartEntities.release();
         heartEntities = null;
 
@@ -188,6 +190,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
             if (cameraTargetCycler == null) {
                 cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
+                objectiveIndicators = new ObjectiveIndicators(entityData, assetManager, app.getGuiNode());
             }
 
             // Get the game state
@@ -271,7 +274,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             registerPauseKey();
         } else {
             unregisterPauseKey();
-            releaseCameraTargetCycler();
+            releaseViewQueries();
 
             // Detach states
             for (AbstractAppState state : appStates) {
@@ -289,12 +292,18 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         heartEntities.applyChanges();
         if (cameraTargetCycler != null) {
             cameraTargetCycler.update();
+            var current = app.getNifty().getCurrentScreen();
+            boolean hud = current != null && IPlayerScreenController.SCREEN_HUD_ID.equals(current.getScreenId());
+            objectiveIndicators.update(app.getCamera(), stateManager.getState(GameClientState.class).getFogOfWarInformation(),
+                    hud && !paused && transitionEnd);
         }
         screen.update(tpf);
     }
 
-    private void releaseCameraTargetCycler() {
+    private void releaseViewQueries() {
         if (cameraTargetCycler != null) {
+            objectiveIndicators.close();
+            objectiveIndicators = null;
             cameraTargetCycler.close();
             cameraTargetCycler = null;
         }

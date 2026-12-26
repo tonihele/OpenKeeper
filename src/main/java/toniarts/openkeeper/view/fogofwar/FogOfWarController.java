@@ -616,6 +616,11 @@ public final class FogOfWarController implements IFogOfWarInformation {
     }
 
     @Override
+    public boolean isPermanentlyExplored(Point p) {
+        return state.isExplored(p.x, p.y);
+    }
+
+    @Override
     public boolean isLightingRevealed(Point p) {
         return isExplored(p) || sightOfEvilTiles.contains(p);
     }
