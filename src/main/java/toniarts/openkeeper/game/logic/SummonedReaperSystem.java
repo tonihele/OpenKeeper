@@ -23,8 +23,6 @@ import com.simsilica.es.EntitySet;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Random;
-import java.util.function.Function;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Navigation;
@@ -36,9 +34,11 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.Creature;
 
 /**
  * Keeps the summoned Horned Reapers. The keeper pays nothing for the first 50
@@ -46,8 +46,9 @@ import toniarts.openkeeper.game.navigation.INavigationService;
  * keeper has less mana than that, the Reaper leaves. A Reaper summoned for a
  * set time leaves when the time is up, and costs nothing. Slapping the Reaper
  * sends him back too, and so does running out of things to destroy. A leaving
- * Reaper stops what he is doing and is gone six seconds later. A Reaper sent for
- * the Portal Gem at the end of the level only goes for the gem.
+ * Reaper stops what he is doing, and after six seconds takes eight more game
+ * ticks to fade away (DKII.EXE 0x474CC0). A Reaper sent for the Portal Gem at
+ * the end of the level only goes for the gem.
  */
 public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
@@ -57,11 +58,15 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     public static final double UPKEEP_DELAY_SECONDS = 50;
 
     /**
-     * How long the Reaper takes to leave
+     * How long the leaving Reaper stands before he fades away
      */
     public static final double LEAVE_DURATION_SECONDS = 6;
 
-    private static final double MANA_CHECK_INTERVAL_SECONDS = 1;
+    /**
+     * The game ticks the fade takes: DK II takes 32 off an opacity of 255 on
+     * each tick
+     */
+    public static final int LEAVE_FADE_TICKS = 8;
 
     /**
      * How long the Reaper holds the Portal Gem before its beams go up (DKII.EXE
@@ -77,20 +82,13 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
      */
     public static final double GEM_FETCH_LIMIT_SECONDS = 120;
 
+    private static final double MANA_CHECK_INTERVAL_SECONDS = 1;
+
     /**
-     * Decides what a Reaper does next
+     * Takes the Reaper to the Portal Gem
      */
     @FunctionalInterface
-    interface ReaperDecisions {
-
-        /**
-         * Lets the Reaper decide what to do next, when he isn't busy
-         *
-         * @param reaper the Reaper
-         * @param ownerId the keeper who summoned him
-         * @return {@code false} if there is nothing left for the Reaper to do
-         */
-        boolean think(EntityId reaper, short ownerId);
+    interface PortalGemFetch {
 
         /**
          * Lets the Reaper go for the Portal Gem and pick it up
@@ -98,14 +96,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
          * @param reaper the Reaper
          * @param gem the Portal Gem object
          */
-        default void fetchPortalGem(EntityId reaper, EntityId gem) {
-        }
-
-        /**
-         * Releases the resources
-         */
-        default void stop() {
-        }
+        void fetchPortalGem(EntityId reaper, EntityId gem);
 
     }
 
@@ -114,31 +105,29 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private final Map<Short, Keeper> keepers;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
-    private final ReaperDecisions decisions;
+    private final double leaveFadeSeconds;
+    private final PortalGemFetch portalGemFetch;
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, INavigationService navigationService,
+            ICreaturesController creaturesController, IGameTimer gameTimer, int ticksPerSec, INavigationService navigationService,
             IEntityPositionLookup entityPositionLookup, IDoorsController doorsController) {
-        this(entityData, playerControllers, creaturesController, gameTimer,
-                keepers -> new ReaperAi(entityData, keepers, creaturesController, doorsController, navigationService, entityPositionLookup, new Random()));
+        this(entityData, playerControllers, creaturesController, gameTimer, ticksPerSec,
+                new ReaperGemWalk(entityData, creaturesController, doorsController, navigationService, entityPositionLookup));
     }
 
     SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, ReaperDecisions decisions) {
-        this(entityData, playerControllers, creaturesController, gameTimer, keepers -> decisions);
-    }
-
-    private SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, Function<Map<Short, Keeper>, ReaperDecisions> decisionsFactory) {
+            ICreaturesController creaturesController, IGameTimer gameTimer, int ticksPerSec, PortalGemFetch portalGemFetch) {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
+        leaveFadeSeconds = LEAVE_FADE_TICKS / (double) ticksPerSec;
         keepers = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             Keeper keeper = playerController.getKeeper();
             keepers.put(keeper.getId(), keeper);
         }
-        decisions = decisionsFactory.apply(keepers);
+
+        this.portalGemFetch = portalGemFetch;
 
         reapers = entityData.getEntities(SummonedReaper.class, Owner.class);
     }
@@ -157,7 +146,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
                 // Nothing can stop him now, he does it once he is on his feet
                 if (entityData.getComponent(entityId, CreatureAi.class) != null) {
-                    decisions.fetchPortalGem(entityId, summonedReaper.gem);
+                    portalGemFetch.fetchPortalGem(entityId, summonedReaper.gem);
                     if (entityData.getComponent(entityId, PortalGem.class) != null) {
                         setGemTime(entityId, summonedReaper, gameTime, summonedReaper.complete);
                         continue;
@@ -167,17 +156,22 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
                     setGemTime(entityId, summonedReaper, summonedReaper.gemTime, true);
                 }
             } else if (summonedReaper.isLeaving()) {
-                if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS) {
+                if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + leaveFadeSeconds) {
                     creaturesController.createController(entityId).remove();
                 }
-            } else if (isDismissed(entityId, ownerId, summonedReaper, gameTime)) {
-                leave(entityId, summonedReaper, gameTime);
-            } else if (entityData.getComponent(entityId, CreatureAi.class) != null && !decisions.think(entityId, ownerId)) {
-
-                // He only thinks when he is on his feet, not while still falling from the sky
+            } else if (isDismissed(entityId, ownerId, summonedReaper, gameTime) || hasNothingLeftToAttack(entityId)) {
                 leave(entityId, summonedReaper, gameTime);
             }
         }
+    }
+
+    /**
+     * The Reaper hunts by its own creature states, and ends up in the leaving
+     * state when it finds nothing it can reach
+     */
+    private boolean hasNothingLeftToAttack(EntityId entityId) {
+        CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
+        return creatureAi != null && creatureAi.getCreatureState() == CreatureState.REAPER_LEAVE;
     }
 
     private boolean isDismissed(EntityId entityId, short ownerId, SummonedReaper summonedReaper, double gameTime) {
@@ -228,9 +222,10 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
         setSummonedReaper(entityId, summonedReaper, SummonedReaper.NOT_YET, gameTime);
 
-        // He's done, nothing more to do or go to
+        // He's done, nothing more to do or go to. He roars once as he starts to leave (DK II 0x474CC0)
         ICreatureController creatureController = creaturesController.createController(entityId);
         creatureController.unassingCurrentTask();
+        creatureController.playAnimation(Creature.AnimationType.ROAR);
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, Navigation.class);
     }
@@ -279,7 +274,6 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         reapers.release();
-        decisions.stop();
     }
 
 }

@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -51,10 +52,9 @@ class SummonedReaperSystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
     private final List<EntityId> removedCreatures = new ArrayList<>();
-    private final List<EntityId> thinkingReapers = new ArrayList<>();
+    private final List<Creature.AnimationType> playedAnimations = new ArrayList<>();
     private final List<EntityId> fetchedGems = new ArrayList<>();
     private boolean gemReached;
-    private boolean somethingToDo = true;
     private double now = 0;
 
     @Test
@@ -103,6 +103,9 @@ class SummonedReaperSystemTest {
 
         assertTrue(isLeaving(reaper));
 
+        // He roars once as he starts to leave (DK II 0x474CC0)
+        assertEquals(List.of(Creature.AnimationType.ROAR), playedAnimations);
+
         // He doesn't cost anything on his way out, and he doesn't do anything anymore
         assertNull(entityData.getComponent(reaper, Mana.class));
         assertNull(entityData.getComponent(reaper, CreatureAi.class));
@@ -110,16 +113,32 @@ class SummonedReaperSystemTest {
     }
 
     @Test
-    void leavingReaperIsGoneAfterSixSeconds() {
+    void leavingReaperIsGoneAfterSixSecondsAndTheEightTicksOfItsFade() {
         keeper.setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
         tickAt(system, 50);
         tickAt(system, 51);
 
-        tickAt(system, 56.9);
+        // The ticks here are a quarter of a second
+        tickAt(system, 58.9);
         assertTrue(removedCreatures.isEmpty());
-        tickAt(system, 57);
+        tickAt(system, 59);
+
+        assertEquals(List.of(reaper), removedCreatures);
+    }
+
+    @Test
+    void aSlowTickDoesNotHoldBackTheFade() {
+        keeper.setMana(0);
+        EntityId reaper = addReaper(0, MANA_DRAIN);
+        SummonedReaperSystem system = system();
+        tickAt(system, 50);
+        tickAt(system, 51);
+
+        // The fade is eight of the level's ticks, however long the loop took this time
+        now = 59;
+        system.processTick(1f);
 
         assertEquals(List.of(reaper), removedCreatures);
     }
@@ -152,22 +171,25 @@ class SummonedReaperSystemTest {
     }
 
     @Test
-    void reaperThinksWhileHeIsAround() {
+    void reaperStaysWhileItHunts() {
         EntityId reaper = addReaper(0, MANA_DRAIN);
+        entityData.setComponent(reaper, new CreatureAi(now, CreatureState.REAPER_HUNT, (short) 27));
 
         tickAt(system(), 1);
 
-        assertEquals(List.of(reaper), thinkingReapers);
+        assertFalse(isLeaving(reaper));
+        assertNotNull(entityData.getComponent(reaper, CreatureAi.class));
     }
 
     @Test
-    void reaperLeavesWhenThereIsNothingLeftForHim() {
-        somethingToDo = false;
+    void reaperLeavesWhenItsStateSaysThereIsNothingLeft() {
         EntityId reaper = addReaper(0, MANA_DRAIN);
+        entityData.setComponent(reaper, new CreatureAi(now, CreatureState.REAPER_LEAVE, (short) 27));
 
         tickAt(system(), 1);
 
         assertTrue(isLeaving(reaper));
+        assertNull(entityData.getComponent(reaper, CreatureAi.class));
     }
 
     @Test
@@ -184,28 +206,13 @@ class SummonedReaperSystemTest {
     }
 
     @Test
-    void fallingReaperDoesNotThinkYet() {
+    void fallingReaperStays() {
         EntityId reaper = addReaper(0, MANA_DRAIN);
         entityData.removeComponent(reaper, CreatureAi.class);
 
         tickAt(system(), 1);
 
-        assertTrue(thinkingReapers.isEmpty());
         assertFalse(isLeaving(reaper));
-    }
-
-    @Test
-    void leavingReaperDoesNotThink() {
-        keeper.setMana(0);
-        addReaper(0, MANA_DRAIN);
-        SummonedReaperSystem system = system();
-        tickAt(system, 50);
-        tickAt(system, 51);
-        thinkingReapers.clear();
-
-        tickAt(system, 52);
-
-        assertTrue(thinkingReapers.isEmpty());
     }
 
     @Test
@@ -225,7 +232,6 @@ class SummonedReaperSystemTest {
         // No upkeep, no slap and no other plans can stop him now
         assertFalse(isLeaving(reaper));
         assertNull(entityData.getComponent(reaper, Mana.class));
-        assertTrue(thinkingReapers.isEmpty());
         assertEquals(List.of(gem, gem), fetchedGems);
     }
 
@@ -251,8 +257,9 @@ class SummonedReaperSystemTest {
     @Test
     void reaperWhoDoesNotKnowTheWayToTheGemJustStandsThere() {
         EntityId reaper = addReaperAfterTheGem();
-        SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now,
-                (SummonedReaperSystem.ReaperDecisions) (reaperId, ownerId) -> true);
+        SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now, 4,
+                (reaperId, gemId) -> {
+                });
 
         tickAt(system, 10);
         tickAt(system, 20);
@@ -269,7 +276,7 @@ class SummonedReaperSystemTest {
         EntityId gem = entityData.getComponent(reaper, SummonedReaper.class).gem;
         entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(5, 5)));
         entityData.setComponent(reaper, new Position(0, WorldUtils.pointToVector3f(5, 5)));
-        SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now,
+        SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now, 4,
                 null, entityPositionLookup(), null);
 
         tickAt(system, 10);
@@ -394,22 +401,14 @@ class SummonedReaperSystemTest {
                     }
                     return keeper;
                 });
-        return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now,
-                new SummonedReaperSystem.ReaperDecisions() {
-            @Override
-            public boolean think(EntityId reaper, short ownerId) {
-                return thinkingReapers.add(reaper) && somethingToDo;
-            }
-
-            @Override
-            public void fetchPortalGem(EntityId reaper, EntityId gem) {
-                fetchedGems.add(gem);
-                if (gemReached) {
-                    entityData.setComponent(reaper, new PortalGem());
-                    entityData.removeComponent(reaper, CreatureAi.class);
-                }
-            }
-        });
+        return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now, 4,
+                (reaper, gem) -> {
+                    fetchedGems.add(gem);
+                    if (gemReached) {
+                        entityData.setComponent(reaper, new PortalGem());
+                        entityData.removeComponent(reaper, CreatureAi.class);
+                    }
+                });
     }
 
     private ICreaturesController creaturesController() {
@@ -432,6 +431,10 @@ class SummonedReaperSystemTest {
                         yield null;
                     }
                     case "unassingCurrentTask", "stopCreature" -> null;
+                    case "playAnimation" -> {
+                        playedAnimations.add((Creature.AnimationType) args[0]);
+                        yield null;
+                    }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }

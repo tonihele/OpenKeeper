@@ -31,6 +31,7 @@ import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
@@ -43,6 +44,7 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.logic.PositionSystem;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -100,6 +102,9 @@ class ReaperSummonerTest {
         assertEquals(position, spawn[3]);
         assertEquals(ICreaturesController.SpawnType.CONJURE, spawn[4]);
         assertNotNull(entityData.getComponent(reaper, SummonedReaper.class));
+
+        // Once it has landed and is on its feet, it stands and roars before it hunts
+        assertEquals(CreatureState.REAPER_ARRIVE, entityData.getComponent(reaper, CreatureAi.class).getTargetState());
     }
 
     @Test

@@ -90,6 +90,7 @@ import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
+import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrainingBlow;
@@ -225,6 +226,13 @@ public final class CreatureController extends EntityController implements ICreat
      * How long the big winner of the Casino celebrates its jackpot, as in DK II (DKII.EXE 0x456EC0)
      */
     private static final float BIG_WINNER_CELEBRATION_SECONDS = 10f;
+
+    /**
+     * A summoned Horned Reaper fades in over 8 game ticks and roars on the
+     * second one after them, once this many are exceeded (DKII.EXE 0x4747E0,
+     * 0x474850)
+     */
+    private static final int REAPER_ARRIVE_TICKS = 9;
     private static final int EAT_ATTEMPT_INTERVAL_TICKS = 4;
     private static final int MOOD_JOB_INTERVAL_SECONDS = 5;
     /**
@@ -278,7 +286,7 @@ public final class CreatureController extends EntityController implements ICreat
     private static final Set<CreatureState> CHICKEN_INTERRUPTIBLE_STATES = EnumSet.of(CreatureState.IDLE,
             CreatureState.WANDER, CreatureState.WORK, CreatureState.FIGHT, CreatureState.FOLLOW, CreatureState.FLEE,
             CreatureState.SLEEPING, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.EATING,
-            CreatureState.CHICKEN);
+            CreatureState.CHICKEN, CreatureState.REAPER_HUNT, CreatureState.REAPER_WANDER);
 
     /**
      * The steps of a creature under the Chicken spell that has no Hatchery to
@@ -716,6 +724,53 @@ public final class CreatureController extends EntityController implements ICreat
                 createNavigation(start, destination, null);
             }
         }
+    }
+
+    @Override
+    public boolean isSummonedReaper() {
+        SummonedReaper summonedReaper = entityData.getComponent(entityId, SummonedReaper.class);
+        return summonedReaper != null && !summonedReaper.isLeaving();
+    }
+
+    @Override
+    public boolean huntNearestEnemy() {
+        Vector3f ourPosition = getPosition();
+        Optional<EntityId> enemy = entityData.findEntities(null, CreatureComponent.class, Owner.class, Position.class, Health.class).stream()
+                .filter(this::isReaperPrey)
+                .sorted(Comparator.comparingDouble(entity -> getPosition(entityData, entity).distanceSquared(ourPosition)))
+                .filter(this::hasPathToEntity)
+                .findFirst();
+        enemy.ifPresent(this::setAttackTarget);
+        return enemy.isPresent();
+    }
+
+    /**
+     * Can the Reaper go after the creature. Not one that is out of the fight
+     * or held captive, nor another Reaper on its way out.
+     */
+    private boolean isReaperPrey(EntityId entity) {
+        SummonedReaper otherReaper = entityData.getComponent(entity, SummonedReaper.class);
+        return isEnemy(entity) && entityData.getComponent(entity, Health.class).health > 0
+                && !isIncapacitated(entity) && !isCaptive(entity)
+                && (otherReaper == null || !otherReaper.isLeaving());
+    }
+
+    @Override
+    public boolean attackNearestEnemyHeart() {
+        Point from = getCreatureCoordinates();
+
+        // DK II measures the way to a heart as dx * dx + 2 * dy in tiles, compared unsigned,
+        // so a heart at a smaller y can count as far away (0x45E1B0)
+        Optional<EntityId> heart = entityData.findEntities(null, ObjectComponent.class, Owner.class, Position.class, Health.class).stream()
+                .filter(entity -> DungeonHeartTarget.isDungeonHeart(entityData, entity) && isHeartToAttack(entity))
+                .sorted(Comparator.comparing(entity -> {
+                    Point heartTile = getHeartTile(entity);
+                    return (heartTile.x - from.x) * (heartTile.x - from.x) + 2 * (heartTile.y - from.y);
+                }, Integer::compareUnsigned))
+                .filter(entity -> getHeartAttackTile(entity) != null)
+                .findFirst();
+        heart.ifPresent(this::setAttackTarget);
+        return heart.isPresent();
     }
 
     @Override
@@ -3754,6 +3809,12 @@ public final class CreatureController extends EntityController implements ICreat
             }
             case CELEBRATING -> {
                 stateTargetTime = BIG_WINNER_CELEBRATION_SECONDS;
+            }
+            case REAPER_ARRIVE -> {
+                stateTargetTime = (double) REAPER_ARRIVE_TICKS / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+            }
+            case REAPER_ROAR -> {
+                stateTargetTime = getAnimationTime(creature, Creature.AnimationType.ROAR);
             }
             case CHICKEN -> {
                 stateTargetTime = entityData.getComponent(entityId, CreatureAi.class).stateDuration;
