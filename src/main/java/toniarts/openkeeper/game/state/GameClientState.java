@@ -702,10 +702,12 @@ public final class GameClientState extends AbstractPauseAwareState {
         public void onGameEnded(boolean win) {
             app.enqueue(() -> {
                 if (playerState != null) {
+                    boolean possessing = possessedCreature != null;
+                    playerState.endPossession();
                     if (win && victoryFireworksState == null) {
                         victoryFireworksState = VictoryFireworksState.start(stateManager, GameClientState.this,
                                 gameClientService, playerMapViewState, effectManagerState, campaignLevel,
-                                possessedCreature != null);
+                                possessing);
                     }
                     playerState.endGame(win);
                 }

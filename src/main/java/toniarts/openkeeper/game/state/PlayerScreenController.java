@@ -951,6 +951,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         switch (screen.getScreenId()) {
             case SCREEN_HUD_ID: {
 
+                // Leaving a possessed creature asks for the HUD, and the end of the level takes it down before it shows
+                if (state == null) {
+                    break;
+                }
+
                 if (initHud) {
 
                     // Init the HUD items

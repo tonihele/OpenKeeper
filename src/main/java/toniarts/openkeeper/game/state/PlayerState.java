@@ -156,6 +156,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         cameraState = null;
         possessionCameraState = null;
 
+        // If the player went on after the level ended, the end game state is still here for the pause menu
+        EndGameState endGameState = stateManager.getState(EndGameState.class);
+        if (endGameState != null) {
+            stateManager.detach(endGameState);
+        }
 
         // Disassemble Nifty
         screen.cleanup();
@@ -651,6 +656,22 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         if (!interactionState.isKeeperHandFull()) {
             stateManager.getState(GameClientState.class).getGameClientService().getGold(amount);
         }
+    }
+
+    /**
+     * Leaves the possessed creature at once, without flying out of it. Winning
+     * or losing the level ends the possession (DKII.EXE 0x4BE630, 0x514590).
+     */
+    void endPossession() {
+        if (possessionState == null) {
+            return;
+        }
+        GameClientState gameState = stateManager.getState(GameClientState.class);
+        if (possessionState.isEnabled()) {
+            gameState.getGameClientService().endPossession();
+            possessionState.setEnabled(false);
+        }
+        gameState.setCeilingVisible(false);
     }
 
     /**
