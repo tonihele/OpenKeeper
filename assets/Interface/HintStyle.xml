@@ -5,7 +5,7 @@
         <effect>
             <onShow name="fade" length="150" start="#0" end="#d" inherit="true" neverStopRendering="true"/>
             <onCustom name="fade" length="150" start="#d" end="#0" inherit="true" neverStopRendering="true"/>
-            <onActive name="followMouse" offsetX="80" offsetY="30" />
+            <onActive name="followMouseBelowTopBar" offsetX="80" offsetY="30" />
         </effect>
     </style>
     
