@@ -21,6 +21,8 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.event.PlayerCreature;
 import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
@@ -40,6 +42,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -122,6 +125,25 @@ public class EntityController implements IEntityController {
             return position.position;
         }
         return null;
+    }
+
+    /**
+     * What the sight of a possessed creature makes of a stat. An influenced
+     * creature gets half of the percentage the possessed one has in first
+     * person (0x494D00, 0x494EF0, 0x4F7AB0 and 0x488930)
+     *
+     * @param entityData the entity data
+     * @param kwdFile the level data
+     * @param entity the creature
+     * @param statType the stat
+     * @return the percentage of the normal stat, 100 if the creature isn't
+     * influenced
+     */
+    public static float getInfluencePercentage(EntityData entityData, IKwdFile kwdFile, EntityId entity, Variable.CreatureStats.StatType statType) {
+        if (entityData.getComponent(entity, PossessionInfluence.class) == null) {
+            return 100;
+        }
+        return (100 + kwdFile.getCreatureFirstPersonStats().get(statType).getValue()) / 2f;
     }
 
     @Override

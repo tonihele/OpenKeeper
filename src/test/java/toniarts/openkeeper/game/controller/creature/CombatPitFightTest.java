@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -52,6 +53,8 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
@@ -169,6 +172,20 @@ class CombatPitFightTest {
     }
 
     @Test
+    void influenceOfAPossessedCreatureReplacesThePitMeleeModifier() {
+        gameSettings.put(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, CombatPitFixtures.pitVariable(MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE, 150));
+        EntityId us = createFighter(KEEPER, 1, 5, pit);
+        EntityId other = createFighter(KEEPER, 1, 6, pit);
+        faceToFace(other);
+        entityData.setComponent(us, new PossessionInfluence());
+
+        createController(us).executeAttack(other);
+
+        // 80 % of 100, and a pit fighter takes a fifth
+        assertEquals(16, entityData.getComponent(other, Damage.class).damage);
+    }
+
+    @Test
     void beatingTheOpponentCheersTheVictorUpOnce() {
         gameSettings.put(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, CombatPitFixtures.pitVariable(MiscType.MODIFY_ANGER_OF_COMBAT_PIT_VICTOR, -16400));
         EntityId us = createFighter(KEEPER, 1, 5, pit);
@@ -219,6 +236,8 @@ class CombatPitFightTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getCreature" -> creatures.get((Short) args[0]);
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            case "getCreatureFirstPersonStats" -> Map.of(StatType.MELEE_DAMAGE, PossessionFixtures.firstPersonStat(StatType.MELEE_DAMAGE, 60),
+                    StatType.MELEE_RECHARGE_TIME_SECONDS, PossessionFixtures.firstPersonStat(StatType.MELEE_RECHARGE_TIME_SECONDS, 25));
             default -> null;
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {

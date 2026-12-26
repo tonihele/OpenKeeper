@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.SpeedChange;
@@ -58,9 +59,11 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -183,6 +186,7 @@ class ShotsControllerTest {
                         default -> null;
                     };
                     case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);
+                    case "getCreatureFirstPersonStats" -> Map.of(StatType.SPEED_TILES_PER_SECOND, PossessionFixtures.firstPersonStat(StatType.SPEED_TILES_PER_SECOND, 200));
                     case "getCreature" -> (short) args[0] == REAPER_ID ? TrapFiringFixtures.creature(REAPER_ID, Creature.CreatureFlag.IS_HORNY) : null;
                     default -> null;
                 });
@@ -1150,6 +1154,16 @@ class ShotsControllerTest {
         assertNull(entityData.getComponent(maiden, SpeedChange.class));
         assertEquals(2f, entityData.getComponent(farAway, Mobile.class).maxSpeed, DELTA);
         assertNull(entityData.getComponent(farAway, SpeedChange.class));
+    }
+
+    @Test
+    void webSlowsACreatureThatSeesAPossessedOneOnTopOfItsSpeedUp() {
+        EntityId target = createWalker(ENEMY_ID, 10, 10.5f);
+        entityData.setComponents(target, new Mobile(false, false, false, 3f), new PossessionInfluence());
+
+        hitWithWeb(createWalker(PLAYER_ID, 10, 8), target);
+
+        assertEquals(0.75f, entityData.getComponent(target, Mobile.class).maxSpeed, DELTA);
     }
 
     @Test
