@@ -88,6 +88,7 @@ import toniarts.openkeeper.view.control.IUnitFlowerControl;
 import toniarts.openkeeper.view.control.ObjectViewControl;
 import toniarts.openkeeper.view.control.SpecialObjectViewControl;
 import toniarts.openkeeper.view.control.ShotFlightControl;
+import toniarts.openkeeper.view.control.SmoothMoveControl;
 import toniarts.openkeeper.view.control.TortureWheelSpinControl;
 import toniarts.openkeeper.view.control.TrapFlowerControl;
 import toniarts.openkeeper.view.control.TrapViewControl;
@@ -212,6 +213,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Map<EntityId, VisualEffect> shotTrails = new HashMap<>();
     private final Map<EntityId, VisualEffect> candleFlames = new HashMap<>();
     private Spatial hiddenSpatial;
+    private final Vector3f modelPosition = new Vector3f();
     private final Map<EntityId, Short> lightOwners = new HashMap<>(); // Owner a PLAYER_COLOURED light was built for
     /** Arches, big steps, plug and obstacle */
     private static final Set<Integer> DUNGEON_HEART_PART_IDS = Set.of(86, 88, 96, 100);
@@ -1184,6 +1186,24 @@ public class PlayerEntityViewState extends AbstractAppState {
         object.setLocalRotation(object.getLocalRotation().fromAngles(0, position.rotation, 0));
     }
 
+    /**
+     * The things that move, creatures and objects, are drawn between the game
+     * turns. The possession camera follows the creature's model, so it moves
+     * the same way
+     *
+     * @param lift how far above its position the thing is drawn
+     */
+    private void moveModel(Spatial object, Entity e, float lift) {
+        SmoothMoveControl control = object.getControl(SmoothMoveControl.class);
+        if (control == null) {
+            control = new SmoothMoveControl();
+            object.addControl(control);
+        }
+        Position position = e.get(Position.class);
+        control.moveTo(modelPosition.set(position.position).addLocal(0, lift, 0), position.rotation,
+                1f / kwdFile.getGameLevel().getTicksPerSec());
+    }
+
     private void removeModel(Spatial spatial, Entity e) {
         spatial.removeFromParent();
         EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
@@ -1239,7 +1259,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         @Override
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "ObjectModelContainer.updateObject({0})", e);
-            updateModelPosition(object, e);
+            moveModel(object, e, 0);
             updateObjectModelState(object, e);
         }
 
@@ -1278,10 +1298,8 @@ public class PlayerEntityViewState extends AbstractAppState {
         @Override
         protected void updateObject(Spatial object, Entity e) {
             logger.log(Level.TRACE, "CreatureModelContainer.updateObject({0})", e);
-            updateModelPosition(object, e);
-            if (e.get(CreatureViewState.class).state == Creature.AnimationType.TORTURED_WHEEL) {
-                object.move(0, TORTURE_WHEEL_VICTIM_LIFT, 0);
-            }
+            moveModel(object, e, e.get(CreatureViewState.class).state == Creature.AnimationType.TORTURED_WHEEL
+                    ? TORTURE_WHEEL_VICTIM_LIFT : 0);
             updateCreatureModelAnimation(object, e);
         }
 

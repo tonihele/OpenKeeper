@@ -41,7 +41,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  */
 class WorkstationOrientingTest {
 
-    private static final float TPF = 1 / 60f;
+    /**
+     * The movement runs once a logic tick, 4 a second
+     */
+    private static final float TPF = 1 / 4f;
     private static final float MAX_OVERSHOOT = 0.00001f;
 
     /**
@@ -91,14 +94,16 @@ class WorkstationOrientingTest {
         float lowest = Float.POSITIVE_INFINITY;
         int arrivedFrame = -1;
         int frame = 0;
-        for (; frame < 600 && entityData.getComponent(creature, Navigation.class) != null; frame++) {
+        for (; frame < 10 / TPF && entityData.getComponent(creature, Navigation.class) != null; frame++) {
             movementSystem.processTick(TPF);
             Position position = entityData.getComponent(creature, Position.class);
 
             // The heading without the wrap around at a half turn
             heading += FastMath.normalize(position.rotation - previous, -FastMath.PI, FastMath.PI);
             previous = position.rotation;
-            if (arrivedFrame < 0 && Math.hypot(position.position.x - work.x, position.position.z - work.y) < 0.05) {
+
+            // The walk ends within half a radius of its last point, the radius is a quarter tile here
+            if (arrivedFrame < 0 && Math.hypot(position.position.x - work.x, position.position.z - work.y) < 0.15) {
                 arrivedFrame = frame;
                 headingAtArrival = heading;
             }
@@ -126,7 +131,7 @@ class WorkstationOrientingTest {
     private static IMapInformation dryLand() {
         return (IMapInformation) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(), new Class<?>[]{IMapInformation.class},
                 (proxy, method, args) -> switch (method.getName()) {
-                    case "isWater", "isLava" -> false;
+                    case "isWater", "isLava", "isSolid" -> false;
                     default -> throw new AssertionError(method.getName());
                 });
     }
