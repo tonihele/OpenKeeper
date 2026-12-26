@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -97,6 +98,7 @@ class TrapSystemTest {
     private final List<Fired> shots = new ArrayList<>();
     private final List<Object[]> flyingShots = new ArrayList<>();
     private final List<Integer> effects = new ArrayList<>();
+    private final Map<Short, Shot> shotTypes = new HashMap<>();
     private final List<Launch> launches = new ArrayList<>();
     private final List<Object> firedSounds = new ArrayList<>();
     private final List<EntityId> entities = new ArrayList<>();
@@ -716,6 +718,31 @@ class TrapSystemTest {
         assertTrue(launches.isEmpty());
     }
 
+    @Test
+    void trapShotThatHitsAtOnceShowsItsCreationEffect() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.NONE, null), 119));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+        tick();
+
+        assertEquals(1, shots.size());
+        assertEquals(List.of(119), effects);
+    }
+
+    @Test
+    void lightningTrapLeavesTheCreationEffectToTheBolt() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.LIGHTNING, null), 283));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+
+        assertEquals(1, shots.size());
+        assertTrue(effects.isEmpty());
+    }
+
     private void tick() {
         if (trapSystem == null) {
             trapSystem = new TrapSystem(entityData, kwdFile(), () -> gameTime, positionLookup(), playerControllers(),
@@ -862,6 +889,8 @@ class TrapSystemTest {
                 traps.get((Integer) args[0]);
             case "getCreature" ->
                 creatures.get((Short) args[0]);
+            case "getShotById" ->
+                shotTypes.getOrDefault((Short) args[0], TrapFiringFixtures.shot((Short) args[0], Shot.ProcessType.NONE, null));
             case "getVariables" ->
                 Map.of(Variable.MiscVariable.MiscType.TRIGGER_TRAP_TRIGGER_SPEED_TILES_PER_SECOND,
                         TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.TRIGGER_TRAP_TRIGGER_SPEED_TILES_PER_SECOND, 4096));

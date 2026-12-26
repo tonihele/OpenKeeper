@@ -158,6 +158,18 @@ public final class TrapFiringFixtures {
     }
 
     /**
+     * Gives the shot a creation effect
+     *
+     * @param shot the shot
+     * @param creationEffectId the effect
+     * @return the same shot
+     */
+    public static Shot withCreationEffect(Shot shot, int creationEffectId) {
+        shot.setCreationEffectId(creationEffectId);
+        return shot;
+    }
+
+    /**
      * A creature
      *
      * @param creatureId the creature ID
