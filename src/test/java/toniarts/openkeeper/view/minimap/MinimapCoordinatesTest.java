@@ -58,4 +58,12 @@ class MinimapCoordinatesTest {
         assertEquals(FastMath.HALF_PI + FastMath.PI, MinimapCoordinates.cameraYawRadians(camera), 1e-5f);
     }
 
+    @Test
+    void cameraYawRadiansOfACameraLookingStraightDownComesFromTheTopOfTheScreen() {
+        Camera camera = new Camera(800, 600);
+        camera.setLocation(Vector3f.ZERO);
+        camera.lookAtDirection(Vector3f.UNIT_Y.negate(), Vector3f.UNIT_X);
+        assertEquals(FastMath.HALF_PI + FastMath.PI, MinimapCoordinates.cameraYawRadians(camera), 1e-5f);
+    }
+
 }
