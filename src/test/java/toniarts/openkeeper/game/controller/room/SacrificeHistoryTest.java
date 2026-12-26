@@ -16,6 +16,9 @@
  */
 package toniarts.openkeeper.game.controller.room;
 
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.base.DefaultEntityData;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.TempleFixtures;
@@ -44,9 +47,12 @@ class SacrificeHistoryTest {
     private static final Variable.Sacrifice GOBLIN_AND_SPELL = TempleFixtures.sacrifice(SacrificeRewardType.CREATURE, 14,
             new SacrificeType[]{SacrificeType.CREATURE, SacrificeType.KEEPER_SPELL}, new int[]{GOBLIN, 4});
 
+    private final EntityData entityData = new DefaultEntityData();
+    private final EntityId temple = entityData.createEntity();
+
     @Test
     void creaturesSacrificedInTheRecipeOrderMatchIt() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
 
         assertNull(history.offer(SacrificeType.CREATURE, IMP, 1, List.of(IMP_AND_DARK_ELF)));
         SacrificeHistory.Match match = history.offer(SacrificeType.CREATURE, DARK_ELF, 1, List.of(IMP_AND_DARK_ELF));
@@ -56,8 +62,15 @@ class SacrificeHistoryTest {
     }
 
     @Test
+    void theSacrificesAreKeptOnTheTemple() {
+        new SacrificeHistory(entityData, temple).offer(SacrificeType.CREATURE, IMP, 1, List.of(IMP_AND_DARK_ELF));
+
+        assertNotNull(new SacrificeHistory(entityData, temple).offer(SacrificeType.CREATURE, DARK_ELF, 1, List.of(IMP_AND_DARK_ELF)));
+    }
+
+    @Test
     void theOrderOfTheSacrificesMatters() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
 
         history.offer(SacrificeType.CREATURE, DARK_ELF, 1, List.of(IMP_AND_DARK_ELF));
 
@@ -66,7 +79,7 @@ class SacrificeHistoryTest {
 
     @Test
     void onlyTheLatestSacrificesHaveToMatch() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
 
         history.offer(SacrificeType.CREATURE, TROLL, 1, List.of(IMP_AND_DARK_ELF));
         history.offer(SacrificeType.CREATURE, IMP, 1, List.of(IMP_AND_DARK_ELF));
@@ -76,7 +89,7 @@ class SacrificeHistoryTest {
 
     @Test
     void onlyTheLastThreeSacrificesAreRemembered() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
         List<Variable.Sacrifice> recipes = List.of(TWO_MISTRESSES_AND_FAIRY);
 
         history.offer(SacrificeType.CREATURE, MISTRESS, 1, recipes);
@@ -90,7 +103,7 @@ class SacrificeHistoryTest {
 
     @Test
     void aMatchStartsTheSacrificesOver() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
 
         history.offer(SacrificeType.CREATURE, IMP, 1, List.of(IMP_AND_DARK_ELF));
         history.offer(SacrificeType.CREATURE, DARK_ELF, 1, List.of(IMP_AND_DARK_ELF));
@@ -101,7 +114,7 @@ class SacrificeHistoryTest {
 
     @Test
     void theFirstMatchingRecipeWins() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
         List<Variable.Sacrifice> recipes = List.of(TWO_MISTRESSES, TWO_MISTRESSES_AND_FAIRY);
 
         history.offer(SacrificeType.CREATURE, MISTRESS, 1, recipes);
@@ -112,7 +125,7 @@ class SacrificeHistoryTest {
 
     @Test
     void aRewardCreatureGetsTheAverageLevelOfTheSacrificedCreatures() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
 
         history.offer(SacrificeType.CREATURE, MISTRESS, 3, List.of(TWO_MISTRESSES));
         SacrificeHistory.Match match = history.offer(SacrificeType.CREATURE, MISTRESS, 6, List.of(TWO_MISTRESSES));
@@ -122,7 +135,7 @@ class SacrificeHistoryTest {
 
     @Test
     void keeperSpellsCountTowardsTheRecipe() {
-        SacrificeHistory history = new SacrificeHistory();
+        SacrificeHistory history = new SacrificeHistory(entityData, temple);
 
         history.offer(SacrificeType.CREATURE, GOBLIN, 5, List.of(GOBLIN_AND_SPELL));
         assertNull(history.offer(SacrificeType.CREATURE, (short) 4, 1, List.of(GOBLIN_AND_SPELL)));
