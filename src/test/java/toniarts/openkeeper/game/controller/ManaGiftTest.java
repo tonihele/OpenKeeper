@@ -137,7 +137,9 @@ class ManaGiftTest {
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
         Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> settings = Map.of(
                 Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD,
-                VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 100000));
+                VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_THRESHOLD, 100000),
+                Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND,
+                VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 0));
         PlayerManaControl giver = new PlayerManaControl(giverKeeper, settings);
         PlayerManaControl receiver = new PlayerManaControl(receiverKeeper, settings);
         GameWorldController gameWorld = new GameWorldController(
