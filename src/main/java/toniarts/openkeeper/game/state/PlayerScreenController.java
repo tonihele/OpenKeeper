@@ -98,6 +98,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private static final String NOT_IMPLEMENTED_TEXT = "Currently not implemented";
     private static final String FLASH_EFFECT_KEY = "flash";
+    private static final String ABILITY_ACTIVE_EFFECT_KEY = "active";
     
     private static final Logger logger = System.getLogger(PlayerScreenController.class.getName());
 
@@ -138,6 +139,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int payDayCost;
     private EntitySet callToArmsBanners;
     private WatchedEntity possessedCreature;
+    private EntitySet possessedCreatureHypnotised;
     private boolean possessedCreatureHealthShown;
     private int possessedCreatureLevelShown;
     private int lastImpCount = -1;
@@ -191,6 +193,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             updatePossessedCreature();
             updateCallToArms();
+            if (screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())) {
+                updatePossessionActiveAbilities();
+            }
             if (state != null && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId())) {
                 updateWorkshopAvailability();
             }
@@ -257,8 +262,61 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Watches the possessed creature while the possession screen is up, the
-     * client can't look its components up. Released when the possession ends.
+     * Marks the abilities that are on with the selection frame, DK II draws it
+     * behind their icon (0x420D10). Called from the render thread, like the
+     * rest of the screen update.
+     */
+    private void updatePossessionActiveAbilities() {
+        WatchedEntity target = watchPossessedCreature();
+        Creature creature = state.getPossessionCreature();
+        if (target == null || creature == null) {
+            return;
+        }
+        possessedCreatureHypnotised.applyChanges();
+        updatePossessionAbilityActive(1, isPossessionAbilityActive(target, possessedCreatureHypnotised, creature.getFirstPersonSpecialAbility1()));
+        updatePossessionAbilityActive(2, isPossessionAbilityActive(target, possessedCreatureHypnotised, creature.getFirstPersonSpecialAbility2()));
+    }
+
+    void updatePossessionAbilityActive(int index, boolean active) {
+        Element icon = screen.findElementById("creature-ability_" + index);
+        if (icon == null) {
+            return;
+        }
+        if (active) {
+            icon.startEffect(EffectEventId.onCustom, null, ABILITY_ACTIVE_EFFECT_KEY);
+        } else {
+            icon.resetSingleEffect(EffectEventId.onCustom, ABILITY_ACTIVE_EFFECT_KEY);
+        }
+    }
+
+    /**
+     * Is the possessed creature using the ability right now: a bat, a praying
+     * or a worker carrying creature has it in {@link PossessedAbility}, a
+     * disguised one is {@link Disguised} and a hypnotising one has a
+     * {@link Hypnotised} creature.
+     *
+     * @param creature the possessed creature, with its {@link PossessedAbility}
+     * and {@link Disguised}
+     * @param hypnotised the creatures the possessed creature has hypnotised
+     * @param ability the ability to check
+     * @return {@code true} if the ability is on
+     */
+    boolean isPossessionAbilityActive(Entity creature, Set<Entity> hypnotised, Creature.SpecialAbility ability) {
+        return switch (ability) {
+            case TURN_TO_BAT, PRAY, PICK_UP_WORKERS -> {
+                PossessedAbility active = creature.get(PossessedAbility.class);
+                yield active != null && active.ability == ability;
+            }
+            case DISGUISE_N_STEAL -> creature.get(Disguised.class) != null;
+            case HYPNOTISE -> !hypnotised.isEmpty();
+            default -> false;
+        };
+    }
+
+    /**
+     * Watches the possessed creature, and the creatures it has hypnotised,
+     * while the possession screen is up, the client can't look them up one by
+     * one. They are released when the possession ends.
      *
      * @return the possessed creature, or {@code null} if nothing is possessed
      */
@@ -266,14 +324,25 @@ public final class PlayerScreenController implements IPlayerScreenController {
         EntityId target = screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())
                 ? state.stateManager.getState(PossessionInteractionState.class).getTarget() : null;
         if (possessedCreature != null && !possessedCreature.getId().equals(target)) {
-            possessedCreature.release();
-            possessedCreature = null;
+            releasePossessedCreature();
         }
         if (target != null && possessedCreature == null) {
-            possessedCreature = entityData.watchEntity(target, Health.class, CreatureExperience.class);
+            possessedCreature = entityData.watchEntity(target, Health.class, CreatureExperience.class,
+                    PossessedAbility.class, Disguised.class);
+            possessedCreatureHypnotised = entityData.getEntities(new FieldFilter<>(Hypnotised.class, "entity", target),
+                    Hypnotised.class);
             possessedCreatureHealthShown = false;
         }
         return possessedCreature;
+    }
+
+    private void releasePossessedCreature() {
+        if (possessedCreature != null) {
+            possessedCreature.release();
+            possessedCreature = null;
+            possessedCreatureHypnotised.release();
+            possessedCreatureHypnotised = null;
+        }
     }
 
     /**
@@ -332,10 +401,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
             callToArmsBanners.release();
             callToArmsBanners = null;
         }
-        if (possessedCreature != null) {
-            possessedCreature.release();
-            possessedCreature = null;
-        }
+        releasePossessedCreature();
 
         // The screen controller might sometimes stay in memory
         // So make sure we clean these up or we end up cumulating a lot of uncollectable garbage (memory-leak)
@@ -1824,7 +1890,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
     }
 
-    private ImageBuilder createCreatureAbilityIcon(final String name, final int index) {
+    ImageBuilder createCreatureAbilityIcon(final String name, final int index) {
 
         return new ImageBuilder() {
             {
@@ -1842,6 +1908,15 @@ public final class PlayerScreenController implements IPlayerScreenController {
                         effectParameter("filename", AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER
                                 + File.separator + "GUI/Icons/selected-creature.png"));
                         post(true);
+                    }
+                });
+                onCustomEffect(new EffectBuilder("imageOverlay") {
+                    {
+                        customKey(ABILITY_ACTIVE_EFFECT_KEY);
+                        effectParameter("filename", AssetUtils.getCanonicalAssetKey(AssetsConverter.TEXTURES_FOLDER
+                                + File.separator + "GUI/Icons/selected-creature.png"));
+                        post(true);
+                        effectParameter("neverStopRendering", "true");
                     }
                 });
             }
