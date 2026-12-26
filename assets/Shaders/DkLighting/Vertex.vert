@@ -14,6 +14,9 @@ uniform float m_AmbientScale;
 #ifdef MESH_CENTER
 uniform vec3 m_MeshCenter;
 #endif
+#ifdef CREATURE_PLACE
+uniform vec3 m_CreaturePlace;
+#endif
 #ifdef ANIMATED_TILES
 uniform float g_Time;
 uniform int m_NumberOfTiles;
@@ -37,6 +40,7 @@ uniform vec2 m_AmbientMapSize;
 //              the vertex
 //   bit 3 (8): the light is a torch
 //   bit 5 (32): the light is carried by a game object
+//   bit 7 (128): the light of a terrain, a creature gets it from all sides
 #ifdef LIGHT_DATA
 uniform sampler2D m_LightData;
 #endif
@@ -112,6 +116,12 @@ void main() {
         if ((flags & 32) != 0) {
             contribution = visibility * dkMeshCenterLightContribution(worldPos, worldNormal, m_MeshCenter,
                     posRadius.xyz, posRadius.w, colorIntensity.rgb, colorIntensity.w);
+        } else
+#endif
+#ifdef CREATURE_PLACE
+        if ((flags & 128) != 0) {
+            contribution = visibility * dkFlatLightContribution(m_CreaturePlace, posRadius.xyz, posRadius.w,
+                    colorIntensity.rgb, colorIntensity.w);
         } else
 #endif
         contribution = visibility * dkPointLightContribution(worldPos, worldNormal, posRadius.xyz,

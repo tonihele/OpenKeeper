@@ -109,6 +109,18 @@ vec3 dkMeshCenterLightContribution(vec3 worldPos, vec3 worldNormal, vec3 meshCen
     return lightColor * clamp(lam, 0.0, 1.0);
 }
 
+// A light without a facing term: the same on every vertex, whichever way it
+// looks. Measured once, at the place of the model.
+vec3 dkFlatLightContribution(vec3 place, vec3 lightPos, float radius, vec3 lightColor, float intensity) {
+    vec3 d = lightPos - place;
+    float d2 = dot(d, d);
+    float r2 = radius * radius;
+    if (d2 >= r2) {
+        return vec3(0.0);
+    }
+    return lightColor * min((r2 - d2) * dkFalloff(floor(16.0 * d2)) * (1.0 / r2) * intensity, 1.0);
+}
+
 // Soft-knee compression of the FINAL summed colour (ambient + every
 // light's contribution), applied once per channel right before the
 // diffuse multiply -- NOT per-light. Each light's own saturation
