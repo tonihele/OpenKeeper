@@ -85,8 +85,8 @@ class TaskManagerRescanTest {
         Logger logger = Logger.getLogger(TaskManager.class.getName());
         logger.addHandler(handler);
         try {
-            taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, TILE, PLAYER_ID));
-            taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, TILE, PLAYER_ID));
+            taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, TILE, PLAYER_ID, 4));
+            taskManager.addTask(PLAYER_ID, new ClaimTileTask(navigationService, mapController, TILE, PLAYER_ID, 4));
 
             assertEquals(List.of(), warnings);
         } finally {
