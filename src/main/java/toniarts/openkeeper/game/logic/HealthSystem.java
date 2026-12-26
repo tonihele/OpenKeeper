@@ -37,10 +37,12 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.HealthGain;
+import toniarts.openkeeper.game.component.Hypnotised;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Interaction;
 import toniarts.openkeeper.game.component.Mana;
@@ -50,6 +52,8 @@ import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -108,6 +112,8 @@ public final class HealthSystem extends GameTimeCounter {
     private final int healthRegeneratePerSecond;
     private final int healthRegeneratePerSecondImprisoned;
     private final int stunTimeIncreaseWhenHit;
+    private final int healthWhilePrayingPerSecond;
+    private final int deathWhenPossessingManaReduction;
     private final ILevelInfo levelInfo;
     private final Map<Short, IPlayerController> playerControllersById;
     private final IMapController mapController;
@@ -121,6 +127,7 @@ public final class HealthSystem extends GameTimeCounter {
     private final EntitySet healthGainEntities;
     private final EntitySet recuperatingEntities;
     private final EntitySet poisonedEntities;
+    private final EntitySet prayingEntities;
 
     public HealthSystem(EntityData entityData, IEntityPositionLookup entityPositionLookup,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
@@ -147,6 +154,10 @@ public final class HealthSystem extends GameTimeCounter {
         healthRegeneratePerSecond = (int) gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND).getValue();
         Variable.MiscVariable stunTimeIncrease = gameSettings.get(Variable.MiscVariable.MiscType.STUN_TIME_PERCENTAGE_INCREASE_WHEN_HIT);
         stunTimeIncreaseWhenHit = stunTimeIncrease != null ? (int) stunTimeIncrease.getValue() : 0;
+        Variable.MiscVariable healthWhilePraying = gameSettings.get(Variable.MiscVariable.MiscType.MODIFY_CREATURE_HEALTH_WHILE_PRAYING_PER_SECOND);
+        healthWhilePrayingPerSecond = healthWhilePraying != null ? (int) healthWhilePraying.getValue() : 0;
+        Variable.MiscVariable manaReduction = gameSettings.get(Variable.MiscVariable.MiscType.DEATH_WHEN_POSSESSING_MANA_REDUCTION);
+        deathWhenPossessingManaReduction = manaReduction != null ? (int) manaReduction.getValue() : 0;
 
         healthEntities = entityData.getEntities(Health.class);
         processAddedEntities(healthEntities);
@@ -164,6 +175,7 @@ public final class HealthSystem extends GameTimeCounter {
         healthGainEntities = entityData.getEntities(Health.class, HealthGain.class);
         recuperatingEntities = entityData.getEntities(CreatureRecuperating.class, Health.class, CreatureComponent.class);
         poisonedEntities = entityData.getEntities(Poisoned.class, Health.class);
+        prayingEntities = entityData.getEntities(PossessedAbility.class, Health.class);
     }
 
     @Override
@@ -184,6 +196,7 @@ public final class HealthSystem extends GameTimeCounter {
         regeneratedEntities.applyChanges();
         healthGainEntities.applyChanges();
         recuperatingEntities.applyChanges();
+        prayingEntities.applyChanges();
 
         // Process special recuperating... event
         for (Entity entity : recuperatingEntities.getAddedEntities()) {
@@ -302,6 +315,13 @@ public final class HealthSystem extends GameTimeCounter {
 
     private void processHealthDepleted(EntityId entityId, Health health) {
 
+        // A possessed creature is never knocked out, it dies. The possession
+        // ends and its keeper loses mana for it
+        boolean possessed = entityData.getComponent(entityId, Possessed.class) != null;
+        if (possessed) {
+            endPossessionByDeath(entityId);
+        }
+
         // Death or destruction!!!!
         // No body, just vanish from the world
         if (!isLeaveDeadBody(entityId)) {
@@ -319,7 +339,7 @@ public final class HealthSystem extends GameTimeCounter {
         }
 
         // Some creatures die instantly, skipping the unconscious/dying wait and any skeleton rising, no matter where they are
-        if (isDiesInstantly(entityId)) {
+        if (possessed || isDiesInstantly(entityId)) {
             processDeath(entityId);
             return;
         }
@@ -451,6 +471,15 @@ public final class HealthSystem extends GameTimeCounter {
         return 0;
     }
 
+    private void endPossessionByDeath(EntityId entityId) {
+        Owner owner = entityData.getComponent(entityId, Owner.class);
+        IPlayerController player = owner != null ? playerControllersById.get(owner.ownerId) : null;
+        if (player != null && player.getManaControl() != null) {
+            player.getManaControl().addMana(-deathWhenPossessingManaReduction);
+        }
+        creaturesController.createController(entityId).setPossession(false);
+    }
+
     private boolean isLeaveDeadBody(EntityId entityId) {
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
         return creatureComponent != null && levelInfo.getLevelData()
@@ -578,6 +607,18 @@ public final class HealthSystem extends GameTimeCounter {
             }
         }
 
+        // A possessed creature heals as it prays. DK II heals the health per second divided by the ticks per
+        // second on every tick, rounded down (0x499840), so 32 a second for the 33 of the levels at 4 ticks
+        entity = prayingEntities.getEntity(entityId);
+        if (entity != null) {
+            PossessedAbility praying = entity.get(PossessedAbility.class);
+            if (praying.ability == Creature.SpecialAbility.PRAY && gameTime - praying.checkTime >= 1) {
+                entityData.setComponent(entityId, new PossessedAbility(praying.ability, praying.checkTime + 1));
+                int ticksPerSecond = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+                delta += healthWhilePrayingPerSecond / ticksPerSecond * ticksPerSecond;
+            }
+        }
+
         return delta;
     }
 
@@ -653,6 +694,8 @@ public final class HealthSystem extends GameTimeCounter {
         entityData.removeComponent(entityId, Interaction.class);
         entityData.removeComponent(entityId, Unconscious.class);
         entityData.removeComponent(entityId, Mana.class);
+        entityData.removeComponent(entityId, Hypnotised.class);
+        entityData.removeComponent(entityId, FollowTarget.class);
         entityData.removeComponent(entityId, CreatureImprisoned.class);
         entityData.removeComponent(entityId, CreatureTortured.class);
         entityData.removeComponent(entityId, CreatureMood.class);
@@ -713,6 +756,7 @@ public final class HealthSystem extends GameTimeCounter {
         healthGainEntities.release();
         recuperatingEntities.release();
         poisonedEntities.release();
+        prayingEntities.release();
         entityIds.clear();
     }
 
