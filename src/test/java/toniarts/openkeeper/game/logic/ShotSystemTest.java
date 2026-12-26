@@ -37,13 +37,17 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -65,7 +69,8 @@ class ShotSystemTest {
     private final Shot cyclone = ShotFixtures.cyclone();
     private final Map<Short, Shot> shotsById = Map.of(ShotFixtures.FIREBALL_ID, fireball, ShotFixtures.RAISE_DEAD_ID, raiseDead, ShotFixtures.CYCLONE_ID, cyclone,
             ShotFixtures.GAS_MISSILE_ID, ShotFixtures.gasMissile(), ShotFixtures.GRENADE_ID, ShotFixtures.grenade(),
-            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm(), ShotFixtures.CREATE_CREATURE_ID, ShotFixtures.createCreature());
+            ShotFixtures.HAIL_STORM_ID, ShotFixtures.hailStorm(), ShotFixtures.CREATE_CREATURE_ID, ShotFixtures.createCreature(),
+            ShotFixtures.GAS_MISSILE_CLOUD_ID, ShotFixtures.gasCloud(ShotFixtures.GAS_MISSILE_CLOUD_ID));
     private final Shot guidedBolt = ShotFixtures.guidedBolt();
     private final Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.noneOf(Creature.CreatureFlag.class),
             EnumSet.noneOf(Creature.CreatureFlag3.class));
@@ -76,6 +81,7 @@ class ShotSystemTest {
     private final List<Object[]> effects = new ArrayList<>();
     private final List<EntityId> areaDamages = new ArrayList<>();
     private final List<Object[]> childShots = new ArrayList<>();
+    private final List<Object[]> bounceEvents = new ArrayList<>();
     private final List<Object[]> moments = new ArrayList<>();
     private ShotSystem shotSystem;
     private double gameTime = 0;
@@ -89,6 +95,7 @@ class ShotSystemTest {
             case "getShotById" -> (Short) args[0] == ShotFixtures.GUIDED_BOLT_ID ? guidedBolt : shotsById.get((Short) args[0]);
             case "getGameLevel" -> ShotFixtures.gameLevel(4);
             case "getCreature" -> imp;
+            case "getVariables" -> Map.of(MiscType.GRAVITY_CONSTANT, VariableFixtures.miscVariable(MiscType.GRAVITY_CONSTANT, 240));
             default -> throw new UnsupportedOperationException(method.getName());
         });
         IShotsController shotsController = (IShotsController) Proxy.newProxyInstance(IShotsController.class.getClassLoader(),
@@ -134,6 +141,10 @@ class ShotSystemTest {
                 new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
                     if (method.getName().equals("emitEffect")) {
                         effects.add(args);
+                        return null;
+                    }
+                    if (method.getName().equals("emit") && args[0] == GameEventType.SHOT_BOUNCE) {
+                        bounceEvents.add(args);
                         return null;
                     }
                     throw new UnsupportedOperationException(method.getName());
@@ -414,26 +425,104 @@ class ShotSystemTest {
 
     @Test
     void grenadeExplodesWhenItsTimeRunsOut() {
-        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1, 1.3f, 1), new Vector3f(0.3f, 0, 0), 0);
+        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1, 1, 1), new Vector3f(0.3f, 0, 0), 0);
         entityData.setComponent(shot, new ShotFlight(entityData.getComponent(shot, ShotFlight.class), 1));
 
         shotSystem.processTick(0.25f);
 
-        assertChildShot(shot, ShotFixtures.GRENADE_EXPLOSION_ID, new Vector3f(1.3f, 1.3f, 1));
+        assertChildShot(shot, ShotFixtures.GRENADE_EXPLOSION_ID, new Vector3f(1.3f, 1, 1));
         assertNull(positionOf(shot));
     }
 
     @Test
     void grenadeOutOfTheSpellsRangeExplodesAtTheEndOfItsTurn() {
-        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1, 1.3f, 1), new Vector3f(0.3f, 0, 0), 0.5f);
+        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1, 1, 1), new Vector3f(0.3f, 0, 0), 0.5f);
 
         shotSystem.processTick(0.25f);
         shotSystem.processTick(0.25f);
         assertTrue(childShots.isEmpty());
 
         shotSystem.processTick(0.25f);
-        assertChildShot(shot, ShotFixtures.GRENADE_EXPLOSION_ID, new Vector3f(1.9f, 1.3f, 1));
+        assertChildShot(shot, ShotFixtures.GRENADE_EXPLOSION_ID, new Vector3f(1.9f, 1, 1));
         assertNull(positionOf(shot));
+    }
+
+    @Test
+    void grenadeFallsAndBouncesOffTheFloorLowerEachTime() {
+        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1, 1.5f, 1), new Vector3f(0.3f, 0, 0), 0);
+
+        // The gravity of 240 pulls it down 240/256 tiles a turn faster, it goes under the floor and bounces with
+        // 2/3 of that speed
+        shotSystem.processTick(0.25f);
+        assertEquals(1, positionOf(shot).y, DELTA);
+        assertEquals(0.625f, entityData.getComponent(shot, ShotFlight.class).velocity.y, DELTA);
+        assertEquals(1, bounceEvents.size());
+        assertEquals(GameEvent.ThingFlag.SHOT, bounceEvents.get(0)[1]);
+        assertEquals((int) ShotFixtures.GRENADE_ID, bounceEvents.get(0)[2]);
+
+        // On the floor it doesn't fall, it goes up, then comes down faster than it went up
+        shotSystem.processTick(0.25f);
+        assertEquals(1.625f, positionOf(shot).y, DELTA);
+        shotSystem.processTick(0.25f);
+        assertEquals(1.3125f, positionOf(shot).y, DELTA);
+
+        // The next bounce is 2/3 of the last one, not of the speed it came down with
+        shotSystem.processTick(0.25f);
+        assertEquals(1, positionOf(shot).y, DELTA);
+        assertEquals(0.625f * 2 / 3, entityData.getComponent(shot, ShotFlight.class).velocity.y, DELTA);
+        assertEquals(2, bounceEvents.size());
+        assertEquals(2.2f, positionOf(shot).x, DELTA);
+    }
+
+    @Test
+    void grenadeBouncesOffAWallWithHalfItsSpeed() {
+        solidTiles.add(new Point(2, 1));
+        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1.3f, 1, 1), new Vector3f(0.3f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+        assertEquals(1.45f, positionOf(shot).x, DELTA);
+        assertEquals(-0.15f, entityData.getComponent(shot, ShotFlight.class).velocity.x, DELTA);
+
+        shotSystem.processTick(0.25f);
+        assertEquals(1.3f, positionOf(shot).x, DELTA);
+        assertTrue(bounceEvents.isEmpty());
+    }
+
+    @Test
+    void grenadeTurnsOnlyTheSpeedAcrossTheWall() {
+        solidTiles.add(new Point(1, 2));
+        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1, 1, 1.35f), new Vector3f(0.2f, 0, 0.2f), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(new Vector3f(0.2f, 0, -0.1f), entityData.getComponent(shot, ShotFlight.class).velocity);
+        assertEquals(1.1f, positionOf(shot).x, DELTA);
+        assertEquals(1.45f, positionOf(shot).z, DELTA);
+    }
+
+    @Test
+    void grenadeSlowedDownByAWallStopsButLivesOn() {
+        solidTiles.add(new Point(2, 1));
+        EntityId shot = createShot(ShotFixtures.GRENADE_ID, new Vector3f(1.499f, 1, 1), new Vector3f(0.003f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        ShotFlight flight = entityData.getComponent(shot, ShotFlight.class);
+        assertEquals(0, flight.velocity.x, DELTA);
+        assertEquals(15, flight.health);
+        assertEquals(1.499f, positionOf(shot).x, DELTA);
+    }
+
+    @Test
+    void shotThatDoesNotBounceStaysAtTheWallWithItsVelocity() {
+        solidTiles.add(new Point(2, 1));
+        EntityId shot = createShot(ShotFixtures.GAS_MISSILE_CLOUD_ID, new Vector3f(1, 1.3f, 1), new Vector3f(0.9f, 0, 0), 0);
+
+        shotSystem.processTick(0.25f);
+
+        assertEquals(new Vector3f(1, 1.3f, 1), positionOf(shot));
+        assertEquals(new Vector3f(0.9f, 0, 0), entityData.getComponent(shot, ShotFlight.class).velocity);
+        assertTrue(bounceEvents.isEmpty());
     }
 
     @Test

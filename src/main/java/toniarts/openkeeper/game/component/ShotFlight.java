@@ -35,6 +35,7 @@ public final class ShotFlight implements EntityComponent {
     public Vector3f start;
     public float maxRange; // Tiles, 0 for none
     public int health; // Turns left
+    public float bounceSpeed; // Tiles per turn, how fast the shot went up from its last bounce off the floor, 0 before the first
 
     public ShotFlight() {
         // For serialization
@@ -55,8 +56,13 @@ public final class ShotFlight implements EntityComponent {
     }
 
     public ShotFlight(ShotFlight flight, int health) {
+        this(flight, flight.velocity, flight.bounceSpeed, health);
+    }
+
+    public ShotFlight(ShotFlight flight, Vector3f velocity, float bounceSpeed, int health) {
         this(flight.shotId, flight.ownerId, flight.shooter, flight.target, flight.shotData1, flight.shotData2,
-                flight.velocity, flight.start, flight.maxRange, health);
+                velocity, flight.start, flight.maxRange, health);
+        this.bounceSpeed = bounceSpeed;
     }
 
 }
