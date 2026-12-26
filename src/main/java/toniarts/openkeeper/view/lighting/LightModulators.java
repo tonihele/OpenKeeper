@@ -22,8 +22,9 @@ import java.util.Random;
 import java.util.concurrent.CopyOnWriteArrayList;
 
 /**
- * Drives every live {@link LightSource}'s modulators on the two clocks
- * the lighting needs: simulation ticks (legacy pulse/fade/lifetime)
+ * Drives every live {@link LightSource}'s modulators on the three clocks
+ * the lighting needs: simulation ticks (legacy pulse/lifetime), the
+ * original's 20&nbsp;Hz effect clock (fade)
  * and a fixed 30&nbsp;Hz presentation clock (flicker). Timed pulses advance
  * every frame for smooth fades. Owns its own
  * {@link Random} stream -- this must never share the simulation's RNG
@@ -36,6 +37,7 @@ public final class LightModulators {
     private final List<LightSource> sources = new CopyOnWriteArrayList<>();
     private final Random random = new Random();
     private float tickAccumulator;
+    private float fadeAccumulator;
     private float flickerAccumulator;
 
     public void add(LightSource source) {
@@ -63,6 +65,15 @@ public final class LightModulators {
         while (tickAccumulator >= tickInterval) {
             tickAccumulator -= tickInterval;
             tick();
+        }
+
+        fadeAccumulator += tpf;
+        float fadeInterval = 1f / LightConstants.FADE_TICKS_PER_SECOND;
+        while (fadeAccumulator >= fadeInterval) {
+            fadeAccumulator -= fadeInterval;
+            for (LightSource source : sources) {
+                source.fadeStep();
+            }
         }
 
         flickerAccumulator += tpf;

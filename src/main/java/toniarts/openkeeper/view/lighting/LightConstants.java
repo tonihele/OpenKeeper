@@ -264,6 +264,12 @@ public final class LightConstants {
     public static final int SIMULATION_TICKS_PER_SECOND = 4;
 
     /**
+     * The rate of the original's effect clock, which the fades of its lights
+     * ({@link LightSource#startFade}) are counted in.
+     */
+    public static final int FADE_TICKS_PER_SECOND = 20;
+
+    /**
      * The fixed presentation clock {@link LightModulators#flickerStep()} is
      * driven at.
      */

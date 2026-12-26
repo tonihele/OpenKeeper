@@ -215,7 +215,8 @@ w     * (r, g, b, intensity), (flags, 0, 0, 0). One row, RGBA32F. The flag bits
                 | (light.yieldsToTorches() ? 4 : 0)
                 | (light.getKind() == LightSource.Kind.TORCH ? 8 : 0)
                 | (LightSource.Group.of(light) == LightSource.Group.CREATURE ? 16 : 0)
-                | (light.isObjectLight() ? 32 : 0));
+                | (light.isObjectLight() ? 32 : 0)
+                | (light.isEffectLight() ? 64 : 0));
     }
 
     /**

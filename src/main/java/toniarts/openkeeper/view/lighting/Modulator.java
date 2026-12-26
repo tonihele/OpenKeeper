@@ -51,6 +51,10 @@ public final class Modulator {
         return type;
     }
 
+    boolean isFading() {
+        return type == Type.FADE_IN || type == Type.FADE_OUT || type == Type.FLASH;
+    }
+
     public void pulse() {
         type = Type.PULSE;
         pulsePeriodTicks = 0;
@@ -73,6 +77,11 @@ public final class Modulator {
         counter = 0;
     }
 
+    /**
+     * Fades to black and stays there.
+     *
+     * @param ticks the duration
+     */
     public void fadeOut(int ticks) {
         type = Type.FADE_OUT;
         duration = Math.max(ticks, 0);
@@ -170,14 +179,11 @@ public final class Modulator {
     private void applyFadeOut(int[] base, int[] outColour) {
         if (duration <= 0) {
             Arrays.fill(outColour, 0);
-            type = Type.NONE;
             return;
         }
         scaleColour(base, outColour);
         if (counter > 0) {
             counter--;
-        } else {
-            type = Type.NONE;
         }
     }
 

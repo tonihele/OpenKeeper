@@ -37,6 +37,9 @@ uniform vec2 m_AmbientMapSize;
 //              the vertex
 //   bit 3 (8): the light is a torch
 //   bit 5 (32): the light is carried by a game object
+//   bit 6 (64): the light belongs to an effect. It and the light of an object
+//              reach a model by its centre and only light the faces towards
+//              them, tops too
 #ifdef LIGHT_DATA
 uniform sampler2D m_LightData;
 #endif
@@ -109,7 +112,7 @@ void main() {
         float visibility = (flags & 2) != 0 ? 1.0 : explored;
         vec3 contribution;
 #ifdef MESH_CENTER
-        if ((flags & 32) != 0) {
+        if ((flags & (32 | 64)) != 0) {
             contribution = visibility * dkMeshCenterLightContribution(worldPos, worldNormal, m_MeshCenter,
                     posRadius.xyz, posRadius.w, colorIntensity.rgb, colorIntensity.w);
         } else

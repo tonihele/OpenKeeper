@@ -117,7 +117,7 @@ class ModulatorTest {
     }
 
     @Test
-    void fadeOutReachesZeroAndStops() {
+    void fadeOutReachesZeroAndStaysThere() {
         // fadeOut starts with counter == duration, so the very first call
         // outputs full base; it takes duration+1 calls total to reach 0.
         Modulator modulator = new Modulator();
@@ -135,7 +135,10 @@ class ModulatorTest {
         assertEquals(0, colour[0]);
         assertEquals(0, colour[1]);
         assertEquals(0, colour[2]);
-        assertEquals(Modulator.Type.NONE, modulator.getType());
+
+        // And stays black
+        modulator.apply(base, colour);
+        assertEquals(0, colour[0]);
     }
 
     @Test
@@ -160,13 +163,12 @@ class ModulatorTest {
         // Ramp down back to 0. The switch to FADE_OUT above already emitted
         // one full-base output (from the FADE_IN side); FADE_OUT then
         // starts its own counter at `duration` too, so its first output is
-        // ALSO full (matching fadeOutReachesZeroAndStops above) before it
+        // ALSO full (matching fadeOutReachesZeroAndStaysThere above) before it
         // starts counting down -- half+1 more calls to reach 0.
         for (int i = 0; i < half + 1; i++) {
             modulator.apply(base, colour);
         }
         assertEquals(0, colour[0]);
-        assertEquals(Modulator.Type.NONE, modulator.getType());
     }
 
     @Test
