@@ -325,7 +325,8 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     private boolean isMovedPrisonDoor() {
         return switch (currentState.state) {
             case PRISON_DOOR_OPEN, PRISON_DOOR_CLOSE, OPEN_PRISON_DOOR_BAR, CLOSE_PRISON_DOOR_BAR -> true;
-            default -> false;
+            // What the hand holds has no state
+            case null, default -> false;
         };
     }
 
