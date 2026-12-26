@@ -319,7 +319,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         // The interaction is off while the level shows a scene, the view isn't the keeper's then
         Vector3f position = interactionState.isEnabled() ? cameraTargetCycler.randomRoom() : null;
         if (position != null) {
-            zoomToPosition(position, false);
+            zoomToPosition(position, true);
         }
     }
 
