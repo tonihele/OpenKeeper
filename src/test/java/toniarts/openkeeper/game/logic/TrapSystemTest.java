@@ -85,6 +85,7 @@ class TrapSystemTest {
     private static final short GAS_SHOT = 58;
     private static final short DOOR_FIREBALL = 57;
     private static final int POWERLESS_EFFECT = 315;
+    private static final int IDLE_EFFECT = 110;
     private static final short IMP = 1;
     private static final short REAPER = 2;
     private static final short THIEF = 18;
@@ -103,6 +104,7 @@ class TrapSystemTest {
     private boolean shotsFly = false;
     private final Keeper keeper = new Keeper(false, KEEPER);
     private double gameTime = 0;
+    private Object[] lastEffect;
     private TrapSystem trapSystem;
 
     private record Fired(short trapId, EntityId target) {
@@ -371,6 +373,52 @@ class TrapSystemTest {
         tick();
 
         assertTrue(shots.isEmpty());
+    }
+
+    @Test
+    void aTrapShowsItsIdleEffectAtItsTopEveryFewSeconds() {
+        TrapFiringFixtures.withIdleEffect(traps.get((int) SPIKE), IDLE_EFFECT, 2, 0.5f);
+        EntityId trap = addTrap(SPIKE, TRAP_TILE);
+
+        // The time counts from the placing, and the delay has to be over
+        assertEquals(List.of(2.25, 4.5), idleEffectTimes(4.5));
+        assertEquals(entityData.getComponent(trap, Position.class).position.add(0, 0.5f, 0), lastEffect[1]);
+    }
+
+    @Test
+    void onlyTheOwnerSeesTheIdleEffectOfAHiddenTrap() {
+        TrapFiringFixtures.withIdleEffect(traps.get((int) GAS), IDLE_EFFECT, 2, 0.75f);
+        addHiddenTrap(GAS, TRAP_TILE);
+
+        assertEquals(List.of(2.25), idleEffectTimes(3));
+        assertEquals(KEEPER, lastEffect[3]);
+    }
+
+    @Test
+    void aBlueprintShowsNoIdleEffect() {
+        TrapFiringFixtures.withIdleEffect(traps.get((int) SPIKE), IDLE_EFFECT, 2, 0.5f);
+        EntityId trap = addTrap(SPIKE, TRAP_TILE);
+        entityData.setComponent(trap, new TrapViewState(SPIKE, true));
+
+        assertTrue(idleEffectTimes(5).isEmpty());
+
+        // It is overdue once the trap is built
+        entityData.setComponent(trap, new TrapViewState(SPIKE, false));
+        gameTime += 0.25;
+        tick();
+        assertEquals(List.of(IDLE_EFFECT), effects);
+    }
+
+    private List<Double> idleEffectTimes(double endTime) {
+        List<Double> times = new ArrayList<>();
+        for (gameTime = 0; gameTime <= endTime; gameTime += 0.25) {
+            int shown = effects.size();
+            tick();
+            if (effects.size() > shown) {
+                times.add(gameTime);
+            }
+        }
+        return times;
     }
 
     @Test
@@ -721,7 +769,8 @@ class TrapSystemTest {
             trapSystem = new TrapSystem(entityData, kwdFile(), () -> gameTime, positionLookup(), playerControllers(),
                     shotsController(), (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
                             new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
-                                if (method.getName().equals("emitEffect")) {
+                                if (method.getName().startsWith("emitEffect")) {
+                                    lastEffect = args;
                                     effects.add((int) args[0]);
                                 } else if (method.getName().equals("emit") && args[0] == GameEventType.SHOT_LAUNCH) {
                                     assertEquals(ThingFlag.SHOT, args[1]);

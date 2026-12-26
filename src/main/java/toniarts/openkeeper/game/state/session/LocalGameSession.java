@@ -610,9 +610,11 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
-    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
-        for (GameSessionListener listener : listeners.getArray()) {
-            listener.onEffect(effectId, entity, controlPointId, position, yaw);
+    public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId) {
+        if (playerId == null || playerId == PLAYER_ID) {
+            for (GameSessionListener listener : listeners.getArray()) {
+                listener.onEffect(effectId, entity, controlPointId, position, yaw);
+            }
         }
     }
 

@@ -288,7 +288,7 @@ public final class MapLoaderAppState extends AbstractAppState {
         }
 
         @Override
-        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+        public void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw, Short playerId) {
             // The static map viewer does not run effect generators.
         }
 
