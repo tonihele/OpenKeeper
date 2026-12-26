@@ -4179,7 +4179,10 @@ public final class CreatureController extends EntityController implements ICreat
         } else {
             return;
         }
-        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
+
+        // The dig is an action of its own, with its own sound (0x514830)
+        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(),
+                target != null ? Creature.AnimationType.MELEE_ATTACK : Creature.AnimationType.DIG));
     }
 
     /**
@@ -4223,6 +4226,11 @@ public final class CreatureController extends EntityController implements ICreat
             if (!shotsController.fireShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(),
                     getOwnerId(), start, start.add(ahead), entityId, attack.range)) {
                 return;
+            }
+
+            // The spell is heard without a target too (0x498870)
+            if (creatureSpell.getSoundEvent() > 0) {
+                gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, attack.creatureSpellId, start);
             }
         }
         entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));

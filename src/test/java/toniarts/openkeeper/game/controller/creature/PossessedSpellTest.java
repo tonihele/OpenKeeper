@@ -50,6 +50,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -88,6 +89,7 @@ class PossessedSpellTest {
     private Map<Variable.CreatureStats.StatType, Variable.CreatureFirstPerson> firstPersonStats;
     private Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private List<Object> shotTargets;
+    private List<Object> castSounds;
     private Set<Point> walls;
     private double gameTime;
     private EntityId us;
@@ -99,6 +101,7 @@ class PossessedSpellTest {
         firstPersonStats = new HashMap<>();
         gameSettings = new HashMap<>();
         shotTargets = new ArrayList<>();
+        castSounds = new ArrayList<>();
         walls = new HashSet<>();
         gameTime = 10;
 
@@ -128,6 +131,19 @@ class PossessedSpellTest {
         assertEquals(List.of(enemy), shotTargets);
         assertEquals(gameTime, getSpell(FIREBALL).attactStartTime);
         assertEquals(Creature.AnimationType.CAST_SPELL, entityData.getComponent(us, CreatureViewState.class).state);
+    }
+
+    @Test
+    void spellIsHeardOnceACastWithOrWithoutATarget() {
+        CreatureController controller = createController();
+
+        cast(controller, 1);
+        assertEquals(List.of((int) FIREBALL), castSounds);
+
+        createCreature(HERO, new Vector3f(10, 0, 7));
+        gameTime += 10;
+        cast(controller, 1);
+        assertEquals(List.of((int) FIREBALL, (int) FIREBALL), castSounds);
     }
 
     @Test
@@ -366,7 +382,12 @@ class PossessedSpellTest {
 
         return new CreatureController(us, entityData, creature, null, null, gameTimer, gameSettings, creaturesController,
                 positionLookup, mapController, levelInfo, null, shotsController,
-                stub(GameEventService.class, (name, args) -> null));
+                stub(GameEventService.class, (name, args) -> {
+                    if ("emit".equals(name) && args[0] == GameEventType.SHOT_LAUNCH) {
+                        castSounds.add(args[2]);
+                    }
+                    return null;
+                }));
     }
 
     @FunctionalInterface

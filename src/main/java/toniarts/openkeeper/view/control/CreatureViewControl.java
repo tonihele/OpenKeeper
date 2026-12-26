@@ -126,6 +126,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private float previousStepTime = -1;
     private boolean stepWarningLogged;
+    private Predicate<Spatial> firstPersonCheck = model -> false;
     private Predicate<Vector3f> waterCheck = position -> false;
     private final GameObject chickenObject;
     private boolean drawnAsChicken;
@@ -549,9 +550,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * The digging sound is restarted when it ends so that it lasts as long as the work
      */
     private void playDigSound() {
-        if (currentState != Creature.AnimationType.DIG || spatial == null
-                || spatial.getCullHint() == Spatial.CullHint.Always) {
+        if (currentState != Creature.AnimationType.DIG || !isHeard()) {
             digSound = SoundEngine.NO_HANDLE;
+            return;
+        }
+        // The possessed creature strikes blow by blow, each one brings its own sound
+        if (firstPersonCheck.test(spatial)) {
             return;
         }
         // A dig that has no sound is not asked again on every frame
@@ -560,6 +564,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             digSound = ThingSounds.playCreature(getDataObject(), currentState, spatial.getWorldTranslation());
             nextDigSound = now + DIG_SOUND_RETRY_MS;
         }
+    }
+
+    /**
+     * A creature out of sight is not heard, but the one the player looks out of
+     * is, although its model is hidden
+     */
+    private boolean isHeard() {
+        return spatial != null && (spatial.getCullHint() != Spatial.CullHint.Always || firstPersonCheck.test(spatial));
     }
 
     /**
@@ -604,6 +616,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
+     * @param firstPersonCheck tells if a model is the one of the creature the
+     * player looks out of
+     */
+    public void setFirstPersonCheck(Predicate<Spatial> firstPersonCheck) {
+        this.firstPersonCheck = firstPersonCheck;
+    }
+
+    /**
      * @param ticksPerSecond the logic ticks a second of the level, the walk
      * and run play less than a cycle a tick
      */
@@ -643,7 +663,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             // Task and animation changes can arrive in the same client update.
             super.controlUpdate(0);
             playAnimation(state);
-            if (spatial != null && spatial.getCullHint() != Spatial.CullHint.Always) {
+            if (isHeard()) {
                 // Dummy training shares the melee animation, but has its own voice.
                 TaskComponent task = getEntity().get(TaskComponent.class);
                 Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK

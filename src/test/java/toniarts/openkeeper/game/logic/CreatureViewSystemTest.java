@@ -24,12 +24,14 @@ import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
@@ -115,6 +117,39 @@ class CreatureViewSystemTest {
 
         assertEquals(Creature.AnimationType.TORTURED_WHEEL, torturerAnimation(wheel));
         assertEquals(Creature.AnimationType.TORTURED_CHAIR_SKELETON, torturerAnimation(chair));
+    }
+
+    @Test
+    void digOfAPossessedWorkerShowsForHalfOfTheRecharge() {
+        EntityId worker = entityData.createEntity();
+        entityData.setComponents(worker, new CreatureViewState((short) 1, 0, Creature.AnimationType.DIG),
+                new Position(0, new Vector3f()), new Possessed(), new CreatureMeleeAttack(0, 1, 4, 1));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(worker, CreatureViewState.class).state);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(worker, CreatureViewState.class).state);
+    }
+
+    @Test
+    void castOfAPossessedCreatureShowsForTheLengthOfItsAnimation() {
+        Creature creature = CasinoVariableFixtures.creatureWithAnimations((short) 4, Creature.AnimationType.CAST_SPELL);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
+        EntityId caster = entityData.createEntity();
+        entityData.setComponents(caster, new CreatureViewState((short) 4, 0, Creature.AnimationType.CAST_SPELL),
+                new Position(0, new Vector3f()), new Possessed());
+        CreatureViewSystem system = new CreatureViewSystem(entityData, kwdFile);
+
+        // The animation is a second long
+        for (int tick = 0; tick < 3; tick++) {
+            system.processTick(0.25f);
+            assertEquals(Creature.AnimationType.CAST_SPELL, entityData.getComponent(caster, CreatureViewState.class).state);
+        }
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(caster, CreatureViewState.class).state);
     }
 
     private Creature.AnimationType torturerAnimation(EntityId target) {
