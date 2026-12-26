@@ -1429,6 +1429,28 @@ class CreatureControllerTest {
     }
 
     @Test
+    void droppedOnTheFurnitureWalksToTheSpotNextToIt() {
+        try (Fixture f = new Fixture(9)) {
+
+            // A Troll works 0.367 tiles from the middle of an Anvil, half the width of both. It is dropped on the anvil,
+            // less than a quarter of a tile from there
+            f.workPosition = new Vector2f(3.26f, 4.26f);
+            f.faceTarget = new Point(3, 4);
+            f.data.setComponent(f.entity, new Position(0, new Vector3f(3.1f, WorldUtils.FLOOR_HEIGHT, 4.1f)));
+            f.startWork(TaskType.MANUFACTURE);
+
+            Navigation walk = f.data.getComponent(f.entity, Navigation.class);
+            assertEquals(new Vector2(3.26f, 4.26f), walk.navigationPath.getLast());
+
+            // Where such a walk ends it only turns to the anvil
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.data.setComponent(f.entity, new Position(0, new Vector3f(3.2f, WorldUtils.FLOOR_HEIGHT, 4.2f)));
+            f.controller.navigateToAssignedTask();
+            assertTrue(f.data.getComponent(f.entity, Navigation.class).navigationPath.isEmpty());
+        }
+    }
+
+    @Test
     void isAtTheTaskOnTheTickItsWalkReachesItsLastPoint() {
         try (Fixture f = new Fixture(9)) {
             f.startWork(TaskType.TRAIN);
