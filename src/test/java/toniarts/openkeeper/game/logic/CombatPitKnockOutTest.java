@@ -23,9 +23,11 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CombatPitBody;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -65,21 +67,52 @@ class CombatPitKnockOutTest {
         assertEquals(Player.KEEPER2_ID, entityData.getComponent(prisoner, Owner.class).controlId);
     }
 
+    /**
+     * DKII.EXE 0x4599D0 doesn't count the dying time down while the body sinks
+     * into the pit and rises again
+     */
+    @Test
+    void theCountdownToDeathWaitsWhileTheBodySinks() {
+        EntityData entityData = new DefaultEntityData();
+        EntityId fighter = addFighter(entityData, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID));
+        HealthSystem healthSystem = createHealthSystem(entityData);
+        healthSystem.processTick(1f);
+
+        entityData.setComponent(fighter, new CombatPitBody(false));
+        for (int i = 0; i < 100; i++) {
+            healthSystem.processTick(1f);
+        }
+        assertNotNull(entityData.getComponent(fighter, Unconscious.class));
+
+        entityData.removeComponent(fighter, CombatPitBody.class);
+        for (int i = 0; i < 61; i++) {
+            healthSystem.processTick(1f);
+        }
+        assertNotNull(entityData.getComponent(fighter, Death.class));
+    }
+
     private static EntityId knockOutFighter(EntityData entityData, Owner owner) {
+        EntityId fighter = addFighter(entityData, owner);
+        createHealthSystem(entityData).processTick(1f);
+        return fighter;
+    }
+
+    private static EntityId addFighter(EntityData entityData, Owner owner) {
         EntityId fighter = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = FIGHTER;
         entityData.setComponents(fighter, creatureComponent, owner,
                 new Health(10, 100), new Damage(20), new CombatPitFighter(entityData.createEntity()));
+        return fighter;
+    }
 
-        HealthSystem healthSystem = new HealthSystem(entityData, null, Map.of(
+    private static HealthSystem createHealthSystem(EntityData entityData) {
+        return new HealthSystem(entityData, null, Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CombatPitFixtures.pitVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CombatPitFixtures.pitVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0)),
                 stub(ICreaturesController.class), levelInfo(CombatPitFixtures.pitCreature(FIGHTER)), List.of(), null, () -> 1.0,
                 stub(GameEventService.class));
-        healthSystem.processTick(1f);
-        return fighter;
     }
 
     private static ILevelInfo levelInfo(Creature creature) {
