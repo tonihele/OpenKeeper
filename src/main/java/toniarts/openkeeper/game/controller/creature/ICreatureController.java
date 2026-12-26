@@ -686,6 +686,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void addPossessedFollower();
 
     /**
+     * The possessed creature lets its whole group go. The followers look for
+     * something else to do on their next turn.
+     */
+    public void dismissPossessedGroup();
+
+    /**
      * Swings the melee attack of a possessed creature, if it has recharged.
      * Hits the nearest creature in front of it on the tiles around it, or if
      * there is none, a worker digs the tile it is facing. Or casts the chosen

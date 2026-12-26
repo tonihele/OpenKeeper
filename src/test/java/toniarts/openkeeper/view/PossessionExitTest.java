@@ -21,6 +21,8 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
+import com.jme3.input.RawInputListener;
+import com.jme3.input.event.KeyInputEvent;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -28,6 +30,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -35,6 +38,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -60,6 +64,7 @@ class PossessionExitTest {
     private PossessionInteractionState possession;
     private boolean entered;
     private boolean exited;
+    private final List<String> sent = new ArrayList<>();
 
     @BeforeEach
     void possessCreature() throws Exception {
@@ -76,7 +81,12 @@ class PossessionExitTest {
                 (proxy, method, args) -> method.getName().equals("getGameLevel") ? new GameLevel() : null);
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
-        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null);
+        GameSessionClientService service = (GameSessionClientService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{GameSessionClientService.class}, (proxy, method, args) -> {
+                    sent.add(method.getName());
+                    return null;
+                });
+        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null);
         set(GameClientState.class, client, "playerModelViewState",
                 new PlayerEntityViewState(level, null, entityData, Player.KEEPER1_ID, null, app.getRootNode()) {
             @Override
@@ -162,6 +172,27 @@ class PossessionExitTest {
 
         assertFalse(exited);
         assertEquals(List.of(creatureModel), app.getRootNode().getChildren());
+    }
+
+    /**
+     * The key that lets the group go has Ctrl in it, the plain key is not it
+     */
+    @Test
+    void theGroupIsLetGoWithCtrlHeld() throws Exception {
+        var field = PossessionInteractionState.class.getDeclaredField("inputListener");
+        field.setAccessible(true);
+        RawInputListener listener = (RawInputListener) field.get(possession);
+        int key = Main.getUserSettings().getInteger(Settings.Setting.POSSESSED_REMOVE_FROM_GROUP);
+        sent.clear();
+
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', false, false));
+        assertEquals(List.of(), sent);
+
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, 'g', true, true));
+        assertEquals(List.of("dismissPossessedGroup"), sent);
     }
 
     private void play(float seconds) {

@@ -64,6 +64,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -421,6 +422,27 @@ class PossessedAttackTest {
 
         assertNull(entityData.getComponent(friend, FollowTarget.class));
         assertFalse(createController(friend).isInPossessedGroup());
+    }
+
+    @Test
+    void theWholeGroupIsLetGoAtOnce() {
+        EntityId first = createCreature(KEEPER, new Vector3f(5, 0, 8));
+        CreatureController controller = createController();
+        controller.addPossessedFollower();
+        controller.executePossessedAttack();
+        EntityId second = createCreature(KEEPER, new Vector3f(5, 0, 7));
+        controller.addPossessedFollower();
+        controller.executePossessedAttack();
+        EntityId leader = createCreature(KEEPER, new Vector3f(1, 0, 1));
+        EntityId following = createCreature(KEEPER, new Vector3f(9, 0, 1));
+        entityData.setComponent(following, new FollowTarget(leader));
+
+        controller.dismissPossessedGroup();
+
+        assertNull(entityData.getComponent(first, FollowTarget.class));
+        assertNull(entityData.getComponent(second, FollowTarget.class));
+        assertEquals(leader, entityData.getComponent(following, FollowTarget.class).entityId);
+        assertNotNull(entityData.getComponent(us, Possessed.class));
     }
 
     @Test

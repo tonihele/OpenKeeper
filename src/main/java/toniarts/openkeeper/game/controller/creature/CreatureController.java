@@ -4220,6 +4220,15 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void dismissPossessedGroup() {
+
+        // All of them at once, there is no way to pick one (DK II 0x516E40)
+        for (EntityId follower : getPossessedFollowers()) {
+            entityData.removeComponent(follower, FollowTarget.class);
+        }
+    }
+
+    @Override
     public void executePossessedAttack() {
 
         // A bat can't attack or cast (DK II stops it at the keys, 0x4100F0)
@@ -4990,9 +4999,7 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.removeComponent(entityId, Possessed.class);
 
         // The group follows us only while we are possessed
-        for (EntityId follower : getPossessedFollowers()) {
-            entityData.removeComponent(follower, FollowTarget.class);
-        }
+        dismissPossessedGroup();
         entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.IDLE, getCreature().getCreatureId()));
     }
 
