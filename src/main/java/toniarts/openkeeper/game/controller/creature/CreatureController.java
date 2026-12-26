@@ -84,6 +84,7 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Senses;
@@ -207,6 +208,9 @@ public final class CreatureController extends EntityController implements ICreat
      * 0x461B50 asks 0x461BB0 for a tile this far)
      */
     private static final int OWN_LAND_WANDER_DISTANCE = 10;
+
+    private static final int IMP_TELEPORT_OUT_EFFECT = 321;
+    private static final int IMP_TELEPORT_IN_EFFECT = 322;
 
     /**
      * Possessed movement speed relative to walking forward
@@ -4144,6 +4148,13 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void executePossessedAttack() {
+
+        // A bat can't attack or cast (DK II stops it at the keys, 0x4100F0)
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        if (possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.TURN_TO_BAT) {
+            return;
+        }
+
         Possessed possessed = entityData.getComponent(entityId, Possessed.class);
         if (possessed != null && possessed.attackSpell > 0) {
             castPossessedSpell(possessed.attackSpell);
@@ -4182,6 +4193,40 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
     }
 
+    @Override
+    public void usePossessedAbility(int ability) {
+        Creature.SpecialAbility specialAbility = switch (ability) {
+            case 1 -> creature.getFirstPersonSpecialAbility1();
+            case 2 -> creature.getFirstPersonSpecialAbility2();
+            default -> Creature.SpecialAbility.NONE;
+        };
+        if (specialAbility == Creature.SpecialAbility.TURN_TO_BAT) {
+            togglePossessedAbility(specialAbility);
+        }
+    }
+
+    /**
+     * Turns an ability that stays on, such as the Vampire's bat form, on or
+     * off. A bat flies (0x517190, 0x48ED40).
+     *
+     * @param ability the ability to turn on or off
+     */
+    private void togglePossessedAbility(Creature.SpecialAbility ability) {
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        boolean on = possessedAbility == null || possessedAbility.ability != ability;
+        if (on) {
+            entityData.setComponent(entityId, new PossessedAbility(ability));
+        } else {
+            entityData.removeComponent(entityId, PossessedAbility.class);
+        }
+
+        Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+        if (ability == Creature.SpecialAbility.TURN_TO_BAT && mobile != null) {
+            entityData.setComponent(entityId, new Mobile(on || creature.getFlags().contains(Creature.CreatureFlag.CAN_FLY),
+                    mobile.canWalkOnWater, mobile.canWalkOnLava, mobile.maxSpeed));
+        }
+    }
+
     /**
      * Casts a spell of the possessed creature, if it has recharged
      * (0x514830). It is aimed at the creature closest to where the possessed
@@ -4205,7 +4250,14 @@ public final class CreatureController extends EntityController implements ICreat
         firstPersonAttack.attactStartTime = attack.attactStartTime;
         toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(attack.creatureSpellId);
         Set<CreatureSpellFlag> flags = creatureSpell.getFlags();
-        if (!isAttackRecharged(firstPersonAttack) || flags.contains(CreatureSpellFlag.IMP_TELEPORT) || flags.contains(CreatureSpellFlag.IMP_HASTE)) {
+        if (!isAttackRecharged(firstPersonAttack) || flags.contains(CreatureSpellFlag.IMP_HASTE)) {
+            return;
+        }
+
+        // The Imp's teleport is no cast, and it recharges even with no heart to go to
+        if (flags.contains(CreatureSpellFlag.IMP_TELEPORT)) {
+            teleportToDungeonHeart(position);
+            entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
             return;
         }
 
@@ -4227,6 +4279,26 @@ public final class CreatureController extends EntityController implements ICreat
         }
         entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.CAST_SPELL));
+    }
+
+    /**
+     * Teleports the possessed Imp to the first tile of its keeper's dungeon
+     * heart, its top left corner, which can always be walked on. In DK II it's
+     * the heart closest to it (0x514830, 0x4C61C0). Where it looks doesn't
+     * matter.
+     *
+     * @param position the position of the Imp
+     */
+    private void teleportToDungeonHeart(Position position) {
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
+        Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
+        if (heart != null) {
+            Point corner = mapController.getRoomControllerByCoordinates(heart).getRoomInstance().getCoordinates().getFirst();
+            Vector3f destination = WorldUtils.pointToVector3f(corner).setY(WorldUtils.FLOOR_HEIGHT);
+            gameEventService.emitEffect(IMP_TELEPORT_OUT_EFFECT, position.position, 0);
+            gameEventService.emitEffect(IMP_TELEPORT_IN_EFFECT, destination, 0);
+            entityData.setComponent(entityId, new Position(position.rotation, destination));
+        }
     }
 
     /**
@@ -4476,6 +4548,12 @@ public final class CreatureController extends EntityController implements ICreat
             entityData.removeComponent(entityId, Mana.class);
         } else {
             entityData.setComponent(entityId, new Mana(manaGeneration));
+        }
+
+        // The abilities only last the possession
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        if (possessedAbility != null) {
+            togglePossessedAbility(possessedAbility.ability);
         }
 
         entityData.removeComponent(entityId, PossessedMovement.class);
