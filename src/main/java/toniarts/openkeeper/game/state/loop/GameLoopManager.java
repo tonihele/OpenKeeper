@@ -75,6 +75,7 @@ import toniarts.openkeeper.game.logic.TremorSystem;
 import toniarts.openkeeper.game.logic.TrapSystem;
 import toniarts.openkeeper.game.logic.TurncoatSystem;
 import toniarts.openkeeper.game.logic.VerminSystem;
+import toniarts.openkeeper.game.logic.WallDeteriorationSystem;
 import toniarts.openkeeper.game.logic.WoodenBridgeDecaySystem;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.task.ITaskManager;
@@ -135,6 +136,9 @@ public final class GameLoopManager {
                 new VerminSystem(entityData, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), playerControllers.values()),
                 new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings),
+                new WallDeteriorationSystem(gameWorldController.getMapController(), playerControllers.values(),
+                        (int) gameController.getLevelVariable(Variable.MiscVariable.MiscType.NUMBER_OF_RANDOM_WALL_DETERIORATIONS_PER_SECOND),
+                        (int) gameController.getLevelVariable(Variable.MiscVariable.MiscType.WALL_DETERIORATION_DAMAGE)),
                 new CreatureExperienceSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getCreaturesController()),
                 new CreatureSleepSystem(entityData, levelInfo.getLevelData(),
