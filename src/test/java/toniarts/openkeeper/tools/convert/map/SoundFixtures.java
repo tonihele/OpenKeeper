@@ -51,6 +51,12 @@ public final class SoundFixtures {
         return trap;
     }
 
+    public static KeeperSpell keeperSpell(String soundCategory) {
+        KeeperSpell spell = new KeeperSpell();
+        spell.setSoundCategory(soundCategory);
+        return spell;
+    }
+
     public static Shot shot(Shot.ProcessType processType, String soundCategory) {
         Shot shot = new Shot();
         shot.setProcessType(processType);

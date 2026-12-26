@@ -642,6 +642,10 @@ public final class ShotsController implements IShotsController {
         Position targetPosition = target != null ? entityData.getComponent(target, Position.class) : null;
         if (targetPosition != null) {
             gameEventService.emitAt(GameEventType.SHOT_HIT, ThingFlag.SHOT, shot.getShotId(), target, targetPosition.position);
+            // Keeper Heal hits immediately, so ShotSystem never sees a collision to play its particles.
+            if (shot.getProcessType() == MODIFY_HEALTH && shot.getHitThingEffectId() != 0 && !isHornedReaper(target)) {
+                gameEventService.emitEffect(shot.getHitThingEffectId(), targetPosition.position, 0);
+            }
         }
     }
 
