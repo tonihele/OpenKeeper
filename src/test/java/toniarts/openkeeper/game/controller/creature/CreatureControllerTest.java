@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
@@ -1445,6 +1446,39 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void aCreatureThatChangesSidesForgetsTheJobItsKeeperDroppedItInto() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new DroppedJob(Creature.JobType.TRAIN, false));
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.jobAvailable = true;
+
+            f.controller.rebel();
+
+            assertEquals(Player.GOOD_PLAYER_ID, f.data.getComponent(f.entity, Owner.class).ownerId);
+            assertNull(f.data.getComponent(f.entity, DroppedJob.class));
+        }
+    }
+
+    @Test
+    void onlyAKeepersCreatureGoesBackToTheJobItWasDroppedInto() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.jobAvailable = true;
+            for (short owner : new short[]{Player.KEEPER1_ID, Player.GOOD_PLAYER_ID, Player.NEUTRAL_PLAYER_ID}) {
+                f.data.setComponent(f.entity, new Owner(owner, owner));
+                f.data.setComponent(f.entity, new DroppedJob(Creature.JobType.GUARD, true));
+
+                assertTrue(f.controller.startDroppedJob());
+
+                // Idle again after a fight, say. A hero goes for its objective now
+                assertFalse(f.controller.startDroppedJob());
+                assertEquals(owner == Player.KEEPER1_ID, f.controller.doDroppedJob(true));
+                assertEquals(owner == Player.KEEPER1_ID, f.controller.doDroppedJob(false));
+            }
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         final EntityData data = new DefaultEntityData();
         final EntityId entity = data.createEntity();
@@ -1468,6 +1502,7 @@ class CreatureControllerTest {
         final List<GameEventType> events = new java.util.ArrayList<>();
         final ICreaturesController creatures;
         boolean clearSight = true;
+        boolean jobAvailable;
         final List<Object[]> effects = new java.util.ArrayList<>();
         final GameEventService eventService = proxy(GameEventService.class, (method, args) -> {
             if (method.equals("emitEffect")) {
@@ -1528,7 +1563,8 @@ class CreatureControllerTest {
                     objectiveAttempts.add(time);
                     yield false;
                 }
-                case "isTaskAvailable", "assignGoldToTreasuryTask", "assignDugFloorOnTheWay" -> false;
+                case "isTaskAvailable", "assignTask" -> jobAvailable;
+                case "assignGoldToTreasuryTask", "assignDugFloorOnTheWay" -> false;
                 case "assignClosestRoomTask" -> {
                     lairSearches++;
                     yield false;

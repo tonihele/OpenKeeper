@@ -53,6 +53,7 @@ import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.FollowTarget;
@@ -948,6 +949,40 @@ public final class CreatureController extends EntityController implements ICreat
         updated.lastSleepAttemptTime = gameTime;
         entityData.setComponent(entityId, updated);
         return taskManager.assignSleepTask(this);
+    }
+
+    @Override
+    public boolean startDroppedJob() {
+        DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
+        return droppedJob != null && droppedJob.justDropped && doDroppedJob(false);
+    }
+
+    @Override
+    public boolean doDroppedJob(boolean needsFirst) {
+        DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
+
+        // Only a keeper's idle creature looks at the job again (DKII.EXE 0x4778E0), an idle hero only at its objective (0x477850)
+        if (droppedJob != null && !droppedJob.justDropped && !DroppedJobs.isKeeper(getOwnerId())) {
+            return false;
+        }
+        if (!DroppedJobs.isDue(droppedJob, needsFirst && droppedJob != null && !droppedJob.justDropped && hasNeedBeforeDroppedJob())) {
+            return false;
+        }
+
+        // Like in DK II, a job that can't be done any more is forgotten
+        if (!taskManager.isTaskAvailable(this, droppedJob.jobType)) {
+            entityData.removeComponent(entityId, DroppedJob.class);
+            return false;
+        }
+        boolean assigned = taskManager.assignTask(this, droppedJob.jobType);
+        if (droppedJob.justDropped) {
+            entityData.setComponent(entityId, new DroppedJob(droppedJob.jobType, false));
+        }
+        return assigned;
+    }
+
+    private boolean hasNeedBeforeDroppedJob() {
+        return (needsLair() && !hasLair()) || (hasLair() && isNeedForSleep()) || isHungry();
     }
 
     @Override
@@ -4531,6 +4566,9 @@ public final class CreatureController extends EntityController implements ICreat
     private void changeOwner(EntityId entity, short playerId) {
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
         entityData.setComponent(entity, new Owner(playerId, playerId));
+
+        // The job the last keeper dropped it into means nothing to the new one
+        entityData.removeComponent(entity, DroppedJob.class);
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
 

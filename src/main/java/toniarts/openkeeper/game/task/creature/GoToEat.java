@@ -45,7 +45,11 @@ public final class GoToEat extends AbstractTask {
     private final EntityId target;
     private final EntityData entityData;
     private final ICreatureController creature;
-
+    /**
+     * A creature that isn't hungry was dropped on the Hatchery and goes for its
+     * chicken all the same
+     */
+    private final boolean hungry;
 
     public GoToEat(final INavigationService navigationService, final IMapController mapController, final IEntityPositionLookup entityPositionLookup,
             EntityId target, EntityData entityData, ICreatureController creature) {
@@ -55,11 +59,12 @@ public final class GoToEat extends AbstractTask {
         this.target = target;
         this.entityData = entityData;
         this.creature = creature;
+        hungry = creature.isHungry();
     }
 
     @Override
     public boolean isValid(ICreatureController creature) {
-        return !executed && getTaskLocation() != null && entityData.getComponent(target, Food.class) != null && this.creature.isHungry();
+        return !executed && getTaskLocation() != null && entityData.getComponent(target, Food.class) != null && (!hungry || this.creature.isHungry());
     }
 
     @Override

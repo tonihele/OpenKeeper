@@ -62,6 +62,7 @@ import toniarts.openkeeper.game.component.Trigger;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.DroppedJobs;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.creature.PartyController;
@@ -285,6 +286,11 @@ public final class CreaturesController implements ICreaturesController {
         SpawnType spawnType = !startsDying && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED) ? SpawnType.DROP : SpawnType.PLACE;
         EntityId entityId = loadCreature(creatureId, ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, money,
                 triggerId, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
+
+        // It takes on the job of the room it stands in too, like a creature dropped from the hand (DKII.EXE 0x50B5B0, 0x46EAB0, 0x4E8DA0)
+        if (spawnType == SpawnType.DROP) {
+            DroppedJobs.rememberDroppedJob(entityData, kwdFile, mapController.getRoomControllerByCoordinates(WorldUtils.vectorToPoint(position)), entityId);
+        }
         if (ownerId == Player.GOOD_PLAYER_ID && flags != null && flags.contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK)) {
             entityData.setComponent(entityId, new JailBreaker());
         }

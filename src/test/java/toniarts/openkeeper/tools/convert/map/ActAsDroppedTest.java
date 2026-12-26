@@ -30,6 +30,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.JailBreaker;
 import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
@@ -39,6 +40,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.utils.Point;
 
@@ -68,6 +70,37 @@ class ActAsDroppedTest {
         EntityId entityId = creaturesController(entityData).spawnCreature(hero, new Vector2f(3, 3));
 
         assertEquals(state, entityData.getComponent(entityId, CreatureAi.class).getCreatureState());
+    }
+
+    /**
+     * Level 10 sets hero archers on hero Guard Rooms as their posts, acting as
+     * dropped: they stand guard like a creature dropped there from the hand
+     * (DKII.EXE 0x50B5B0, 0x46EAB0, 0x4E8DA0)
+     */
+    @ParameterizedTest
+    @CsvSource({"true, 9, 1, GUARD", "true, 6, 1, RESEARCH", "false, 9, 1,", "true, 9, 3,", "true, , ,"})
+    void aCreatureActingAsDroppedTakesOnTheJobOfTheRoomItStandsIn(boolean actAsDropped, Integer roomId, Short roomOwner, Creature.JobType job) {
+        EntityData entityData = new DefaultEntityData();
+        Thing.GoodCreature hero = new Thing.GoodCreature();
+        hero.setCreatureId(DWARF);
+        hero.setLevel((short) 1);
+        hero.setInitialHealth(100);
+        hero.setFlags(EnumSet.of(actAsDropped ? Thing.Creature.CreatureFlag.ACT_AS_DROPPED : Thing.Creature.CreatureFlag.WILL_FIGHT));
+        IRoomController room = roomId == null ? null : stub(IRoomController.class, (method, args) -> switch (method) {
+            case "getRoom" -> DroppedJobFixtures.room(roomId);
+            case "getRoomInstance" -> {
+                RoomInstance instance = new RoomInstance(DroppedJobFixtures.room(roomId));
+                instance.setOwnerId(roomOwner);
+                yield instance;
+            }
+            case "hasObjectControl" -> false;
+            default -> null;
+        });
+
+        EntityId entityId = creaturesController(entityData, room).spawnCreature(hero, new Vector2f(3, 3));
+
+        DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
+        assertEquals(job, droppedJob != null ? droppedJob.jobType : null);
     }
 
     @ParameterizedTest
@@ -115,6 +148,10 @@ class ActAsDroppedTest {
     }
 
     private static CreaturesController creaturesController(EntityData entityData) {
+        return creaturesController(entityData, prison(entityData));
+    }
+
+    private static CreaturesController creaturesController(EntityData entityData, IRoomController room) {
         Creature dwarf = ShotFixtures.creature(DWARF, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         dwarf.setMeleeAttackType(Creature.AttackType.MELEE_BLUNT);
         dwarf.setSpells(List.of());
@@ -125,6 +162,13 @@ class ActAsDroppedTest {
             case "getImp" -> ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
             default -> null;
         });
+        IMapController mapController = stub(IMapController.class, (method, args) -> room);
+        IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> 0.0);
+
+        return new CreaturesController(kwdFile, entityData, null, gameTimer, stub(IGameController.class, (method, args) -> null), mapController, null);
+    }
+
+    private static PrisonController prison(EntityData entityData) {
 
         // The neutral prison of a ruined dungeon, the creature stands inside its cage
         RoomInstance prison = new RoomInstance(RoomFixtures.room((short) 11,
@@ -139,10 +183,7 @@ class ActAsDroppedTest {
                 (method, args) -> method.equals("loadObject") ? entityData.createEntity() : null);
         PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, prison, objectsController, null);
         room.construct();
-        IMapController mapController = stub(IMapController.class, (method, args) -> room);
-        IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> 0.0);
-
-        return new CreaturesController(kwdFile, entityData, null, gameTimer, stub(IGameController.class, (method, args) -> null), mapController, null);
+        return room;
     }
 
     @SuppressWarnings("unchecked")
