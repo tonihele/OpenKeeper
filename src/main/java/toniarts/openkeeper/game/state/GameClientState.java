@@ -27,6 +27,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.cinematics.Cinematic;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -228,6 +229,12 @@ public final class GameClientState extends AbstractPauseAwareState {
      * might crash.
      */
     public void detach() {
+
+        // A camera path would play on over the main menu. cleanup() comes here again, by then the menu may play its own
+        Cinematic cameraPath = stateManager.getState(Cinematic.class);
+        if (cameraPath != null && playerState != null) {
+            cameraPath.stop();
+        }
 
         // If we are stuck loading
         synchronized (loadingObject) {
@@ -747,12 +754,13 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         /**
          * Starts the camera transition on the render thread. If the camera
-         * state is not initialized yet, tries again on the next frame.
+         * state is not initialized yet, it starts the transition when it is.
          */
         private void startTransition(short pathId, Vector3f start) {
             PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
-            if (cameraState == null || !cameraState.isInitialized()) {
-                app.enqueue(() -> startTransition(pathId, start));
+            if (cameraState == null) {
+                logger.log(Level.WARNING, "No player camera for camera path {0}", pathId);
+                gameClientService.transitionEnd();
                 return;
             }
 
@@ -782,7 +790,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onRotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-            app.enqueue(() -> playerState.rotateViewAroundPoint(point, relative, angle, time));
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f center = point.clone();
+            app.enqueue(() -> playerState.rotateViewAroundPoint(center, relative, angle, time));
         }
 
         @Override
@@ -797,7 +808,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onZoomViewToPoint(Vector3f point) {
-            app.enqueue(() -> playerState.zoomToPoint(point));
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f target = point.clone();
+            app.enqueue(() -> playerState.zoomToPoint(target));
         }
 
         @Override
