@@ -726,6 +726,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (creatureAi != null) {
             CreatureState state = creatureAi.getCreatureState();
 
+            // A trainee swings at the Training Dummy once and stays where the swing ends until it picks its next spot
+            // (0x496AA0, 0x4857F0)
+            TaskComponent task = getEntity().get(TaskComponent.class);
+            if (currentState == Creature.AnimationType.MELEE_ATTACK && task != null && task.taskType == TaskType.TRAIN) {
+                return false;
+            }
+
             // Dancing in the Casino, the jackpot celebration and sleeping go on until the state changes. DK II starts
             // the sleep action again each time it ends (0x46FA60)
             return state == CreatureState.WORK || state == CreatureState.DANCING || state == CreatureState.CELEBRATING

@@ -21,14 +21,19 @@ import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class CreatureViewControlTest {
 
@@ -134,6 +139,26 @@ class CreatureViewControlTest {
                 null, null);
 
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
+    }
+
+    @Test
+    void swingAtTheTrainingDummyPlaysOnce() {
+        assertTrue(worker(TaskType.TRAIN, Creature.AnimationType.MELEE_ATTACK).isStopAnimation());
+
+        // Other work goes on and on
+        assertFalse(worker(TaskType.RESEARCH, Creature.AnimationType.RESEARCHING).isStopAnimation());
+    }
+
+    private static CreatureViewControl worker(TaskType task, Creature.AnimationType animation) {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, new Point(2, 2), task, 0, true));
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(animation, ArtResource.ArtResourceType.NONE),
+                animation, null, null, null);
+        control.currentState = animation;
+        return control;
     }
 
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {

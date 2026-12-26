@@ -58,6 +58,7 @@ import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
+import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WithdrawnFrom;
@@ -1229,6 +1230,21 @@ class CreatureControllerTest {
             f.time = 3;
             f.controller.getStateMachine().update();
             assertEquals(CreatureState.FIGHT, f.state());
+        }
+    }
+
+    @Test
+    void trainingSwingPlaysOutAfterItsBlowHasLanded() {
+        try (Fixture f = new Fixture(9)) {
+            f.time = 2;
+            f.data.setComponent(f.entity, new TrainingBlow(2.25, 3));
+            assertFalse(f.controller.isTrainingSwingOver());
+
+            f.data.setComponent(f.entity, new TrainingBlow(TrainingBlow.LANDED, 3));
+            assertFalse(f.controller.isTrainingSwingOver());
+
+            f.time = 3;
+            assertTrue(f.controller.isTrainingSwingOver());
         }
     }
 

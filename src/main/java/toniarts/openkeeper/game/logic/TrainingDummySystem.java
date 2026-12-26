@@ -21,16 +21,17 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.List;
-import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.DummyRecoil;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Spin;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.creature.CombatRules;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -43,8 +44,9 @@ import toniarts.openkeeper.utils.WorldUtils;
 /**
  * Makes the training dummy recoil from the trainees' blows. In DK II a trainee
  * swings at the dummy one blow at a time, and the dummy plays its recoil, its
- * first additional resource, when the blow lands at the end of the swing. A
- * swing takes the creature's melee recharge time
+ * first additional resource, when the blow lands: the creature's shot delay
+ * into the swing, as in a fight (0x498CA0). The melee recharge time plays no
+ * part. Every blow also spins the dummy about once round (0x4A13F0)
  */
 public final class TrainingDummySystem implements IGameLogicUpdatable {
 
@@ -62,7 +64,7 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
         this.mapController = mapController;
         this.gameTimer = gameTimer;
 
-        trainees = entityData.getEntities(TaskComponent.class, CreatureViewState.class, CreatureMeleeAttack.class);
+        trainees = entityData.getEntities(TaskComponent.class, CreatureViewState.class);
         recoils = entityData.getEntities(DummyRecoil.class, ObjectViewState.class);
     }
 
@@ -88,13 +90,19 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
             return;
         }
 
-        double swingTime = Math.max(trainee.get(CreatureMeleeAttack.class).rechargeTime, 0.1f);
-        TrainingBlow nextBlow = entityData.getComponent(trainee.getId(), TrainingBlow.class);
-        if (nextBlow == null) {
-            entityData.setComponent(trainee.getId(), new TrainingBlow(gameTime + swingTime));
-        } else if (gameTime >= nextBlow.nextBlowTime) {
-            // DK II swings once, then picks a new spot around the dummy (0x485310): the task ends on the landed blow
-            entityData.setComponent(trainee.getId(), new TrainingBlow(TrainingBlow.LANDED));
+        TrainingBlow blow = entityData.getComponent(trainee.getId(), TrainingBlow.class);
+        if (blow == null) {
+            Creature creature = kwdFile.getCreature(view.creatureId);
+            int ticksPerSec = kwdFile.getGameLevel().getTicksPerSec();
+            blow = new TrainingBlow(gameTime + CombatRules.getHitDelay(creature, ticksPerSec),
+                    gameTime + CombatRules.getSwingTurns(creature.getAnimation(view.state), ticksPerSec) / (double) ticksPerSec);
+            entityData.setComponent(trainee.getId(), blow);
+        }
+        if (gameTime >= blow.nextBlowTime) {
+
+            // DK II swings once, then picks a new spot around the dummy (0x4857F0, 0x485310): the task ends when the
+            // swing has played out
+            entityData.setComponent(trainee.getId(), new TrainingBlow(TrainingBlow.LANDED, blow.swingEndTime));
             hitDummy(task.targetLocation, gameTime);
         }
     }
@@ -117,10 +125,11 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
                 continue;
             }
 
-            // A new state each blow, so the recoil starts over
-            entityData.setComponent(furniture, new ObjectViewState(view.objectId, view.state,
-                    GameObjectAnimState.ADDITIONAL_RESOURCE_1, view.visible));
-            entityData.setComponent(furniture, new DummyRecoil(gameTime + getAnimationTime(recoil)));
+            // A new state each blow, so the recoil and the spin start over
+            entityData.setComponents(furniture,
+                    new ObjectViewState(view.objectId, GameObject.State.SPINNING, GameObjectAnimState.ADDITIONAL_RESOURCE_1, view.visible),
+                    new DummyRecoil(gameTime + getAnimationTime(recoil)),
+                    new Spin(gameTime + SpinSystem.SPIN_TICKS / (double) kwdFile.getGameLevel().getTicksPerSec()));
         }
     }
 
@@ -133,7 +142,9 @@ public final class TrainingDummySystem implements IGameLogicUpdatable {
 
             ObjectViewState view = recoil.get(ObjectViewState.class);
             entityData.removeComponent(recoil.getId(), DummyRecoil.class);
-            entityData.setComponent(recoil.getId(), new ObjectViewState(view.objectId, view.state,
+
+            // The dummy goes on spinning, a second SPINNING would start the spin over
+            entityData.setComponent(recoil.getId(), new ObjectViewState(view.objectId, GameObject.State.NONE,
                     GameObjectAnimState.MESH_RESOURCE, view.visible));
         }
     }
