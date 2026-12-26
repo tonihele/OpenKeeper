@@ -1275,7 +1275,7 @@ public final class CreatureController extends EntityController implements ICreat
         EntityId trap = TrapAttackTarget.findNearest(entityPositionLookup.getSensedEntities(entityId), this::isTrapToAttack,
                 this::getDistanceToCreature, creature.getAttributes().getDistanceCanSee(), isWorker(),
                 target -> isWithinAttackDistance(target) || hasPathToEntity(target));
-        if (trap == null) {
+        if (trap == null || !isNearCallToArms()) {
             return false;
         }
 
@@ -2459,7 +2459,9 @@ public final class CreatureController extends EntityController implements ICreat
         if (bannerPosition == null || shouldFleeOrAttack()) {
             return true;
         }
-        if (!isStopped()) {
+
+        // An enemy trap near the banner is attacked too, DK II looks for targets in every state (0x45E9F0, 0x45CB00)
+        if (attackVisibleTrap() || !isStopped()) {
             return true;
         }
 
