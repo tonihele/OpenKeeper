@@ -42,6 +42,7 @@ import java.io.IOException;
 public class EffectParticleInfluencer implements ParticleInfluencer {
 
     private EffectElement element;
+    private Vector3f carried;
 
     /**
      * For serialization only. Do not use.
@@ -50,7 +51,17 @@ public class EffectParticleInfluencer implements ParticleInfluencer {
     }
 
     public EffectParticleInfluencer(EffectElement element) {
+        this(element, null);
+    }
+
+    /**
+     * @param carried the velocity of the effect making the particles, which
+     * each new particle gets on top of its own (0x4386F0); {@code null} for
+     * none
+     */
+    public EffectParticleInfluencer(EffectElement element, Vector3f carried) {
         this.element = element;
+        this.carried = carried;
     }
 
     @Override
@@ -59,6 +70,9 @@ public class EffectParticleInfluencer implements ParticleInfluencer {
 
         Vector3f velocity = EffectControl.calculateVelocity(element);
         particle.velocity.set(velocity);
+        if (carried != null) {
+            particle.velocity.addLocal(carried);
+        }
     }
 
     /**

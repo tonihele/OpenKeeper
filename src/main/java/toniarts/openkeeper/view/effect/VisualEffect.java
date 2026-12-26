@@ -97,6 +97,13 @@ public class VisualEffect {
     private List<MeshCollectionPart> meshCollectionParts;
     private boolean deathEffectSpawned;
     private boolean removed;
+    // An effect without art of its own flies all the same (0x434E80): where it
+    // is now, seen from its node, and how fast it goes
+    private final Vector3f origin = new Vector3f();
+    private final Vector3f velocity = new Vector3f();
+    private boolean flying;
+    private boolean spent;
+    private float flightTime;
 
     private record MeshCollectionPart(String name, Vector3f offset) {
     }
@@ -165,6 +172,14 @@ public class VisualEffect {
             if (resource.getType() == ArtResourceType.MESH_COLLECTION) {
                 meshCollectionParts = loadMeshCollectionParts(resource);
             }
+        } else {
+            // Off the way it faces and upwards, at a speed within its limits (0x4347E0)
+            origin.zero();
+            velocity.set(0, effect.getMinSpeedYz() + FastMath.nextRandomFloat() * (effect.getMaxSpeedYz() - effect.getMinSpeedYz()),
+                    effect.getMinSpeedXy() + FastMath.nextRandomFloat() * (effect.getMaxSpeedXy() - effect.getMinSpeedXy()));
+            flying = effect.getMass() != 0 || velocity.lengthSquared() != 0;
+            spent = false;
+            flightTime = 0;
         }
 
         // The first batch comes on the next update
@@ -274,33 +289,81 @@ public class VisualEffect {
         };
     }
 
+    /**
+     * What an effect leaves where it touches the ground goes by the ground:
+     * lava, water or anything else (0x446C70)
+     *
+     * @param location where it touched, seen from the effect's node
+     */
     private void handleEffectHit(Vector3f location) {
-        PlayerMapViewState mapViewState = effectManagerState.getPlayerMapViewState();
-        if (mapViewState == null) {
-            return;
+        int effectId = effect.getHitSolidEffectId();
+        Terrain terrain = getTerrain(effectNode.localToWorld(location, null));
+        if (terrain != null && terrain.getFlags().contains(Terrain.TerrainFlag.LAVA)) {
+            effectId = effect.getHitLavaEffectId();
+        } else if (terrain != null && terrain.getFlags().contains(Terrain.TerrainFlag.WATER)) {
+            effectId = effect.getHitWaterEffectId();
         }
-        IMapTileInformation tile = mapViewState.getMapInformation().getMapData().getTile(WorldUtils.vectorToPoint(location));
-        if (tile == null) {
-            logger.log(Level.WARNING, "Effect hit error");
-            return;
-        }
-        Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
+        addEffect(effectId, location.clone());
+    }
 
-        if (terrain.getFlags().contains(Terrain.TerrainFlag.LAVA)
-                && effect.getHitLavaEffectId() != 0) {
-            addEffect(effect.getHitLavaEffectId(), location);
-        } else if (terrain.getFlags().contains(Terrain.TerrainFlag.WATER)
-                && effect.getHitWaterEffectId() != 0) {
-            addEffect(effect.getHitWaterEffectId(), location);
-        } else if (effect.getHitSolidEffectId() != 0) {
-            // && tile.getTerrain().getFlags().contains(Terrain.TerrainFlag.SOLID)) {
-            if (effect.getFlags().contains(Effect.EffectFlag.DIE_WHEN_HIT_SOLID)) {
-                if (effect.getDeathEffectId() != 0) {
-                    addEffect(effect.getDeathEffectId(), location);
-                }
-            } else {
-                addEffect(effect.getHitSolidEffectId(), location);
-            }
+    private Terrain getTerrain(Vector3f worldLocation) {
+        PlayerMapViewState mapViewState = effectManagerState.getPlayerMapViewState();
+        IMapTileInformation tile = mapViewState == null ? null
+                : mapViewState.getMapInformation().getMapData().getTile(WorldUtils.vectorToPoint(worldLocation));
+        return tile == null ? null : kwdFile.getTerrain(tile.getTerrainId());
+    }
+
+    /**
+     * Moves an effect without art of its own by its speed, mass and air
+     * friction, the way its art would move. The side of a solid tile stops
+     * it and the ground throws it back up (0x4476E0, 0x446C70). An effect
+     * that dies when it hits something makes no more elements from then on,
+     * and comes to rest when the last of them is gone
+     */
+    private void fly(float tpf) {
+        if (!flying || tpf <= 0 || spent && effectElements.isEmpty()) {
+            return;
+        }
+
+        // In effect ticks however long the frame took, a long step would go deep into the ground
+        for (flightTime += tpf; flightTime >= EFFECT_TICK; flightTime -= EFFECT_TICK) {
+            flyTick();
+        }
+
+        // The light goes with it
+        LightRules lightRules = getLightRules();
+        if (lightRules != null && lightRules.getThingLight(this) != null) {
+            lightRules.updateThingLightPosition(this, effectNode.localToWorld(origin, null),
+                    LightConstants.toJmeOffset(effect.getLight().getmKPos()));
+        }
+    }
+
+    private void flyTick() {
+        velocity.y -= effect.getMass() * GRAVITY_FACTOR * EFFECT_TICK;
+        velocity.multLocal(1f - 16f * effect.getAirFriction());
+        boolean dies = effect.getFlags().contains(Effect.EffectFlag.DIE_WHEN_HIT_SOLID);
+        Vector3f from = effectNode.localToWorld(origin, null);
+        Vector3f step = velocity.mult(EFFECT_TICK);
+        Vector3f to = effectNode.localToWorld(origin.add(step.x, 0, step.z), null);
+        Terrain ahead = WorldUtils.vectorToPoint(to).equals(WorldUtils.vectorToPoint(from)) ? null : getTerrain(to);
+        if (ahead != null && ahead.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+            addEffect(effect.getHitSolidEffectId(), origin.clone());
+            velocity.set(0, dies ? 0 : velocity.y, 0);
+            step.set(velocity).multLocal(EFFECT_TICK);
+        }
+        origin.addLocal(step);
+        float below = WorldUtils.FLOOR_HEIGHT - from.y - step.y;
+        boolean landed = from.y >= WorldUtils.FLOOR_HEIGHT && below > 0;
+        if (landed) {
+            origin.y += below;
+            handleEffectHit(origin);
+            origin.y += below * effect.getElasticity();
+            velocity.multLocal(effect.getElasticity(), -effect.getElasticity(), effect.getElasticity());
+        }
+        if (dies && (landed || ahead != null && velocity.lengthSquared() == 0)) {
+            spent = true;
+            generationStepsRemaining = 0;
+            lifetimeLeft = 0;
         }
     }
 
@@ -321,8 +384,15 @@ public class VisualEffect {
                 addEffectElement(id, cubeGen ? null : randomGenerationOffset());
             }
         } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)) {
+            // Each flies off its own way: any way from the four slot type (0x439100), and
+            // within the spread around the way its maker faces from the others (0x435720)
+            float spread = effect.getGenerationType() == Effect.GenerationType.TEST_3 ? FastMath.TWO_PI
+                    : effect.getDirectionalSpread() * FastMath.TWO_PI / 256;
             for (Integer id : effect.getGenerateIds()) {
-                addEffect(id, randomGenerationOffset());
+                VisualEffect generated = addEffect(id, randomGenerationOffset());
+                if (generated != null && generated.flying) {
+                    generated.effectNode.rotate(0, (FastMath.nextRandomFloat() - 0.5f) * spread, 0);
+                }
             }
         }
     }
@@ -338,14 +408,15 @@ public class VisualEffect {
         return EffectControl.randomOriginOffset(effect);
     }
 
-    private void addEffect(Integer id, Vector3f location) {
+    private VisualEffect addEffect(Integer id, Vector3f location) {
         if (id.equals(0)) {
-            return;
+            return null;
         }
 
         VisualEffect visualEffect = new VisualEffect(effectManagerState, effectNode, location, kwdFile.getEffect(id), false, ownerId);
         effects.add(visualEffect);
         effectNode.attachChild(visualEffect.effectNode);
+        return visualEffect;
     }
 
     private void addEffectElement(Integer id, Vector3f location) {
@@ -424,7 +495,7 @@ public class VisualEffect {
         if (effect.getGenerationType() == Effect.GenerationType.CUBE_GEN) {
             // Scatter each particle's spawn point across the annulus/
             // height band instead of jME3's default emission point
-            emitter.setShape(new EmitterCubeGenShape(effect));
+            emitter.setShape(new EmitterCubeGenShape(effect, origin));
         }
         configureParticleEmissionRate(emitter, element);
 
@@ -441,7 +512,8 @@ public class VisualEffect {
         // full minSpeedXy/maxSpeedXy/minSpeedYz/maxSpeedYz range, instead of
         // jME3's default of sharing one vector across the whole burst and
         // only lightly varying it (see EffectParticleInfluencer).
-        emitter.setParticleInfluencer(new EffectParticleInfluencer(element));
+        emitter.setParticleInfluencer(new EffectParticleInfluencer(element,
+                flying && effect.getFlags().contains(Effect.EffectFlag.PASS_ON_VELOCITY) ? velocity : null));
         //
         applyParticleScale(emitter, element);
         //
@@ -738,6 +810,7 @@ public class VisualEffect {
         if (removed) {
             return false;
         }
+        fly(tpf);
         if (generationStepsRemaining > 0) {
             generationStepRemainder += tpf;
             int steps = (int) ((generationStepRemainder + 1e-7) / 0.05);
@@ -780,7 +853,7 @@ public class VisualEffect {
                 // would grow the scene graph by a level per cycle until it overflows the stack, so restart instead.
                 infinite = true;
             } else {
-                addEffect(effect.getDeathEffectId(), null);
+                addEffect(effect.getDeathEffectId(), flying ? origin.clone() : null);
             }
         }
 
