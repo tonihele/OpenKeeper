@@ -1197,7 +1197,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     private AbstractTask getRoomTask(ObjectType objectType, Point target, EntityId targetEntity, ICreatureController creature, IRoomController room) {
         switch (objectType) {
             case GOLD -> {
-                return new CarryGoldToTreasuryTask(navigationService, mapController, target, creature.getOwnerId(), room, gameWorldController);
+                return new CarryGoldToTreasuryTask(navigationService, mapController, target, creature.getOwnerId(), room, gameWorldController, objectsController, gameSettings);
             }
             case LAIR -> {
                 return new ClaimLair(navigationService, mapController, target, creature.getOwnerId(), room, this, gameSettings);
