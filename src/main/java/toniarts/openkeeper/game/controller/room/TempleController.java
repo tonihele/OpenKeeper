@@ -45,13 +45,14 @@ public final class TempleController extends DoubleQuadController {
     private static final int MIN_HAND_SIZE = 5;
 
     private final IGameTimer gameTimer;
-    private final SacrificeHistory sacrificeHistory = new SacrificeHistory();
+    private final SacrificeHistory sacrificeHistory;
 
     public TempleController(EntityId entityId, EntityData entityData, IKwdFile kwdFile, toniarts.openkeeper.common.RoomInstance roomInstance, IObjectsController objectsController,
             IGameTimer gameTimer) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.WORSHIPPER);
 
         this.gameTimer = gameTimer;
+        sacrificeHistory = new SacrificeHistory(entityData, entityId);
     }
 
     @Override
