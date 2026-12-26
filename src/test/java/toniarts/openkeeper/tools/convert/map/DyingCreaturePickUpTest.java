@@ -17,6 +17,7 @@
 package toniarts.openkeeper.tools.convert.map;
 
 import com.badlogic.gdx.ai.fsm.StateMachine;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
@@ -146,15 +147,25 @@ class DyingCreaturePickUpTest {
         assertNotNull(entityData.getComponent(held, Position.class));
     }
 
-    @Test
-    void droppedCreatureFacesTheWayTheCameraLooks() {
-        EntityId held = creature(IMP_ID, KEEPER_ID, 0);
-        entityData.setComponent(held, new CreatureViewState(IMP_ID, 0, Creature.AnimationType.IDLE_1));
+    /**
+     * The directions are DK II's, 2048 to the circle, 0 is map north and 512
+     * east. They were measured in the original at 4 ticks a second: a Goblin
+     * (turning rate 2048) and a Skeleton (1365) turn one tick towards north,
+     * the Imp (4096) keeps the direction of the camera
+     */
+    @ParameterizedTest
+    @CsvSource({"2, 2048, 256, 0", "2, 1365, 256, 0", "2, 2048, 768, 256", "2, 1365, 768, 427", "2, 2048, 1280, 1792",
+        "2, 1365, 1280, 1621", "1, 4096, 256, 256", "1, 4096, 768, 768"})
+    void droppedCreatureTurnsFromTheCamerasDirectionTowardsNorth(short creatureId, int turningRate, int camera, int facing) {
+        (creatureId == IMP_ID ? imp : goblin).setTurningRate(turningRate);
+        EntityId held = creature(creatureId, KEEPER_ID, 0);
+        entityData.setComponent(held, new CreatureViewState(creatureId, 0, Creature.AnimationType.IDLE_1));
         world.pickUp(held, KEEPER_ID);
 
-        world.drop(held, TILE, new Vector2f(1, 1), null, 1.25f, KEEPER_ID);
+        world.drop(held, TILE, new Vector2f(1, 1), null, FastMath.PI - camera * FastMath.TWO_PI / 2048, KEEPER_ID);
 
-        assertEquals(1.25f, entityData.getComponent(held, Position.class).rotation);
+        float rotation = entityData.getComponent(held, Position.class).rotation;
+        assertEquals(facing, Math.floorMod(Math.round((FastMath.PI - rotation) * 2048 / FastMath.TWO_PI), 2048));
     }
 
     @Test
@@ -310,6 +321,8 @@ class DyingCreaturePickUpTest {
                 (Short) args[0] == IMP_ID ? imp : goblin;
             case "getGameLevel" ->
                 level;
+            case "getImp" ->
+                imp;
             case "getPlayer" ->
                 new Player();
             case "getThings", "getPlayers" ->
