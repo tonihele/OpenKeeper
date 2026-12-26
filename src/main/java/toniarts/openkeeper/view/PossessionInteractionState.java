@@ -28,6 +28,7 @@ import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
 import com.jme3.math.Vector2f;
+import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
@@ -60,6 +61,11 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     private InputManager inputManager;
 
     private EntityId target;
+    /**
+     * Carries the camera in and out of the creature. Not the creature's model,
+     * that one goes at once if the creature dies without leaving a body
+     */
+    private final Node cameraTransitionNode = new Node("Possession camera transition");
     private RawInputListener inputListener;
     public Vector2f mousePosition = Vector2f.ZERO;
     private Action action;
@@ -91,11 +97,15 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
             return;
         }
 
+        cancelCameraTransition();
         inputManager.setCursorVisible(!enabled);
 
         if (enabled) {
             changeAction(Action.MELEE);
             app.getInputManager().addRawInputListener(inputListener);
+
+            // Remember the zoom to come back to when leaving the possession
+            stateManager.getState(PlayerCameraState.class).getCamera().saveZoom();
 
             // Fly into the creature, then hand over to the first person camera
             Spatial spatial = getTargetSpatial();
@@ -103,10 +113,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 stateManager.getState(PossessionCameraState.class).setEnabled(true);
                 onEnter();
             } else {
-                removeCameraControls(spatial);
-                spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
+                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
                     @Override
                     public void onExit() {
+                        cancelCameraTransition();
                         if (PossessionInteractionState.this.isEnabled()) {
                             stateManager.getState(PossessionCameraState.class).setEnabled(true);
                             PossessionInteractionState.this.onEnter();
@@ -130,10 +140,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 onExit();
             } else {
                 pc.setLookAt(spatial.getWorldTranslation());
-                removeCameraControls(spatial);
-                spatial.addControl(new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
+                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
                     @Override
                     public void onExit() {
+                        cancelCameraTransition();
                         PossessionInteractionState.this.onExit();
                     }
                 });
@@ -142,11 +152,15 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
-    private static void removeCameraControls(Spatial spatial) {
-        PossessionCameraControl control;
-        while ((control = spatial.getControl(PossessionCameraControl.class)) != null) {
-            spatial.removeControl(control);
-        }
+    private void startCameraTransition(Spatial creature, PossessionCameraControl control) {
+        cameraTransitionNode.setLocalTransform(creature.getWorldTransform());
+        app.getRootNode().attachChild(cameraTransitionNode);
+        cameraTransitionNode.addControl(control);
+    }
+
+    private void cancelCameraTransition() {
+        cameraTransitionNode.removeControl(PossessionCameraControl.class);
+        cameraTransitionNode.removeFromParent();
     }
 
     /**
@@ -163,6 +177,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
     @Override
     public void cleanup() {
+        cancelCameraTransition();
         app.getInputManager().removeRawInputListener(inputListener);
 
         super.cleanup();
@@ -206,9 +221,15 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
      * @param pressed whether the key went down or up
      */
     private void useAttack(boolean pressed) {
-        // Only the melee attack for now, but always let go of it
-        if (action == Action.MELEE || !pressed) {
-            stateManager.getState(GameClientState.class).getGameClientService().setPossessedAttack(pressed);
+        // The melee attack and the spells, but always let go of the attack
+        int spell = switch (action) {
+            case SPELL_1 -> 1;
+            case SPELL_2 -> 2;
+            case SPELL_3 -> 3;
+            default -> 0;
+        };
+        if (action == Action.MELEE || spell > 0 || !pressed) {
+            stateManager.getState(GameClientState.class).getGameClientService().setPossessedAttack(pressed, spell);
         }
     }
 

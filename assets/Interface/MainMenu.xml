@@ -16,6 +16,7 @@
     <!-- custom effects -->
     <registerEffect name="textGlow" class="toniarts.openkeeper.gui.nifty.effect.TextGlowEffect" />
     <registerEffect name="engineSound" class="toniarts.openkeeper.gui.nifty.effect.EngineSoundEffect" />
+    <registerEffect name="creditsAutoScroll" class="toniarts.openkeeper.gui.nifty.effect.CreditsAutoScroll" />
 
     <style id="text">
         <attributes font="Interface/Fonts/Frontend14.fnt" color="#bbbcbb" />
@@ -406,8 +407,8 @@
                         <control width="100px" name="dropDown" id="antialiasing" />
                     </panel>
                     <panel childLayout="vertical" padding="10px">
-                        <text style="menuTextSmall" text="OpenGL: " />
-                        <control width="250px" name="dropDown" id="openGl" />
+                        <text style="menuTextSmall" text="Graphics renderer: " />
+                        <control width="250px" name="dropDown" id="graphicsRenderer" />
                     </panel>
                     <panel childLayout="horizontal" padding="10px">
                         <control name="checkbox" id="ssao">
@@ -426,12 +427,20 @@
                         <text style="menuTextSmall" text=" Gamma correction" />
                     </panel>
                     <panel childLayout="horizontal" padding="10px">
+                        <control name="checkbox" id="unfinishedExtras">
+                            <effect>
+                                <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
+                            </effect>
+                        </control>
+                        <text style="menuTextSmall" text=" DK II unfinished extras (effects in the game's data that the original never shows)" />
+                    </panel>
+                    <panel childLayout="horizontal" padding="10px">
                         <control name="checkbox" id="hdTextures">
                             <effect>
                                 <onClick name="engineSound" category="OBJECT_FE_PARCHMENT" event="0x30C" neverStopRendering="true"/>
                             </effect>
                         </control>
-                        <text style="menuTextSmall" text=" Make HD textures at the next start (needs a Vulkan GPU, about 6 minutes)" />
+                        <text style="menuTextSmall" text=" Make HD textures at the next start (needs a Vulkan GPU, can take up to 30 minutes)" />
                     </panel>
                 </panel>
                 <!--Right side options panel-->
@@ -478,8 +487,8 @@
             <panel width="100%" height="*" childLayout="vertical" align="center" valign="center">
                 <panel width="100%" height="*" childLayout="horizontal" align="center" valign="center">
                     <text style="menuTextSmall" text="${menu.1460}" width="33%" valign="center" />
-                    <control name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" id="masterVolume" min="0.0" max="1.0"
-                             initial="1.0" stepSize="0.01" buttonStepSize="0.01" width="33%" valign="center" />
+                    <control name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" id="masterVolume" parchmentLoop="true" min="0.0" max="1.0"
+                            initial="1.0" stepSize="0.01" buttonStepSize="0.01" width="33%" valign="center" />
                     <panel width="*" height="*" childLayout="center" />
                 </panel>
                 <panel width="100%" height="*" childLayout="horizontal" align="center" valign="center">
@@ -508,7 +517,7 @@
                 </panel>
                 <panel width="100%" height="*" childLayout="horizontal" align="center" valign="center">
                     <text style="menuTextSmall" text="${menu.1458}" width="33%" valign="center" />
-                    <control name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" id="sfxVolume" min="0.0" max="1.0"
+                    <control name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" id="sfxVolume" parchmentLoop="true" min="0.0" max="1.0"
                              initial="0.5" stepSize="0.01" buttonStepSize="0.01" width="33%" valign="center" />
                     <panel width="*" height="*" childLayout="center">
                         <control name="checkbox" id="sfxEnabled">
@@ -560,12 +569,12 @@
                 <panel align="center" valign="center" childLayout="horizontal" padding="10px,10px">
                     <panel childLayout="vertical" align="center" width="50%" padding="0px,20px">
                         <text style="menuTextSmall" text="${menu.1466}" width="100%" />
-                        <control id="mouseSensitivity" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.5" max="2"
+                        <control id="mouseSensitivity" parchmentLoop="true" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.5" max="2"
                                  initial="0.7" stepSize="0.1" buttonStepSize="0.1"/>
                     </panel>
                     <panel childLayout="vertical" align="center" width="50%" padding="0px,20px">
                         <text style="menuTextSmall" text="${menu.1469}" width="100%" />
-                        <control id="gameSpeed" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.25" max="4"
+                        <control id="gameSpeed" parchmentLoop="true" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.25" max="4"
                                  initial="1.0" stepSize="0.25" buttonStepSize="0.25"/>
                     </panel>
                 </panel>
@@ -581,7 +590,7 @@
                     </panel>
                     <panel childLayout="vertical" align="center" width="50%" padding="0px,20px">
                         <text style="menuTextSmall" text="${menu.1468}" width="100%" />
-                        <control id="scrollSpeed" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.25" max="4"
+                        <control id="scrollSpeed" parchmentLoop="true" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.25" max="4"
                                  initial="1.0" stepSize="0.25" buttonStepSize="0.25"/>
                     </panel>
                 </panel>
@@ -890,7 +899,7 @@
                         </panel>
                         <panel width="50%" childLayout="vertical">
                             <text id="changeAi" style="menuText" text="${menu.2121}" align="right">
-                                <interact onClick="changeAI()" />
+                                <interact onClick="changeAI(1)" onSecondaryClick="changeAI(-1)" />
                             </text>
                             <text style="menuText" text="${menu.1547}" align="right">
                                 <interact onClick="addComputerPlayer()" />

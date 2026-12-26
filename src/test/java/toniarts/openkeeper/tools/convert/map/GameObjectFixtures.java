@@ -53,11 +53,35 @@ public final class GameObjectFixtures {
         return object;
     }
 
+    /**
+     * An object with an effect of its own
+     *
+     * @param objectId the object ID
+     * @param miscEffectId the effect ID
+     * @return the object
+     */
+    public static GameObject objectWithEffect(short objectId, int miscEffectId) {
+        GameObject object = gameObject(objectId, null);
+        object.setMiscEffectId(miscEffectId);
+        return object;
+    }
+
     public static ArtResource animation(int frames, int fps) {
         ArtResource animation = new ArtResource();
         animation.setData(ArtResource.KEY_FRAMES, frames);
         animation.setData(ArtResource.KEY_FPS, fps);
         return animation;
+    }
+
+    /**
+     * A gold pile with the three art resources a stored pile changes between
+     *
+     * @return the object
+     */
+    public static GameObject goldPile() {
+        GameObject object = gameObject("Gold pile", GameObject.ObjectFlag.OBJECT_TYPE_GOLD);
+        object.setAdditionalResources(List.of(new ArtResource(), new ArtResource(), new ArtResource()));
+        return object;
     }
 
 }

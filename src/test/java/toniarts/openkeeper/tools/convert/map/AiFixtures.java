@@ -87,6 +87,18 @@ public final class AiFixtures {
     }
 
     /**
+     * Sets how many actions the computer player has a turn
+     *
+     * @param ai the computer player settings
+     * @param speed its actions a turn
+     * @return the same settings
+     */
+    public static AI withSpeed(AI ai, int speed) {
+        ai.setSpeed((short) speed);
+        return ai;
+    }
+
+    /**
      * Sets how far the computer player digs to claim a neutral room
      *
      * @param ai the computer player settings
@@ -141,14 +153,16 @@ public final class AiFixtures {
      *
      * @param keeperSpellId the spell id
      * @param manaCost what it costs to cast
+     * @param rechargeTime the seconds before it can be cast again
      * @param flag whether it attacks or defends
      * @return the spell
      */
-    public static KeeperSpell battleSpell(short keeperSpellId, int manaCost, KeeperSpell.KeeperSpellFlag flag) {
+    public static KeeperSpell battleSpell(short keeperSpellId, int manaCost, float rechargeTime, KeeperSpell.KeeperSpellFlag flag) {
         KeeperSpell keeperSpell = new KeeperSpell();
         keeperSpell.setKeeperSpellId(keeperSpellId);
         keeperSpell.setName("Spell " + keeperSpellId);
         keeperSpell.setManaCost(manaCost);
+        keeperSpell.setRechargeTime(rechargeTime);
         keeperSpell.setFlags(EnumSet.of(flag));
         return keeperSpell;
     }
@@ -171,6 +185,22 @@ public final class AiFixtures {
         }
         creature.setHappyJobs(jobs);
         creature.getAttributes().setUnhappyThreshold((short) 1);
+        return creature;
+    }
+
+    /**
+     * A creature that likes no job
+     *
+     * @param creatureId the creature id
+     * @param threat its threat
+     * @param powerRating its power rating, the computer player drops the
+     * lowest on its Portal
+     * @return the creature
+     */
+    public static Creature fighter(short creatureId, int threat, int powerRating) {
+        Creature creature = CombatExperienceFixtures.creature(creatureId);
+        creature.getAttributes().setThreat(threat);
+        creature.setPowerRating((short) powerRating);
         return creature;
     }
 
@@ -260,6 +290,31 @@ public final class AiFixtures {
         ai.setUseCallToArms(callToArms);
         ai.setWaitSecondsAfterPreviousAttackBeforeAttackingAgain(waitSeconds);
 
+        return ai;
+    }
+
+    /**
+     * Has the computer player invade only once it has no room left to build
+     * or research
+     *
+     * @param ai the computer player settings
+     * @return the same settings
+     */
+    public static AI withAllRoomsBeforeInvading(AI ai) {
+        ai.setRequireAllRoomTypesPlaced(true);
+        return ai;
+    }
+
+    /**
+     * Has the computer player invade only once it has researched every spell
+     *
+     * @param ai the computer player settings
+     * @param handPolicy how likely it is to see to its research with its hand
+     * @return the same settings
+     */
+    public static AI withAllSpellsBeforeInvading(AI ai, AI.MoveToResearchPolicy handPolicy) {
+        ai.setRequireAllKeeperSpellsResearched(true);
+        ai.setLikelyhoodToMovingCreaturesToLibraryForResearching(handPolicy);
         return ai;
     }
 

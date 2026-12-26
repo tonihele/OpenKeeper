@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -39,7 +40,7 @@ import toniarts.openkeeper.tools.convert.map.TrainingDummyFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertNotSame;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 /**
  * The training dummy recoils from the trainee's blows
@@ -106,17 +107,20 @@ class TrainingDummySystemTest {
     }
 
     @Test
-    void everyBlowRestartsTheRecoil() {
-        trainee(AnimationType.MELEE_ATTACK);
+    void traineeSwingsOnceThenPicksANewSpot() {
+        EntityId goblin = trainee(AnimationType.MELEE_ATTACK);
         tick(1.75f);
-        ObjectViewState firstBlow = entityData.getComponent(dummy, ObjectViewState.class);
 
-        // The next swing lands 1.3 seconds after the first, at 2.85 seconds
-        tick(1.0f);
+        // DK II goes back to picking a spot after the blow (0x485310): the blow is marked landed for the task
+        // to end, and no second blow follows on the same spot
+        assertEquals(TrainingBlow.LANDED, entityData.getComponent(goblin, TrainingBlow.class).nextBlowTime);
+        tick(3.0f);
         assertEquals(GameObjectAnimState.MESH_RESOURCE, dummyAnimation());
+
+        // Walking to the new spot clears it, the next swing is scheduled afresh
+        entityData.setComponent(goblin, new CreatureViewState(GOBLIN, 0, AnimationType.WALK));
         tick(TICK);
-        assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_1, dummyAnimation());
-        assertNotSame(firstBlow, entityData.getComponent(dummy, ObjectViewState.class));
+        assertNull(entityData.getComponent(goblin, TrainingBlow.class));
     }
 
     @Test
@@ -127,12 +131,13 @@ class TrainingDummySystemTest {
         assertEquals(GameObjectAnimState.MESH_RESOURCE, dummyAnimation());
     }
 
-    private void trainee(AnimationType animation) {
+    private EntityId trainee(AnimationType animation) {
         EntityId goblin = entityData.createEntity();
         entityData.setComponents(goblin,
                 new TaskComponent(1, null, DUMMY_TILE, TaskType.TRAIN, 0, true),
                 new CreatureViewState(GOBLIN, 0, animation),
                 new CreatureMeleeAttack(0, 10, GOBLIN_SWING, 0.45f));
+        return goblin;
     }
 
     private void tick(float seconds) {
