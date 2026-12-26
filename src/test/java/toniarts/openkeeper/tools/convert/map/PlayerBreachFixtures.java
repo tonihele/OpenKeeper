@@ -47,6 +47,14 @@ public final class PlayerBreachFixtures {
         return condition;
     }
 
+    public static TriggerAction removeFromMap(int id, int next) {
+        TriggerAction action = new TriggerAction(null);
+        action.setId(id);
+        action.setIdNext(next);
+        action.setType(TriggerAction.ActionType.REMOVE_FROM_MAP);
+        return action;
+    }
+
     public static TriggerAction action(int id, int flagId, int next) {
         TriggerAction action = new TriggerAction(null);
         action.setId(id);
