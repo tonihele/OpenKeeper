@@ -3628,6 +3628,18 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void breakPrisonOpen() {
+
+        // No matter whose Prison it is, nor whose prisoners. Nothing to roll for and nothing to pay (DK II 0x514420)
+        if (mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) instanceof PrisonController prison) {
+            movePrisonDoor(prison, true);
+            if (prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).breakOut(prisoner -> true)) {
+                gameEventService.emitToPlayer(GameEventType.PRISONERS_ESCAPING, prison.getRoomInstance().getOwnerId());
+            }
+        }
+    }
+
+    @Override
     public void leavePrison() {
         if (!isStopped()) {
             return;

@@ -88,13 +88,17 @@ public abstract class RoomPrisonerControl extends AbstractRoomObjectControl<Enti
      * free once it is through the door
      *
      * @param filter tells which prisoners break out
+     * @return true if a prisoner set off
      */
-    public void breakOut(Predicate<EntityId> filter) {
+    public boolean breakOut(Predicate<EntityId> filter) {
+        boolean brokeOut = false;
         for (EntityId prisoner : getItems()) {
             if (entityData.getComponent(prisoner, CreatureImprisoned.class) != null && filter.test(prisoner)) {
+                brokeOut |= entityData.getComponent(prisoner, PrisonEscape.class) == null;
                 entityData.setComponent(prisoner, new PrisonEscape());
             }
         }
+        return brokeOut;
     }
 
     /**

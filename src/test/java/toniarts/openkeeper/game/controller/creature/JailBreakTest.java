@@ -239,6 +239,50 @@ class JailBreakTest {
     }
 
     @Test
+    void possessedCreatureLetsEveryPrisonerOutOfThePrisonItStandsIn() {
+        CreatureController possessed = createCreature(OTHER_KEEPER, OTHER_KEEPER, new Point(5, 5), CreatureState.SLAPPED);
+        EntityId hero = imprison(GOOD, new Point(3, 3));
+        EntityId enemy = imprison(OTHER_KEEPER, new Point(4, 3));
+        EntityId own = imprison(KEEPER, new Point(4, 4));
+        EntityId gone = imprison(GOOD, new Point(2, 4));
+        entityData.removeComponent(gone, CreatureImprisoned.class);
+
+        possessed.breakPrisonOpen();
+
+        assertNotNull(entityData.getComponent(hero, PrisonEscape.class));
+        assertNotNull(entityData.getComponent(enemy, PrisonEscape.class));
+        assertNotNull(entityData.getComponent(own, PrisonEscape.class));
+        assertNull(entityData.getComponent(gone, PrisonEscape.class));
+        assertNotNull(entityData.getComponent(hero, CreatureImprisoned.class)); // not free before the door
+        assertEquals(List.of(List.of(GameEventType.PRISON_DOOR_OPENED, ThingFlag.ROOM, 11, DOOR),
+                List.of(GameEventType.PRISONERS_ESCAPING, KEEPER)), events);
+
+        // Once more changes nothing
+        possessed.breakPrisonOpen();
+        assertEquals(2, events.size());
+    }
+
+    @Test
+    void possessedCreatureInItsOwnEmptyPrisonOnlyOpensTheDoor() {
+        CreatureController possessed = createCreature(KEEPER, KEEPER, new Point(1, 1), CreatureState.SLAPPED);
+
+        possessed.breakPrisonOpen();
+
+        assertEquals(List.of(List.of(GameEventType.PRISON_DOOR_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
+    }
+
+    @Test
+    void possessedCreatureOutsideAPrisonDoesNothing() {
+        CreatureController possessed = createCreature(KEEPER, KEEPER, new Point(9, 9), CreatureState.SLAPPED);
+        EntityId hero = imprison(GOOD, new Point(3, 3));
+
+        possessed.breakPrisonOpen();
+
+        assertNull(entityData.getComponent(hero, PrisonEscape.class));
+        assertTrue(events.isEmpty());
+    }
+
+    @Test
     void heroOutsideAPrisonGivesUp() {
         CreatureController hero = createCreature(GOOD, GOOD, new Point(9, 9), CreatureState.JAIL_BREAK);
 

@@ -611,6 +611,13 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void freePrisoners();
 
     /**
+     * The jail break of a possessed creature, of any kind: if it stands in a
+     * Prison, whoever the Prison belongs to, the door opens and every
+     * prisoner inside sets off on its way out
+     */
+    public void breakPrisonOpen();
+
+    /**
      * The way out of a prisoner in a jail break, for a prisoner that was let
      * out: walks to the tile of the cage below the door of the Prison, then
      * onto the door, and is free once it stands on it

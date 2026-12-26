@@ -752,6 +752,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void breakPrisonOpen() {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onBreakPrisonOpen(clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void castKeeperSpell(short keeperSpellId, EntityId target, Point tile, Vector2f position) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onCastKeeperSpell(keeperSpellId, target, tile, position, clientInfo.getKeeper().getId());
