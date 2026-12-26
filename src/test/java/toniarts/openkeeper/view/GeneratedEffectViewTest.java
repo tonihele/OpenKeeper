@@ -25,15 +25,21 @@ import com.jme3.scene.Node;
 import com.jme3.scene.VertexBuffer;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.event.EventBus;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.event.ClientEvents;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.RoomFixtures;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.control.IEntityViewControl;
 import toniarts.openkeeper.view.effect.VisualEffect;
@@ -83,6 +89,54 @@ class GeneratedEffectViewTest {
                 view.cleanup();
             }
         } finally {
+            entities.close();
+        }
+    }
+
+    /**
+     * The main menu's view stays while a level is played. It made a copy of every effect of the level
+     */
+    @Test
+    void aDisabledViewShowsNoEffects() {
+        var data = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (p, m, a) -> switch (m.getName()) {
+                    case "getEffect" -> new Effect();
+                    case "getGameLevel" -> new GameLevel();
+                    case "getRoomById" -> RoomFixtures.roomWithEffects(123);
+                    default -> null;
+                });
+        var fog = (IFogOfWarInformation) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IFogOfWarInformation.class}, (p, m, a) -> true);
+        var shown = new ArrayList<Integer>();
+        var effects = new EffectManagerState(data, null) {
+            @Override public VisualEffect load(Node parent, Vector3f position, int id, boolean infinite) {
+                shown.add(id);
+                return null;
+            }
+        };
+        var app = new SimpleApplication() {
+            @Override public void simpleInitApp() { }
+
+            void nextFrame() {
+                runQueuedTasks();
+            }
+        };
+        var states = new AppStateManager(app);
+        states.attach(effects);
+        var entities = new DefaultEntityData();
+        var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog);
+        view.initialize(states, app);
+        try {
+            for (boolean enabled : new boolean[]{true, false}) {
+                view.setEnabled(enabled);
+                EventBus.publish(ClientEvents.GENERATED_EFFECT, new GeneratedEffect(456, new Vector3f(10, 1, 20), 0));
+                EventBus.publish(ClientEvents.GAME_EVENT, new GameEvent(GameEventType.SACRIFICE_REWARD,
+                        GameEvent.ThingFlag.ROOM, 1, null, 0, null, new Point(10, 20)));
+                app.nextFrame();
+                assertEquals(java.util.List.of(456, 123), shown);
+            }
+        } finally {
+            view.cleanup();
             entities.close();
         }
     }
