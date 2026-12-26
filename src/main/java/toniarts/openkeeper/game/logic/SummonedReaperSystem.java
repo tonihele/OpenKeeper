@@ -111,7 +111,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
     private final EntityData entityData;
     private final EntitySet reapers;
-    private final Map<Short, Keeper> keepers;
+    private final Map<Short, IPlayerController> players;
     private final ICreaturesController creaturesController;
     private final IGameTimer gameTimer;
     private final ReaperDecisions decisions;
@@ -133,10 +133,12 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
-        keepers = HashMap.newHashMap(playerControllers.size());
+        Map<Short, Keeper> keepers = HashMap.newHashMap(playerControllers.size());
+        players = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             Keeper keeper = playerController.getKeeper();
             keepers.put(keeper.getId(), keeper);
+            players.put(keeper.getId(), playerController);
         }
         decisions = decisionsFactory.apply(keepers);
 
@@ -214,8 +216,8 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
 
         // The drain is already in the mana loss, he leaves if the keeper couldn't pay another second
-        Keeper keeper = keepers.get(ownerId);
-        if (keeper == null || keeper.getMana() < summonedReaper.manaDrain) {
+        IPlayerController player = players.get(ownerId);
+        if (player == null || player.getManaControl().getMana() < summonedReaper.manaDrain) {
             return false;
         }
         setSummonedReaper(entityId, summonedReaper, gameTime, summonedReaper.leaveTime);

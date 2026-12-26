@@ -22,8 +22,10 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
@@ -34,7 +36,10 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.ChickenSpawnFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,12 +55,19 @@ class SummonedReaperSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
+    private final PlayerManaControl manaControl;
     private final List<EntityId> removedCreatures = new ArrayList<>();
     private final List<EntityId> thinkingReapers = new ArrayList<>();
     private final List<EntityId> fetchedGems = new ArrayList<>();
     private boolean gemReached;
     private boolean somethingToDo = true;
     private double now = 0;
+
+    SummonedReaperSystemTest() {
+        entityData.setComponent(entityData.createEntity(), new KeeperComponent(PLAYER_ID));
+        manaControl = new PlayerManaControl(keeper, entityData, Map.of(MiscType.MAXIMUM_MANA_THRESHOLD,
+                ChickenSpawnFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200_000)));
+    }
 
     @Test
     void keeperPaysNothingForTheFirstFiftySeconds() {
@@ -69,7 +81,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperDrainsManaOnceTheFiftySecondsAreUp() {
-        keeper.setMana(100000);
+        setMana(100000);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
 
@@ -80,7 +92,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperStaysWhileTheKeeperCanPay() {
-        keeper.setMana(MANA_DRAIN);
+        setMana(MANA_DRAIN);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
 
@@ -93,7 +105,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperLeavesWhenTheKeeperRunsOutOfMana() {
-        keeper.setMana(MANA_DRAIN - 1);
+        setMana(MANA_DRAIN - 1);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
 
@@ -111,7 +123,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void leavingReaperIsGoneAfterSixSeconds() {
-        keeper.setMana(0);
+        setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
         tickAt(system, 50);
@@ -126,7 +138,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void leavingReaperGivesBackTheOtherManaFlow() {
-        keeper.setMana(0);
+        setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         entityData.setComponent(reaper, new Mana(5));
         SummonedReaperSystem system = system();
@@ -196,7 +208,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void leavingReaperDoesNotThink() {
-        keeper.setMana(0);
+        setMana(0);
         addReaper(0, MANA_DRAIN);
         SummonedReaperSystem system = system();
         tickAt(system, 50);
@@ -210,7 +222,7 @@ class SummonedReaperSystemTest {
 
     @Test
     void reaperFetchingThePortalGemOnlyGoesForTheGem() {
-        keeper.setMana(0);
+        setMana(0);
         EntityId reaper = addReaper(0, MANA_DRAIN);
         EntityId gem = entityData.createEntity();
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
@@ -360,11 +372,16 @@ class SummonedReaperSystemTest {
     private IPlayerController playerController() {
         return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("getKeeper")) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    return keeper;
+                    return switch (method.getName()) {
+                        case "getKeeper" -> keeper;
+                        case "getManaControl" -> manaControl;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    };
                 });
+    }
+
+    private void setMana(int mana) {
+        manaControl.addMana(mana - manaControl.getMana());
     }
 
     private boolean isLeaving(EntityId reaper) {
@@ -389,10 +406,11 @@ class SummonedReaperSystemTest {
     private SummonedReaperSystem system() {
         IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                 new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> {
-                    if (!method.getName().equals("getKeeper")) {
-                        throw new UnsupportedOperationException(method.getName());
-                    }
-                    return keeper;
+                    return switch (method.getName()) {
+                        case "getKeeper" -> keeper;
+                        case "getManaControl" -> manaControl;
+                        default -> throw new UnsupportedOperationException(method.getName());
+                    };
                 });
         return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now,
                 new SummonedReaperSystem.ReaperDecisions() {

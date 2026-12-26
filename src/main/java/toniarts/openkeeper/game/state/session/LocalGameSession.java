@@ -542,19 +542,6 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
         serverListeners.remove(l);
     }
 
-    @Override
-    public void onGoldChange(short keeperId, int gold) {
-        for (GameSessionListener listener : listeners.getArray()) {
-            listener.onGoldChange(keeperId, gold);
-        }
-    }
-
-    @Override
-    public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-        for (GameSessionListener listener : listeners.getArray()) {
-            listener.onManaChange(keeperId, mana, manaLoose, manaGain);
-        }
-    }
 
     @Override
     public void onBuild(short keeperId, List<Point> tiles) {

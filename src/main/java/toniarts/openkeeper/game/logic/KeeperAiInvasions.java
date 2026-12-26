@@ -362,11 +362,11 @@ final class KeeperAiInvasions {
             return false;
         }
 
-        int mana = playerController.getKeeper().getMana();
+        int mana = playerController.getManaControl().getMana();
         gameWorldController.castKeeperSpell(SPELL_CALL_TO_ARMS, null, rally, WorldUtils.pointToVector2f(rally), keeperAi.playerId);
 
         // The cast has its own rules, the mana tells if it went through
-        if (playerController.getKeeper().getMana() >= mana) {
+        if (playerController.getManaControl().getMana() >= mana) {
             return true;
         }
         decisionLog.log(keeperAi, "cast Call to Arms", rally, "on the way to an enemy it invades, " + policy);

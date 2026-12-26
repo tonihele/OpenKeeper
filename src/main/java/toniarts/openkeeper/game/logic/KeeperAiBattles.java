@@ -318,7 +318,7 @@ final class KeeperAiBattles {
             return false;
         }
 
-        int mana = playerController.getKeeper().getMana();
+        int mana = playerController.getManaControl().getMana();
         if (mana > callToArms.getManaCost()
                 && Math.round(gameTimer.getGameTime() * ticksPerSecond) % (CALL_TO_ARMS_EVERY_SECONDS * ticksPerSecond) == 0
                 && playerController.getSpellControl().isAvailable(callToArms)
@@ -326,7 +326,7 @@ final class KeeperAiBattles {
             gameWorldController.castKeeperSpell(SPELL_CALL_TO_ARMS, null, tile, new Vector2f(position.x, position.z), keeperAi.playerId);
 
             // The cast has its own rules, the mana tells if it went through
-            if (playerController.getKeeper().getMana() < mana) {
+            if (playerController.getManaControl().getMana() < mana) {
                 decisionLog.log(keeperAi, "cast Call to Arms", tile, "creature " + fighter.getId().getId() + " fights against a threat of "
                         + threat + ", more than " + ai.getPlaceCallToArmsWhereThreatValueIsGreaterThan());
                 keeperAi.callToArms = true;
@@ -375,11 +375,11 @@ final class KeeperAiBattles {
 
         Vector3f position = target.get(Position.class).position;
         Point tile = WorldUtils.vectorToPoint(position);
-        int mana = playerController.getKeeper().getMana();
+        int mana = playerController.getManaControl().getMana();
         gameWorldController.castKeeperSpell(spell.getKeeperSpellId(), target.getId(), tile, new Vector2f(position.x, position.z), keeperAi.playerId);
 
         // The cast has its own rules, the mana tells if it went through
-        if (playerController.getKeeper().getMana() < mana) {
+        if (playerController.getManaControl().getMana() < mana) {
             decisionLog.log(keeperAi, "cast " + spell.getName() + " on creature " + target.getId().getId(), tile,
                     (defensive ? "hurt" : "an enemy") + " near the fight of creature " + fighter.getId().getId());
             return true;

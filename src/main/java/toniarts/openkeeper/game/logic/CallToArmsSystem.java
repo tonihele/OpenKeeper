@@ -84,7 +84,7 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
     private final GameObject bannerObject;
     private final int upgradedUpkeepPercentage;
     private final Set<Short> reaperIds;
-    private final Map<Short, Keeper> keepers;
+    private final Map<Short, IPlayerController> players;
     private final EntitySet banners;
     private final EntitySet creatures;
 
@@ -118,9 +118,9 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
         reaperIds = kwdFile.getCreatureList().stream()
                 .filter(creature -> creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY))
                 .map(Creature::getCreatureId).collect(Collectors.toSet());
-        keepers = HashMap.newHashMap(playerControllers.size());
+        players = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
-            keepers.put(playerController.getKeeper().getId(), playerController.getKeeper());
+            players.put(playerController.getKeeper().getId(), playerController);
         }
 
         banners = entityData.getEntities(new FieldFilter<>(ObjectComponent.class, "objectId", ObjectsController.OBJECT_CALL_TO_ARMS_ID),
@@ -208,9 +208,9 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
         }
 
         if (now >= callToArms.upkeepTime) {
-            Keeper keeper = keepers.get(ownerId);
-            int upkeep = getUpkeep(keeper);
-            if (keeper == null || keeper.getMana() < upkeep) {
+            IPlayerController player = players.get(ownerId);
+            int upkeep = getUpkeep(player != null ? player.getKeeper() : null);
+            if (player == null || player.getManaControl().getMana() < upkeep) {
                 takeDown(bannerId, GameObjectAnimState.ADDITIONAL_RESOURCE_3, now);
                 return;
             }

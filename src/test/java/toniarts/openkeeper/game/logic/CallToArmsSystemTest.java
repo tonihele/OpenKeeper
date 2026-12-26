@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.InHand;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -46,6 +47,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -84,12 +86,16 @@ class CallToArmsSystemTest {
     private final List<EntityId> answered = new ArrayList<>();
     private final List<Object[]> events = new ArrayList<>();
     private double gameTime;
+    private PlayerManaControl manaControl;
     private IKwdFile kwdFile;
     private CallToArmsSystem system;
 
     @BeforeEach
     void setUp() {
-        keeper.setMana(100_000);
+        entityData.setComponent(entityData.createEntity(), new KeeperComponent(PLAYER_ID));
+        manaControl = new PlayerManaControl(keeper, entityData, Map.of(MiscType.MAXIMUM_MANA_THRESHOLD,
+                ChickenSpawnFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200_000)));
+        manaControl.addMana(100_000);
         PlayerSpell spell = new PlayerSpell(SPELL_ID, true);
         keeper.getAvailableSpells().add(spell);
 
@@ -104,7 +110,7 @@ class CallToArmsSystemTest {
                     ChickenSpawnFixtures.miscVariable(MiscType.UPGRADED_CALL_TO_ARMS_COST_PERCENTAGE, 70));
             default -> throw new UnsupportedOperationException(name);
         });
-        IPlayerController playerController = stub(IPlayerController.class, name -> keeper);
+        IPlayerController playerController = stub(IPlayerController.class, name -> name.equals("getManaControl") ? manaControl : keeper);
         ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
                 new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> {
                     EntityId creature = (EntityId) args[0];
@@ -220,7 +226,7 @@ class CallToArmsSystemTest {
         EntityId banner = banner();
         system.processTick(0.25f);
 
-        keeper.setMana(89);
+        manaControl.addMana(89 - manaControl.getMana());
         gameTime = 111;
         system.processTick(0.25f);
         assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_3, entityData.getComponent(banner, ObjectViewState.class).animState);

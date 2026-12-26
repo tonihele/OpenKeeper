@@ -113,6 +113,8 @@ public final class KeeperSpellCastValidator {
      * @param chicken whether the targeted creature is a chicken
      * @param fullHealth whether the targeted creature is at its full health
      * @param manaCost the mana the cast costs, see {@link KeeperSpellCost}
+     * @param availableMana the mana the keeper can spend, the mana less what
+     * is being drained
      * @return whether the cast is allowed
      */
     public static boolean isValidCast(
@@ -125,15 +127,13 @@ public final class KeeperSpellCastValidator {
             Short owner,
             boolean chicken,
             boolean fullHealth,
-            int manaCost) {
-        return checkPlayerMana(manaCost, player)
+            int manaCost,
+            int availableMana) {
+        return manaCost <= availableMana
                 && checkCastRule(kwdFile, mapInformation, mapTile, keeperSpell, player)
                 && checkTargetRule(creature, owner, chicken, fullHealth, keeperSpell, player);
     }
 
-    private static boolean checkPlayerMana(int manaCost, Keeper player) {
-        return manaCost <= player.getMana() - player.getManaLoose();
-    }
 
     private static boolean checkTargetRule(Creature creature, Short owner, boolean chicken, boolean fullHealth, KeeperSpell keeperSpell, Keeper player) {
         short playerId = player.getId();

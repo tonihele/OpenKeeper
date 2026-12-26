@@ -27,10 +27,10 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
-import toniarts.openkeeper.game.controller.IPlayerController;
-import toniarts.openkeeper.game.controller.PlayerController;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
@@ -95,7 +95,6 @@ public final class GameClientState extends AbstractPauseAwareState {
     private final IKwdFile kwdFile;
 
     private final Map<Short, Keeper> players = new TreeMap<>();
-    private final Map<Short, IPlayerController> playerControllers = new TreeMap<>();
     private final Object loadingObject = new Object();
     private volatile boolean gameStarted = false;
 
@@ -126,6 +125,7 @@ public final class GameClientState extends AbstractPauseAwareState {
     private volatile boolean systemMessagesEnabled = true;
     private GuardPostCounter guardPostCounter;
     private volatile EntitySet portalLimits;
+    private volatile EntitySet playerManas;
 
     /**
      * Single use game states
@@ -252,6 +252,26 @@ public final class GameClientState extends AbstractPauseAwareState {
             copyPortalLimits(portalLimits.getAddedEntities());
             copyPortalLimits(portalLimits.getChangedEntities());
         }
+        if (playerManas != null) {
+            playerManas.applyChanges();
+        }
+    }
+
+    /**
+     * Take in the keepers of the level and start following what the server
+     * keeps in the entities for them
+     *
+     * @param keepers the keepers of the level
+     */
+    void setupPlayers(Collection<Keeper> keepers) {
+        for (Keeper keeper : keepers) {
+            keeper.setPlayer(kwdFile.getPlayer(keeper.getId()));
+            players.put(keeper.getId(), keeper);
+        }
+        EntitySet limits = gameClientService.getEntityData().getEntities(Owner.class, PortalCreatureLimit.class);
+        copyPortalLimits(limits);
+        portalLimits = limits;
+        playerManas = gameClientService.getEntityData().getEntities(KeeperComponent.class, PlayerMana.class);
     }
 
     /**
@@ -271,6 +291,9 @@ public final class GameClientState extends AbstractPauseAwareState {
     public void cleanup() {
         if (portalLimits != null) {
             portalLimits.release();
+        }
+        if (playerManas != null) {
+            playerManas.release();
         }
 
         // Signal our exit & close all the connections
@@ -380,12 +403,23 @@ public final class GameClientState extends AbstractPauseAwareState {
         return players.get(playerId);
     }
 
-    public Collection<Keeper> getPlayers() {
-        return players.values();
+    /**
+     * Get the mana of a player, from the player's entity
+     *
+     * @param playerId the player
+     * @return the mana of the player, its maximum, gain and loose
+     */
+    PlayerMana getPlayerMana(short playerId) {
+        for (Entity entity : playerManas) {
+            if (entity.get(KeeperComponent.class).playerId == playerId) {
+                return entity.get(PlayerMana.class);
+            }
+        }
+        return new PlayerMana(); // The good and neutral players have none
     }
 
-    public IPlayerController getPlayerController(short playerId) {
-        return playerControllers.get(playerId);
+    public Collection<Keeper> getPlayers() {
+        return players.values();
     }
 
     /**
@@ -437,14 +471,7 @@ public final class GameClientState extends AbstractPauseAwareState {
             // This might take awhile, don't block
             Thread loadingThread = new Thread(() -> {
                 AssetUtils.prewarmAssets(kwdFile, app.getAssetManager(), app);
-                for (Keeper keeper : players) {
-                    keeper.setPlayer(kwdFile.getPlayer(keeper.getId()));
-                    GameClientState.this.players.put(keeper.getId(), keeper);
-                    GameClientState.this.playerControllers.put(keeper.getId(), new PlayerController(kwdFile, keeper, kwdFile.getImp(), gameClientService.getEntityData(), kwdFile.getVariables()));
-                }
-                EntitySet limits = gameClientService.getEntityData().getEntities(Owner.class, PortalCreatureLimit.class);
-                copyPortalLimits(limits);
-                portalLimits = limits;
+                setupPlayers(players);
 
                 // Create player state
                 playerState = new PlayerState(playerId, kwdFile, gameClientService.getEntityData(), false, app, campaignLevel);
@@ -487,6 +514,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                 guardPostCounter = new GuardPostCounter(gameClientService.getEntityData(), playerId,
                         trapId -> kwdFile.getTrapById(trapId).getFlags().contains(Trap.TrapFlag.GUARD_POST));
                 textParser.getRoomTextParser().setPatrolRouteCounter(owner -> guardPostCounter.getAsInt());
+                textParser.getRoomTextParser().setManaLookup(GameClientState.this::getPlayerMana);
                 textParser.getCreatureTextParser().setLevel(kwdFile.getGameLevel().getTextTableId());
                 playerMapViewState.addFogOfWarTilesDirtyListener(playerModelViewState::onTilesDirty);
                 minimapPanelState = new MinimapPanelState(app, mapInformation, fogOfWarInformation, playerMapViewState.getRoomsInformation(),
@@ -631,32 +659,6 @@ public final class GameClientState extends AbstractPauseAwareState {
             }
         }
 
-        @Override
-        public void onGoldChange(short keeperId, int gold) {
-            getPlayer(keeperId).setGold(gold);
-
-            // FIXME: See in what thread we are
-            if (playerState != null && playerState.getPlayerId() == keeperId) {
-                app.enqueue(() -> {
-                    playerState.onGoldChange(keeperId, gold);
-                });
-            }
-        }
-
-        @Override
-        public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
-            Keeper keeper = getPlayer(keeperId);
-            keeper.setMana(mana);
-            keeper.setManaGain(manaGain);
-            keeper.setManaLoose(manaLoose);
-
-            // FIXME: See in what thread we are
-            if (playerState != null && playerState.getPlayerId() == keeperId) {
-                app.enqueue(() -> {
-                    playerState.onManaChange(keeperId, mana, manaLoose, manaGain);
-                });
-            }
-        }
 
         @Override
         public void onBuild(short keeperId, List<Point> tiles) {
