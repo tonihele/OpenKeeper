@@ -814,7 +814,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private void huntFoodInPrison(IRoomController prison, Point tile) {
+    private void huntFoodInPrison(PrisonController prison, Point tile) {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         EntityId food = getFood(tile);
         if (food != null) {
@@ -835,6 +835,12 @@ public final class CreatureController extends EntityController implements ICreat
                 nearest = p;
                 nearestDistance = distance;
             }
+        }
+
+        // Like in DK II, it doesn't go over the edge of its cage. It gives up then, also with other food in the cage (0x4C8BD0)
+        if (nearest != null && (prison.isCageTile(nearest) != prison.isCageTile(tile) || !prison.isSameInside(tile, nearest))) {
+            entityData.removeComponent(entityId, FoodHunt.class);
+            return;
         }
         if (nearest != null && !createNavigation(tile, nearest, null)) {
             return;
@@ -3633,13 +3639,14 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
 
-        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0)
+        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0).
+        // Each cage of a Prison has a door of its own
         Point tile = getCreatureCoordinates();
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
             return false;
         }
-        Point door = prison.getDoor();
-        if (door == null || tile.equals(door)) {
+        Point door = prison.getDoor(tile);
+        if (door == null) {
             prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).free(entityId);
             stateMachine.changeState(CreatureState.IDLE);
         } else if (isStopped()) {

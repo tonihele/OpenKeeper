@@ -190,6 +190,44 @@ class PrisonerIdleTest {
     }
 
     @Test
+    void hungryPrisonerDoesNotLeaveItsCageForFoodInTheNextOne() {
+
+        // A second Prison of 3 x 3 built against the first one
+        for (int x = 15; x < 18; x++) {
+            for (int y = 13; y < 16; y++) {
+                prisonTiles.add(new Point(x, y));
+            }
+        }
+        CreatureController controller = createController();
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(13, 1, 12)), new CreatureHunger(0, 2), new CreatureMood(),
+                new FoodHunt());
+        placeChicken(new Point(16, 14));
+
+        controller.idleInPrison();
+
+        assertNull(entityData.getComponent(prisoner, Navigation.class));
+        assertNull(entityData.getComponent(prisoner, FoodHunt.class));
+
+        // Only a Prison without any food makes it angry
+        assertEquals(0, entityData.getComponent(prisoner, CreatureMood.class).noFood);
+    }
+
+    @Test
+    void hungryPrisonerGivesUpWhenTheNearestFoodIsOutsideItsCage() {
+        CreatureController controller = createController();
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(13, 1, 12)), new CreatureHunger(0, 2), new CreatureMood(),
+                new FoodHunt());
+        placeChicken(new Point(14, 12));
+        placeChicken(new Point(11, 11));
+
+        controller.idleInPrison();
+
+        assertNull(entityData.getComponent(prisoner, Navigation.class));
+        assertNull(entityData.getComponent(prisoner, FoodHunt.class));
+        assertEquals(0, entityData.getComponent(prisoner, CreatureMood.class).noFood);
+    }
+
+    @Test
     void prisonerSentAfterDroppedFoodEatsItAllThoughItIsNotHungry() {
         CreatureController controller = createController();
         entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureHunger(0, 0),
