@@ -551,7 +551,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private short powerRating; // f4c
     private short unkf4d; // f4d
     private AttackType meleeAttackType; // f50
-    private short unk3eb2;
+    private short trapDisarmFailureChance;
     private short lairObjectId; // f52
     private short unk3f1; // f53
     private DeathFallDirection deathFallDirection;
@@ -1355,12 +1355,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.meleeAttackType = meleeAttackType;
     }
 
-    public short getUnk3eb2() {
-        return unk3eb2;
+    public short getTrapDisarmFailureChance() {
+        return trapDisarmFailureChance;
     }
 
-    protected void setUnk3eb2(short unk3eb2) {
-        this.unk3eb2 = unk3eb2;
+    protected void setTrapDisarmFailureChance(short trapDisarmFailureChance) {
+        this.trapDisarmFailureChance = trapDisarmFailureChance;
     }
 
     public short getLairObjectId() {
