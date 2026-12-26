@@ -19,6 +19,7 @@ package toniarts.openkeeper.view;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
+import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.RawInputListener;
 import com.jme3.input.event.JoyAxisEvent;
@@ -33,9 +34,12 @@ import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
+import toniarts.openkeeper.game.state.PlayerState;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.view.PossessionCameraControl.Direction;
 
 /**
@@ -69,6 +73,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     private RawInputListener inputListener;
     public Vector2f mousePosition = Vector2f.ZERO;
     private Action action;
+    private boolean controlDown;
 
     public PossessionInteractionState(boolean enabled) {
         super.setEnabled(enabled);
@@ -99,6 +104,7 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
         cancelCameraTransition();
         inputManager.setCursorVisible(!enabled);
+        controlDown = false;
 
         if (enabled) {
             changeAction(Action.MELEE);
@@ -204,6 +210,23 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
+    /**
+     * The Bile Demon's and the Vampire's hypnotism are used like a spell, their
+     * key selects them and the attack uses them (0x40FDA0, 0x4100F0). The
+     * other abilities are used as their key goes down.
+     *
+     * @param ability 1 or 2, the creature's first or second ability
+     * @return whether the ability is used with the attack
+     */
+    private boolean isUsedWithAttack(int ability) {
+        Creature creature = stateManager.getState(PossessionCameraState.class).getCreature();
+        if (creature == null) {
+            return false;
+        }
+        Creature.SpecialAbility specialAbility = ability == 1 ? creature.getFirstPersonSpecialAbility1() : creature.getFirstPersonSpecialAbility2();
+        return specialAbility == Creature.SpecialAbility.PICK_UP_WORKERS || specialAbility == Creature.SpecialAbility.HYPNOTISE;
+    }
+
     public EntityId getTarget() {
         return target;
     }
@@ -221,16 +244,43 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
      * @param pressed whether the key went down or up
      */
     private void useAttack(boolean pressed) {
-        // The melee attack and the spells, but always let go of the attack
+        // The melee attack, the spells and the group, but always let go of the attack
         int spell = switch (action) {
             case SPELL_1 -> 1;
             case SPELL_2 -> 2;
             case SPELL_3 -> 3;
             default -> 0;
         };
-        if (action == Action.MELEE || spell > 0 || !pressed) {
+        if (action == Action.GROUP && pressed) {
+            stateManager.getState(GameClientState.class).getGameClientService().addPossessedFollower();
+        } else if (action == Action.MELEE || spell > 0 || !pressed) {
             stateManager.getState(GameClientState.class).getGameClientService().setPossessedAttack(pressed, spell);
         }
+
+        // Or the selected ability
+        int ability = switch (action) {
+            case ABILITY_1 -> 1;
+            case ABILITY_2 -> 2;
+            default -> 0;
+        };
+        if (ability > 0 && pressed && isUsedWithAttack(ability)) {
+            stateManager.getState(GameClientState.class).getGameClientService().usePossessedAbility(ability);
+        }
+    }
+
+    /**
+     * Checks whether a key event is a key of the controls going down. Like in
+     * DK II (0x4097E0), Ctrl must be held if and only if the key has it. Not
+     * in the menu or while typing in the console.
+     */
+    private boolean isKeyPressed(KeyInputEvent evt, Settings.Setting setting) {
+        ConsoleState console = stateManager.getState(ConsoleState.class);
+        PlayerState playerState = stateManager.getState(PlayerState.class);
+        return evt.isPressed() && !evt.isRepeating()
+                && evt.getKeyCode() == Main.getUserSettings().getInteger(setting)
+                && controlDown == Integer.valueOf(KeyInput.KEY_LCONTROL).equals(setting.getSpecialKey())
+                && (console == null || !console.isEnabled())
+                && (playerState == null || !playerState.isPaused());
     }
 
     private void initializeInput() {
@@ -270,10 +320,27 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
 
             @Override
             public void onKeyEvent(KeyInputEvent evt) {
+                if (evt.getKeyCode() == KeyInput.KEY_LCONTROL || evt.getKeyCode() == KeyInput.KEY_RCONTROL) {
+                    controlDown = evt.isPressed();
+                }
+
+                // The whole group stops following the creature
+                if (isKeyPressed(evt, Settings.Setting.POSSESSED_REMOVE_FROM_GROUP)) {
+                    stateManager.getState(GameClientState.class).getGameClientService().dismissPossessedGroup();
+                }
 
                 // Same as the left mouse button, holding the key is not repeated here
                 if (evt.getKeyCode() == (int) Settings.Setting.USE_ATTACK.getDefaultValue() && !evt.isRepeating()) {
                     useAttack(evt.isPressed());
+                }
+
+                // The creature uses its ability as the key goes down, the server knows what it does
+                if (evt.isPressed() && !evt.isRepeating()) {
+                    if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_ABILITY_1.getDefaultValue() && !isUsedWithAttack(1)) {
+                        stateManager.getState(GameClientState.class).getGameClientService().usePossessedAbility(1);
+                    } else if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_ABILITY_2.getDefaultValue() && !isUsedWithAttack(2)) {
+                        stateManager.getState(GameClientState.class).getGameClientService().usePossessedAbility(2);
+                    }
                 }
 
                 if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_MELEE.getDefaultValue() && evt.isReleased()) {

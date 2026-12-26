@@ -226,6 +226,27 @@ public interface GameSession {
     public void setPossessedAttack(boolean attacking, int spell);
 
     /**
+     * Use a first person ability of the currently possessed creature, as its
+     * key is pressed
+     *
+     * @param ability 1 or 2, the creature's first or second ability
+     */
+    @Asynchronous
+    public void usePossessedAbility(int ability);
+
+    /**
+     * Add the creature the possessed creature looks at to its group
+     */
+    @Asynchronous
+    public void addPossessedFollower();
+
+    /**
+     * Let the whole group of the possessed creature go
+     */
+    @Asynchronous
+    public void dismissPossessedGroup();
+
+    /**
      * Stop possessing the currently possessed creature
      */
     @Asynchronous
