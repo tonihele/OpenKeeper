@@ -94,6 +94,7 @@ final class PauseMenuSettings {
         addCheckBox(left, " SSAO", "ssao");
         addCheckBox(left, "Gamma correction", "gammaCorrection");
         addCheckBox(left, " DK II unfinished extras", "unfinishedExtras");
+        addCheckBox(left, " System messages", "systemMessages");
 
         addDropDown(right, "Bit depth", "bitDepth", "100px");
         addDropDown(right, "Refresh rate", "refreshRate", "100px");
@@ -171,6 +172,8 @@ final class PauseMenuSettings {
         find("gammaCorrection", CheckBox.class).setChecked(settings.isGammaCorrection());
         find("unfinishedExtras", CheckBox.class).setChecked(
                 Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
+        find("systemMessages", CheckBox.class).setChecked(
+                Main.getUserSettings().getBoolean(Settings.Setting.SYSTEM_MESSAGES));
     }
 
     /**
@@ -196,6 +199,8 @@ final class PauseMenuSettings {
         settings.getAppSettings().setGammaCorrection(find("gammaCorrection", CheckBox.class).isChecked());
         settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS,
                 find("unfinishedExtras", CheckBox.class).isChecked());
+        settings.setSetting(Settings.Setting.SYSTEM_MESSAGES,
+                find("systemMessages", CheckBox.class).isChecked());
 
         save();
         app.setViewProcessors();

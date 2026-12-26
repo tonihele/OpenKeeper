@@ -82,7 +82,7 @@ class PayDaySystemTest {
         creatures.put(IMP, PayDayFixtures.creature(IMP, 0));
         payDaySystem = new PayDaySystem(entityData, kwdFile(), () -> gameTime,
                 List.of(playerController(Player.GOOD_PLAYER_ID, new PlayerStatsControl()), playerController(KEEPER, keeperStats)),
-                gameSettings(),
+                gameSettings(), null,
                 (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class},
                         (proxy, method, args) -> {
                             // Who is owed at that moment shows that the keeper is told before anybody is paid
