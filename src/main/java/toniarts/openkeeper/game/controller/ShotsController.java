@@ -116,6 +116,11 @@ public final class ShotsController implements IShotsController {
     private static final int RAISE_DEAD_EFFECT_ID = 324;
 
     /**
+     * The effect of the gold the Create Gold spell makes, "Create Gold Effect"
+     */
+    private static final int CREATE_GOLD_EFFECT_ID = 104;
+
+    /**
      * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
      * (0x4B02E0)
      */
@@ -196,6 +201,9 @@ public final class ShotsController implements IShotsController {
                 // Create Gold: the shot's second value is the amount of gold
                 Point tile = WorldUtils.vectorToPoint(request.position());
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), tile.x, tile.y, request.shotData2(), null, null);
+
+                // Like in DK II (0x4ADE10), the new gold appears with an effect of its own
+                gameEventService.emitEffect(CREATE_GOLD_EFFECT_ID, WorldUtils.pointToVector3f(tile).setY(WorldUtils.FLOOR_HEIGHT), 0);
             } else {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
