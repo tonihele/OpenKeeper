@@ -761,7 +761,7 @@ final class KeeperAiBattles {
                 IMapTileInformation tile = mapController.getMapData().getTile(p);
                 int distance = (x - place.x) * (x - place.x) + (y - place.y) * (y - place.y);
                 if (tile != null && distance < nearestDistance && tile.getOwnerId() == playerId && !mapController.isSolid(p)
-                        && !DropValidator.isBlocked(kwdFile, mapController.getMapData(), doorTiles, p, true)) {
+                        && !DropValidator.isBlocked(kwdFile, mapController.getMapData(), doorTiles, p, Set.of(), false)) {
                     nearest = p;
                     nearestDistance = distance;
                 }
