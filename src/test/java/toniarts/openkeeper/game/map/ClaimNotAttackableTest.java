@@ -52,6 +52,8 @@ class ClaimNotAttackableTest {
             HERO_GATE, terrain(HERO_GATE, flags(TerrainFlag.OWNABLE, TerrainFlag.ROOM), 0, 0, 0, HERO_GATE),
             HERO_LAIR, terrain(HERO_LAIR, flags(TerrainFlag.OWNABLE, TerrainFlag.FILL_INABLE), 0, 0, 0, HERO_LAIR));
 
+    private boolean roomDestroyed;
+
     @Test
     void attackableLandOfAnotherPlayerCanBeClaimed() {
         assertTrue(mapWithHeroTile(CLAIMED_PATH).isClaimableTile(new Point(1, 0), KEEPER));
@@ -66,6 +68,13 @@ class ClaimNotAttackableTest {
     @Test
     void heroGateCantBeClaimed() {
         assertFalse(mapWithHeroTile(HERO_GATE).isClaimable(new Point(1, 0), KEEPER));
+    }
+
+    @Test
+    void collapsedHeroGateCanBeClaimed() {
+        roomDestroyed = true;
+
+        assertTrue(mapWithHeroTile(HERO_GATE).isClaimableRoom(new Point(1, 0), KEEPER));
     }
 
     /**
@@ -84,7 +93,7 @@ class ClaimNotAttackableTest {
                     default -> null;
                 });
 
-        return new MapInformation<>(mapData, kwdFile, List.of(new Keeper(false, KEEPER), new Keeper(false, HEROES)));
+        return new MapInformation<>(mapData, kwdFile, List.of(new Keeper(false, KEEPER), new Keeper(false, HEROES)), tile -> roomDestroyed);
     }
 
 }

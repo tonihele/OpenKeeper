@@ -92,7 +92,7 @@ class MapInformationTest {
         floor.terrainId = CLAIMED_PATH_ID;
         floor.ownerId = KEEPER;
 
-        return new MapInformation<>(mapData, kwdFile, List.of(new Keeper(false, KEEPER), new Keeper(false, OTHER_KEEPER)));
+        return new MapInformation<>(mapData, kwdFile, List.of(new Keeper(false, KEEPER), new Keeper(false, OTHER_KEEPER)), tile -> false);
     }
 
 }

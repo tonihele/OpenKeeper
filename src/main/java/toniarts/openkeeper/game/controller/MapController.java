@@ -127,7 +127,7 @@ public final class MapController extends Container implements IMapController {
         this.gameSettings = gameSettings;
         this.gameTimer = gameTimer;
         this.entityData = entityData;
-        this.mapInformation = new MapInformation(mapData, kwdFile, levelInfo.getPlayers().values());
+        this.mapInformation = new MapInformation<>(mapData, kwdFile, levelInfo.getPlayers().values(), this::isRoomDestroyed);
         this.levelInfo = levelInfo;
         this.gameEventService = gameEventService;
         this.enemyBreachListener = enemyBreachListener;
@@ -410,6 +410,19 @@ public final class MapController extends Container implements IMapController {
     @Override
     public IRoomController getRoomController(EntityId entityId) {
         return roomControllers.get(entityId);
+    }
+
+    private boolean isRoomDestroyed(IMapTileController tile) {
+        IRoomController room = roomControllers.get(tile.getRoomId());
+        return room != null && room.isDestroyed();
+    }
+
+    @Override
+    public void destroyRoom(IRoomController room) {
+        room.destroy();
+
+        // Its tiles may be claimable now
+        notifyTileChange(room.getRoomInstance().getCoordinates());
     }
 
     @Override
