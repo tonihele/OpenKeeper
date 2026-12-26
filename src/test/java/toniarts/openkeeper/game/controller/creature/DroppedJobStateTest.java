@@ -70,6 +70,22 @@ class DroppedJobStateTest {
         assertFalse(calls.contains("findWork"));
     }
 
+    @Test
+    void creatureThatHasJustLandedDoesTheJobBeforeItsObjective() {
+        List<String> calls = new ArrayList<>();
+        AtomicReference<CreatureState> currentState = new AtomicReference<>();
+        ICreatureController hero = creature(needsFirst -> false, false, calls, currentState);
+
+        CreatureState.IDLE.enter((ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "startDroppedJob" -> true;
+                    case "hasObjective" -> throw new AssertionError("The hero looks at its objective");
+                    default -> method.invoke(hero, args);
+                }));
+
+        assertEquals(CreatureState.WORK, currentState.get());
+    }
+
     private static ICreatureController creature(Predicate<Boolean> droppedJob, boolean hungry, List<String> calls,
             AtomicReference<CreatureState> currentState) {
         StateMachine<ICreatureController, CreatureState> stateMachine = (StateMachine<ICreatureController, CreatureState>) Proxy.newProxyInstance(

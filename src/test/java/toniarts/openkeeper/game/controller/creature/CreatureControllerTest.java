@@ -1460,6 +1460,25 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void onlyAKeepersCreatureGoesBackToTheJobItWasDroppedInto() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.jobAvailable = true;
+            for (short owner : new short[]{Player.KEEPER1_ID, Player.GOOD_PLAYER_ID, Player.NEUTRAL_PLAYER_ID}) {
+                f.data.setComponent(f.entity, new Owner(owner, owner));
+                f.data.setComponent(f.entity, new DroppedJob(Creature.JobType.GUARD, true));
+
+                assertTrue(f.controller.startDroppedJob());
+
+                // Idle again after a fight, say. A hero goes for its objective now
+                assertFalse(f.controller.startDroppedJob());
+                assertEquals(owner == Player.KEEPER1_ID, f.controller.doDroppedJob(true));
+                assertEquals(owner == Player.KEEPER1_ID, f.controller.doDroppedJob(false));
+            }
+        }
+    }
+
     private static final class Fixture implements AutoCloseable {
         final EntityData data = new DefaultEntityData();
         final EntityId entity = data.createEntity();
@@ -1544,7 +1563,7 @@ class CreatureControllerTest {
                     objectiveAttempts.add(time);
                     yield false;
                 }
-                case "isTaskAvailable" -> jobAvailable;
+                case "isTaskAvailable", "assignTask" -> jobAvailable;
                 case "assignGoldToTreasuryTask", "assignDugFloorOnTheWay" -> false;
                 case "assignClosestRoomTask" -> {
                     lairSearches++;

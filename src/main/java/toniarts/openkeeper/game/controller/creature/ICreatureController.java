@@ -107,10 +107,20 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean goToSleep();
 
     /**
+     * Starts the job of the room the creature has just landed in, as DK II
+     * does straight from the landing: before the creature looks at its party,
+     * its objective or its needs (DKII.EXE 0x4E8DA0)
+     *
+     * @return {@code true} if the creature has just landed and took on the job
+     */
+    public boolean startDroppedJob();
+
+    /**
      * Takes on the job of the room the keeper dropped the creature into, as
      * in DK II. Right after the drop the job comes first, later only when
      * the creature has no need to see to, or when its needs couldn't be seen
-     * to. A job that can't be done any more is forgotten
+     * to. A job that can't be done any more is forgotten. A hero or a neutral
+     * creature doesn't go back to the job
      *
      * @param needsFirst whether a need of the creature (lair, sleep, food)
      * comes before the job, {@code false} once the needs have been tried
