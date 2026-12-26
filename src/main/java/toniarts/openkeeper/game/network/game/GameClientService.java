@@ -453,6 +453,13 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onShowMentorMessage(int speechId, Vector3f position) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onShowMentorMessage(speechId, position);
+            }
+        }
+
+        @Override
         public void onGoldGiven(short giverId, short receiverId, int amount) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onGoldGiven(giverId, receiverId, amount);
