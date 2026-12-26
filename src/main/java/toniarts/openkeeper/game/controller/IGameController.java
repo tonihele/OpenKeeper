@@ -89,6 +89,13 @@ public interface IGameController {
     void setEffectGeneratorEnabled(short generatorId, boolean enabled);
 
     /**
+     * Sets the player that every HUD shows as the crown holder
+     *
+     * @param playerId the player that holds the crown, 0 for nobody
+     */
+    void setCrownHolder(short playerId);
+
+    /**
      * Set player possession mode on/off
      *
      * @param target possession target, null if possession ends
