@@ -88,9 +88,9 @@ public abstract class AbstractRoomObjectControl<V> implements IRoomObjectControl
             addCurrentCapacity(-getCurrentCapacity());
         }
 
-        // The stored creatures are only counted, the objects are kept by their tiles
+        // The objects, prisoners and bodies are kept by their tiles
         for (EntityId object : entityData.findEntities(new FieldFilter(Stored.class, "room", parent.getEntityId()),
-                Stored.class, ObjectComponent.class, Position.class)) {
+                Stored.class, Position.class)) {
             if (entityData.getComponent(object, Stored.class).objectType == objectType) {
                 Point p = WorldUtils.vectorToPoint(entityData.getComponent(object, Position.class).position);
                 objectsByCoordinate.computeIfAbsent(p, key -> new ArrayList<>()).add(object);
