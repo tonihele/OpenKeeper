@@ -17,11 +17,15 @@
 package toniarts.openkeeper.game.task;
 
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -38,6 +42,7 @@ import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -52,6 +57,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class RoomWorkSpotTest {
 
     private static final short PLAYER_ID = 3;
+
+    private final EntityData entityData = new DefaultEntityData();
 
     // One round of the work animation takes a second
     private static final Creature RESEARCHER = CreatureFixtures.creatureWithAnimation(Creature.AnimationType.RESEARCHING, 10, 10);
@@ -149,7 +156,30 @@ class RoomWorkSpotTest {
         assertSame(task, manufacturer.task);
     }
 
-    private static TaskManager taskManager(IRoomController room) {
+    /**
+     * The second pass over the pieces is only for the one creature the Workshop
+     * takes more than it has pieces (DKII.EXE 0x4E53B0, 0x4E3ED0)
+     */
+    @Test
+    void workshopTakesOneMoreManufacturerThanItHasPieces() {
+        Set<EntityId> pieces = Set.of(piece(1), piece(3), piece(5));
+        TaskManager taskManager = taskManager(room(pieces, new Point(1, 1), new Point(3, 1), new Point(5, 1)));
+
+        for (int i = 0; i < 4; i++) {
+            Worker manufacturer = new Worker(new Point(1, 1), MANUFACTURER);
+            assertTrue(taskManager.assignTask(manufacturer.creature, Creature.JobType.MANUFACTURE));
+        }
+
+        assertFalse(taskManager.assignTask(new Worker(new Point(1, 1), MANUFACTURER).creature, Creature.JobType.MANUFACTURE));
+    }
+
+    private EntityId piece(int x) {
+        EntityId piece = entityData.createEntity();
+        entityData.setComponent(piece, new Position(0, WorldUtils.pointToVector3f(new Point(x, 1))));
+        return piece;
+    }
+
+    private TaskManager taskManager(IRoomController room) {
         IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (proxy, method, args) -> switch (method.getName()) {
             case "getWidth", "getHeight" ->
                 0;
@@ -182,13 +212,17 @@ class RoomWorkSpotTest {
                 null;
         });
 
-        return new TaskManager(new DefaultEntityData(), gameWorldController, mapController, null, null, navigationService, List.of(player), levelInfo, null, null);
+        return new TaskManager(entityData, gameWorldController, mapController, null, null, navigationService, List.of(player), levelInfo, null, null);
     }
 
     /**
      * A room with a worker's place at each of the given points
      */
     private static IRoomController room(Point... points) {
+        return room(Set.of(), points);
+    }
+
+    private static IRoomController room(Set<EntityId> furniture, Point... points) {
         RoomInstance roomInstance = new RoomInstance(RoomFixtures.room((short) 6, 0));
         for (Point point : points) {
             roomInstance.addCoordinate(point);
@@ -212,6 +246,12 @@ class RoomWorkSpotTest {
                 true;
             case "isFullCapacity" ->
                 false;
+            case "getFloorFurniture" ->
+                furniture;
+            case "getWallFurniture" ->
+                Set.of();
+            case "isDestroyed" ->
+                false;
             case "hashCode" ->
                 System.identityHashCode(proxy);
             case "equals" ->
@@ -225,13 +265,16 @@ class RoomWorkSpotTest {
      * A creature that keeps the task it is given and leaves its previous one
      * like the creature controller does
      */
-    private static final class Worker {
+    private final class Worker {
 
+        private final EntityId entityId = entityData.createEntity();
         private final ICreatureController creature;
         private Task task;
 
         private Worker(Point position, Creature creatureData) {
             creature = proxy(ICreatureController.class, (proxy, method, args) -> switch (method.getName()) {
+                case "getEntityId" ->
+                    entityId;
                 case "getCreatureCoordinates" ->
                     position;
                 case "getOwnerId" ->

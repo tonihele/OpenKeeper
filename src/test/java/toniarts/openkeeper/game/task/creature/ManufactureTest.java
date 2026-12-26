@@ -82,7 +82,7 @@ class ManufactureTest {
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, null, null, manufactureControl, null, null);
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, null, null, manufactureControl, null, null, false);
         task.assign(creature, false);
 
         for (int tick = 1; tick <= ticks; tick++) {
@@ -114,7 +114,7 @@ class ManufactureTest {
         PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
         manufactureControl.setOrder(new ManufactureOrders.Order(ResearchableType.TRAP, trap.getTrapId(), trap.getManufToBuild(),
                 trap.getManufCrateObjectId()));
-        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null);
+        return new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null, false);
     }
 
     @Test
@@ -152,7 +152,7 @@ class ManufactureTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController,
-                events(new ArrayList<>()));
+                events(new ArrayList<>()), false);
 
         // Not removed, the objects controller would be asked for the crate's controller
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
@@ -208,7 +208,7 @@ class ManufactureTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, room[0], null, manufactureControl, objectsController,
-                events(new ArrayList<>()));
+                events(new ArrayList<>()), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
 
@@ -249,7 +249,7 @@ class ManufactureTest {
                 });
         List<List<Object>> emitted = new ArrayList<>();
         Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, objectsController,
-                events(emitted));
+                events(emitted), false);
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
 

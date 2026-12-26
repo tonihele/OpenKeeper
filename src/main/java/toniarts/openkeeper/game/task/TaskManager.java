@@ -41,6 +41,7 @@ import toniarts.openkeeper.game.component.Placeable;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.component.WorkstationUse;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -92,6 +93,7 @@ import toniarts.openkeeper.game.task.creature.Research;
 import toniarts.openkeeper.game.task.creature.Sulk;
 import toniarts.openkeeper.game.task.creature.Torture;
 import toniarts.openkeeper.game.task.creature.Train;
+import toniarts.openkeeper.game.task.creature.WorkstationChooser;
 import toniarts.openkeeper.game.task.creature.WatchCombatPit;
 import toniarts.openkeeper.game.task.objective.AbstractObjectiveTask;
 import toniarts.openkeeper.game.task.objective.KillCreatures;
@@ -948,6 +950,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         AbstractCapacityCriticalRoomTask task = (AbstractCapacityCriticalRoomTask) getRoomTask(objectType, target, null, creature, room);
         taskPoints.put(task.getId(), target);
         task.assign(creature, true);
+        setWorkstationUse(creature, task, room, target);
         tasksByIds.put(task.getId(), task);
         return true;
     }
@@ -1011,7 +1014,8 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             // Take a free point first. A room can take more than it has points, like one more
             // trainee than the Training Room has dummies, so then the points are shared until it is full.
             // A Casino object takes one gambler only, DK II skips an object another creature has (0x4D7460)
-            if (taskPoints != null) {
+            // A Workshop piece is shared by the chooser, a second creature stands beside it (0x4F5BE0)
+            if (taskPoints != null && objectType != ObjectType.MANUFACTURER) {
                 List<Point> freeCoordinates = new ArrayList<>(coordinates);
                 freeCoordinates.removeAll(taskPoints.values());
                 if (!freeCoordinates.isEmpty() || objectType == ObjectType.GAMBLER
@@ -1061,6 +1065,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         roomTasks.put(room, taskPoints);
                     }
                     task.assign(creature, true);
+                    setWorkstationUse(creature, task, room, target);
                     tasksByIds.put(task.getId(), task);
 
                     return true;
@@ -1133,6 +1138,40 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 && entityPositionLookup.hasLineOfSight(WorldUtils.pointToVector3f(p), target))
                 .min(Comparator.comparingInt(p -> WorldUtils.calculateDistance(from, p)))
                 .orElse(null);
+    }
+
+    private Map<Point, EntityId> getWorkshopFurnitureTiles(IRoomController room) {
+        List<EntityId> furniture = new ArrayList<>(room.getFloorFurniture());
+        furniture.addAll(room.getWallFurniture());
+        return getFurnitureTiles(furniture);
+    }
+
+    /**
+     * The tile of the piece of furniture in a Workshop a creature works at, like
+     * DK II (0x4F5BE0) the nearest piece nobody works at, or else the nearest
+     * piece nobody stands beside. A full Workshop has none, it takes one
+     * creature more than it has pieces (0x4E53B0, 0x4E3ED0)
+     */
+    private List<Point> getWorkstationSpots(IRoomController room, ICreatureController creature) {
+        Map<Long, Point> tasks = roomTasks.get(room);
+        if (tasks != null && tasks.size() >= room.getObjectControl(ObjectType.MANUFACTURER).getMaxCapacity()) {
+            return List.of();
+        }
+        Map<Point, EntityId> tiles = getWorkshopFurnitureTiles(room);
+        WorkstationChooser.Choice choice = WorkstationChooser.choose(WorldUtils.pointToVector2f(creature.getCreatureCoordinates()),
+                tiles.values(), entityData, creature.getEntityId());
+        return choice == null ? List.of() : tiles.entrySet().stream().filter(e -> e.getValue().equals(choice.furniture())).map(Map.Entry::getKey).toList();
+    }
+
+    /**
+     * Writes down the piece of furniture the creature works at, after it has
+     * been given the Manufacture task
+     */
+    private void setWorkstationUse(ICreatureController creature, Task task, IRoomController room, Point target) {
+        EntityId piece = task instanceof Manufacture ? getWorkshopFurnitureTiles(room).get(target) : null;
+        if (piece != null) {
+            entityData.setComponent(creature.getEntityId(), new WorkstationUse(piece, ((Manufacture) task).isBeside()));
+        }
     }
 
     private Map<Point, EntityId> getFurnitureTiles(Collection<EntityId> furniture) {
@@ -1223,9 +1262,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         wallTarget, wallTarget != null ? getShootingTile(room, creature, wallTarget) : null);
             }
             case MANUFACTURER -> {
+                EntityId piece = getWorkshopFurnitureTiles(room).get(target);
                 return new Manufacture(navigationService, mapController, target, creature.getOwnerId(), room, this,
                         playerControllers.get(creature.getOwnerId()).getManufactureControl(), objectsController,
-                        gameWorldController.getGameEventService());
+                        gameWorldController.getGameEventService(),
+                        piece != null && WorkstationChooser.isHeld(entityData, piece, false, creature.getEntityId()));
             }
             case WORSHIPPER -> {
                 return new Pray(navigationService, mapController, target, creature.getOwnerId(), room, this, entityData, gameSettings, playerControllers.get(creature.getOwnerId()).getManaControl());
@@ -1375,7 +1416,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         || assignClosestRoomTask(creature, ObjectType.TORTUREE, null, assign);
             }
             case MANUFACTURE: {
-                return assignClosestRoomTask(creature, ObjectType.MANUFACTURER, null, assign);
+                return assignClosestRoomTask(creature, ObjectType.MANUFACTURER, null, assign, room -> getWorkstationSpots(room, creature));
             }
             case PRAY: {
                 return assignClosestRoomTask(creature, ObjectType.WORSHIPPER, null, assign);
