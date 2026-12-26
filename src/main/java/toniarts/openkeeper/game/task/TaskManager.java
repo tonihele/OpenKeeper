@@ -51,6 +51,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.TrapDeliveries;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -93,6 +94,7 @@ import toniarts.openkeeper.game.task.creature.Sulk;
 import toniarts.openkeeper.game.task.creature.Torture;
 import toniarts.openkeeper.game.task.creature.Train;
 import toniarts.openkeeper.game.task.creature.WatchCombatPit;
+import toniarts.openkeeper.game.task.hero.DestroyRoomTile;
 import toniarts.openkeeper.game.task.objective.AbstractObjectiveTask;
 import toniarts.openkeeper.game.task.objective.KillCreatures;
 import toniarts.openkeeper.game.task.objective.KillPlayer;
@@ -157,6 +159,8 @@ import java.util.stream.Collectors;
 public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private static final Logger logger = System.getLogger(TaskManager.class.getName());
+    private static final short GRAVEYARD_ROOM_ID = 14;
+    private static final short COMBAT_PIT_ROOM_ID = 16;
 
     /**
      * How far around the drop a dropped worker looks for work first, in tiles
@@ -524,8 +528,41 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
             for (Short playerId : taskQueues.keySet()) {
                 addTask(playerId, new FetchCorpseTask(navigationService, mapController, entityData, this, entity.getId(), playerId));
+                tellGraveyardMissing(playerId, entity.getId());
             }
         }
+    }
+
+    /**
+     * A body on the keeper's land that can't be cleared is told to the keeper
+     * (DKII.EXE 0x46CF40 and 0x46D3C0): with no Graveyard, and only when the
+     * keeper can build one, that a Graveyard is needed (message 0x29), and
+     * with no Graveyard that has room, that it is too small (message 0x2A)
+     *
+     * @param playerId the keeper
+     * @param corpse the body
+     */
+    private void tellGraveyardMissing(short playerId, EntityId corpse) {
+        RoomAttackMessages messages = gameWorldController.getRoomAttackMessages();
+        IMapTileInformation tile = mapController.getMapData().getTile(WorldUtils.vectorToPoint(entityData.getComponent(corpse, Position.class).position));
+        if (messages == null || tile == null || tile.getOwnerId() != playerId) {
+            return;
+        }
+        List<IRoomController> graveyards = mapController.getRoomsByFunction(ObjectType.CORPSE, playerId);
+        if (graveyards.isEmpty()) {
+            for (Room room : playerControllers.get(playerId).getRoomControl().getTypesAvailable()) {
+                if (room.getRoomId() == GRAVEYARD_ROOM_ID) {
+                    messages.roomNeeded(playerId, room);
+                }
+            }
+            return;
+        }
+        for (IRoomController graveyard : graveyards) {
+            if (!graveyard.isFullCapacity()) {
+                return;
+            }
+        }
+        messages.roomTooSmall(playerId, graveyards.get(0).getRoom());
     }
 
     private void processDeletedCorpseEntities(Set<Entity> entities) {
@@ -826,7 +863,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             addTask(playerId, new RepairWallTileTask(navigationService, mapController, tile, playerId));
         } // Claim room
         else if (mapController.isClaimableRoom(mapTile, terrain, playerId)) {
-            addTask(playerId, new ClaimRoomTask(navigationService, mapController, tile, playerId));
+            addTask(playerId, new ClaimRoomTask(navigationService, mapController, gameWorldController, tile, playerId));
         }
     }
 
@@ -919,7 +956,62 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     @Override
     public boolean assignClosestRoomTask(ICreatureController creature, ObjectType objectType, EntityId target) {
-        return assignClosestRoomTask(creature, objectType, target, true);
+        boolean assigned = assignClosestRoomTask(creature, objectType, target, true);
+        if (!assigned && objectType == ObjectType.LAIR) {
+            tellLairTooSmall(creature.getOwnerId());
+        }
+        return assigned;
+    }
+
+    /**
+     * A creature that would train but is too experienced for the Training
+     * Room, and not yet at the Combat Pit's top level, looks for a Combat Pit
+     * only to have its keeper told about it: it doesn't go there by itself
+     * (DKII.EXE 0x485240 calls the pit finder 0x4D8870 and drops the result).
+     * Told here is that a Combat Pit is needed (message 0x29), when the keeper
+     * has none and can build one
+     *
+     * @param creature the creature
+     */
+    private void tellCombatPitNeeded(ICreatureController creature) {
+        RoomAttackMessages messages = gameWorldController.getRoomAttackMessages();
+        short playerId = creature.getOwnerId();
+        if (messages == null || playerId < Player.KEEPER1_ID
+                || creature.getLevel() < gameSettings.get(Variable.MiscVariable.MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL).getValue()
+                || creature.getLevel() >= gameSettings.get(Variable.MiscVariable.MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL).getValue()) {
+            return;
+        }
+        for (IRoomController room : mapController.getRoomControllers()) {
+            if (room.getOwnerId() == playerId && room.getRoom().getRoomId() == COMBAT_PIT_ROOM_ID) {
+                return;
+            }
+        }
+        for (Room room : playerControllers.get(playerId).getRoomControl().getTypesAvailable()) {
+            if (room.getRoomId() == COMBAT_PIT_ROOM_ID) {
+                messages.roomNeeded(playerId, room);
+            }
+        }
+    }
+
+    /**
+     * A creature that comes to make its bed and finds no free spot in the Lair
+     * tells its keeper that the Lair is too small (DKII.EXE 0x46F4F0, message
+     * 0x2A for the Lair). A keeper without a Lair isn't told here
+     *
+     * @param playerId the keeper
+     */
+    private void tellLairTooSmall(short playerId) {
+        RoomAttackMessages messages = gameWorldController.getRoomAttackMessages();
+        List<IRoomController> lairs = mapController.getRoomsByFunction(ObjectType.LAIR, playerId);
+        if (messages == null || lairs.isEmpty()) {
+            return;
+        }
+        for (IRoomController lair : lairs) {
+            if (!lair.getObjectControl(ObjectType.LAIR).isFullCapacity()) {
+                return;
+            }
+        }
+        messages.roomTooSmall(playerId, lairs.get(0).getRoom());
     }
 
     /**
@@ -1366,7 +1458,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 return assignClosestRoomTask(creature, ObjectType.RESEARCHER, null, assign);
             }
             case TRAIN: {
-                return assignClosestRoomTask(creature, ObjectType.TRAINEE, null, assign);
+                if (assignClosestRoomTask(creature, ObjectType.TRAINEE, null, assign)) {
+                    return true;
+                }
+                tellCombatPitNeeded(creature);
+                return false;
             }
             case TORTURE: {
 
@@ -1562,6 +1658,18 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public boolean assignSleepTask(ICreatureController creature) {
         GoToSleep task = new GoToSleep(navigationService, mapController, creature);
         if (task.isReachable(creature)) {
+            task.assign(creature, true);
+            tasksByIds.put(task.getId(), task);
+            return true;
+        }
+        return false;
+    }
+
+    @Override
+    public boolean assignDestroyRoomTask(ICreatureController creature, Point tile) {
+        DestroyRoomTile task = new DestroyRoomTile(navigationService, mapController, gameWorldController, gameSettings,
+                levelInfo.getLevelData().getGameLevel().getTicksPerSec(), tile, creature.getOwnerId());
+        if (task.isValid(creature)) {
             task.assign(creature, true);
             tasksByIds.put(task.getId(), task);
             return true;
