@@ -20,6 +20,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -29,8 +30,11 @@ import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.ViewType;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureInHandFixtures;
+import toniarts.openkeeper.tools.convert.map.CreatureMoodFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -46,6 +50,7 @@ class CreatureInHandAngerTest {
     private static final short KEEPER_ID = 3;
 
     private final EntityData entityData = new DefaultEntityData();
+    private final List<Integer> speeches = new ArrayList<>();
     private double gameTime;
 
     @Test
@@ -65,6 +70,20 @@ class CreatureInHandAngerTest {
         EntityId creature = creature(new InHand(0, KEEPER_ID, ViewType.CREATURE, (short) 6, 0));
 
         assertEquals(1250, tick(system, creature, 21.0));
+    }
+
+    @Test
+    void keeperIsToldWhenTheHeldCreatureTurnsUnhappy() {
+        CreatureMoodSystem system = system(CreatureMoodFixtures.withAngerInHand(
+                CreatureMoodFixtures.creature((short) 6, "Knight", (short) 0, (short) 0, (short) 50, 711, 981), (short) 1000));
+        EntityId creature = creature(new InHand(0, KEEPER_ID, ViewType.CREATURE, (short) 6, 0));
+        entityData.setComponent(creature, new CreatureMood(0, 0, 0, 0, 0, CreatureMood.toRuntimeThreshold(50) - 300));
+
+        // The creature type's first unhappy speech + 1 + reason 5 (DKII.EXE 0x478B80, 0x4C4600)
+        tick(system, creature, 21.0);
+        assertEquals(List.of(), speeches);
+        tick(system, creature, 22.0);
+        assertEquals(List.of(717), speeches);
     }
 
     @Test
@@ -100,7 +119,14 @@ class CreatureInHandAngerTest {
                                 Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
                 Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
                         CreatureSleepFixtures.variable(
-                                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)), null);
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)), null,
+                new RoomAttackMessages(entityData, (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
+                        new Class<?>[]{PlayerService.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("showMentorMessage")) {
+                        speeches.add((Integer) args[0]);
+                    }
+                    return null;
+                }), () -> 0.0, 4));
     }
 
     private int tick(CreatureMoodSystem system, EntityId creature, double time) {
