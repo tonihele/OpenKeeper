@@ -124,6 +124,14 @@ class CreatureViewControlTest {
     }
 
     @Test
+    void animationsKeepUpWithTheGameSpeed() {
+        CreatureViewControl control = mistress(Creature.AnimationType.IDLE_1, 573);
+        control.setGameSpeed(2);
+
+        assertEquals(2, control.getWalkSpeed(0, 0, 0.1f));
+    }
+
+    @Test
     void aChickenStandingStillHoldsItsWalk() {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();

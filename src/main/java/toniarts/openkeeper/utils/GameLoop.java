@@ -37,7 +37,8 @@ public final class GameLoop {
     private final IGameLogicUpdatable gameLoopManager;
     private final Runner loop;
 
-    private final long updateRate;
+    private volatile long updateRate;
+    private volatile float speed = 1;
     private final AtomicBoolean pauseFlag = new AtomicBoolean(false);
 
     public GameLoop(IGameLogicUpdatable gameLoopManager) {
@@ -81,6 +82,18 @@ public final class GameLoop {
         synchronized (pauseFlag) {
             pauseFlag.notify();
         }
+    }
+
+    /**
+     * Sets how fast the time runs in the loop
+     *
+     * @param speed how much the time passed to the systems is of the real time,
+     * 1 is real time
+     * @param updateRateNanos the real time between the ticks
+     */
+    public void setSpeed(float speed, long updateRateNanos) {
+        this.speed = speed;
+        this.updateRate = updateRateNanos;
     }
 
     /**
@@ -129,13 +142,14 @@ public final class GameLoop {
                     }
                 }
 
+                long updateRate = GameLoop.this.updateRate;
                 long time = System.nanoTime();
                 long delta = time - lastTime;
 
                 if (delta + frameRate >= updateRate) {
                     lastTime = time;
                     frameRate += delta - updateRate;
-                    gameLoopManager.processTick(delta / 1_000_000_000f);
+                    gameLoopManager.processTick(delta / 1_000_000_000f * speed);
                     long tickTime = System.nanoTime() - time;
                     // Logging
                     logger.log(tickTime < updateRate ? Level.TRACE : Level.ERROR, "Loop \"{0}\" took {1} ms!",

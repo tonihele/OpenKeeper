@@ -908,7 +908,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         listBox.selectItemByIndex(selected);
 
         screen.findNiftyControl("mouseSensitivity", Slider.class).setValue((float) Settings.Setting.MOUSE_SENSITIVITY.getDefaultValue());
-        screen.findNiftyControl("gameSpeed", Slider.class).setValue((float) Settings.Setting.GAME_SPEED.getDefaultValue());
+        screen.findNiftyControl("gameSpeed", Slider.class).setValue(Main.getUserSettings().getFloat(Settings.Setting.GAME_SPEED));
         screen.findNiftyControl("scrollSpeed", Slider.class).setValue((float) Settings.Setting.SCROLL_SPEED.getDefaultValue());
         screen.findNiftyControl("invertMouse", CheckBox.class).setChecked((boolean) Settings.Setting.MOUSE_INVERT.getDefaultValue());
     }
@@ -1303,6 +1303,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             if (result.applied()) {
                 nifty.gotoScreen(SCREEN_OPTIONS_MAIN_ID);
             }
+        } catch (IOException ex) {
+            logger.log(Logger.Level.ERROR, ex);
+        }
+    }
+
+    @Override
+    public void applyControlSettings() {
+        try {
+            Main.getUserSettings().setSetting(Settings.Setting.GAME_SPEED, screen.findNiftyControl("gameSpeed", Slider.class).getValue());
+            Settings.getInstance().save();
+            nifty.gotoScreen(SCREEN_OPTIONS_MAIN_ID);
         } catch (IOException ex) {
             logger.log(Logger.Level.ERROR, ex);
         }

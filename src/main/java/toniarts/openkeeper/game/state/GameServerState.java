@@ -121,6 +121,17 @@ public final class GameServerState extends AbstractAppState {
         return multiplayer;
     }
 
+    /**
+     * Sets the game speed, for all the players
+     *
+     * @param speed the speed, 1 is the speed the level is made for
+     */
+    public void setGameSpeed(float speed) {
+        if (game != null) {
+            game.setSpeed(speed);
+        }
+    }
+
     private void loadGame(List<Keeper> players) {
         loader = new GameLoader(players);
         loader.start();
@@ -177,6 +188,7 @@ public final class GameServerState extends AbstractAppState {
         public void run() {
             // Create the central game controller
             game = new GameLoopManager(kwdFile, gameService, players, campaign);
+            game.setSpeed(Main.getUserSettings().getFloat(Settings.Setting.GAME_SPEED));
 
             gameWorldController = game.getGameController().getGameWorldController();
             mapController = gameWorldController.getMapController();

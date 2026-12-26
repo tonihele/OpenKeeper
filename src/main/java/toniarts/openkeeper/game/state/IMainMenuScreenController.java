@@ -34,6 +34,9 @@ public interface IMainMenuScreenController extends ScreenController {
     public final static String PLAYER_LIST_ID = "playersTable";
 
     public void applySoundSettings();
+
+    public void applyControlSettings();
+
     //// screen id="multiplayerCreate"  ////
     //public void multiplayerSend()
     public void addComputerPlayer();

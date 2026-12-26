@@ -17,6 +17,8 @@
 package toniarts.openkeeper.game.state.loop;
 
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.controller.GameController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
@@ -92,7 +94,16 @@ import java.util.Map;
  */
 public final class GameLoopManager {
 
+    /**
+     * The game ticks a second the game speed is limited to
+     */
+    private static final int MIN_TICKS_PER_SECOND = 2;
+    private static final int MAX_TICKS_PER_SECOND = 16;
+
     private final List<GameLoop> loops = new ArrayList<>();
+    private final GameLoop logicLoop;
+    private final int ticksPerSecond;
+    private final EntityId gameSpeed;
 
     private final GameSessionServerService gameService;
 
@@ -206,7 +217,11 @@ public final class GameLoopManager {
                 new OnFireSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), gameEventService),
                 (IGameLogicUpdatable) taskManager);
 
-        loops.add(new GameLoop(gameLogicThread, 1_000_000_000 / levelInfo.getLevelData().getGameLevel().getTicksPerSec(), "Logic"));
+        ticksPerSecond = level.getGameLevel().getTicksPerSec();
+        logicLoop = new GameLoop(gameLogicThread, 1_000_000_000 / ticksPerSecond, "Logic");
+        loops.add(logicLoop);
+        gameSpeed = entityData.createEntity();
+        entityData.setComponent(gameSpeed, new GameSpeed(1));
 
         // Animation systems
         final GameLogicManager gameAnimationThread = new GameLogicManager(
@@ -233,6 +248,21 @@ public final class GameLoopManager {
     public void resume() {
         loops.stream().forEach(GameLoop::resume);
         gameService.setGamePaused(false);
+    }
+
+    /**
+     * Sets the game speed. Like DK II, a faster game has more game ticks a
+     * second, between 2 and 16 (0x50C800). The other loops run as often as
+     * before and only do more at a time.
+     *
+     * @param speed the speed, 1 is the speed the level is made for
+     */
+    public void setSpeed(float speed) {
+        float ticks = Math.clamp(speed * ticksPerSecond, MIN_TICKS_PER_SECOND, MAX_TICKS_PER_SECOND);
+        for (GameLoop loop : loops) {
+            loop.setSpeed(ticks / ticksPerSecond, loop == logicLoop ? (long) (1_000_000_000 / ticks) : GameLoop.INTERVAL_FPS_60);
+        }
+        gameService.getServerEntityData().setComponent(gameSpeed, new GameSpeed(ticks / ticksPerSecond));
     }
 
     public void start() {
