@@ -57,6 +57,8 @@ class PossessionViewTest {
         // Half of 480 pixels over a focal length of 320: 90 degrees across a 4:3 screen
         assertEquals(73.74f, PossessionCameraState.getFieldOfView(level), 0.01f);
         assertEquals(12f, PossessionCameraState.getViewDistance(level));
+        assertEquals(19.21f, PossessionCameraState.getViewReach(level, 4f / 3), 0.01f);
+        assertEquals(21.93f, PossessionCameraState.getViewReach(level, 16f / 9), 0.01f);
     }
 
     @Test

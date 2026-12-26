@@ -207,6 +207,21 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     }
 
     /**
+     * How far away the furthest thing in the first person view can be. That
+     * is a corner of the view at the view distance: the wider the screen, the
+     * further off it is.
+     *
+     * @param kwdFile the level
+     * @param aspect the width of the screen divided by its height
+     * @return the distance in tiles
+     */
+    public static float getViewReach(IKwdFile kwdFile, float aspect) {
+        float tan = FastMath.tan(getFieldOfView(kwdFile) * FastMath.DEG_TO_RAD / 2);
+
+        return getViewDistance(kwdFile) * FastMath.sqrt(1 + tan * tan * (1 + aspect * aspect));
+    }
+
+    /**
      * The field of view of the first person view, from the lens of the
      * level's first person camera
      *
