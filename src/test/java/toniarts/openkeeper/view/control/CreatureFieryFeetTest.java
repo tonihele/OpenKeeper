@@ -83,6 +83,18 @@ class CreatureFieryFeetTest {
     }
 
     @Test
+    void onABridgeTheFireStepsAreLeftOnTheDeck() {
+        CreatureViewControl control = attach(Creature.CreatureFlag.IS_HORNY);
+        control.setFloorHeight(position -> WorldUtils.BRIDGE_HEIGHT);
+        model.setLocalTranslation(4, WorldUtils.BRIDGE_HEIGHT, 7);
+        List<PortalGemEffect> effects = drawOnce(control);
+
+        assertEquals(2, emittedAt(effects.get(2), new Vector3f(4, WorldUtils.BRIDGE_HEIGHT, 7)));
+        assertEquals(0, emittedAt(effects.get(2), new Vector3f(4.1f, WorldUtils.BRIDGE_HEIGHT + 0.2f, 7)));
+        control.cleanup();
+    }
+
+    @Test
     void onlyALivingHornedReaperHasFieryFeet() {
         CreatureViewControl control = attach();
         assertTrue(drawOnce(control).isEmpty());
