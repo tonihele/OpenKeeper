@@ -68,6 +68,7 @@ import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Invulnerable;
 import toniarts.openkeeper.game.component.JailBreaker;
 import toniarts.openkeeper.game.component.JobPicked;
+import toniarts.openkeeper.game.component.KickTurn;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Mobile;
@@ -239,6 +240,18 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int PRISONER_ANIMATION_ROLL = 10;
     private static final int PRISONER_MOVE_ROLL = 20;
+    /**
+     * The Prison objects a prisoner kicks, on every tenth tick: the Skull, the Bone and the Lavatory (DKII.EXE 0x473350)
+     */
+    private static final short PRISONER_KICKS_FIRST_OBJECT = 49;
+    private static final short PRISONER_KICKS_LAST_OBJECT = 51;
+    private static final int PRISONER_KICK_INTERVAL_TICKS = 10;
+    /**
+     * A kicked object gets a push of 0x1000, which moves it 1/16 tile a tick with no friction, and its state stops it
+     * on the fifth tick, turned 448/2048 of a circle to a random side (0x4A1A60, 0x4B2030)
+     */
+    private static final float PRISONER_KICK_DISTANCE = 0.25f;
+    private static final float PRISONER_KICK_TURN = 448 / 2048f * FastMath.TWO_PI;
     private static final Point[] NEIGHBOUR_TILES = {new Point(0, -1), new Point(1, 0), new Point(0, 1), new Point(-1, 0)};
     /**
      * How long an idle hero does nothing before it tries its objective again, as in DK II (DKII.EXE 0x477850)
@@ -767,9 +780,9 @@ public final class CreatureController extends EntityController implements ICreat
      * Like in DK II (DKII.EXE 0x473350, 0x4731F0, 0x4E50F0), an idle prisoner
      * rolls 100 every tick. One in ten it moves on: starting from a random
      * one, it takes the first of the four tiles next to it that is in the cage
-     * with it and walks there. Another one in ten goes to an animation DK II
-     * plays two to four times, which is not built: OpenKeeper's prisoners show
-     * that animation all the time they stand.
+     * with it and walks there. Another one in ten, if it has the animation, it
+     * is angry instead, two to four times over, and rolls for nothing until
+     * that is done. A creature without the animation moves on then too.
      * <br>
      * A hungry prisoner goes after food instead of moving on, no more often
      * than a free creature tries to eat (0x4731F0), and so does every
@@ -791,8 +804,23 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
+        // The state lasts as long as the animation plays
+        CreatureAi ai = entityData.getComponent(entityId, CreatureAi.class);
+        double gameTime = gameTimer.getGameTime();
+        if (ai != null && gameTime < ai.stateStartTime + ai.stateDuration) {
+            return;
+        }
+        if (kickPrisonObject(prison, tile, ai == null ? 0 : gameTime - ai.stateStartTime)) {
+            return;
+        }
         int roll = Utils.getRandom().nextInt(100);
-        if (roll < PRISONER_ANIMATION_ROLL || roll >= PRISONER_MOVE_ROLL) {
+        ArtResource angry = creature.getAnimation(Creature.AnimationType.ANGRY);
+        if (roll < PRISONER_ANIMATION_ROLL && ai != null && angry != null && angry.getType() != ArtResource.ArtResourceType.NONE) {
+            entityData.setComponent(entityId, new CreatureAi(gameTime, CreatureState.IMPRISONED, ai.creatureId, ai.getTargetState(),
+                    (2 + Utils.getRandom().nextInt(3)) * getAnimationTime(creature, Creature.AnimationType.ANGRY)));
+            return;
+        }
+        if (roll >= PRISONER_MOVE_ROLL) {
             return;
         }
         if (isHungry() && startEatAttempt()) {
@@ -812,6 +840,52 @@ public final class CreatureController extends EntityController implements ICreat
                 return;
             }
         }
+    }
+
+    /**
+     * Like in DK II (DKII.EXE 0x473350), on every tenth tick of its idling a
+     * prisoner that stands on the tile of a Skull, a Bone or the Lavatory of
+     * its Prison starts to turn to it, as fast as the creature turns
+     * (0x4B2AE0). On the tick it faces the object it kicks it away. DK II
+     * slides the object there over four ticks, here it is moved in one step
+     *
+     * @param prison the Prison the prisoner is in
+     * @param tile the tile the prisoner stands on
+     * @param idleTime how long the prisoner has been idle, in seconds
+     * @return true if the prisoner turned to something or kicked it
+     */
+    private boolean kickPrisonObject(IRoomController prison, Point tile, double idleTime) {
+        for (EntityId thing : entityPositionLookup.getEntitiesInLocation(tile)) {
+            ObjectComponent object = entityData.getComponent(thing, ObjectComponent.class);
+            if (object == null || object.objectId < PRISONER_KICKS_FIRST_OBJECT || object.objectId > PRISONER_KICKS_LAST_OBJECT
+                    || !prison.getFloorFurniture().contains(thing)) {
+                continue;
+            }
+            int ticksPerSec = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+            if (entityData.getComponent(entityId, KickTurn.class) == null
+                    && Math.round(idleTime * ticksPerSec) % PRISONER_KICK_INTERVAL_TICKS != 0) {
+                return false;
+            }
+            Position position = entityData.getComponent(entityId, Position.class);
+            Position objectPosition = entityData.getComponent(thing, Position.class);
+            float dx = objectPosition.position.x - position.position.x;
+            float dz = objectPosition.position.z - position.position.z;
+            float rotation = dx == 0 && dz == 0 ? position.rotation : FastMath.atan2(dx, dz);
+            float turn = FastMath.normalize(rotation - position.rotation, -FastMath.PI, FastMath.PI);
+            float maxTurn = SteeringUtils.angularSpeed(creature.getTurningRate(), ticksPerSec) / ticksPerSec;
+            if (Math.abs(turn) > maxTurn) {
+                entityData.setComponents(entityId, new Position(position.rotation + Math.copySign(maxTurn, turn), position.position), new KickTurn());
+                return true;
+            }
+            entityData.setComponent(entityId, new Position(rotation, position.position));
+            entityData.removeComponent(entityId, KickTurn.class);
+            entityData.setComponent(thing, new Position(
+                    objectPosition.rotation + (Utils.getRandom().nextBoolean() ? PRISONER_KICK_TURN : -PRISONER_KICK_TURN),
+                    objectPosition.position.add(FastMath.sin(rotation) * PRISONER_KICK_DISTANCE, 0, FastMath.cos(rotation) * PRISONER_KICK_DISTANCE)));
+            return true;
+        }
+        entityData.removeComponent(entityId, KickTurn.class);
+        return false;
     }
 
     private void huntFoodInPrison(IRoomController prison, Point tile) {
