@@ -272,6 +272,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void showMentorMessage(int speechId, Vector3f position, short namedPlayerId, short playerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            if (gameSession.getKey().getKeeper().getId() == playerId) {
+                gameSession.getValue().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
+                break;
+            }
+        }
+    }
+
+    @Override
     public void goldGiven(short giverId, short receiverId, int amount) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             short keeperId = gameSession.getKey().getKeeper().getId();
@@ -398,13 +408,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
             }
         }
         return false;
-    }
-
-    @Override
-    public void onGoldChange(short keeperId, int gold) {
-        for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onGoldChange(keeperId, gold);
-        }
     }
 
     @Override
@@ -778,11 +781,6 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void onGoldChange(short keeperId, int gold) {
-            getCallback().onGoldChange(keeperId, gold);
-        }
-
-        @Override
         public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
             getCallback().onManaChange(keeperId, mana, manaLoose, manaGain);
         }
@@ -841,6 +839,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onShowMessage(int textId) {
             getCallback().onShowMessage(textId);
+        }
+
+        @Override
+        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
+            getCallback().onShowMentorMessage(speechId, position, namedPlayerId, seconds, tabSeconds, graphic, entityId);
         }
 
         @Override
