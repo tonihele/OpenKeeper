@@ -43,6 +43,7 @@ import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
@@ -485,6 +486,19 @@ class CreatureControllerTest {
             assertEquals(3, f.data.getComponent(neutral, Owner.class).ownerId);
             assertEquals(3, f.data.getComponent(f.entity, Owner.class).ownerId);
             assertEquals(f.bed, f.sleep().lairObjectId);
+        }
+    }
+
+    @Test
+    void aCreatureThatChangesKeeperLeavesTheGroupItFollowed() {
+        try (Fixture f = new Fixture(9)) {
+            EntityId neutral = f.neutral(5);
+            f.data.setComponent(neutral, new FollowTarget(f.data.createEntity()));
+
+            f.creatures.createController(neutral).checkSurroundings();
+
+            assertEquals(3, f.data.getComponent(neutral, Owner.class).ownerId);
+            assertNull(f.data.getComponent(neutral, FollowTarget.class));
         }
     }
 
@@ -1493,7 +1507,7 @@ class CreatureControllerTest {
         }
 
         Fixture(Creature definition) {
-            fall = new CreatureFallSystem(data, () -> time, eventService, null);
+            fall = new CreatureFallSystem(data, () -> time, eventService, null, null, 4, 0f);
             this.definition = definition;
             CreatureComponent component = new CreatureComponent();
             component.creatureId = 6;

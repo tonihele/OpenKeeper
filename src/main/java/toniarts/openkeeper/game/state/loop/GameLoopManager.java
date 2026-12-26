@@ -216,7 +216,9 @@ public final class GameLoopManager {
                         levelInfo.getLevelData().getObject(FiveByFiveRotatedController.OBJECT_PLUG_ID).getMiscEffectId(),
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec(), gameEventService),
                 new CreatureFallSystem(entityData, gameController.getGameTimer(), gameEventService,
-                        gameWorldController.getCreaturesController()));
+                        gameWorldController.getCreaturesController(), gameWorldController.getMapController(),
+                        levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
+                        gameController.getLevelVariable(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT)));
         loops.add(new GameLoop(gameAnimationThread, GameLoop.INTERVAL_FPS_60, "Animation"));
 
         // Steering
