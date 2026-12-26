@@ -57,6 +57,7 @@ import toniarts.openkeeper.game.map.WallSection;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -801,25 +802,27 @@ public final class MapController extends Container implements IMapController {
 
         // Get the room
         IRoomController room = getRoomControllerByCoordinates(point);
-        List<Point> roomTiles = room.getRoomInstance().getCoordinates();
+        List<IMapTileController> roomTiles = new ArrayList<>();
+        for (Point p : room.getRoomInstance().getCoordinates()) {
+            roomTiles.add(getMapData().getTile(p));
+        }
 
-        // Apply the damage equally to all tiles so that the overall condition can be checked easily
-        // I don't know if this model is correct or not, but like this the bigger the room the more effort it requires to claim
-        int damagePerTile = damage / roomTiles.size();
-        int remainder = damage % roomTiles.size();
+        // Apply the damage equally to all tiles, what the tiles with the least health can't take goes to the others
+        roomTiles.sort(Comparator.comparingInt(IMapTileController::getHealth));
         int currentHealth = 0;
-        for (Point p : roomTiles) {
-            IMapTileController roomTile = getMapData().getTile(p);
-            if (applyDamage(roomTile, damagePerTile + (remainder-- > 0 ? 1 : 0))) {
-
-                // If one of the tiles runs out (everyone should run out of the same time, unless a new tile has recently being added..)
-                captureRoom(room, playerId);
-                return;
-            }
+        int tilesLeft = roomTiles.size();
+        for (IMapTileController roomTile : roomTiles) {
+            int tileDamage = Math.min(roomTile.getHealth(), Math.ceilDiv(damage, tilesLeft--));
+            applyDamage(roomTile, tileDamage);
+            damage -= tileDamage;
             currentHealth += roomTile.getHealth();
         }
 
-        room.setHealth(currentHealth);
+        if (currentHealth == 0) {
+            captureRoom(room, playerId);
+        } else {
+            room.setHealth(currentHealth);
+        }
     }
 
     @Override
@@ -849,9 +852,16 @@ public final class MapController extends Container implements IMapController {
         room.setHealth(room.getMaxHealth());
         notifyOnCapturedByEnemy(owner, room);
         notifyOnCaptured(playerId, room);
+        // The new owner hears that he claimed a neutral room or took over an enemy one, and the old owner
+        // that the enemy took it (DKII.EXE 0x4E5650, messages 0x21, 0x20 and 0x23)
         if (playerId != owner && playerId != 0 && playerId != Player.NEUTRAL_PLAYER_ID) {
-            gameEventService.emitToPlayer(GameEventType.ROOM_CAPTURED, ThingFlag.ROOM,
-                    room.getRoom().getRoomId(), playerId);
+            short roomId = room.getRoom().getRoomId();
+            if (owner == Player.NEUTRAL_PLAYER_ID) {
+                gameEventService.emitToPlayer(GameEventType.ROOM_CAPTURED, ThingFlag.ROOM, roomId, playerId);
+            } else {
+                gameEventService.emitToPlayer(GameEventType.ROOM_TAKEN_OVER, ThingFlag.ROOM, roomId, playerId);
+                gameEventService.emitToPlayer(GameEventType.ROOM_LOST, ThingFlag.ROOM, roomId, owner);
+            }
         }
     }
 
