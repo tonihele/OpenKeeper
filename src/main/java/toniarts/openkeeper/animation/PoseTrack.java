@@ -143,6 +143,15 @@ public final class PoseTrack extends MorphTrack {
     public PoseTrack() {
     }
 
+    /**
+     * Get the pose frames of the track
+     *
+     * @return the frames, aligned with the times
+     */
+    public PoseTrack.PoseFrame[] getFrames() {
+        return frames;
+    }
+
     @Override
     public void getDataAtTime(double time, float[] store) {
         PoseTrackEvaluator currentEvaluator = evaluator;
