@@ -27,7 +27,9 @@ import com.jme3.input.event.KeyInputEvent;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
@@ -36,6 +38,7 @@ import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.view.PossessionCameraControl.Direction;
 
 /**
@@ -113,7 +116,10 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 stateManager.getState(PossessionCameraState.class).setEnabled(true);
                 onEnter();
             } else {
-                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
+                // To its eyes, the first person view starts there
+                Creature creature = stateManager.getState(PossessionCameraState.class).getCreature();
+                Vector3f eyes = spatial.getWorldTranslation().add(0, creature != null ? creature.getAttributes().getEyeHeight() : 0, 0);
+                startCameraTransition(eyes, spatial.getWorldRotation(), new PossessionCameraControl(app.getCamera(), Direction.ENTRANCE) {
                     @Override
                     public void onExit() {
                         cancelCameraTransition();
@@ -133,14 +139,16 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
             // than waiting for the camera to finish flying out
             onExitStart();
 
-            // Fly out of the creature back to the keeper view above it
+            // Fly out of the creature back to the keeper view above it, from where the player looks now
+            Vector3f location = app.getCamera().getLocation().clone();
+            Quaternion rotation = app.getCamera().getRotation().clone();
             PlayerCamera pc = stateManager.getState(PlayerCameraState.class).getCamera();
             pc.initialize();
             if (spatial == null) {
                 onExit();
             } else {
                 pc.setLookAt(spatial.getWorldTranslation());
-                startCameraTransition(spatial, new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
+                startCameraTransition(location, rotation, new PossessionCameraControl(app.getCamera(), Direction.EXIT) {
                     @Override
                     public void onExit() {
                         cancelCameraTransition();
@@ -152,8 +160,9 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
-    private void startCameraTransition(Spatial creature, PossessionCameraControl control) {
-        cameraTransitionNode.setLocalTransform(creature.getWorldTransform());
+    private void startCameraTransition(Vector3f location, Quaternion rotation, PossessionCameraControl control) {
+        cameraTransitionNode.setLocalTranslation(location);
+        cameraTransitionNode.setLocalRotation(rotation);
         app.getRootNode().attachChild(cameraTransitionNode);
         cameraTransitionNode.addControl(control);
     }
