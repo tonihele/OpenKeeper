@@ -42,6 +42,7 @@ import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.PossessionCamera;
 import toniarts.openkeeper.view.PossessionCameraState;
 
 import java.util.ArrayList;
@@ -72,10 +73,12 @@ public final class FogOfWarController implements IFogOfWarInformation {
      */
     private static final int POSSESSION_STEP = 4;
     /**
-     * And this far: the far corner of a view as wide as it is deep, plus the
-     * tiles the creature moves before it is lifted again
+     * And this far: the far corner of a view as wide as it is deep, or the
+     * end of the narrow view of sniper mode, plus the tiles the creature
+     * moves before it is lifted again
      */
-    private static final int POSSESSION_RADIUS = (int) Math.ceil(PossessionCameraState.VIEW_DISTANCE_TILES * Math.sqrt(2)) + POSSESSION_STEP;
+    private static final int POSSESSION_RADIUS = (int) Math.ceil(Math.max(PossessionCameraState.VIEW_DISTANCE_TILES * Math.sqrt(2),
+            PossessionCameraState.VIEW_DISTANCE_TILES + PossessionCamera.ZOOM_VIEW_DISTANCE_TILES)) + POSSESSION_STEP;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
