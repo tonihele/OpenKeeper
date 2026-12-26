@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller.creature;
 
 import com.badlogic.gdx.ai.pfa.GraphPath;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -42,6 +43,7 @@ import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -53,6 +55,8 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -220,6 +224,43 @@ class CreatureCombatTest {
     }
 
     @Test
+    void creatureThatSeesAPossessedOneHitsAsItsFirstPersonStatSays() {
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5), FastMath.PI);
+        blockingDoor = entityData.createEntity();
+        entityData.setComponents(blockingDoor, new DoorComponent((short) 1, false, false),
+                new Owner(HERO, HERO), new Health(1000, 1000), new Position(0, new Vector3f(6, 0, 4)));
+        entityData.setComponent(us, new PossessionInfluence());
+
+        createController(us).executeAttack(target);
+        assertEquals(80, entityData.getComponent(target, Damage.class).damage);
+
+        entityData.setComponent(us, new CreatureMeleeAttack(0, 100, 1, 1.5f));
+        createController(us).attackAdjacentDoor();
+        assertEquals(80, entityData.getComponent(blockingDoor, Damage.class).damage);
+    }
+
+    @Test
+    void creatureThatSeesAPossessedOneRechargesItsHitsAndSpellsAsItsFirstPersonStatSays() {
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5), FastMath.PI);
+        giveAttackSpell(us);
+        EntityId spell = entityData.getComponent(us, CreatureSpells.class).creatureSpells.get(0);
+        CreatureController controller = createController(us);
+
+        // A second of recharge takes 1.25 seconds, and 62.5 % of that when influenced
+        entityData.setComponent(us, new CreatureMeleeAttack(entityData.getComponent(us, CreatureMeleeAttack.class), 9.0));
+        entityData.setComponent(spell, new CreatureSpell(entityData.getComponent(spell, CreatureSpell.class), 9.0));
+        controller.executeAttack(target);
+        assertNull(entityData.getComponent(target, Damage.class));
+        assertFalse(controller.hasRangedAttackReady());
+
+        entityData.setComponent(us, new PossessionInfluence());
+        assertTrue(controller.hasRangedAttackReady());
+        entityData.removeComponent(us, CreatureSpells.class);
+        controller.executeAttack(target);
+        assertEquals(80, entityData.getComponent(target, Damage.class).damage);
+    }
+
+    @Test
     void onlyCreaturesGetTheRearAttackBonus() {
         EntityId thing = entityData.createEntity();
         entityData.setComponents(thing, new Owner(HERO, HERO), new Health(1000, 1000),
@@ -286,6 +327,8 @@ class CreatureCombatTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getCreature" -> creatures.get((Short) args[0]);
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
+            case "getCreatureFirstPersonStats" -> Map.of(StatType.MELEE_DAMAGE, PossessionFixtures.firstPersonStat(StatType.MELEE_DAMAGE, 60),
+                    StatType.MELEE_RECHARGE_TIME_SECONDS, PossessionFixtures.firstPersonStat(StatType.MELEE_RECHARGE_TIME_SECONDS, 25));
             case "getCreatureSpellById" -> CombatCreatureFixtures.attackSpell();
             default -> null;
         });

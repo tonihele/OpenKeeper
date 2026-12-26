@@ -47,6 +47,8 @@ import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
@@ -156,6 +158,9 @@ class SlapSystemTest {
             if ("getGameLevel".equals(method.getName())) {
                 return CreatureSleepFixtures.level(4);
             }
+            if ("getCreatureFirstPersonStats".equals(method.getName())) {
+                return Map.of(StatType.SPEED_TILES_PER_SECOND, PossessionFixtures.firstPersonStat(StatType.SPEED_TILES_PER_SECOND, 200));
+            }
             throw new UnsupportedOperationException(method.getName());
         });
     }
@@ -244,7 +249,7 @@ class SlapSystemTest {
     @Test
     void creatureThatSeesAPossessedOneKeepsThatSpeedAfterTheSlap() {
         EntityId creature = slappedCreature(2f);
-        entityData.setComponent(creature, new PossessionInfluence(1.5f));
+        entityData.setComponent(creature, new PossessionInfluence());
         slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
 
         slapSystem.processTick(100f);

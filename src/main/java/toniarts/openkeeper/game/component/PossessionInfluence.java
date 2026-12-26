@@ -19,19 +19,13 @@ package toniarts.openkeeper.game.component;
 import com.simsilica.es.EntityComponent;
 
 /**
- * The creature sees a creature its keeper possesses, and moves at a changed
- * speed as long as it does
+ * Tags a creature that sees a creature its keeper possesses. It moves, hits and
+ * recharges its attacks differently as long as it does.
  */
 public final class PossessionInfluence implements EntityComponent {
 
-    public float speedFactor;
-
     public PossessionInfluence() {
         // For serialization
-    }
-
-    public PossessionInfluence(float speedFactor) {
-        this.speedFactor = speedFactor;
     }
 
 }

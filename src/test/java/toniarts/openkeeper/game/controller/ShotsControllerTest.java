@@ -59,9 +59,11 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -184,6 +186,7 @@ class ShotsControllerTest {
                         default -> null;
                     };
                     case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);
+                    case "getCreatureFirstPersonStats" -> Map.of(StatType.SPEED_TILES_PER_SECOND, PossessionFixtures.firstPersonStat(StatType.SPEED_TILES_PER_SECOND, 200));
                     case "getCreature" -> (short) args[0] == REAPER_ID ? TrapFiringFixtures.creature(REAPER_ID, Creature.CreatureFlag.IS_HORNY) : null;
                     default -> null;
                 });
@@ -1156,7 +1159,7 @@ class ShotsControllerTest {
     @Test
     void webSlowsACreatureThatSeesAPossessedOneOnTopOfItsSpeedUp() {
         EntityId target = createWalker(ENEMY_ID, 10, 10.5f);
-        entityData.setComponents(target, new Mobile(false, false, false, 3f), new PossessionInfluence(1.5f));
+        entityData.setComponents(target, new Mobile(false, false, false, 3f), new PossessionInfluence());
 
         hitWithWeb(createWalker(PLAYER_ID, 10, 8), target);
 

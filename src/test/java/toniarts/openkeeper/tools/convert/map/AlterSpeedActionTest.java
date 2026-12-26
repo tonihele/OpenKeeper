@@ -196,7 +196,7 @@ class AlterSpeedActionTest {
             definition.getAttributes().setSpeed(0.5f);
             definition.getAttributes().setRunSpeed(0.75f);
             controller = new CreatureController(actor, data, definition, null, null,
-                    () -> 0, Map.of(), null, null, null, null, null, null, null);
+                    () -> 0, Map.of(), null, null, null, proxy(ILevelInfo.class, (method, args) -> null), null, null, null);
         }
 
         Mobile mobile() {

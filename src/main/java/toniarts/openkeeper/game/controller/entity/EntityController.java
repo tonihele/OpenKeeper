@@ -21,6 +21,8 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.event.PlayerCreature;
 import toniarts.openkeeper.game.event.ServerEvents;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
@@ -126,17 +128,22 @@ public class EntityController implements IEntityController {
     }
 
     /**
-     * The speed of a creature with what the sight of a possessed creature adds
-     * to it
+     * What the sight of a possessed creature makes of a stat. An influenced
+     * creature gets half of the percentage the possessed one has in first
+     * person (0x494D00, 0x494EF0, 0x4F7AB0 and 0x488930)
      *
      * @param entityData the entity data
+     * @param kwdFile the level data
      * @param entity the creature
-     * @param speed the speed without it
-     * @return the speed the creature moves at
+     * @param statType the stat
+     * @return the percentage of the normal stat, 100 if the creature isn't
+     * influenced
      */
-    public static float getInfluencedSpeed(EntityData entityData, EntityId entity, float speed) {
-        PossessionInfluence influence = entityData.getComponent(entity, PossessionInfluence.class);
-        return influence != null ? speed * influence.speedFactor : speed;
+    public static float getInfluencePercentage(EntityData entityData, IKwdFile kwdFile, EntityId entity, Variable.CreatureStats.StatType statType) {
+        if (entityData.getComponent(entity, PossessionInfluence.class) == null) {
+            return 100;
+        }
+        return (100 + kwdFile.getCreatureFirstPersonStats().get(statType).getValue()) / 2f;
     }
 
     @Override

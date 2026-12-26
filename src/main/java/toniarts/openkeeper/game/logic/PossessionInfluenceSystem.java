@@ -36,7 +36,8 @@ import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 
 /**
- * Speeds up the creatures that see a creature their keeper possesses
+ * Influences the creatures that see a creature their keeper possesses. Their
+ * speed is changed here, their attacks ask for the influence themselves.
  */
 public final class PossessionInfluenceSystem extends GameTimeCounter {
 
@@ -97,17 +98,19 @@ public final class PossessionInfluenceSystem extends GameTimeCounter {
 
         for (EntityId creature : entityData.findEntities(null, PossessionInfluence.class, Mobile.class)) {
             if (!influenced.remove(creature)) {
-                changeSpeed(creature, 1 / entityData.getComponent(creature, PossessionInfluence.class).speedFactor);
+                changeSpeed(creature, 1 / getSpeedFactor(creature));
                 entityData.removeComponent(creature, PossessionInfluence.class);
             }
         }
 
-        // The influenced creatures get half of the possessed one's percentage (0x488930)
         for (EntityId creature : influenced) {
-            float speedFactor = (100 + kwdFile.getCreatureFirstPersonStats().get(Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND).getValue()) / 200f;
-            changeSpeed(creature, speedFactor);
-            entityData.setComponent(creature, new PossessionInfluence(speedFactor));
+            entityData.setComponent(creature, new PossessionInfluence());
+            changeSpeed(creature, getSpeedFactor(creature));
         }
+    }
+
+    private float getSpeedFactor(EntityId creature) {
+        return EntityController.getInfluencePercentage(entityData, kwdFile, creature, Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100;
     }
 
     private void changeSpeed(EntityId creature, float factor) {

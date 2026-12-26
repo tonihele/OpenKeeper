@@ -631,7 +631,8 @@ public final class ShotsController implements IShotsController {
                     if (dx * dx + dz * dz < radius * radius) {
                         entityData.setComponents(entityId,
                                 new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava,
-                                        EntityController.getInfluencedSpeed(entityData, entityId, creatureComponent.speed / 4)),
+                                        creatureComponent.speed / 4 * EntityController.getInfluencePercentage(entityData, kwdFile, entityId,
+                                                Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100),
                                 new SpeedChange(gameTimer.getGameTime() + request.shotData1()));
                     }
                 }
