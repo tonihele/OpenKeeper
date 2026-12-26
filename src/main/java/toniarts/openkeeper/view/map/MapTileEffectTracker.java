@@ -30,6 +30,7 @@ import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 /** Remembers the last rendered tile state so one-shot transition effects play only once. */
 public final class MapTileEffectTracker {
     private static final int ROOM_CLAIM_EFFECT_ID = 8;
+    private static final short REINFORCED_WALL_ID = 9;
     private final short[][] terrainIds;
     private final short[][] owners;
     private final IMapDataInformation map;
@@ -73,7 +74,16 @@ public final class MapTileEffectTracker {
             if (terrainId != oldTerrainId) {
                 Terrain oldTerrain = kwdFile.getTerrain(oldTerrainId);
                 if (terrainId == oldTerrain.getMaxHealthTypeTerrainId()) {
-                    spawn(point, oldTerrain.getMaxHealthEffectId(), owner);
+                    if (terrainId == REINFORCED_WALL_ID) {
+                        // A new wall's burst plays on the four tiles around it instead,
+                        // whatever they are (DKII.EXE 0x452F60).
+                        for (Point side : new Point[]{new Point(point.x - 1, point.y), new Point(point.x, point.y - 1),
+                            new Point(point.x + 1, point.y), new Point(point.x, point.y + 1)}) {
+                            spawn(side, oldTerrain.getMaxHealthEffectId(), owner);
+                        }
+                    } else {
+                        spawn(point, oldTerrain.getMaxHealthEffectId(), owner);
+                    }
                 } else if (terrainId == oldTerrain.getDestroyedTypeTerrainId()) {
                     spawn(point, oldTerrain.getDestroyedEffectId(), Player.NEUTRAL_PLAYER_ID);
                 }
