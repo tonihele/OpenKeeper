@@ -131,6 +131,16 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
     }
 
     /**
+     * The creature of a loaded game was created before it was saved
+     */
+    @Override
+    public void setState(State state) {
+        super.setState(state);
+
+        createdPending = false;
+    }
+
+    /**
      * A creature's tree lives with the creature. DK II walks it from the
      * creature's own update (0x488930), so once the creature is gone nothing
      * in its tree is evaluated or run any more. The death itself is still

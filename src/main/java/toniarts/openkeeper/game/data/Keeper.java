@@ -51,18 +51,21 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
     private int portalCreatureCapacity;
     private Point dungeonHeartLocation;
     private boolean possession;
+    private boolean portalsOpen = true;
     private List<ResearchableEntity> availableRooms = new ArrayList<>();
+    private Set<Short> roomsAvailableWhenOwned = new HashSet<>();
     private List<ResearchableEntity> availableSpells = new ArrayList<>();
     private List<Short> availableCreatures = new ArrayList<>();
     private List<ResearchableEntity> availableDoors = new ArrayList<>();
     private List<ResearchableEntity> availableTraps = new ArrayList<>();
     private ResearchableEntity currentResearch;
+    private int manufactureProgress;
 
     private transient Player player;
     private short id;
     private boolean destroyed = false;
     private short killerId;
-    private transient boolean resultSet;
+    private boolean resultSet;
     private Set<Short> allies = HashSet.newHashSet(4);
 
     public Keeper() {
@@ -172,6 +175,24 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         boolean first = !resultSet;
         resultSet = true;
         return first;
+    }
+
+    /**
+     * Get the manufacture points gathered for the item in production
+     *
+     * @return the manufacture points
+     */
+    public int getManufactureProgress() {
+        return manufactureProgress;
+    }
+
+    /**
+     * Set the manufacture points gathered for the item in production
+     *
+     * @param manufactureProgress the manufacture points
+     */
+    public void setManufactureProgress(int manufactureProgress) {
+        this.manufactureProgress = manufactureProgress;
     }
 
     public AIType getAiType() {
@@ -303,8 +324,26 @@ public final class Keeper implements Comparable<Keeper>, IIndexable, Savable {
         this.possession = possession;
     }
 
+    public boolean isPortalsOpen() {
+        return portalsOpen;
+    }
+
+    public void setPortalsOpen(boolean portalsOpen) {
+        this.portalsOpen = portalsOpen;
+    }
+
     public List<ResearchableEntity> getAvailableRooms() {
         return availableRooms;
+    }
+
+    /**
+     * Get the rooms that are available only while the player has a room of the
+     * type
+     *
+     * @return the room ids
+     */
+    public Set<Short> getRoomsAvailableWhenOwned() {
+        return roomsAvailableWhenOwned;
     }
 
     public List<ResearchableEntity> getAvailableSpells() {

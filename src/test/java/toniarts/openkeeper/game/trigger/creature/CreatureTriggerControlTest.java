@@ -60,6 +60,20 @@ class CreatureTriggerControlTest {
     }
 
     @Test
+    void createdFiresOnlyForANewCreature() throws Exception {
+        CreatureTriggerControl control = tree(TriggerGeneric.TargetType.CREATURE_CREATED, creature());
+        control.update(1);
+        control.update(1);
+        assertEquals(1, flags[1]);
+
+        // The creature of a loaded game was created before the save
+        CreatureTriggerControl loaded = tree(TriggerGeneric.TargetType.CREATURE_CREATED, creature());
+        loaded.setState(control.getState());
+        loaded.update(1);
+        assertEquals(1, flags[1]);
+    }
+
+    @Test
     void convertedIgnoresCreatureThatIsGone() throws Exception {
         CreatureTriggerControl control = convertedTree(creature());
         control.update(1);
@@ -100,8 +114,12 @@ class CreatureTriggerControlTest {
      * A tree of "when Converted, add 1 to flag 1", bound to the creature
      */
     private CreatureTriggerControl convertedTree(ICreatureController creature) throws Exception {
+        return tree(TriggerGeneric.TargetType.CREATURE_CONVERTED, creature);
+    }
+
+    private CreatureTriggerControl tree(TriggerGeneric.TargetType event, ICreatureController creature) throws Exception {
         Map<Integer, Trigger> triggers = Map.of(
-                1, PlayerBreachFixtures.condition(1, TriggerGeneric.TargetType.CREATURE_CONVERTED, -1, 0, 255),
+                1, PlayerBreachFixtures.condition(1, event, -1, 0, 255),
                 -1, PlayerBreachFixtures.action(-1, 1, 0));
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.getName().equals("getTriggers") ? triggers : fail(method));
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method.getName()) {

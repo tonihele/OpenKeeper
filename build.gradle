@@ -97,6 +97,7 @@ dependencies {
     implementation "com.simsilica:zay-es-net:1.6.0"
     implementation "com.simsilica:sio2:1.8.0"
     implementation "com.simsilica:sim-ethereal:1.8.0"
+    implementation "com.google.code.gson:gson:2.9.1"
 
     // Log4j gets System.Logger (jpl), java.util.logging (jul) and SLF4J 1.x (slf4j-impl)
     implementation platform("org.apache.logging.log4j:log4j-bom:$log4j_version")

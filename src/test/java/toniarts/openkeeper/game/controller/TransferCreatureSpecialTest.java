@@ -205,7 +205,7 @@ class TransferCreatureSpecialTest {
         });
         GameWorldController gameWorld = new GameWorldController(gameController, levelInfo, entityData, Map.of(),
                 Map.of(KEEPER_ID, playerController, ENEMY_ID, playerController), null,
-                proxy(GameEventService.class, (name, args) -> null));
+                proxy(GameEventService.class, (name, args) -> null), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }

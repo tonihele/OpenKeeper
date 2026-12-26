@@ -140,7 +140,7 @@ class MapControllerTest {
         return new MapController(kwdFile, null, Map.of(
                 MiscType.REINFORCE_WALL_HEALTH, CreatureSleepFixtures.variable(MiscType.REINFORCE_WALL_HEALTH, reinforcementRate),
                 MiscType.REPAIR_WALL_HEALTH, CreatureSleepFixtures.variable(MiscType.REPAIR_WALL_HEALTH, 4000)),
-                null, new DefaultEntityData(), levelInfo, eventService);
+                null, new DefaultEntityData(), levelInfo, eventService, null);
     }
 
 }

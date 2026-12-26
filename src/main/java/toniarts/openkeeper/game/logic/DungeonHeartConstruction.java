@@ -22,6 +22,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -158,6 +159,20 @@ public final class DungeonHeartConstruction extends GameTimeCounter {
                 }
             }
             dungeonHeartArches.put(entityId, dHeartArches);
+        }
+
+        // In a game saved after the plug was removed but before the end of the construction, these are still hidden
+        Set<Short> constructedOwners = new HashSet<>();
+        for (EntityId entityId : dungeonHeartPlugs) {
+            constructedOwners.add(entityData.getComponent(entityId, Owner.class).ownerId);
+        }
+        for (Set<EntityId> hiddenParts : List.of(stairs, arches)) {
+            for (EntityId entityId : hiddenParts) {
+                ObjectViewState originalState = entityData.getComponent(entityId, ObjectViewState.class);
+                if (!originalState.visible && !constructedOwners.contains(entityData.getComponent(entityId, Owner.class).ownerId)) {
+                    entityData.setComponent(entityId, new ObjectViewState(originalState.objectId, originalState.state, originalState.animState, true));
+                }
+            }
         }
     }
 

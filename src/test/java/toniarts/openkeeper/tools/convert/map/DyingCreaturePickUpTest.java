@@ -328,7 +328,7 @@ class DyingCreaturePickUpTest {
                         hand;
                     default ->
                         null;
-                })), () -> 0.0, proxy(GameEventService.class, (name, args) -> null));
+                })), () -> 0.0, proxy(GameEventService.class, (name, args) -> null), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }

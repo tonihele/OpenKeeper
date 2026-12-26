@@ -132,7 +132,7 @@ class ObjectsControllerPortalGemTest {
                     case "getObject" -> objects.stream().filter(o -> o.getObjectId() == (int) args[0]).findFirst().orElse(null);
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        return new ObjectsController(kwdFile, entityData, Map.of(), null, null, null);
+        return new ObjectsController(kwdFile, entityData, Map.of(), null, null, null, null);
     }
 
 }

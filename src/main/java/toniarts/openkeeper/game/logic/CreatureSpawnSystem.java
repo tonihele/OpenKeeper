@@ -82,6 +82,7 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
     private final IKwdFile kwdFile;
     private final PortalCreatureChoice creatureChoice;
     private boolean uniqueLayouts = false;
+    private boolean loadedGame = false;
     private final Map<Short, EntityId> portalLimitEntities = new HashMap<>();
     private final EntitySet attractedCreatures;
 
@@ -111,8 +112,13 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
 
             // The keeper's own entity for the portal numbers, for the limit and the tooltip
             short keeperId = player.getKeeper().getId();
-            EntityId limitEntity = entityData.createEntity();
-            entityData.setComponents(limitEntity, new Owner(keeperId, keeperId), new PortalCreatureLimit());
+            EntityId limitEntity = entityData.findEntity(new FieldFilter<>(Owner.class, "ownerId", keeperId), Owner.class, PortalCreatureLimit.class);
+            if (limitEntity == null) {
+                limitEntity = entityData.createEntity();
+                entityData.setComponents(limitEntity, new Owner(keeperId, keeperId), new PortalCreatureLimit());
+            } else {
+                loadedGame = true;
+            }
             portalLimitEntities.put(keeperId, limitEntity);
 
             // Add initial rooms
@@ -337,7 +343,11 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
     public void start() {
         uniqueLayouts = PortalCreatureChoice.isUniqueLayoutLevel(kwdFile.getGameLevel().getLvlFlags());
 
-        // The creature types the keepers can attract from the start are not favoured later
+        // The creature types the keepers can attract from the start are not favoured later. A loaded game has
+        // noted them already, a type that has become attractable since the last generation is still favoured
+        if (loadedGame) {
+            return;
+        }
         for (IPlayerController player : playerControllersById.values()) {
             if (!isCreatureLimitReached(player)) {
                 Map<Integer, CreaturePool> pool = kwdFile.getCreaturePool(player.getKeeper().getId());

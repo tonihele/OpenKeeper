@@ -69,7 +69,7 @@ public class PlayerTriggerControl extends TriggerControl {
     private final Map<TriggerGeneric.TargetType, ToIntBiFunction<Short, TriggerGenericData>> measures = createMeasures();
 
     // The statistics seen on the previous poll, the difference is what has happened since
-    private final Map<TriggerGeneric.TargetType, Map<Creature, Integer>> seenStats = new EnumMap<>(TriggerGeneric.TargetType.class);
+    private final Map<TriggerGeneric.TargetType, Map<Short, Integer>> seenStats = new EnumMap<>(TriggerGeneric.TargetType.class);
 
     public PlayerTriggerControl(final IGameController gameController, final ILevelInfo levelInfo, final IGameTimer gameTimer, final IMapController mapController,
             final ICreaturesController creaturesController, final int triggerId, final short playerId,
@@ -121,6 +121,22 @@ public class PlayerTriggerControl extends TriggerControl {
         fire(TriggerGeneric.TargetType.PLAYER_DUNGEON_BREACHED);
     }
 
+    /**
+     * What the player did before the game was saved is not an event any more,
+     * so the statistics must be restored before this
+     */
+    @Override
+    public void setState(State state) {
+        super.setState(state);
+
+        IPlayerController playerController = getPlayerController(playerId);
+        if (isPlayerScope() && playerController != null) {
+            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_PICKED_UP, new HashMap<>(playerController.getStatsControl().getPickUps()));
+            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_DROPPED, new HashMap<>(playerController.getStatsControl().getDrops()));
+            seenStats.put(TriggerGeneric.TargetType.PLAYER_CREATURE_SLAPPED, new HashMap<>(playerController.getStatsControl().getSlaps()));
+        }
+    }
+
     @Override
     protected void pollEvents() {
         super.pollEvents();
@@ -146,12 +162,12 @@ public class PlayerTriggerControl extends TriggerControl {
         return true;
     }
 
-    private void pollStatEvent(TriggerGeneric.TargetType event, Map<Creature, Integer> current) {
-        Map<Creature, Integer> previous = seenStats.computeIfAbsent(event, key -> new HashMap<>());
-        for (Map.Entry<Creature, Integer> entry : Map.copyOf(current).entrySet()) {
+    private void pollStatEvent(TriggerGeneric.TargetType event, Map<Short, Integer> current) {
+        Map<Short, Integer> previous = seenStats.computeIfAbsent(event, key -> new HashMap<>());
+        for (Map.Entry<Short, Integer> entry : Map.copyOf(current).entrySet()) {
             if (entry.getValue() > previous.getOrDefault(entry.getKey(), 0)) {
                 previous.put(entry.getKey(), entry.getValue());
-                fire(event, entry.getKey().getCreatureId(), 0);
+                fire(event, entry.getKey(), 0);
             }
         }
     }

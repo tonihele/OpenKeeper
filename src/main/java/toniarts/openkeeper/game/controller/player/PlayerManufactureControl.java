@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller.player;
 
 import toniarts.openkeeper.game.controller.ManufactureOrders;
+import toniarts.openkeeper.game.data.Keeper;
 
 /**
  * The keeper's manufacturing progress. All the creatures working in the
@@ -25,8 +26,12 @@ import toniarts.openkeeper.game.controller.ManufactureOrders;
  */
 public final class PlayerManufactureControl {
 
-    private int progress = 0;
+    private final Keeper keeper;
     private ManufactureOrders.Order order;
+
+    public PlayerManufactureControl(Keeper keeper) {
+        this.keeper = keeper;
+    }
 
     /**
      * Adds manufacture points to the item in production
@@ -36,12 +41,10 @@ public final class PlayerManufactureControl {
      * @return true if the item is finished, the progress starts over then
      */
     public boolean manufacture(int points, int required) {
-        progress += points;
-        if (progress >= required) {
-            progress = 0;
-            return true;
-        }
-        return false;
+        int progress = keeper.getManufactureProgress() + points;
+        boolean finished = progress >= required;
+        keeper.setManufactureProgress(finished ? 0 : progress);
+        return finished;
     }
 
     /**
@@ -51,14 +54,14 @@ public final class PlayerManufactureControl {
      * @param points the points to take away
      */
     public void losePoints(int points) {
-        progress = Math.max(0, progress - points);
+        keeper.setManufactureProgress(Math.max(0, keeper.getManufactureProgress() - points));
     }
 
     /**
      * @return the manufacture points gathered for the item in production
      */
     public int getProgress() {
-        return progress;
+        return keeper.getManufactureProgress();
     }
 
     /**

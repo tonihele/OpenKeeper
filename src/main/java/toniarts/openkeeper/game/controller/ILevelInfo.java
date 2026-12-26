@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.controller;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
@@ -29,6 +30,16 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public interface ILevelInfo {
+
+    /**
+     * Number of the level script flags
+     */
+    int FLAG_COUNT = 128;
+
+    /**
+     * Number of the level script timers
+     */
+    int TIMER_COUNT = 16;
 
     /**
      * Get the level raw data file
@@ -105,5 +116,12 @@ public interface ILevelInfo {
     boolean isTimerSpeechEnabled();
 
     void setTimerSpeechEnabled(boolean enabled);
+
+    /**
+     * The effect generators the level triggers have turned off
+     *
+     * @return the effect generator ids, can be changed
+     */
+    Set<Short> getDisabledEffectGenerators();
 
 }

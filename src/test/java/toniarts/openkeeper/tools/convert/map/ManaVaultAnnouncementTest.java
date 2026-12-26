@@ -125,7 +125,7 @@ class ManaVaultAnnouncementTest {
                 MiscType.CLAIM_TILE_HEALTH, CreatureSleepFixtures.variable(MiscType.CLAIM_TILE_HEALTH, 5),
                 MiscType.ATTACK_TILE_HEALTH, CreatureSleepFixtures.variable(MiscType.ATTACK_TILE_HEALTH, 5),
                 MiscType.REPAIR_TILE_HEALTH, CreatureSleepFixtures.variable(MiscType.REPAIR_TILE_HEALTH, 5)),
-                null, entities, level, events);
+                null, entities, level, events, null);
         controller.setEntityPositionLookup(proxy(IEntityPositionLookup.class, (name, args) -> List.of()));
         return controller;
     }
