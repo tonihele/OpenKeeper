@@ -24,6 +24,7 @@ import com.jme3.audio.AudioSource;
 import com.jme3.math.Vector3f;
 import java.util.function.Supplier;
 import javax.annotation.Nullable;
+import toniarts.openkeeper.utils.AssetUtils;
 
 /**
  * {@link AudioBackend} on top of a jME {@link AudioNode}.
@@ -78,7 +79,7 @@ public final class JmeAudioBackend implements AudioBackend {
         }
         try {
             // Streams must not be shared: an ended cached stream cannot rewind.
-            return new AudioNode(assetManager, spec.assetPath(), spec.streamed(), false);
+            return new AudioNode(assetManager, AssetUtils.getCanonicalAssetKey(spec.assetPath()), spec.streamed(), false);
         } catch (RuntimeException ex) {
             throw new IllegalArgumentException("Failed to load " + spec.assetPath(), ex);
         }
