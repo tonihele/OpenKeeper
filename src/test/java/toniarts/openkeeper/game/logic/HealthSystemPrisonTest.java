@@ -65,6 +65,7 @@ class HealthSystemPrisonTest {
     private final EntityData entityData = new DefaultEntityData();
     private final List<Short> skeletonsFor = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
+    private final List<List<Object>> events = new ArrayList<>();
 
     @Test
     void prisonerThatRisesAsASkeletonIsToldToTheKeeperOfThePrison() {
@@ -82,6 +83,9 @@ class HealthSystemPrisonTest {
 
         assertEquals(List.of(KEEPER), skeletonsFor);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
+
+        // The prisoner dies like any other creature, with its cry (0x487C70)
+        assertEquals(List.of(List.of(GameEventType.CREATURE_DIE, prisoner)), events);
     }
 
     private HealthSystem createHealthSystem() {
@@ -119,6 +123,9 @@ class HealthSystemPrisonTest {
         GameEventService gameEventService = proxy(GameEventService.class, (method, args) -> {
             if (method.equals("emitToPlayer")) {
                 playerEvents.add(List.of(args));
+            }
+            if (method.equals("emit")) {
+                events.add(List.of(args));
             }
             return null;
         });
