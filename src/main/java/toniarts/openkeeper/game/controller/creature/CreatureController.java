@@ -1521,8 +1521,10 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean isChasing() {
         AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
+
+        // One that was picked up or is gone has no place on the map to go after
         return attackTarget != null && entityData.getComponent(attackTarget.entityId, CreatureComponent.class) != null
-                && !isWithinAttackDistance(attackTarget.entityId);
+                && entityData.getComponent(attackTarget.entityId, Position.class) != null && !isWithinAttackDistance(attackTarget.entityId);
     }
 
     private boolean isTargetToKeep(EntityId target) {
