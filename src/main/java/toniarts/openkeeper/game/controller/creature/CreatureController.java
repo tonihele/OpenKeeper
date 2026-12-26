@@ -2082,7 +2082,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         // The hit lands even if the target has stepped away, as long as it is still on the map
         if (entityData.getComponent(meleeHit.target, Position.class) != null) {
-            dealMeleeDamage(meleeHit.target, getMeleeDamageTaken(meleeHit.target, getCombatPitDamage(meleeHit.target,
+            dealMeleeDamage(meleeHit.target, getMeleeDamageTaken(meleeHit.target, getCombatPitDamage(
                     entityData.getComponent(entityId, CreatureMeleeAttack.class).damage)));
         }
     }
@@ -2104,10 +2104,15 @@ public final class CreatureController extends EntityController implements ICreat
         boolean flyingOnCaster = entityId.equals(castShot.target)
                 && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getSpeed() > 0;
         Vector3f shotPosition = flyingOnCaster ? getPosition() : getShotPosition(castShot.creatureSpellId, getPosition(entityData, castShot.target));
+
+        // A fighter in the Combat Pit fires its attacks as the heroes' player, so that a shot for enemies hits a
+        // fighter of its own keeper too (0x498870)
+        short shotOwnerId = isCombatPitFighter() && creatureSpell.getFlags().contains(CreatureSpellFlag.IS_ATTACKING)
+                ? Player.GOOD_PLAYER_ID : getOwnerId();
         if (flyingOnCaster || !shotsController.fireShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(),
-                getOwnerId(), shotPosition, castShot.target, entityId, castShot.range)) {
+                shotOwnerId, shotPosition, castShot.target, entityId, castShot.range)) {
             shotPosition = getPosition();
-            shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), shotPosition, castShot.target, entityId);
+            shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), shotOwnerId, shotPosition, castShot.target, entityId);
 
             // TODO: Of course not like that, the shot is created and it does what it does
             // Set the damage, a spell for our own creatures does them none, a shot that makes things has the thing in
@@ -2320,18 +2325,14 @@ public final class CreatureController extends EntityController implements ICreat
 
     /**
      * Fighters in the Combat Pit hit by the melee damage modifier percentage
-     * (normal damage at 100) and take only a part of the damage
+     * (normal damage at 100)
      *
-     * @param attackTarget the target we hit
      * @param damage the damage of our hit
-     * @return the damage the target takes
+     * @return the damage we do
      */
-    private int getCombatPitDamage(EntityId attackTarget, int damage) {
+    private int getCombatPitDamage(int damage) {
         if (isCombatPitFighter()) {
             damage = damage * (int) gameSettings.get(Variable.MiscVariable.MiscType.COMBAT_PIT_MELEE_DAMAGE_MODIFIER_PERCENTAGE).getValue() / 100;
-        }
-        if (entityData.getComponent(attackTarget, CombatPitFighter.class) != null) {
-            damage = damage * (int) gameSettings.get(Variable.MiscVariable.MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT).getValue() / 100;
         }
 
         return damage;

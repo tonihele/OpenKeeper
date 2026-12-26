@@ -22,6 +22,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
@@ -41,6 +42,8 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.CombatPitFixtures.pitRoom;
+import static toniarts.openkeeper.tools.convert.map.CombatPitFixtures.pitVariable;
+import static toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT;
 
 /**
  * The Combat Pit is walled in, its door is the way in and out
@@ -124,6 +127,7 @@ class CombatPitControllerTest {
         assertTrue(pit.addFighter(own, new Point(2, 4)));
 
         assertEquals(pit.getEntityId(), entityData.getComponent(prisoner, CombatPitFighter.class).pit);
+        assertEquals(20, entityData.getComponent(prisoner, CombatPitFighter.class).damageTakenPercentage);
         assertEquals(Player.KEEPER2_ID, entityData.getComponent(prisoner, Owner.class).ownerId);
         assertEquals(Player.KEEPER1_ID, entityData.getComponent(prisoner, Owner.class).controlId);
         assertEquals(Player.KEEPER1_ID, entityData.getComponent(own, Owner.class).controlId);
@@ -196,7 +200,8 @@ class CombatPitControllerTest {
                 roomInstance.addCoordinate(new Point(x, y));
             }
         }
-        CombatPitController pit = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance, objectsController, gameTimer);
+        CombatPitController pit = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance, objectsController,
+                Map.of(PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT, pitVariable(PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT, 20)), gameTimer);
         pit.construct();
         return pit;
     }

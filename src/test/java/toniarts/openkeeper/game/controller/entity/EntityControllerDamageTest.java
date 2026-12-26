@@ -21,6 +21,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Armour;
+import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Frozen;
@@ -90,8 +91,31 @@ class EntityControllerDamageTest {
     }
 
     @Test
+    void combatPitFighterTakesThePitsPart() {
+        EntityId entityId = creature(CreatureState.MELEE_ATTACK, false);
+        entityData.setComponent(entityId, new CombatPitFighter(entityData.createEntity(), 20));
+        assertEquals(25, damageTaken(entityId, 128));
+
+        // Adds up with the others: a frozen one takes a quarter more, of the full damage
+        entityData.setComponent(entityId, new Frozen(0, 10));
+        entityData.removeComponent(entityId, Damage.class);
+        assertEquals(57, damageTaken(entityId, 128));
+    }
+
+    @Test
+    void armouredCombatPitFighterTakesNothing() {
+        EntityId entityId = creature(CreatureState.MELEE_ATTACK, false);
+        entityData.setComponents(entityId, new CombatPitFighter(entityData.createEntity(), 20), new Armour(20));
+        assertEquals(0, damageTaken(entityId, 128));
+    }
+
+    @Test
     void healingIsNotScaled() {
         assertEquals(-10, damageTaken(creature(CreatureState.FALLEN, true), -10));
+
+        EntityId pitFighter = creature(CreatureState.MELEE_ATTACK, false);
+        entityData.setComponent(pitFighter, new CombatPitFighter(entityData.createEntity(), 20));
+        assertEquals(-10, damageTaken(pitFighter, -10));
     }
 
     @Test
