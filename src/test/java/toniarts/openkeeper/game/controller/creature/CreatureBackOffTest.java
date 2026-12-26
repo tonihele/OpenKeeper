@@ -433,7 +433,7 @@ class CreatureBackOffTest {
     }
 
     @Test
-    void outnumberedScoutThatIsNotFightingFetchesTheGuardsOrWithdraws() {
+    void scoutThatIsNotFightingFetchesTheGuardsOrWithdrawsWhenOutnumbered() {
         EntityId imp = scoutFightingAGiantAtItsGuardRoom();
         data.removeComponent(imp, AttackTarget.class);
         data.setComponent(imp, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
@@ -453,6 +453,11 @@ class CreatureBackOffTest {
         controller = controller(imp, CreatureSleepFixtures.worker());
         assertTrue(controller.shouldFleeOrAttack());
         assertEquals(CreatureState.FLEE, controller.getStateMachine().getCurrentState());
+
+        // It works on when its side is a match for the Giant
+        creature(Player.KEEPER1_ID, 9, 100, 300, 1);
+        controller = controller(imp, CreatureSleepFixtures.worker());
+        assertFalse(controller.shouldFleeOrAttack());
     }
 
     private EntityId scoutFightingAGiantAtItsGuardRoom() {
