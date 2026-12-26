@@ -223,6 +223,9 @@ public enum GameEventType {
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
     PORTAL_UNIQUE_ARRIVED,
 
+    /** A trainee's blow landed on a training dummy; the subject and entity are the dummy. */
+    TRAINING_DUMMY_HIT,
+
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,
 
