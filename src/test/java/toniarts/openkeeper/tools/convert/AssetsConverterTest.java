@@ -16,7 +16,11 @@
  */
 package toniarts.openkeeper.tools.convert;
 
+import com.jme3.asset.AssetManager;
 import com.jme3.system.AppSettings;
+import java.lang.reflect.Proxy;
+import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.AssetsConverter.ConvertProcess;
@@ -57,5 +61,22 @@ class AssetsConverterTest {
         assertTrue(AssetsConverter.isConversionNeeded(ConvertProcess.HD_TEXTURES, settings));
         settings.putInteger(ConvertProcess.HD_TEXTURES.getSettingName(), 0);
         assertFalse(AssetsConverter.isConversionNeeded(settings));
+    }
+
+    @Test
+    void ownAssetsAreFoundBeforeTheConvertedOnes() {
+        List<Path> folders = new ArrayList<>();
+        AssetManager assetManager = (AssetManager) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{AssetManager.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("registerLocator")) {
+                        folders.add(Path.of((String) args[0]));
+                    }
+                    return null;
+                });
+
+        AssetsConverter.registerAssetFolders(assetManager);
+
+        Path converted = Path.of(AssetsConverter.getAssetsFolder());
+        assertEquals(List.of(converted.getParent(), converted), folders);
     }
 }
