@@ -65,6 +65,7 @@ class GraveyardSystemTest {
     private final Set<EntityId> furniture = new HashSet<>();
     private final List<Object[]> spawned = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
+    private final List<List<Object>> effects = new ArrayList<>();
     private final RoomInstance roomInstance = new RoomInstance(GraveyardFixtures.graveyard(VAMPIRE));
     private final IRoomController graveyard = createGraveyard();
     private final RoomCorpseControl storage = new RoomCorpseControl(null, graveyard, entityData, () -> 0) {
@@ -89,11 +90,13 @@ class GraveyardSystemTest {
         decompose(first);
         assertTrue(spawned.isEmpty());
         assertTrue(playerEvents.isEmpty());
+        assertTrue(effects.isEmpty());
         assertEquals(600, gathered());
 
         decompose(second);
         assertEquals(1, spawned.size());
         assertEquals(List.of(List.of(GameEventType.GRAVEYARD_VAMPIRE_RISEN, PLAYER)), playerEvents);
+        assertEquals(List.of(List.of(312, WorldUtils.pointToVector3f(CRYPT_LOCATION).setY(WorldUtils.FLOOR_HEIGHT), 0f)), effects);
         assertEquals(VAMPIRE, spawned.get(0)[0]);
         assertEquals(PLAYER, spawned.get(0)[1]);
         assertEquals(1, spawned.get(0)[2]);
@@ -253,6 +256,10 @@ class GraveyardSystemTest {
                 GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "emitToPlayer" -> {
                         playerEvents.add(List.of(args));
+                        yield null;
+                    }
+                    case "emitEffect" -> {
+                        effects.add(List.of(args));
                         yield null;
                     }
                     default -> throw new UnsupportedOperationException(method.getName());

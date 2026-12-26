@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.logic;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -60,9 +61,15 @@ import toniarts.openkeeper.utils.WorldUtils;
  * all his graveyards have tiles for bodies. While that limit is reached no
  * vampire rises and the graveyard keeps gathering.<br>
  * The mentor tells the owner when a vampire rises (Graveyard_cpp_4DD820,
- * message 0x48).
+ * message 0x48), and the vampire appears with an effect.
  */
 public final class GraveyardSystem implements IGameLogicUpdatable {
+
+    /**
+     * The bats, mist and rock chips a vampire appears with, "Vampires Graveyard
+     * Appearance". DKII.EXE names it by number (0x4DD820)
+     */
+    private static final int VAMPIRE_APPEARANCE_EFFECT_ID = 312;
 
     private final EntityData entityData;
     private final IMapController mapController;
@@ -179,6 +186,7 @@ public final class GraveyardSystem implements IGameLogicUpdatable {
 
         if (creaturesController.spawnCreature(creatureId, room.getOwnerId(), 1, location, ICreaturesController.SpawnType.PLACE) != null) {
             gameEventService.emitToPlayer(GameEventType.GRAVEYARD_VAMPIRE_RISEN, room.getOwnerId());
+            gameEventService.emitEffect(VAMPIRE_APPEARANCE_EFFECT_ID, new Vector3f(location.x, WorldUtils.FLOOR_HEIGHT, location.y), 0);
         }
     }
 
