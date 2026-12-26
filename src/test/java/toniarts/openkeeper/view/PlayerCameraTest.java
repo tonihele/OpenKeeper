@@ -251,13 +251,8 @@ class PlayerCameraTest {
     void aSecondGlideTakesOverFromTheFirst() throws ReflectiveOperationException {
         PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
         playerCamera.setLookAt(10f, 10f);
-        PlayerCameraState state = new PlayerCameraState(null);
-        Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
-        cameraField.setAccessible(true);
-        cameraField.set(state, playerCamera);
-        Field containerField = PlayerCameraState.class.getDeclaredField("container");
-        containerField.setAccessible(true);
-        Container container = (Container) containerField.get(state);
+        PlayerCameraState state = cameraState(playerCamera);
+        Container container = container(state);
 
         // A long glide, then 0.1 s later a click on a place next to the camera
         state.zoomToPoint(new Vector3f(10f, 0, 40f));
@@ -270,6 +265,54 @@ class PlayerCameraTest {
 
         assertEquals(nearby.x, playerCamera.getLookAt().x, 1e-3f);
         assertEquals(nearby.z, playerCamera.getLookAt().z, 1e-3f);
+    }
+
+    @Test
+    void aGlideStartedAgainEveryFrameStillArrives() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLookAt(10f, 10f);
+        PlayerCameraState state = cameraState(playerCamera);
+        Container container = container(state);
+
+        // The mouse moves on the minimap with the button held: 2 seconds at 60 fps, across 60 tiles
+        for (int i = 0; i < 120; i++) {
+            state.zoomToPoint(new Vector3f(10f, 0, 70f));
+            container.update(1 / 60f);
+        }
+
+        assertEquals(10f, playerCamera.getLookAt().x, 1e-3f);
+        assertEquals(70f, playerCamera.getLookAt().z, 1e-3f);
+    }
+
+    @Test
+    void aJumpEndsARunningGlide() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = playerCamera(new Camera(800, 600));
+        playerCamera.setLookAt(10f, 10f);
+        PlayerCameraState state = cameraState(playerCamera);
+        Container container = container(state);
+
+        // A click on the minimap, then one on the full-screen map before the view is there
+        state.zoomToPoint(new Vector3f(10f, 0, 40f));
+        container.update(0.1f);
+        state.setCameraLookAt(new Vector3f(20f, 0, 5f));
+        container.update(1f);
+
+        assertEquals(20f, playerCamera.getLookAt().x, 1e-3f);
+        assertEquals(5f, playerCamera.getLookAt().z, 1e-3f);
+    }
+
+    private static PlayerCameraState cameraState(PlayerCamera playerCamera) throws ReflectiveOperationException {
+        PlayerCameraState state = new PlayerCameraState(null);
+        Field cameraField = PlayerCameraState.class.getDeclaredField("camera");
+        cameraField.setAccessible(true);
+        cameraField.set(state, playerCamera);
+        return state;
+    }
+
+    private static Container container(PlayerCameraState state) throws ReflectiveOperationException {
+        Field containerField = PlayerCameraState.class.getDeclaredField("container");
+        containerField.setAccessible(true);
+        return (Container) containerField.get(state);
     }
 
     private static PlayerCameraControl glide(PlayerCamera playerCamera, Vector3f to, List<IControl> removed) {
