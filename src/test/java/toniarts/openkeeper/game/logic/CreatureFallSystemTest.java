@@ -21,20 +21,28 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.function.Consumer;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.map.FakeMapData;
+import toniarts.openkeeper.game.map.IMapInformation;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -44,11 +52,28 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 class CreatureFallSystemTest {
 
+    /**
+     * A tile per turn per turn
+     */
+    private static final float GRAVITY_CONSTANT = 256;
+    private static final int TICKS_PER_SECOND = 4;
+    private static final float TURN = 1f / TICKS_PER_SECOND;
+
+    private final Set<Point> solidTiles = new HashSet<>();
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final List<EntityId> left = new ArrayList<>();
     private final List<GameEventType> events = new ArrayList<>();
-    private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData, () -> 0,
-            proxy(GameEventService.class, args -> events.add((GameEventType) args[0])),
+    private final List<Integer> effects = new ArrayList<>();
+    private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData, mapInformation(), TICKS_PER_SECOND,
+            GRAVITY_CONSTANT);
+    private final CreatureLandingSystem landingSystem = new CreatureLandingSystem(entityData, () -> 0,
+            proxy(GameEventService.class, args -> {
+                if (args[0] instanceof Integer effectId) {
+                    effects.add(effectId);
+                } else {
+                    events.add((GameEventType) args[0]);
+                }
+            }),
             proxy(ICreaturesController.class, args -> left.add((EntityId) args[0])));
 
     @Test
@@ -76,14 +101,25 @@ class CreatureFallSystemTest {
     }
 
     @Test
+    void knockedOutCreatureStaysDownWhenItLands() {
+        EntityId creature = drop(new CreatureFall(), 3f);
+        entityData.setComponent(creature, new Unconscious(0));
+
+        fallSystem.processTick(10f);
+        landingSystem.processTick(TURN);
+
+        assertEquals(CreatureState.UNCONSCIOUS, entityData.getComponent(creature, CreatureAi.class).getCreatureState());
+    }
+
+    @Test
     void creatureDroppedOnThePortalLeavesWhenItLands() {
         EntityId creature = drop(new CreatureFall(CreatureFall.FallType.PORTAL_DROP), 3f);
 
         // Still falling
-        fallSystem.processTick(0.1f);
+        tick(0.1f);
         assertTrue(left.isEmpty());
 
-        fallSystem.processTick(10f);
+        tick(10f);
         assertEquals(List.of(GameEventType.CREATURE_LAND), events);
         assertEquals(WorldUtils.UNDERFLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y,
                 "it falls through the floor");
@@ -91,9 +127,69 @@ class CreatureFallSystemTest {
         assertEquals(List.of(creature), left);
     }
 
+    @Test
+    void thrownCreatureLandsWhereItsVelocityTakesIt() {
+        EntityId creature = createThrownCreature(new Vector3f(0, 1, 1));
+
+        tick(TURN);
+
+        assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT + 1, 3), entityData.getComponent(creature, Position.class).position);
+        assertEquals(new Vector3f(0, 0, 1), entityData.getComponent(creature, CreatureFall.class).velocity);
+        assertNull(entityData.getComponent(creature, Damage.class));
+
+        tick(TURN);
+
+        assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT, 4), entityData.getComponent(creature, Position.class).position);
+        assertNull(entityData.getComponent(creature, CreatureFall.class));
+        assertNotNull(entityData.getComponent(creature, CreatureAi.class));
+    }
+
+    @Test
+    void thrownCreatureBouncesOffAWall() {
+        solidTiles.add(new Point(2, 4));
+        EntityId creature = createThrownCreature(new Vector3f(0, 1, 2));
+
+        tick(TURN);
+        tick(TURN);
+
+        assertEquals(new Vector3f(2, WorldUtils.FLOOR_HEIGHT, 1), entityData.getComponent(creature, Position.class).position);
+    }
+
+    @Test
+    void thrownCreatureTakesTheDamageAndRaisesDustAsItLands() {
+        EntityId creature = createThrownCreature(new Vector3f(0, 0, 0));
+
+        tick(TURN);
+
+        assertEquals(50, entityData.getComponent(creature, Damage.class).damage);
+        assertEquals(List.of(117), effects);
+    }
+
+    private EntityId createThrownCreature(Vector3f velocity) {
+        EntityId entity = entityData.createEntity();
+        entityData.setComponents(entity, new CreatureComponent(), new Position(0, new Vector3f(2, WorldUtils.FLOOR_HEIGHT + 1, 2)),
+                new CreatureFall(velocity, 50));
+        return entity;
+    }
+
+    private IMapInformation<?> mapInformation() {
+        FakeMapData mapData = new FakeMapData(10, 10);
+        return (IMapInformation<?>) Proxy.newProxyInstance(IMapInformation.class.getClassLoader(),
+                new Class<?>[]{IMapInformation.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getMapData" -> mapData;
+            case "isSolid" -> solidTiles.contains((Point) args[0]);
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+    }
+
+    private void tick(float tpf) {
+        fallSystem.processTick(tpf);
+        landingSystem.processTick(tpf);
+    }
+
     private EntityId fall(CreatureFall creatureFall, float stunDuration) {
         EntityId creature = drop(creatureFall, stunDuration);
-        fallSystem.processTick(10f);
+        tick(10f);
 
         return creature;
     }
