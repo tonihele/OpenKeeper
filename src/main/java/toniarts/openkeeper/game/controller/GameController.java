@@ -246,6 +246,12 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             }
         }
 
+        // The Reaper Talisman gives the campaign player one free Reaper on the levels that say so
+        IPlayerController campaignPlayer = playerControllers.get(Player.KEEPER1_ID);
+        if (campaign && campaignPlayer != null && levelInfo.kwdFile.getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.ONE_SHOT_HORNY)) {
+            campaignPlayer.getSpellControl().setTypeAvailable(levelInfo.kwdFile.getKeeperSpellById(ReaperSummoner.ONE_SHOT_REAPER_SPELL_ID), true);
+        }
+
         // Initialize the player research
         for (IPlayerController playerController : playerControllers.values()) {
             PlayerResearchControl researchControl = playerController.getResearchControl();
