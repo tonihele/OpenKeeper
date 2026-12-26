@@ -56,6 +56,7 @@ public abstract class EffectElementControl extends AbstractControl {
     private float spinY;
     private float spinZ;
     private boolean landed;
+    private boolean started;
     private boolean whirled;
 
     /**
@@ -164,6 +165,10 @@ public abstract class EffectElementControl extends AbstractControl {
         float floorHeightLocal = WorldUtils.FLOOR_HEIGHT
                 - (spatial.getWorldTranslation().y - spatial.getLocalTranslation().y);
         Vector3f preTickLocation = spatial.getLocalTranslation();
+        if (!started) {
+            preTickLocation.y = EffectControl.getStartHeight(preTickLocation.y, floorHeightLocal, effect.getElasticity());
+            started = true;
+        }
         Vector3f location = preTickLocation.clone().addLocal(velocity.mult(tpf));
 
         applyWhirlpool(location, preTickLocation, tpf);
