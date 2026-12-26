@@ -94,6 +94,14 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // We have just landed in a room, do its job. For a hero this goes before its objective, a guard that the
+            // level sets on its post stays there (DKII.EXE 0x4E8DA0)
+            if (entity.startDroppedJob()) {
+                entity.getStateMachine().changeState(CreatureState.WORK);
+                workResult.accept(true);
+                return;
+            }
+
             // See if we should just follow
             if (entity.getParty() != null && !entity.getParty().isPartyLeader(entity)) {
                 entity.setFollowTarget(entity.getParty().getPartyLeader().getEntityId());

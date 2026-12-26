@@ -952,13 +952,21 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public boolean startDroppedJob() {
+        DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
+        return droppedJob != null && droppedJob.justDropped && doDroppedJob(false);
+    }
+
+    @Override
     public boolean doDroppedJob(boolean needsFirst) {
         DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
-        if (!DroppedJobs.isDue(droppedJob, needsFirst && droppedJob != null && !droppedJob.justDropped && hasNeedBeforeDroppedJob())) {
+
+        // Only a keeper's idle creature looks at the job again (DKII.EXE 0x4778E0), an idle hero only at its objective (0x477850)
+        if (droppedJob != null && !droppedJob.justDropped && !DroppedJobs.isKeeper(getOwnerId())) {
             return false;
         }
-        if (droppedJob.justDropped) {
-            entityData.setComponent(entityId, new DroppedJob(droppedJob.jobType, false));
+        if (!DroppedJobs.isDue(droppedJob, needsFirst && droppedJob != null && !droppedJob.justDropped && hasNeedBeforeDroppedJob())) {
+            return false;
         }
 
         // Like in DK II, a job that can't be done any more is forgotten
@@ -966,7 +974,11 @@ public final class CreatureController extends EntityController implements ICreat
             entityData.removeComponent(entityId, DroppedJob.class);
             return false;
         }
-        return taskManager.assignTask(this, droppedJob.jobType);
+        boolean assigned = taskManager.assignTask(this, droppedJob.jobType);
+        if (droppedJob.justDropped) {
+            entityData.setComponent(entityId, new DroppedJob(droppedJob.jobType, false));
+        }
+        return assigned;
     }
 
     private boolean hasNeedBeforeDroppedJob() {
@@ -4550,6 +4562,9 @@ public final class CreatureController extends EntityController implements ICreat
     private void changeOwner(EntityId entity, short playerId) {
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entity);
         entityData.setComponent(entity, new Owner(playerId, playerId));
+
+        // The job the last keeper dropped it into means nothing to the new one
+        entityData.removeComponent(entity, DroppedJob.class);
         PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entity);
     }
 
