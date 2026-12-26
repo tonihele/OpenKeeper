@@ -498,9 +498,11 @@ public final class HealthSystem extends GameTimeCounter {
         }
 
         // Imprisonment. DK II takes four seconds' worth of health at a time. It counts down from four times the ticks
-        // per second to 0 and only then takes it, so the Prison takes it every 4 seconds and a tick (DKII.EXE 0x47B7C0)
+        // per second to 0 and only then takes it, so the Prison takes it every 4 seconds and a tick (DKII.EXE 0x47B7C0).
+        // It is hunger that wears a prisoner down, the ones that don't eat, such as a Skeleton or a Vampire, are fine
         entity = imprisonedEntities.getEntity(entityId);
-        if (entity != null && entityData.getComponent(entityId, Position.class) != null) {
+        if (entity != null && entity.get(CreatureComponent.class).hungerFill > 0
+                && entityData.getComponent(entityId, Position.class) != null) {
             CreatureImprisoned imprisoned = entity.get(CreatureImprisoned.class);
             int ticksPerSecond = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
             double interval = (PRISON_HEALTH_SECONDS * ticksPerSecond + 1) / (double) ticksPerSecond;

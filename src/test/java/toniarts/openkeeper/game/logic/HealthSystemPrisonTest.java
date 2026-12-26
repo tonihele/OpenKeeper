@@ -73,6 +73,7 @@ class HealthSystemPrisonTest {
         EntityId prisoner = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = PRISONER_ID;
+        creatureComponent.hungerFill = 2;
         entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(1, 100),
                 new CreatureImprisoned(0, 0), new Position(0, new Vector3f()));
         HealthSystem healthSystem = createHealthSystem();
@@ -91,6 +92,7 @@ class HealthSystemPrisonTest {
         EntityId prisoner = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = PRISONER_ID;
+        creatureComponent.hungerFill = 2;
         entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(500, 1000),
                 new CreatureImprisoned(0, 0), new Position(0, new Vector3f()));
         HealthSystem healthSystem = createHealthSystem();
@@ -120,6 +122,7 @@ class HealthSystemPrisonTest {
         EntityId prisoner = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = PRISONER_ID;
+        creatureComponent.hungerFill = 2;
         entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(500, 1000),
                 new CreatureImprisoned(0, 0), new Position(0, new Vector3f()), new CreatureMood());
         HealthSystem healthSystem = createHealthSystem();
@@ -133,6 +136,26 @@ class HealthSystemPrisonTest {
         CreatureMood mood = entityData.getComponent(prisoner, CreatureMood.class);
         assertEquals(150, mood.general);
         assertEquals(0, mood.other);
+    }
+
+    /**
+     * DKII.EXE 0x47B7C0 does nothing to a creature whose hunger fill is 0
+     */
+    @Test
+    void prisonLeavesACreatureThatDoesNotEatAlone() {
+        EntityId prisoner = entityData.createEntity();
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = PRISONER_ID;
+        entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(500, 1000),
+                new CreatureImprisoned(0, 0), new Position(0, new Vector3f()), new CreatureMood());
+        HealthSystem healthSystem = createHealthSystem();
+
+        for (int tick = 0; tick < 40; tick++) {
+            healthSystem.processTick(0.25f);
+        }
+
+        assertEquals(500, entityData.getComponent(prisoner, Health.class).health);
+        assertEquals(0, entityData.getComponent(prisoner, CreatureMood.class).general);
     }
 
     private HealthSystem createHealthSystem() {
