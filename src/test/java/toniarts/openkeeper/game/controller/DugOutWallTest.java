@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
@@ -135,6 +136,54 @@ class DugOutWallTest {
         }
 
         assertEquals(100, mapController.getMapData().getTile(0, 0).getHealth());
+    }
+
+    @Test
+    void goldDensityOptionHalvesOrDoublesTheGoldOfTheSeams() {
+
+        // A blow that takes half of the health of the seam releases half of its gold
+        assertEquals(1500, goldMinedWithABlow(1));
+        assertEquals(750, goldMinedWithABlow(0));
+        assertEquals(3000, goldMinedWithABlow(2));
+        assertEquals(1500, goldMinedWithABlow(3));
+    }
+
+    private static int goldMinedWithABlow(int goldDensity) {
+        short goldId = 6;
+        short gemsId = 7;
+        Map<Short, Terrain> terrains = Map.of(
+                goldId, TerrainFixtures.terrain(goldId, flags(Terrain.TerrainFlag.SOLID), 3000, 660, 660, goldId),
+                gemsId, TerrainFixtures.terrain(gemsId, flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.IMPENETRABLE), 1, 100, 100, gemsId));
+        GameMap map = TerrainFixtures.map(new short[][]{{goldId, gemsId}},
+                new short[][]{{Player.NEUTRAL_PLAYER_ID, Player.NEUTRAL_PLAYER_ID}});
+        IKwdFile kwdFile = proxy(IKwdFile.class, (name, args) -> switch (name) {
+            case "getMap" ->
+                map;
+            case "getTerrain" ->
+                terrains.get((Short) args[0]);
+            case "getGameLevel" ->
+                CreatureSleepFixtures.level(4);
+            case "getThings" ->
+                List.of();
+            default ->
+                throw new UnsupportedOperationException(name);
+        });
+        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> Map.of(KEEPER_ID, new Keeper(false, KEEPER_ID)));
+        DefaultEntityData entityData = new DefaultEntityData();
+        MapController mapController = new MapController(kwdFile, null,
+                Map.of(MiscType.MINE_GOLD_HEALTH, CreatureSleepFixtures.variable(MiscType.MINE_GOLD_HEALTH, 1320)),
+                null, entityData, levelInfo, proxy(GameEventService.class, (name, args) -> null));
+
+        mapController.setGoldDensity(goldDensity);
+
+        assertEquals(1, mapController.getMapData().getTile(1, 0).getGold(), "The gems stay as they are");
+        int gold = mapController.damageTile(new Point(0, 0), KEEPER_ID, null);
+        assertEquals(gold, mapController.getMapData().getTile(0, 0).getGold(), "Half of the gold is left in the seam");
+
+        mapController.setGoldDensity(1);
+        assertEquals(2 * gold, entityData.getComponent(mapController.getMapData().getTile(0, 0).getEntityId(), Gold.class).maxGold,
+                "The normal setting leaves a mined seam as it is");
+        return gold;
     }
 
     @Test
