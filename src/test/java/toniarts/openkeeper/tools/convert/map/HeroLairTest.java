@@ -27,6 +27,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.EnumSet;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
@@ -65,6 +67,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -226,17 +229,85 @@ class HeroLairTest {
         EntityId healthyHero = creature(Player.GOOD_PLAYER_ID, 990);
         IEntityPositionLookup lookup = stub(IEntityPositionLookup.class, (method, args) -> method.equals("getEntityLocation")
                 ? tile(args[0].equals(heroElsewhere) ? PATH_TERRAIN : HERO_LAIR_TERRAIN, Player.GOOD_PLAYER_ID) : null);
-        IKwdFile kwd = stub(IKwdFile.class, (method, args) -> method.equals("getTerrain") && (Short) args[0] == HERO_LAIR_TERRAIN ? heroLair : null);
+        Creature knight = CreatureFixtures.creature(KNIGHT, (short) 0, Creature.JobClass.FIGHTER, false);
+        knight.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        IKwdFile kwd = stub(IKwdFile.class, (method, args) -> switch (method) {
+            case "getTerrain" -> (Short) args[0] == HERO_LAIR_TERRAIN ? heroLair : null;
+            case "getCreature" -> knight;
+            default -> null;
+        });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (method, args) -> method.equals("getLevelData") ? kwd : null);
         HealthSystem healthSystem = new HealthSystem(data, lookup, settings(), null, levelInfo, List.of(), null, () -> 0, null);
 
         healthSystem.processTick(0.25f);
         healthSystem.processTick(0.25f);
 
-        assertEquals(234, data.getComponent(hero, Health.class).health);
-        assertEquals(100, data.getComponent(keeperCreature, Health.class).health);
+        // The terrain heals whoever stands on it, a hero gets as much again
+        assertEquals(368, data.getComponent(hero, Health.class).health);
+        assertEquals(234, data.getComponent(keeperCreature, Health.class).health);
         assertEquals(100, data.getComponent(heroElsewhere, Health.class).health);
-        assertEquals(1000, data.getComponent(healthyHero, Health.class).health);
+        Health fullHealth = data.getComponent(healthyHero, Health.class);
+        assertEquals(1000, fullHealth.health);
+
+        // At full health there is nothing to write, the component goes to the clients
+        healthSystem.processTick(0.25f);
+        assertSame(fullHealth, data.getComponent(healthyHero, Health.class));
+    }
+
+    @Test
+    void waterAndLavaHurtTheCreaturesTheyReachEveryTurn() {
+        short water = 4;
+        short lava = 5;
+        Map<Short, Terrain> terrains = Map.of(
+                water, TerrainFixtures.terrain(water, EnumSet.of(Terrain.TerrainFlag.WATER), 0, 0, 0, water),
+                lava, TerrainFixtures.terrain(lava, EnumSet.of(Terrain.TerrainFlag.LAVA), 0, 0, 0, lava),
+                PATH_TERRAIN, TerrainFixtures.terrain(PATH_TERRAIN, EnumSet.noneOf(Terrain.TerrainFlag.class), 0, 0, 0, PATH_TERRAIN));
+        terrains.get(water).setDamage(100);
+        terrains.get(lava).setDamage(100);
+        Map<Short, EnumSet<Creature.CreatureFlag>> creatureFlags = Map.of(
+                (short) 1, EnumSet.of(Creature.CreatureFlag.CAN_WALK_ON_WATER),
+                (short) 8, EnumSet.of(Creature.CreatureFlag.CAN_FLY),
+                (short) 11, EnumSet.of(Creature.CreatureFlag.CAN_WALK_ON_WATER, Creature.CreatureFlag.CAN_WALK_ON_LAVA));
+        Map<EntityId, Short> terrainIds = new HashMap<>();
+        EntityId impOnLava = creatureOn(terrainIds, (short) 1, lava);
+        EntityId impInWater = creatureOn(terrainIds, (short) 1, water);
+        EntityId salamanderOnLava = creatureOn(terrainIds, (short) 11, lava);
+        EntityId flyerOverLava = creatureOn(terrainIds, (short) 8, lava);
+        EntityId impOnPath = creatureOn(terrainIds, (short) 1, PATH_TERRAIN);
+        EntityId impFallingOnLava = creatureOn(terrainIds, (short) 1, lava);
+        data.setComponent(impFallingOnLava, new CreatureFall());
+        IEntityPositionLookup lookup = stub(IEntityPositionLookup.class, (method, args) -> method.equals("getEntityLocation")
+                ? tile(terrainIds.get((EntityId) args[0]), Player.KEEPER1_ID) : null);
+        IKwdFile kwd = stub(IKwdFile.class, (method, args) -> switch (method) {
+            case "getTerrain" -> terrains.get((Short) args[0]);
+            case "getCreature" -> {
+                Creature creature = CreatureFixtures.creature((Short) args[0], (short) 0, Creature.JobClass.FIGHTER, false);
+                creature.setFlags(creatureFlags.get((Short) args[0]));
+                yield creature;
+            }
+            default -> null;
+        });
+        ILevelInfo levelInfo = stub(ILevelInfo.class, (method, args) -> method.equals("getLevelData") ? kwd : null);
+        HealthSystem healthSystem = new HealthSystem(data, lookup, settings(), null, levelInfo, List.of(), null, () -> 0, null);
+
+        healthSystem.processTick(0.25f);
+        healthSystem.processTick(0.25f);
+
+        assertEquals(300, data.getComponent(impOnLava, Health.class).health);
+        assertEquals(500, data.getComponent(impInWater, Health.class).health);
+        assertEquals(500, data.getComponent(salamanderOnLava, Health.class).health);
+        assertEquals(500, data.getComponent(flyerOverLava, Health.class).health);
+        assertEquals(500, data.getComponent(impOnPath, Health.class).health);
+        assertEquals(400, data.getComponent(impFallingOnLava, Health.class).health);
+    }
+
+    private EntityId creatureOn(Map<EntityId, Short> terrainIds, short creatureId, short terrainId) {
+        EntityId entity = creature(Player.KEEPER1_ID, 500);
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = creatureId;
+        data.setComponent(entity, creatureComponent);
+        terrainIds.put(entity, terrainId);
+        return entity;
     }
 
     private EntityId hero(int health) {
@@ -247,7 +318,8 @@ class HeroLairTest {
 
     private EntityId creature(short ownerId, int health) {
         EntityId entity = data.createEntity();
-        data.setComponents(entity, new CreatureComponent(), new Health(health, 1000), new Owner(ownerId, ownerId));
+        data.setComponents(entity, new CreatureComponent(), new Health(health, 1000), new Owner(ownerId, ownerId),
+                new Position(0, WorldUtils.pointToVector3f(HERO_TILE)));
         return entity;
     }
 

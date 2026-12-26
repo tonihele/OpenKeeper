@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -71,6 +72,7 @@ import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 
@@ -519,6 +521,12 @@ public final class HealthSystem extends GameTimeCounter {
         int heroLairHealing = health.health != health.maxHealth ? getHeroLairHealing(entityId) : 0;
         delta += heroLairHealing;
 
+        // The terrain under a creature hurts or heals it every turn. The Horned Reaper can't be hurt (DK II 0x4B2CE0)
+        int terrainDamage = getTerrainDamage(entityId);
+        if ((terrainDamage < 0 && health.health != health.maxHealth) || (terrainDamage > 0 && !isHorny(entityId))) {
+            delta -= terrainDamage;
+        }
+
         // Regeneration (with little bit optimization if already at full health)
         if (health.health != health.maxHealth && heroLairHealing == 0) {
             entity = regeneratedEntities.getEntity(entityId);
@@ -633,6 +641,36 @@ public final class HealthSystem extends GameTimeCounter {
             return 0;
         }
         return -(short) levelInfo.getLevelData().getTerrain(HERO_LAIR_TERRAIN_ID).getDamage();
+    }
+
+    /**
+     * Gets the damage the terrain under a creature does to it in a turn (DK II
+     * 0x488930). Water and lava spare the creatures that can walk on them, a
+     * flying creature is out of reach and a creature still falling takes half.
+     * The Hero Lair's damage is negative, it heals whoever stands on it, on
+     * top of what a hero gets there
+     *
+     * @param entityId the entity
+     * @return the damage, negative for healing, 0 if the terrain does nothing
+     */
+    private int getTerrainDamage(EntityId entityId) {
+        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        if (creatureComponent == null || entityData.getComponent(entityId, Position.class) == null) {
+            return 0;
+        }
+        IMapTileInformation tile = entityPositionLookup.getEntityLocation(entityId);
+        Terrain terrain = tile != null ? levelInfo.getLevelData().getTerrain(tile.getTerrainId()) : null;
+        int damage = terrain != null ? (short) terrain.getDamage() : 0;
+        if (damage == 0 || entityData.getComponent(entityId, InHand.class) != null) {
+            return 0;
+        }
+        Set<Creature.CreatureFlag> flags = levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getFlags();
+        if (flags.contains(Creature.CreatureFlag.CAN_FLY)
+                || (terrain.getFlags().contains(Terrain.TerrainFlag.LAVA) && flags.contains(Creature.CreatureFlag.CAN_WALK_ON_LAVA))
+                || (terrain.getFlags().contains(Terrain.TerrainFlag.WATER) && flags.contains(Creature.CreatureFlag.CAN_WALK_ON_WATER))) {
+            return 0;
+        }
+        return entityData.getComponent(entityId, CreatureFall.class) != null ? damage / 2 : damage;
     }
 
     private void processDeath(EntityId entityId) {
