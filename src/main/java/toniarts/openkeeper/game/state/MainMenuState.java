@@ -842,7 +842,7 @@ public final class MainMenuState extends AbstractAppState {
         @Override
         public void showError(String title, String message, Throwable e, boolean fatal) {
             app.enqueue(() -> {
-                screen.showError(title, message);
+                screen.showConnectionError(title, message);
             });
         }
 
