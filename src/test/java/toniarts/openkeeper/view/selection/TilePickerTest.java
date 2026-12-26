@@ -25,8 +25,10 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotEquals;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class TilePickerTest {
 
@@ -48,6 +50,7 @@ class TilePickerTest {
         TilePicker.Pick pick = pickAt(target, ALL_FLOOR);
 
         assertEquals(new Point(5, 7), pick.tile());
+        assertFalse(pick.onTopOfBlock());
         assertEquals(target.x, pick.position().x, EPSILON);
         assertEquals(target.z, pick.position().y, EPSILON);
     }
@@ -74,8 +77,19 @@ class TilePickerTest {
         TilePicker.Pick pick = pickAt(target, Set.of(wall)::contains);
 
         assertEquals(wall, pick.tile());
+        assertTrue(pick.onTopOfBlock());
         assertEquals(target.x, pick.position().x, EPSILON);
         assertEquals(target.z, pick.position().y, EPSILON);
+    }
+
+    @Test
+    void wallTheRayEntersFromTheSideIsNotPickedOnItsTop() {
+        Vector3f target = new Vector3f(4.6f, WorldUtils.FLOOR_HEIGHT, 6.6f);
+
+        TilePicker.Pick pick = pickAt(target, Set.of(new Point(5, 7))::contains);
+
+        assertEquals(new Point(5, 7), pick.tile());
+        assertFalse(pick.onTopOfBlock());
     }
 
     @Test

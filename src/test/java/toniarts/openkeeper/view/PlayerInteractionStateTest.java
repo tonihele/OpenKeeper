@@ -16,7 +16,10 @@
  */
 package toniarts.openkeeper.view;
 
+import com.jme3.bounding.BoundingBox;
 import com.jme3.collision.CollisionResults;
+import com.jme3.effect.ParticleEmitter;
+import com.jme3.effect.ParticleMesh;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -29,9 +32,13 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.PassiveExperienceFixtures;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
+import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.view.control.EntityViewControl;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
@@ -88,6 +95,41 @@ class PlayerInteractionStateTest {
         assertSame(gold, pick(5, 5, 1.2f, 0));
         assertNull(pick(5, 5, 1.3f, 0));
         assertSame(heart, pick(5, 5, 3, 0.2f));
+    }
+
+    @Test
+    void theCircleIsAroundWhatTheModelDraws() {
+        var model = (Node) add(PassiveExperienceFixtures.creature((short) 1), new Box(0.01f, 0.01f, 0.01f), 0, 0).getSpatial();
+
+        // A mesh that shares the vertices of the whole model but draws only the middle of it
+        var part = new Box(0.3f, 0.01f, 0.3f);
+        part.setBound(new BoundingBox(Vector3f.ZERO, 0.05f, 0.05f, 0.05f));
+        model.attachChild(new Geometry("Part", part));
+
+        // Neither its sparks, however far they fly, nor the flower above it
+        var sparks = new ParticleEmitter("Sparks", ParticleMesh.Type.Triangle, 1);
+        sparks.setMesh(new Box(3, 0.01f, 3));
+        model.attachChild(sparks);
+        var flower = new Geometry("Flower", new Box(3, 0.01f, 3));
+        flower.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+        model.attachChild(flower);
+        root.updateGeometricState();
+
+        assertNull(pick(0.2f, 0, 5, 5));
+        assertNotNull(pick(0.05f, 0, 5, 5));
+    }
+
+    @Test
+    void onlySpellsForCreaturesAreCastOnWhatTheHandPointsAt() {
+        var imp = add(PassiveExperienceFixtures.creature((short) 1), new Box(0.02f, 0.25f, 0.02f), 0, 0);
+
+        for (var rule : KeeperSpell.TargetRule.values()) {
+            var spell = ShotFixtures.keeperSpell(KeeperSpell.CastRule.OWN_LAND, rule, 0);
+            boolean onTile = rule == KeeperSpell.TargetRule.LAND || rule == KeeperSpell.TargetRule.ALL;
+
+            assertEquals(onTile ? null : imp.getEntityId(), PlayerInteractionState.getSpellTarget(spell, imp));
+            assertNull(PlayerInteractionState.getSpellTarget(spell, null));
+        }
     }
 
     private <T> EntityViewControl<T, Void> add(T data, Box shape, float x, float z) {

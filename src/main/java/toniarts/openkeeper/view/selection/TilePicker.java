@@ -44,8 +44,9 @@ public final class TilePicker {
      *
      * @param tile the tile
      * @param position where on the map the ray hit it, in 2D (x, z)
+     * @param onTopOfBlock whether the ray hit the top of a block
      */
-    public record Pick(Point tile, Vector2f position) {
+    public record Pick(Point tile, Vector2f position, boolean onTopOfBlock) {
 
     }
 
@@ -99,10 +100,10 @@ public final class TilePicker {
             if (isBlock.test(tile)) {
 
                 // The top of the block where the walk starts, otherwise the side the ray came in through
-                return new Pick(tile, new Vector2f(topX + (floorX - topX) * fraction, topZ + (floorZ - topZ) * fraction));
+                return new Pick(tile, new Vector2f(topX + (floorX - topX) * fraction, topZ + (floorZ - topZ) * fraction), fraction == 0);
             }
             if (tilesLeft-- <= 0) {
-                return new Pick(tile, new Vector2f(floorX, floorZ));
+                return new Pick(tile, new Vector2f(floorX, floorZ), false);
             }
 
             if (nextU < nextV) {

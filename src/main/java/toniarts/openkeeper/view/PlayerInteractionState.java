@@ -19,7 +19,9 @@ package toniarts.openkeeper.view;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.bounding.BoundingBox;
 import com.jme3.collision.CollisionResults;
+import com.jme3.effect.ParticleEmitter;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
@@ -87,6 +89,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
@@ -556,8 +559,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             hit = findEntityViewControl(results.getCollision(i).getGeometry());
         }
 
-        // The cursor doesn't have to be on the model itself
-        if (hit == null) {
+        // The cursor doesn't have to be on the model itself, but on top of a block it only points at the block (0x5992B0)
+        if (hit == null && !selectionHandler.isOnTopOfBlock()) {
             hit = findEntityViewControlNear(playerEntityViewState.getRoot(), app.getCamera(), mousePosition,
                     selectionHandler.getPointedPositionAtHeight(WorldUtils.FLOOR_HEIGHT));
         }
@@ -613,7 +616,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         Vector3f store = new Vector3f();
         root.depthFirstTraversal(spatial -> {
             IEntityViewControl<?, ?> control;
-            if (!(spatial instanceof Geometry geometry) || geometry.getWorldBound() == null
+
+            // Only the meshes of the model have a circle, not its sparks or the flower above it
+            if (!(spatial instanceof Geometry geometry) || geometry instanceof ParticleEmitter
+                    || Boolean.FALSE.equals(geometry.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE)) || geometry.getWorldBound() == null
                     || geometry.getCullHint() == Spatial.CullHint.Always || (control = findEntityViewControl(geometry)) == null) {
                 return;
             }
@@ -668,7 +674,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     radius = Math.max(radius, center.distanceSquared(position.set(positions.get(i), positions.get(i + 1), positions.get(i + 2))));
                 }
             }
-            return (float) Math.sqrt(radius);
+
+            // The vertices may be shared with other parts of the model, the box is only around the ones the mesh draws
+            return Math.min((float) Math.sqrt(radius), m.getBound() instanceof BoundingBox box
+                    ? box.getExtent(null).length() : Float.MAX_VALUE);
         });
     }
 
@@ -1115,9 +1124,25 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         if (!canCastSpell(keeperSpell, object, tile)) {
             return false;
         }
-        gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), object != null ? object.getEntityId() : null, tile, position);
+        gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), getSpellTarget(keeperSpell, object), tile, position);
 
         return true;
+    }
+
+    /**
+     * Finds what a spell is cast on. Like in DK II (0x5177B0), a spell that
+     * isn't for creatures goes to the pointed tile, whatever the hand points
+     * at.
+     *
+     * @param keeperSpell the spell
+     * @param object pointed object, can be null
+     * @return the target, {@code null} for the pointed tile
+     */
+    static EntityId getSpellTarget(KeeperSpell keeperSpell, IEntityViewControl<?, ?> object) {
+        return switch (keeperSpell.getTargetRule()) {
+            case LAND, ALL -> null;
+            default -> object != null ? object.getEntityId() : null;
+        };
     }
 
     private boolean canCastSpell(KeeperSpell keeperSpell, IEntityViewControl object, Point tile) {
