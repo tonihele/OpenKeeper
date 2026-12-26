@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.ObjectiveType;
 import toniarts.openkeeper.game.state.session.PlayerService;
@@ -318,6 +319,11 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
             }
             instanceControl.setObjectiveTargetPlayerId(playerId);
             instanceControl.setObjective(jobType);
+
+            // The hero leaves its work for the new objective at once, a guard its post (DKII.EXE 0x49AC80)
+            if (instanceControl.getStateMachine().getCurrentState() == CreatureState.WORK) {
+                instanceControl.getStateMachine().changeState(CreatureState.IDLE);
+            }
         }
     }
 
