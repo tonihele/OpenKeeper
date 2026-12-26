@@ -316,10 +316,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         walkedFrom.set(position);
         for (Spatial child : ((Node) spatial).getChildren()) {
             AnimComposer animComposer = child.getControl(AnimComposer.class);
-
-            // A cycling animation keeps the direction it plays in
-            if (animComposer != null && Math.abs(animComposer.getGlobalSpeed()) != speed) {
-                animComposer.setGlobalSpeed(Math.copySign(speed, animComposer.getGlobalSpeed()));
+            if (animComposer != null && animComposer.getGlobalSpeed() != speed) {
+                animComposer.setGlobalSpeed(speed);
             }
         }
     }

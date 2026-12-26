@@ -98,12 +98,20 @@ public final class AnimationLoader {
         }
     }
 
+    /**
+     * How the animation goes on when it is played over and over. In DK II
+     * every animation starts again from its first frame (DKII.EXE 0x4B3C10),
+     * none plays backwards. CLAMP and WRAP only say what is drawn in the rest
+     * of the game turn after the last frame: that frame, or the way to the
+     * first one (0x585ED0)
+     *
+     * @param spat the animated model
+     * @return the loop mode
+     */
     public static LoopMode getLoopModeOnChannel(final Spatial spat) {
         final Anim.FrameFactorFunction func = Anim.FrameFactorFunction.valueOf(spat.getUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION));
         switch (func) {
-            case CLAMP: {
-                return LoopMode.Cycle;
-            }
+            case CLAMP:
             case WRAP: {
                 return LoopMode.Loop;
             }
@@ -376,10 +384,6 @@ public final class AnimationLoader {
                     // Signal stop
                     animationControl.onAnimationStop();
                 }
-            } else if (loopMode == LoopMode.Cycle) {
-
-                // Change playing direction
-                composer.setGlobalSpeed(-composer.getGlobalSpeed());
             }
         }
 
