@@ -992,6 +992,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         Element contentPanel = screen.findElementById("creature-icon");
         if (contentPanel != null) {
+
+            // The previous possession's icon
+            for (Element element : contentPanel.getChildren()) {
+                element.markForRemoval();
+            }
             createCreatureIcon(creature.getIcon1Resource().getName()).build(contentPanel);
         }
 
