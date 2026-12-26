@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.trigger;
 
+import com.badlogic.gdx.ai.fsm.StateMachine;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -23,6 +24,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.trigger.creature.CreatureTriggerControl;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -74,12 +76,21 @@ class DeadCreatureTriggerTest {
 
         control.update(1);
 
-        assertEquals(List.of("setObjectiveTargetPlayerId", "setObjective"), calls);
+        // It leaves its work, a guard its post, for the objective (DKII.EXE 0x49AC80)
+        assertEquals(List.of("setObjectiveTargetPlayerId", "setObjective", "changeState IDLE"), calls);
     }
 
     private CreatureTriggerControl createControl() {
         IKwdFile kwd = proxy(IKwdFile.class, (p, m, a) -> Map.of(1, new TriggerGeneric(null)));
         ILevelInfo level = proxy(ILevelInfo.class, (p, m, a) -> kwd);
+        StateMachine<?, ?> stateMachine = proxy(StateMachine.class, (p, m, a) -> switch (m.getName()) {
+            case "getCurrentState" ->
+                CreatureState.WORK;
+            default -> {
+                calls.add(m.getName() + " " + a[0]);
+                yield null;
+            }
+        });
         ICreatureController creature = proxy(ICreatureController.class, (p, m, a) -> switch (m.getName()) {
             case "isDead" ->
                 dead;
@@ -91,6 +102,8 @@ class DeadCreatureTriggerTest {
             }
             case "isImprisoned", "isUnconscious" ->
                 false;
+            case "getStateMachine" ->
+                stateMachine;
             default -> {
                 calls.add(m.getName());
                 yield null;

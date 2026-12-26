@@ -952,8 +952,19 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public boolean startDroppedJob() {
+        DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
+        return droppedJob != null && droppedJob.justDropped && doDroppedJob(false);
+    }
+
+    @Override
     public boolean doDroppedJob(boolean needsFirst) {
         DroppedJob droppedJob = entityData.getComponent(entityId, DroppedJob.class);
+
+        // Only a keeper's idle creature looks at the job again (DKII.EXE 0x4778E0), an idle hero only at its objective (0x477850)
+        if (droppedJob != null && !droppedJob.justDropped && !DroppedJobs.isKeeper(getOwnerId())) {
+            return false;
+        }
         if (!DroppedJobs.isDue(droppedJob, needsFirst && droppedJob != null && !droppedJob.justDropped && hasNeedBeforeDroppedJob())) {
             return false;
         }

@@ -92,8 +92,11 @@ class DroppedJobsTest {
     }
 
     @Test
-    void workersHaveTheirOwnDrop() {
-        assertNull(DroppedJobs.getDroppedJob(DroppedJobFixtures.room(7), KEEPER, DroppedJobFixtures.creatureHating(), KEEPER, true));
+    void onlyAKeepersWorkersHaveTheirOwnDrop() {
+        Creature worker = DroppedJobFixtures.creatureHating();
+
+        assertNull(DroppedJobs.getDroppedJob(DroppedJobFixtures.room(9), KEEPER, worker, KEEPER, true));
+        assertEquals(JobType.GUARD, DroppedJobs.getDroppedJob(DroppedJobFixtures.room(9), Player.GOOD_PLAYER_ID, worker, Player.GOOD_PLAYER_ID, true));
     }
 
     @Test
