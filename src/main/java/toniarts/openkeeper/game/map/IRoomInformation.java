@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.map;
 
 import com.simsilica.es.EntityId;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Casino;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.utils.Point;
@@ -106,6 +107,15 @@ public interface IRoomInformation {
     int getUsedCapacity(AbstractRoomController.ObjectType objectType);
 
     AbstractRoomController.ObjectType getDefaultStorageType();
+
+    /**
+     * How the wall pieces and the furniture along the walls are lined up
+     *
+     * @return the alignment, see {@link RoomInstance#getWallAlignment()}
+     */
+    default Point getWallAlignment() {
+        return RoomInstance.UNALIGNED;
+    }
 
     /**
      * How the Casino pays out

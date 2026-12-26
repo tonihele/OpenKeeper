@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.map.IRoomInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
@@ -197,6 +198,12 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
             @Override
             protected void updateProgress(float progress) {
                 PlayerMapViewState.this.updateProgress(progress);
+            }
+
+            @Override
+            protected Point getRoomWallAlignment(IMapTileInformation tile) {
+                IRoomInformation room = mapRoomContainer.getRoomInformation(tile.getRoomId());
+                return room != null ? room.getWallAlignment() : null;
             }
 
         };

@@ -538,7 +538,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // Build & mark
         Set<Point> updatableTiles = new HashSet<>();
-        Set<Point> buildPlots = new HashSet<>();
+        Set<Point> buildPlots = new LinkedHashSet<>(); // In order, like in DK II the first room next to the tile takes in the others (0x4EC650)
         buildRoomTiles(instancePlots, room, playerId, buildTiles, buildPlots, updatableTiles);
 
         // See if we hit any of the adjacent rooms

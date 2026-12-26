@@ -62,8 +62,6 @@ public abstract class RoomConstructor {
     // (e.g. HeroGateConstructor's cap piece plus its regular piece).
     private final Map<Point, List<Spatial>> floorTiles = new HashMap<>();
 
-    private final static int[] WALL_INDEXES = new int[]{7, 8};
-
     public RoomConstructor(AssetManager assetManager, RoomInstance roomInstance) {
         this.assetManager = assetManager;
         this.roomInstance = roomInstance;
@@ -268,8 +266,8 @@ public abstract class RoomConstructor {
                 return createWallEnd(resource, artResource, direction, index == 0, index == (sectionSize - 1));
             }
 
-            // Complete walls, 8, 7, 8, 7 and so forth
-            return createWallMiddle(resource + getWallIndex(index), artResource, direction);
+            // Complete walls, 7 and 8 take turns
+            return createWallMiddle(resource + (roomInstance.isOrnateWall(p, direction) ? 8 : 7), artResource, direction);
         }
 
         return null;
@@ -350,11 +348,6 @@ public abstract class RoomConstructor {
         // Reset, really, the size is 1 after this...
         //resetSpatial(tile);
         tile.move(start.x, 0, start.y);
-    }
-
-    public int getWallIndex(int index) {
-        int pointer = index % WALL_INDEXES.length;
-        return WALL_INDEXES[pointer];
     }
 
 }

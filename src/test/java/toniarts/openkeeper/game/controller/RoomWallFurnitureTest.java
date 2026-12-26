@@ -27,8 +27,10 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
@@ -71,6 +73,8 @@ class RoomWallFurnitureTest {
     private static final Vector3f EAST = new Vector3f(1, 0, 0);
 
     private final EntityData entityData = new DefaultEntityData();
+    private short surroundingsId = WALL_ID;
+    private int firstColumn = 1;
     private final Room tortureChamber = tortureChamber();
     private final Terrain wall = TerrainFixtures.terrain(WALL_ID,
             flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.OWNABLE, Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 10, 10, WALL_ID);
@@ -127,6 +131,70 @@ class RoomWallFurnitureTest {
                 new Placed(COALS, 5, 4), new Placed(WHEEL, 5, 4),
                 new Placed(COALS, 2, 5), new Placed(WHEEL, 2, 5),
                 new Placed(WHEEL, 4, 5)), placed(room.getWallFurniture()));
+    }
+
+    @Test
+    void theFurnitureStaysWhereItIsWhenTheWallThatLinedItUpIsDugOut() {
+        MapController mapController = mapController();
+
+        // The north wall is left with one inner tile (3), and that one gets nothing
+        mapController.alterTerrain(new Point(1, 0), PATH_ID, KEEPER_ID);
+        mapController.alterTerrain(new Point(5, 0), PATH_ID, KEEPER_ID);
+
+        IRoomController room = mapController.getRoomControllerByCoordinates(new Point(3, 3));
+        assertEquals(List.of(
+                new Placed(COALS, 1, 2), new Placed(WHEEL, 1, 2),
+                new Placed(COALS, 5, 2), new Placed(WHEEL, 5, 2),
+                new Placed(WHEEL, 1, 4),
+                new Placed(COALS, 5, 4), new Placed(WHEEL, 5, 4),
+                new Placed(COALS, 2, 5), new Placed(WHEEL, 2, 5),
+                new Placed(WHEEL, 4, 5)), placed(room.getWallFurniture()));
+    }
+
+    @Test
+    void theFirstWallOfThreeTilesLinesUpTheRoom() {
+        surroundingsId = PATH_ID;
+        MapController mapController = mapController();
+        rebuildRoom(mapController);
+        assertEquals(RoomInstance.UNALIGNED, wallAlignment(mapController));
+
+        // The middle one is the third tile (3) of the north wall
+        for (int x : new int[]{2, 4, 3, 1, 5}) {
+            mapController.alterTerrain(new Point(x, 0), WALL_ID, KEEPER_ID);
+        }
+
+        assertEquals(new Point(1, -1), wallAlignment(mapController));
+        IRoomController room = mapController.getRoomControllerByCoordinates(new Point(3, 3));
+        assertEquals(List.of(3), placed(room.getWallFurniture()).stream().map(Placed::x).distinct().toList());
+
+        // A new room starts again
+        rebuildRoom(mapController);
+        assertEquals(new Point(0, -1), wallAlignment(mapController));
+    }
+
+    @Test
+    void aRoomWithoutWallsIsLinedUpAtTheStartOfTheLevel() {
+        surroundingsId = PATH_ID;
+        firstColumn = 2;
+
+        // By the middle one of the first three tiles
+        assertEquals(new Point(1, 1), wallAlignment(mapController()));
+    }
+
+    /**
+     * Like when a tile of the room is sold
+     */
+    private void rebuildRoom(MapController mapController) {
+        mapController.removeRoomInstances(mapController.getRoomControllerByCoordinates(new Point(3, 3)).getEntityId());
+        mapController.updateRooms(new Point[]{new Point(3, 3)});
+    }
+
+    /**
+     * What is saved and sent to the players
+     */
+    private Point wallAlignment(MapController mapController) {
+        EntityId room = mapController.getMapData().getTile(new Point(3, 3)).getRoomId();
+        return entityData.getComponent(room, RoomComponent.class).wallAlignment;
     }
 
     @Test
@@ -188,13 +256,13 @@ class RoomWallFurnitureTest {
         GameMap map = new GameMap(7, 7);
         for (int x = 0; x < 7; x++) {
             for (int y = 0; y < 7; y++) {
-                boolean inRoom = x > 0 && x < 6 && y > 0 && y < 6;
+                boolean inRoom = x >= firstColumn && x < 6 && y > 0 && y < 6;
                 short ownerId = x < 4 ? KEEPER_ID : eastOwnerId;
                 map.getTiles()[x][y] = new Tile() {
 
                     @Override
                     public short getTerrainId() {
-                        return inRoom ? TORTURE_CHAMBER_TERRAIN_ID : WALL_ID;
+                        return inRoom ? TORTURE_CHAMBER_TERRAIN_ID : surroundingsId;
                     }
 
                     @Override

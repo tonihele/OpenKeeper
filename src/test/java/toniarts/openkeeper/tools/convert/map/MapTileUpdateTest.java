@@ -41,6 +41,7 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
@@ -79,6 +80,7 @@ class MapTileUpdateTest {
     private final short[][] terrainIds = new short[MAP_SIZE][MAP_SIZE];
     private final Set<Point> tagged = new HashSet<>();
     private final Set<Point> hidden = new HashSet<>();
+    private final Map<Point, Point> roomAlignments = new HashMap<>();
     private int health = 100;
 
     private Terrain roomTerrain;
@@ -195,6 +197,11 @@ class MapTileUpdateTest {
                 new EffectManagerState(kwdFile, assetManager), VIEWER, false, true) {
             @Override
             protected void updateProgress(float progress) {
+            }
+
+            @Override
+            protected Point getRoomWallAlignment(IMapTileInformation tile) {
+                return roomAlignments.getOrDefault(tile.getLocation(), super.getRoomWallAlignment(tile));
             }
         };
         view.setCeilingVisible(false);
@@ -367,6 +374,62 @@ class MapTileUpdateTest {
     }
 
     @Test
+    void aGrowingWallKeepsThePiecesItHas() {
+        buildRoom(TILE.x, 8);
+
+        // Reinforced tile by tile from the right, the first inner tile (16) lines up the others
+        for (int x = TILE.x + 7; x >= TILE.x; x--) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
+            view.updateTiles(new Point(x, TILE.y - 1));
+        }
+        assertEquals(List.of("Room7", "Room8", "Room7", "Room8", "Room7", "Room8"), northWall(TILE.x + 1, TILE.x + 6));
+
+        // The wall starts one tile later now, the pieces stay where they are
+        terrainIds[TILE.x][TILE.y - 1] = PATH_ID;
+        view.updateTiles(new Point(TILE.x, TILE.y - 1));
+        assertEquals(List.of("Room8", "Room7", "Room8", "Room7", "Room8"), northWall(TILE.x + 2, TILE.x + 6));
+    }
+
+    @Test
+    void aRoomThatJoinsAnotherOneIsLinedUpWithIt() {
+        for (int x = TILE.x; x < TILE.x + 9; x++) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
+        }
+        buildRoom(TILE.x, 4);
+        buildRoom(TILE.x + 5, 4);
+        assertEquals(List.of("Room8", "Room7"), northWall(TILE.x + 1, TILE.x + 2));
+        assertEquals(List.of("Room8", "Room7"), northWall(TILE.x + 6, TILE.x + 7));
+
+        // The server may tell about it later than the tiles between them come
+        buildRoom(TILE.x + 4, 1);
+        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 8, TILE.y + 2);
+        tiles.forEach(p -> roomAlignments.put(p, new Point(1, -1)));
+        view.queueTiles(tiles.toArray(Point[]::new));
+        view.updateQueuedTiles(Vector3f.ZERO);
+
+        assertEquals(1, rooms().size());
+        assertEquals(List.of("Room8", "Room7", "Room8", "Room7", "Room8", "Room7", "Room8"), northWall(TILE.x + 1, TILE.x + 7));
+        assertEquals(Set.of(), rebuilt(() -> view.updateTiles(tiles.toArray(Point[]::new))));
+    }
+
+    @Test
+    void aRoomIsLinedUpTheWayTheServerSays() {
+        Set<Point> tiles = square(TILE.x, TILE.y, TILE.x + 4, TILE.y + 2);
+        tiles.forEach(p -> roomAlignments.put(p, new Point(0, -1)));
+        for (int x = TILE.x; x < TILE.x + 5; x++) {
+            terrainIds[x][TILE.y - 1] = WALL_ID;
+        }
+        buildRoom(TILE.x, 5);
+
+        assertEquals(List.of("Room7", "Room8", "Room7"), northWall(TILE.x + 1, TILE.x + 3));
+
+        // A new room on the same tiles, as when one of them is sold, isn't lined up yet
+        tiles.forEach(p -> roomAlignments.put(p, RoomInstance.UNALIGNED));
+        view.updateTiles(TILE);
+        assertEquals(List.of("Room8", "Room7", "Room8"), northWall(TILE.x + 1, TILE.x + 3));
+    }
+
+    @Test
     void aRoomIsBuiltAgainWhenATileJoinsIt() {
         List<Spatial> rooms = buildRoom();
 
@@ -400,6 +463,23 @@ class MapTileUpdateTest {
         view.updateTiles(tiles.toArray(Point[]::new));
         assertEquals(1, rooms().size());
         return rooms();
+    }
+
+    /**
+     * A room of three rows from the row of the tile on
+     */
+    private void buildRoom(int x, int width) {
+        Set<Point> tiles = square(x, TILE.y, x + width - 1, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        view.updateTiles(tiles.toArray(Point[]::new));
+    }
+
+    private List<String> northWall(int fromX, int toX) {
+        List<String> pieces = new ArrayList<>();
+        for (int x = fromX; x <= toX; x++) {
+            pieces.addAll(wallPieces(new Point(x, TILE.y - 1)));
+        }
+        return pieces;
     }
 
     /**

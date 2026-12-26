@@ -49,6 +49,10 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
             return angle;
         }
 
+        public boolean isNorthOrSouth() {
+            return this == NORTH || this == SOUTH;
+        }
+
         private final float angle;
     }
 
@@ -87,9 +91,9 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
      * (MyRooms_RoomManager_cpp_4EDFC0, 0x4EDFC0, with MyMapElement_sub_454230,
      * 0x454230). Only a room with special walls and wall objects has any. Only
      * the inner tiles of a straight wall get furniture, not its ends, and only
-     * every second one: the first such tile lines up all the walls running the
-     * same way. A tile gets one at most, the walls are tried in the order
-     * north, east, south and west.
+     * every second one, see {@link RoomInstance#getWallAlignment()}. A tile
+     * gets one at most, the walls are tried in the order north, east, south
+     * and west.
      *
      * @param roomInstance the room, with its wall sections
      * @return the tiles in the room's tile order, with the way the wall
@@ -98,12 +102,87 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
     public static Map<Point, WallDirection> findWallFurnitureTiles(RoomInstance roomInstance) {
         Map<Point, WallDirection> tiles = new LinkedHashMap<>();
         Room room = roomInstance.getRoom();
-        if (room.getObjects().get(3) == 0 || !room.getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)
-                || roomInstance.getWallSections() == null) {
+        if (room.getObjects().get(3) == 0 || !room.getFlags().contains(Room.RoomFlag.SPECIAL_WALLS)) {
             return tiles;
         }
+        for (Map.Entry<Point, WallDirection> tile : findInnerWallTiles(roomInstance)) {
+            if (roomInstance.isOrnateWall(tile.getKey(), tile.getValue())) {
+                tiles.putIfAbsent(tile.getKey(), tile.getValue());
+            }
+        }
+        return tiles;
+    }
 
-        // The inner tiles of each wall section
+    /**
+     * Lines up the walls of a room that aren't yet, like DK II
+     * (MyRooms_4ECEB0, 0x4ECEB0): the first inner tile of a straight wall
+     * lines up all the walls running the same way.
+     *
+     * @param roomInstance the room, with its wall sections
+     * @return the alignment, see {@link RoomInstance#getWallAlignment()}
+     */
+    public static Point findWallAlignment(RoomInstance roomInstance) {
+        Point alignment = roomInstance.getWallAlignment();
+        if (alignment.x < 0 || alignment.y < 0) {
+            for (Map.Entry<Point, WallDirection> tile : findInnerWallTiles(roomInstance)) {
+                Point p = tile.getKey();
+                if (tile.getValue().isNorthOrSouth() && alignment.x < 0) {
+                    alignment = new Point(p.x & 1, alignment.y);
+                } else if (!tile.getValue().isNorthOrSouth() && alignment.y < 0) {
+                    alignment = new Point(alignment.x, p.y & 1);
+                }
+            }
+        }
+        return alignment;
+    }
+
+    /**
+     * Lines up the walls of a room at the start of a level. DK II loads the map
+     * tile by tile, row by row (0x51EC60), and looks for the first wall after
+     * each tile of the room. What isn't loaded yet counts as a wall, so the
+     * first three tiles in a row already line up the walls to the north and the
+     * south. A room that has no such tiles gets a default (0x50B5B0).
+     *
+     * @param roomInstance the room
+     * @param mapData the map data
+     * @param kwdFile the level
+     * @return the alignment, see {@link RoomInstance#getWallAlignment()}
+     */
+    public static Point findStartWallAlignment(RoomInstance roomInstance, IMapDataInformation<?> mapData,
+            IKwdFile kwdFile) {
+        int x = -1;
+        int y = -1;
+        for (Point p : roomInstance.getCoordinates()) {
+            if (x < 0 && roomInstance.hasCoordinate(new Point(p.x - 1, p.y))
+                    && roomInstance.hasCoordinate(new Point(p.x - 2, p.y))) {
+                x = (p.x - 1) & 1;
+            }
+            if (y < 0 && roomInstance.hasCoordinate(new Point(p.x, p.y - 1))
+                    && roomInstance.hasCoordinate(new Point(p.x, p.y - 2))
+                    && (isWall(p.x - 1, p.y - 2, mapData, kwdFile) && isWall(p.x - 1, p.y - 1, mapData, kwdFile)
+                    && isWall(p.x - 1, p.y, mapData, kwdFile)
+                    || isWall(p.x + 1, p.y - 2, mapData, kwdFile) && isWall(p.x + 1, p.y - 1, mapData, kwdFile))) {
+                y = (p.y - 1) & 1;
+            }
+        }
+        return new Point(Math.max(x, 0), y < 0 ? 1 : y);
+    }
+
+    private static boolean isWall(int x, int y, IMapDataInformation<?> mapData, IKwdFile kwdFile) {
+        Terrain terrain = kwdFile.getTerrain(mapData.getTile(x, y).getTerrainId());
+        return terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                && terrain.getFlags().contains(Terrain.TerrainFlag.ALLOW_ROOM_WALLS);
+    }
+
+    /**
+     * The inner tiles of the straight walls, in the order DK II goes through
+     * them
+     */
+    private static List<Map.Entry<Point, WallDirection>> findInnerWallTiles(RoomInstance roomInstance) {
+        List<Map.Entry<Point, WallDirection>> tiles = new ArrayList<>();
+        if (roomInstance.getWallSections() == null) {
+            return tiles;
+        }
         Map<Point, Set<WallDirection>> innerWallTiles = new HashMap<>();
         for (WallSection section : roomInstance.getWallSections()) {
             List<Point> coordinates = section.coordinates();
@@ -111,32 +190,12 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
                 innerWallTiles.computeIfAbsent(coordinates.get(i), p -> EnumSet.noneOf(WallDirection.class)).add(section.direction());
             }
         }
-
-        // The phases are DK II's CRoom +0x92 (x, walls to the north and south) and +0x96 (y)
-        Integer xParity = null;
-        Integer yParity = null;
         for (Point p : roomInstance.getCoordinates()) {
-            Set<WallDirection> walls = innerWallTiles.get(p);
-            if (walls == null) {
-                continue;
-            }
+            Set<WallDirection> walls = innerWallTiles.getOrDefault(p, Set.of());
             for (WallDirection direction : WALL_FURNITURE_DIRECTIONS) {
-                if (!walls.contains(direction)) {
-                    continue;
+                if (walls.contains(direction)) {
+                    tiles.add(Map.entry(p, direction));
                 }
-                if (direction == WallDirection.NORTH || direction == WallDirection.SOUTH) {
-                    xParity = (xParity == null ? p.x & 1 : xParity);
-                    if ((p.x & 1) != xParity) {
-                        continue;
-                    }
-                } else {
-                    yParity = (yParity == null ? p.y & 1 : yParity);
-                    if ((p.y & 1) != yParity) {
-                        continue;
-                    }
-                }
-                tiles.put(p, direction);
-                break;
             }
         }
         return tiles;
@@ -186,10 +245,7 @@ public record WallSection(toniarts.openkeeper.game.map.WallSection.WallDirection
 
         // See if the starting point has a wall to the given direction
         Point wallPoint = getWallNeighbour(p, direction);
-        IMapTileInformation tile = mapData.getTile(wallPoint.x, wallPoint.y);
-        Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
-                || !terrain.getFlags().contains(Terrain.TerrainFlag.ALLOW_ROOM_WALLS)) {
+        if (!isWall(wallPoint.x, wallPoint.y, mapData, kwdFile)) {
             return Collections.emptyList();
         }
 

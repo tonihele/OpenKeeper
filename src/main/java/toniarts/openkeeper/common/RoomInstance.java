@@ -29,6 +29,12 @@ import toniarts.openkeeper.utils.Point;
  */
 public final class RoomInstance extends EntityInstance<Room> {
 
+    /**
+     * The wall alignment of a room that hasn't had a straight wall of three
+     * tiles yet
+     */
+    public static final Point UNALIGNED = new Point(-1, -1);
+
     private static final short PORTAL_ROOM_ID = 3;
     private static final short DUNGEON_HEART_ROOM_ID = 5;
     private static final short HERO_GATE_ROOM_ID = 18;
@@ -36,6 +42,7 @@ public final class RoomInstance extends EntityInstance<Room> {
     private static final short HERO_PORTAL_ROOM_ID = 25;
 
     private List<WallSection> wallSections;
+    private Point wallAlignment = UNALIGNED;
     private final Thing.Room.Direction direction;
     private short ownerId;
     private boolean destroyed = false;
@@ -62,12 +69,49 @@ public final class RoomInstance extends EntityInstance<Room> {
         return super.getEntity();
     }
 
+    /**
+     * Set the walls of the room. If the room isn't lined up yet, they do it
+     *
+     * @param wallSections the walls
+     */
     public void setWallSections(List<WallSection> wallSections) {
         this.wallSections = wallSections;
+        wallAlignment = WallSection.findWallAlignment(this);
     }
 
     public List<WallSection> getWallSections() {
         return wallSections;
+    }
+
+    public void setWallAlignment(Point wallAlignment) {
+        this.wallAlignment = wallAlignment;
+    }
+
+    /**
+     * Get how the wall pieces, the furniture along the walls and the torches
+     * between it are lined up. They alternate by the place on the map, not by
+     * the place in the wall. As in DK II (0x4ECEB0) the first inner tile of a
+     * straight wall sets it, and it stays for as long as the room exists.
+     *
+     * @return in x the parity of the map x of the ornate tiles along the walls
+     * to the north and the south, in y the parity of the map y of those along
+     * the walls to the east and the west. -1 if not set yet
+     */
+    public Point getWallAlignment() {
+        return wallAlignment;
+    }
+
+    /**
+     * Whether an inner tile of a wall is one of the ornate ones. These have
+     * the second kind of wall piece (0x444F10), and the wall furniture
+     * (0x454230)
+     *
+     * @param p the room tile
+     * @param direction the way the wall faces
+     * @return true if ornate
+     */
+    public boolean isOrnateWall(Point p, WallSection.WallDirection direction) {
+        return direction.isNorthOrSouth() ? (p.x & 1) == wallAlignment.x : (p.y & 1) == wallAlignment.y;
     }
 
     /**

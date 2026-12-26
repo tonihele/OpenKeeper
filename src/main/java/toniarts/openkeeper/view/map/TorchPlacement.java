@@ -21,7 +21,6 @@ import com.jme3.math.Vector3f;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -66,8 +65,7 @@ public final class TorchPlacement {
      * The walls of a floor tile that may carry its torch, in the order they
      * are looked at. Like DK II (CBridge 0x439B90 with 0x452F20 and 0x452EC0),
      * in a Torture Chamber or a Casino the torches go on the tiles between the
-     * wall furniture of the walls running the same way, and on no wall running
-     * a way that has no wall furniture.
+     * wall furniture of the walls running the same way.
      *
      * @param x the floor tile x
      * @param y the floor tile y
@@ -79,20 +77,12 @@ public final class TorchPlacement {
             return getTorchDirections(x, y);
         }
 
-        Integer xParity = null;
-        Integer yParity = null;
-        for (Map.Entry<Point, WallDirection> tile : WallSection.findWallFurnitureTiles(roomInstance).entrySet()) {
-            if (tile.getValue() == WallDirection.NORTH || tile.getValue() == WallDirection.SOUTH) {
-                xParity = tile.getKey().x & 1;
-            } else {
-                yParity = tile.getKey().y & 1;
-            }
-        }
+        // None along the walls running a way that isn't lined up yet
+        Point alignment = roomInstance.getWallAlignment();
         List<WallDirection> directions = new ArrayList<>(4);
         for (WallDirection direction : ALL_TORCH_DIRECTIONS) {
-            boolean northOrSouth = direction == WallDirection.NORTH || direction == WallDirection.SOUTH;
-            Integer parity = northOrSouth ? xParity : yParity;
-            if (parity != null && ((northOrSouth ? x : y) & 1) != parity) {
+            if ((direction.isNorthOrSouth() ? alignment.x : alignment.y) >= 0
+                    && !roomInstance.isOrnateWall(new Point(x, y), direction)) {
                 directions.add(direction);
             }
         }
