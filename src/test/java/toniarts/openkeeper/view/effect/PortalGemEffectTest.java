@@ -5,6 +5,8 @@ import com.jme3.material.RenderState.BlendMode;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.tools.convert.map.PortalGemEffectFixtures;
 import static org.junit.jupiter.api.Assertions.*;
@@ -31,7 +33,9 @@ class PortalGemEffectTest {
         assertEquals(2, p.startlife);
         assertEquals(180 / 255f, p.color.r);
         assertEquals(250 / 255f, p.color.b);
-        assertTrue(p.size >= 0.1f && p.size <= 0.15f);
+
+        // The scale of 0.1 to 0.15 is the width of a sparkle, the size of a particle half of that
+        assertTrue(p.size >= 0.05f && p.size <= 0.075f);
         assertEquals(new Vector3f(2, 1, 3), p.position);
     }
 
@@ -90,8 +94,24 @@ class PortalGemEffectTest {
         assertEquals(4, emitter.getNumVisibleParticles());
     }
 
+    @ParameterizedTest
+    @ValueSource(ints = {30, 60, 120})
+    void makesTheSameNumberOfElementsAtAnyFrameRate(int fps) {
+        var emitter = effect(new Node());
+        for (int frame = 0; frame < fps; frame++) {
+            emitter.advance(1f / fps);
+
+            // Two markers, both of them get their effects
+            emitter.request(Vector3f.ZERO);
+            emitter.request(Vector3f.UNIT_X);
+        }
+
+        // 30 drawings a second, 2 markers, 2 steps for each effect, 2 elements a step. The last effects aren't done yet
+        assertEquals(30 * 2 * 2 * 2, emitter.getNumVisibleParticles(), 20);
+    }
+
     @Test
-    void shrinkingElementsGoFromTheirLargestToTheirSmallestSize() {
+    void shrinkingElementsEndAtTheirOwnSizeTimesTheScaleRatio() {
         var root = new Node();
         var emitter = new PortalGemEffect(new EffectManagerState(
                 PortalGemEffectFixtures.level(EffectElement.EffectElementFlag.SHRINK), PortalGemEffectFixtures.assets()));
@@ -100,8 +120,11 @@ class PortalGemEffectTest {
         emitter.request(Vector3f.ZERO);
         emitter.advance(0.05f);
         Particle p = live(emitter);
+        float size = p.size;
+
+        // Half of its life later, halfway to the ratio of a half
         root.updateLogicalState(1f);
-        assertEquals(0.125f, p.size, 0.0001f);
+        assertEquals(size * 0.75f, p.size, 0.0001f);
     }
 
     private static Particle live(PortalGemEffect emitter) {
