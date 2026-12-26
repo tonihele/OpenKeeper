@@ -33,9 +33,11 @@ import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.view.PossessionCameraControl.Direction;
 
 /**
@@ -204,6 +206,23 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
         }
     }
 
+    /**
+     * The Bile Demon's and the Vampire's hypnotism are used like a spell, their
+     * key selects them and the attack uses them (0x40FDA0, 0x4100F0). The
+     * other abilities are used as their key goes down.
+     *
+     * @param ability 1 or 2, the creature's first or second ability
+     * @return whether the ability is used with the attack
+     */
+    private boolean isUsedWithAttack(int ability) {
+        Creature creature = stateManager.getState(PossessionCameraState.class).getCreature();
+        if (creature == null) {
+            return false;
+        }
+        Creature.SpecialAbility specialAbility = ability == 1 ? creature.getFirstPersonSpecialAbility1() : creature.getFirstPersonSpecialAbility2();
+        return specialAbility == Creature.SpecialAbility.PICK_UP_WORKERS || specialAbility == Creature.SpecialAbility.HYPNOTISE;
+    }
+
     public EntityId getTarget() {
         return target;
     }
@@ -221,15 +240,27 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
      * @param pressed whether the key went down or up
      */
     private void useAttack(boolean pressed) {
-        // The melee attack and the spells, but always let go of the attack
+        // The melee attack, the spells and the group, but always let go of the attack
         int spell = switch (action) {
             case SPELL_1 -> 1;
             case SPELL_2 -> 2;
             case SPELL_3 -> 3;
             default -> 0;
         };
-        if (action == Action.MELEE || spell > 0 || !pressed) {
+        if (action == Action.GROUP && pressed) {
+            stateManager.getState(GameClientState.class).getGameClientService().addPossessedFollower();
+        } else if (action == Action.MELEE || spell > 0 || !pressed) {
             stateManager.getState(GameClientState.class).getGameClientService().setPossessedAttack(pressed, spell);
+        }
+
+        // Or the selected ability
+        int ability = switch (action) {
+            case ABILITY_1 -> 1;
+            case ABILITY_2 -> 2;
+            default -> 0;
+        };
+        if (ability > 0 && pressed && isUsedWithAttack(ability)) {
+            stateManager.getState(GameClientState.class).getGameClientService().usePossessedAbility(ability);
         }
     }
 
@@ -274,6 +305,17 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
                 // Same as the left mouse button, holding the key is not repeated here
                 if (evt.getKeyCode() == (int) Settings.Setting.USE_ATTACK.getDefaultValue() && !evt.isRepeating()) {
                     useAttack(evt.isPressed());
+                }
+
+                // The creature uses its ability as the key goes down, the server knows what it does
+                if (evt.isPressed() && !evt.isRepeating()) {
+                    if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_ABILITY_1.getDefaultValue() && !isUsedWithAttack(1)) {
+                        stateManager.getState(GameClientState.class).getGameClientService().usePossessedAbility(1);
+                    } else if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_ABILITY_2.getDefaultValue() && !isUsedWithAttack(2)) {
+                        stateManager.getState(GameClientState.class).getGameClientService().usePossessedAbility(2);
+                    } else if (evt.getKeyCode() == (int) Settings.Setting.TOGGLE_SNIPER_MODE.getDefaultValue()) {
+                        stateManager.getState(GameClientState.class).getGameClientService().usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
+                    }
                 }
 
                 if (evt.getKeyCode() == (int) Settings.Setting.POSSESSED_SELECT_MELEE.getDefaultValue() && evt.isReleased()) {
