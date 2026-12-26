@@ -97,4 +97,17 @@ class PossessionCameraTest {
         possession.zoom(45f, 1f, 1f);
         assertEquals(normal, halfViewTangent(), 1e-4f);
     }
+
+    @Test
+    void sniperZoomSeesTenTilesFurtherAtOnce() {
+        cam.setFrustumPerspective(45f, 4f / 3, 0.01f, 12f);
+
+        possession.zoom(45f, 4f, 0.01f);
+        assertEquals(22f, cam.getFrustumFar(), 1e-4f);
+        possession.zoom(45f, 4f, 1f);
+        assertEquals(22f, cam.getFrustumFar(), 1e-4f);
+
+        possession.zoom(45f, 1f, 0.01f);
+        assertEquals(12f, cam.getFrustumFar(), 1e-4f);
+    }
 }
