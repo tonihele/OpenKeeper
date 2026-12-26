@@ -20,8 +20,10 @@ import com.jme3.math.Vector2f;
 import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.event.EventBus;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
+import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
@@ -35,6 +37,9 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.KeeperAttacked;
+import toniarts.openkeeper.game.event.RoomTaken;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -185,6 +190,13 @@ public final class MapController extends Container implements IMapController {
         IRoomController roomController = RoomControllerFactory.constructRoom(entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, entityPositionLookup);
         roomController.construct();
         roomControllers.put(roomController.getEntityId(), roomController);
+
+        // A room built, grown or cut is a new room, it got its size now
+        if (gameTimer != null) {
+            RoomComponent roomComponent = new RoomComponent(entityData.getComponent(roomController.getEntityId(), RoomComponent.class));
+            roomComponent.sizeTime = gameTimer.getGameTime();
+            entityData.setComponent(roomController.getEntityId(), roomComponent);
+        }
 
         // Set the room instance to the tiles
         for (Point roomCoordinate : roomInstance.getCoordinates()) {
@@ -519,7 +531,14 @@ public final class MapController extends Container implements IMapController {
         // Nobody's reinforced wall is repaired, not dug out (DKII.EXE 0x497960)
         if (terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE) && tile.getOwnerId() != playerId
                 && !(terrain.getFlags().contains(Terrain.TerrainFlag.SOLID) && tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID)) {
-            if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
+
+            // The owner hears that its land or its room is being claimed (DK II 0x498BB0, 0x497DF0)
+            boolean room = terrain.getFlags().contains(Terrain.TerrainFlag.ROOM);
+            if (tile.getOwnerId() != Player.NEUTRAL_PLAYER_ID && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+                EventBus.publish(ServerEvents.KEEPER_ATTACKED, new KeeperAttacked(tile.getOwnerId(),
+                        room ? KeeperAttacked.Target.ROOM : KeeperAttacked.Target.LAND, point));
+            }
+            if (room) {
                 damageRoom(point, playerId, creature);
             } else {
                 damageTile(point, playerId, creature);
@@ -852,6 +871,13 @@ public final class MapController extends Container implements IMapController {
         if (playerId != owner && playerId != 0 && playerId != Player.NEUTRAL_PLAYER_ID) {
             gameEventService.emitToPlayer(GameEventType.ROOM_CAPTURED, ThingFlag.ROOM,
                     room.getRoom().getRoomId(), playerId);
+
+            // A room taken from another keeper is message 0x20 to the new owner and 0x23 to the old one, which the
+            // computer players read from the same list (DKII.EXE 0x4E5650)
+            if (owner != Player.NEUTRAL_PLAYER_ID) {
+                EventBus.publish(ServerEvents.ROOM_TAKEN, new RoomTaken(playerId, room.getRoom().getRoomId()));
+                EventBus.publish(ServerEvents.ROOM_LOST, new RoomTaken(owner, room.getRoom().getRoomId()));
+            }
         }
     }
 

@@ -157,6 +157,8 @@ import java.util.stream.Collectors;
 public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private static final Logger logger = System.getLogger(TaskManager.class.getName());
+    private static final short GRAVEYARD_ROOM_ID = 14;
+    private static final short COMBAT_PIT_ROOM_ID = 16;
 
     /**
      * How far around the drop a dropped worker looks for work first, in tiles
@@ -524,8 +526,41 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
             }
             for (Short playerId : taskQueues.keySet()) {
                 addTask(playerId, new FetchCorpseTask(navigationService, mapController, entityData, this, entity.getId(), playerId));
+                tellGraveyardMissing(playerId, entity.getId());
             }
         }
+    }
+
+    /**
+     * A body on the keeper's land that can't be cleared asks for a Graveyard
+     * (DKII.EXE 0x46CF40 and 0x46D3C0): with no Graveyard, and only when the
+     * keeper can build one, that a Graveyard is needed (message 0x29), and
+     * with no Graveyard that has room, that it is too small (message 0x2A).
+     * The computer player hears it from the same list in DK II (0x4C4600)
+     *
+     * @param playerId the keeper
+     * @param corpse the body
+     */
+    private void tellGraveyardMissing(short playerId, EntityId corpse) {
+        IMapTileInformation tile = mapController.getMapData().getTile(WorldUtils.vectorToPoint(entityData.getComponent(corpse, Position.class).position));
+        if (tile == null || tile.getOwnerId() != playerId) {
+            return;
+        }
+        List<IRoomController> graveyards = mapController.getRoomsByFunction(ObjectType.CORPSE, playerId);
+        if (graveyards.isEmpty()) {
+            for (Room room : playerControllers.get(playerId).getRoomControl().getTypesAvailable()) {
+                if (room.getRoomId() == GRAVEYARD_ROOM_ID) {
+                    EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(playerId, ObjectType.CORPSE));
+                }
+            }
+            return;
+        }
+        for (IRoomController graveyard : graveyards) {
+            if (!graveyard.isFullCapacity()) {
+                return;
+            }
+        }
+        EventBus.publish(ServerEvents.ROOM_TOO_SMALL, new RoomWanted(playerId, ObjectType.CORPSE));
     }
 
     private void processDeletedCorpseEntities(Set<Entity> entities) {
@@ -866,12 +901,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     public boolean assignGoldToTreasuryTask(ICreatureController creature) {
 
         // See if the creature's player lacks of gold. When the gold doesn't fit, DK II asks for a Treasury
-        // if there is none (0x4BA420)
+        // if there is none, or else tells that the Treasury is too small (0x4BA420)
         IPlayerController player = playerControllers.get(creature.getOwnerId());
         if (!player.getGoldControl().isFullCapacity()) {
             return assignClosestRoomTask(creature, ObjectType.GOLD, null);
         }
-        EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(creature.getOwnerId(), ObjectType.GOLD));
+        boolean treasury = mapController.getRoomsByFunction(ObjectType.GOLD, creature.getOwnerId()).stream().anyMatch(room -> !room.isDungeonHeart());
+        EventBus.publish(treasury ? ServerEvents.ROOM_TOO_SMALL : ServerEvents.ROOM_WANTED, new RoomWanted(creature.getOwnerId(), ObjectType.GOLD));
         return false;
     }
 
@@ -992,6 +1028,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         List<IRoomController> roomsInOrder = new ArrayList<>(distancesToRooms.values());
         roomsInOrder.addAll(distancesToRoomsWithHatedCompany.values());
+
+        // With all of them full, the keeper is told they are too small (DK II's message 0x2A, for example from the
+        // Training Room search 0x4F3560 when a room fails its capacity check)
+        if (distancesToRooms.isEmpty() && !rooms.isEmpty()
+                && rooms.stream().allMatch(room -> !room.isDestroyed() && room.getObjectControl(objectType).isFullCapacity())) {
+            EventBus.publish(ServerEvents.ROOM_TOO_SMALL, new RoomWanted(creature.getOwnerId(), objectType));
+        }
 
         // See that are they really accessible starting from the least distance one
         for (IRoomController room : roomsInOrder) {
@@ -1350,6 +1393,38 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         return new FetchObjectTask(this, navigationService, mapController, gameObject, playerId);
     }
 
+    /**
+     * A creature that would train but is too experienced for the Training
+     * Room, and not yet at the Combat Pit's top level, looks for a Combat Pit
+     * only to ask for one: it doesn't go there by itself (DKII.EXE 0x485240
+     * calls the pit finder 0x4D8870 and drops the result). It asks for a
+     * Combat Pit (message 0x29) when the keeper has none and can build one,
+     * and the computer player hears it from the same list in DK II (0x4C4600)
+     *
+     * @param creature the creature
+     */
+    private void tellCombatPitNeeded(ICreatureController creature) {
+        short playerId = creature.getOwnerId();
+        if (playerId < Player.KEEPER1_ID || isBelowTrainingRoomTopLevel(creature)
+                || creature.getLevel() >= gameSettings.get(Variable.MiscVariable.MiscType.COMBAT_PIT_MAX_EXPERIENCE_LEVEL).getValue()) {
+            return;
+        }
+        for (IRoomController room : mapController.getRoomControllers()) {
+            if (room.getOwnerId() == playerId && room.getRoom().getRoomId() == COMBAT_PIT_ROOM_ID) {
+                return;
+            }
+        }
+        for (Room room : playerControllers.get(playerId).getRoomControl().getTypesAvailable()) {
+            if (room.getRoomId() == COMBAT_PIT_ROOM_ID) {
+                EventBus.publish(ServerEvents.ROOM_WANTED, new RoomWanted(playerId, null, COMBAT_PIT_ROOM_ID));
+            }
+        }
+    }
+
+    private boolean isBelowTrainingRoomTopLevel(ICreatureController creature) {
+        return creature.getLevel() < gameSettings.get(Variable.MiscVariable.MiscType.TRAINING_ROOM_MAX_EXPERIENCE_LEVEL).getValue();
+    }
+
     @Override
     public boolean isTaskAvailable(ICreatureController creature, Creature.JobType jobType) {
         return assignTask(creature, jobType, false);
@@ -1366,7 +1441,14 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                 return assignClosestRoomTask(creature, ObjectType.RESEARCHER, null, assign);
             }
             case TRAIN: {
-                return assignClosestRoomTask(creature, ObjectType.TRAINEE, null, assign);
+
+                // DK II's training check (0x485240) looks for a Training Room only for a creature below the room's
+                // top level, so one past it neither goes there nor asks for one. It looks for a Combat Pit instead
+                if (isBelowTrainingRoomTopLevel(creature) && assignClosestRoomTask(creature, ObjectType.TRAINEE, null, assign)) {
+                    return true;
+                }
+                tellCombatPitNeeded(creature);
+                return false;
             }
             case TORTURE: {
 
