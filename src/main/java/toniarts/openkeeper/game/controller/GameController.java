@@ -188,10 +188,12 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // Navigation
         navigationService = new NavigationService(gameWorldController.getMapController(), positionSystem);
 
-        // Initialize tasks. The tasks of a loaded game are not saved, so its creatures pick new ones and put down what
-        // they carried for the old ones
+        // Initialize tasks. The tasks of a loaded game are made anew, so its creatures get theirs back below or pick new
+        // ones, and put down what they carried for the old ones
+        Map<EntityId, TaskComponent> savedTasks = new TreeMap<>();
         if (saveGame != null) {
             for (EntityId entityId : entityData.findEntities(null, TaskComponent.class)) {
+                savedTasks.put(entityId, entityData.getComponent(entityId, TaskComponent.class));
                 entityData.removeComponent(entityId, TaskComponent.class);
             }
             for (EntityId entityId : entityData.findEntities(null, HauledBy.class)) {
@@ -251,6 +253,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         triggerControls.addAll(playerTriggers.getTriggerControls());
 
         if (saveGame != null) {
+            taskManager.restoreTasks(savedTasks);
             restore(saveGame);
         }
     }
