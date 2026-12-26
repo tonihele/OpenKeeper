@@ -36,12 +36,14 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class GraveyardControllerBodyTakeoverTest {
 
@@ -130,6 +132,43 @@ class GraveyardControllerBodyTakeoverTest {
 
         assertEquals(OWNER, ed.getComponent(body, Owner.class).ownerId);
         assertEquals(graveyard.getEntityId(), ed.getComponent(body, Stored.class).room);
+    }
+
+    @Test
+    void whatIsLeftOfAGraveyardTakesItsOwnBodiesInAgain() {
+        EntityData ed = new DefaultEntityData();
+        IObjectsController objects = (IObjectsController) Proxy.newProxyInstance(IObjectsController.class.getClassLoader(),
+                new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> ed.createEntity());
+        GraveyardController graveyard = graveyard(ed, objects, 7);
+        EntityId kept = body(ed, 1, new Point(5, 5));
+        EntityId lost = body(ed, 1, new Point(5, 6));
+        graveyard.construct();
+        assertEquals(graveyard.getEntityId(), ed.getComponent(kept, Stored.class).room);
+        assertEquals(graveyard.getEntityId(), ed.getComponent(lost, Stored.class).room);
+
+        // An enemy takes the last row, the rest of the room becomes a new one
+        graveyard.remove();
+        assertNull(ed.getComponent(kept, Stored.class));
+        assertEquals(Player.NEUTRAL_PLAYER_ID, ed.getComponent(kept, Owner.class).ownerId);
+        GraveyardController rest = graveyard(ed, objects, 6);
+        rest.construct();
+
+        assertEquals(OWNER, ed.getComponent(kept, Owner.class).ownerId);
+        assertEquals(rest.getEntityId(), ed.getComponent(kept, Stored.class).room);
+
+        // Its tile is at the edge now, where no body is laid to rest
+        assertNull(ed.getComponent(lost, Stored.class));
+    }
+
+    private static GraveyardController graveyard(EntityData ed, IObjectsController objects, int lastRow) {
+        RoomInstance roomInstance = new RoomInstance(RoomFixtures.room("Graveyard", (short) 14, (short) 1, Room.TileConstruction.NORMAL));
+        roomInstance.setOwnerId(OWNER);
+        for (int x = 4; x <= 6; x++) {
+            for (int y = 4; y <= lastRow; y++) {
+                roomInstance.addCoordinate(new Point(x, y));
+            }
+        }
+        return new GraveyardController(ed.createEntity(), ed, null, roomInstance, objects, () -> 0);
     }
 
     private static EntityId body(EntityData ed, int owner, Point tile) {

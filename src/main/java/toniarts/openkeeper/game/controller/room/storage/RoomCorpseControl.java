@@ -21,11 +21,13 @@ import com.simsilica.es.EntityId;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -87,13 +89,15 @@ public abstract class RoomCorpseControl extends AbstractRoomObjectControl<Entity
     @Override
     public void destroy() {
 
-        // The bodies are left lying on the ground
+        // The bodies are left lying on the ground and belong to nobody (DKII.EXE 0x4DD3B0). A Graveyard that is built on
+        // their tiles again, such as what is left of this one, takes them in with the bodies of its enemies (0x4DD750)
         List<EntityId> corpses = new ArrayList<>();
         for (Collection<EntityId> objects : objectsByCoordinate.values()) {
             corpses.addAll(objects);
         }
         for (EntityId corpse : corpses) {
             entityData.removeComponent(corpse, Stored.class);
+            entityData.setComponent(corpse, new Owner(Player.NEUTRAL_PLAYER_ID, Player.NEUTRAL_PLAYER_ID));
         }
         objectsByCoordinate.clear();
 
