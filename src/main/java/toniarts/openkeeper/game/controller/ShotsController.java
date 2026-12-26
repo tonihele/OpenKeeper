@@ -200,7 +200,7 @@ public final class ShotsController implements IShotsController {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
         });
-        result.put(POSSESS_CREATURE, request -> creaturesController.createController(request.target()).setPossession(true));
+        result.put(POSSESS_CREATURE, this::possess);
         result.put(MODIFY_HEALTH, request -> {
 
             // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
@@ -561,6 +561,20 @@ public final class ShotsController implements IShotsController {
         entityData.setComponents(alarm, new Alarm(), new Owner(request.playerId(), request.playerId()),
                 new Position(0, new Vector3f(request.position())), new Decay(gameTimer.getGameTime(), ALARM_DURATION));
         gameEventService.emitToPlayer(GameEventType.ALARM_RAISED, request.playerId());
+    }
+
+    /**
+     * Possesses the target, unless its keeper already possesses a creature or
+     * the target is Jack, the creature of the Jack in the Box (0x4AEEA0)
+     *
+     * @param request the shot
+     */
+    private void possess(ShotRequest request) {
+        CreatureComponent creature = entityData.getComponent(request.target(), CreatureComponent.class);
+        if (creaturesController.getPossessedCreature(request.playerId()) == null
+                && (creature == null || creature.creatureId != CREATURE_JACK_ID)) {
+            creaturesController.createController(request.target()).setPossession(true);
+        }
     }
 
     /**
