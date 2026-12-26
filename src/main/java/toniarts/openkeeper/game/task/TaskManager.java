@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
@@ -1362,6 +1363,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     private boolean assignTask(ICreatureController creature, Creature.JobType jobType, boolean assign) {
         switch (jobType) {
+            case EAT: {
+
+                // One that was just dropped on the Hatchery eats a chicken, hungry or not (0x4E8DA0, 0x463500). Later
+                // the job is only for a hungry creature (0x4633D0)
+                DroppedJob droppedJob = entityData.getComponent(creature.getEntityId(), DroppedJob.class);
+                return (creature.isHungry() || droppedJob != null && droppedJob.justDropped) && assignEatTask(creature, assign);
+            }
             case RESEARCH: {
                 return assignClosestRoomTask(creature, ObjectType.RESEARCHER, null, assign);
             }
@@ -1603,6 +1611,10 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
     @Override
     public boolean assignEatTask(ICreatureController creature) {
+        return assignEatTask(creature, true);
+    }
+
+    private boolean assignEatTask(ICreatureController creature, boolean assign) {
 
         // The creatures in the original don't seem to make anykind of reservations on the food items, I've seen them "fight over food", first come first serve
         // Hmm, is this a good way to find the food, performance-wise...?
@@ -1632,9 +1644,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         for (EntityId food : sortedFoods) {
             Point target = foods.get(food);
             if (navigationService.isReachable(creature.getCreatureCoordinates(), target, creature)) {
-                GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
-                task.assign(creature, true);
-                tasksByIds.put(task.getId(), task);
+                if (assign) {
+                    GoToEat task = new GoToEat(navigationService, mapController, entityPositionLookup, food, entityData, creature);
+                    task.assign(creature, true);
+                    tasksByIds.put(task.getId(), task);
+                }
                 return true;
             }
         }

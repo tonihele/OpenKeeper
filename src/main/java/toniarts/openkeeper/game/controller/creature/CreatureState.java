@@ -94,6 +94,14 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // We have just landed in a room, do its job. For a hero this goes before its objective, a guard that the
+            // level sets on its post stays there (DKII.EXE 0x4E8DA0)
+            if (entity.startDroppedJob()) {
+                entity.getStateMachine().changeState(CreatureState.WORK);
+                workResult.accept(true);
+                return;
+            }
+
             // See if we should just follow
             if (entity.getParty() != null && !entity.getParty().isPartyLeader(entity)) {
                 entity.setFollowTarget(entity.getParty().getPartyLeader().getEntityId());
@@ -118,6 +126,13 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // The keeper dropped us into a room, do its job
+            if (entity.doDroppedJob(true)) {
+                entity.getStateMachine().changeState(CreatureState.WORK);
+                workResult.accept(true);
+                return;
+            }
+
             // See lair need
             if (entity.needsLair() && !entity.hasLair() && entity.findLair()) {
                 entity.getStateMachine().changeState(CreatureState.WORK);
@@ -137,6 +152,13 @@ public enum CreatureState implements State<ICreatureController> {
                 entity.getStateMachine().changeState(CreatureState.WORK);
                 workResult.accept(true);
                 return; // Found work
+            }
+
+            // A need that can't be seen to, an empty Hatchery say, doesn't keep us from the room we were dropped into
+            if (entity.doDroppedJob(false)) {
+                entity.getStateMachine().changeState(CreatureState.WORK);
+                workResult.accept(true);
+                return;
             }
 
             // See if we are owed pay
