@@ -41,10 +41,20 @@ public final class PortalGemEffectFixtures {
         element.setMaxHp(40);
         element.setMinScale(0.1f);
         element.setMaxScale(0.15f);
+
+        // The Horned Reaper's eye glow (241) is made the same way, under its own name so a test can tell its emitter apart
+        Effect eyeGlow = new Effect();
+        eyeGlow.setName("Horney Eye Glow Effect");
+        eyeGlow.setFlags(effect.getFlags());
+        eyeGlow.setGenerateIds(effect.getGenerateIds());
+        eyeGlow.setMinHp(effect.getMinHp());
+        eyeGlow.setMaxHp(effect.getMaxHp());
+        eyeGlow.setElementsPerTurn(effect.getElementsPerTurn());
+        eyeGlow.setGenerationType(effect.getGenerationType());
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     // The fire on a burning creature (262) and the Horned Reaper's feet (268, 282, 292) are made the same way
-                    case "getEffect" -> Set.of(257, 262, 268, 282, 292).contains((int) args[0]) ? effect : null;
+                    case "getEffect" -> (int) args[0] == 241 ? eyeGlow : Set.of(257, 262, 268, 282, 292).contains((int) args[0]) ? effect : null;
                     case "getEffectElement" -> (int) args[0] == 444 ? element : null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
