@@ -1605,6 +1605,7 @@ class CreatureControllerTest {
             ICreaturesController[] creaturesController = new ICreaturesController[1];
             creaturesController[0] = proxy(ICreaturesController.class, (method, args) -> switch (method) {
                 case "isValidEntity" -> data.getComponent((EntityId) args[0], Position.class) != null;
+                case "creatureMoodWorsened" -> null;
                 case "createController" -> proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
                     case "getEntityId" -> args[0];
                     case "isWorker" -> false;
@@ -1645,8 +1646,8 @@ class CreatureControllerTest {
                     settings, creaturesController[0], lookup, map, levelInfo, objects, null, eventService);
             controller = controllers.get();
             sleepSystem = new CreatureSleepSystem(data, kwd, () -> time);
-            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings, null);
-            healthSystem = new HealthSystem(data, lookup, settings, null, null, List.of(), map, () -> time, eventService);
+            moodSystem = new CreatureMoodSystem(data, kwd, List.of(), () -> time, settings, null, null);
+            healthSystem = new HealthSystem(data, lookup, settings, null, null, null, List.of(), map, () -> time, eventService);
         }
 
         Task task(long id, TaskType type) {
