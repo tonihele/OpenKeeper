@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.JailBreaker;
 import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.controller.CreaturesController;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -112,6 +113,16 @@ class ActAsDroppedTest {
         assertEquals(false, entityData.getComponent(dropped, ReturnToHeroLair.class) != null);
         assertEquals(false, entityData.getComponent(dropped, JailBreaker.class) != null);
         assertEquals(false, entityData.getComponent(dropped, CreatureComponent.class).diesInstantly);
+    }
+
+    @Test
+    void aSkeletonThatRisesInAPrisonLetsItselfOut() {
+        EntityData entityData = new DefaultEntityData();
+
+        EntityId skeleton = creaturesController(entityData).spawnCreature(DWARF, Player.NEUTRAL_PLAYER_ID, 1, new Vector2f(3, 3),
+                ICreaturesController.SpawnType.RISE_IN_PRISON);
+
+        assertEquals(CreatureState.LEAVING_PRISON, entityData.getComponent(skeleton, CreatureAi.class).getCreatureState());
     }
 
     private static CreaturesController creaturesController(EntityData entityData) {

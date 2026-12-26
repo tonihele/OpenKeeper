@@ -336,7 +336,8 @@ public final class HealthSystem extends GameTimeCounter {
             Owner owner = entityData.getComponent(entityId, Owner.class);
             Short creatureId = getRoomCreatureId(entityId);
             if (creatureId != null && !damageEntities.containsId(entityId) && canRiseAsSkeleton(owner, creatureId)) {
-                creaturesController.turnCreatureIntoAnother(entityId, owner.controlId, creatureId);
+                creaturesController.turnCreatureIntoAnother(entityId, owner.controlId, creatureId,
+                        ICreaturesController.SpawnType.RISE_IN_PRISON);
 
                 // The mentor tells the keeper of the Prison, like DK II (CRoom_sub_4E30F0, message 0x41)
                 gameEventService.emitToPlayer(GameEventType.PRISON_SKELETON_RISEN, owner.controlId);

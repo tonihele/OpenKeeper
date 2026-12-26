@@ -22,6 +22,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -36,6 +37,7 @@ import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.JailBreaker;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
@@ -47,10 +49,14 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
@@ -69,7 +75,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * enemy Prison with friends inside goes for it when it picks what to do next
  * (DKII.EXE 0x4E8660), walks to the door of the Prison and sets its friends off from there (DKII.EXE 0x473C60, 0x4E2E70), and each
  * of them walks to the tile of the cage below the door, onto the door, and is
- * free once on it (0x4739E0)
+ * free once on it (0x4739E0). A Skeleton that rose in the Prison goes the same
+ * way (0x473DF0)
  */
 class JailBreakTest {
 
@@ -88,6 +95,7 @@ class JailBreakTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Map<EntityId, CreatureController> controllers = new HashMap<>();
+    private final List<List<Object>> events = new ArrayList<>();
     private final PrisonController prison = createPrison();
 
     @Test
@@ -281,6 +289,42 @@ class JailBreakTest {
         assertFalse(controller.getStateMachine().isInState(CreatureState.IMPRISONED));
     }
 
+    @Test
+    void skeletonThatRoseOpensTheDoorAndClosesItBehindIt() {
+        CreatureController skeleton = createCreature(KEEPER, KEEPER, new Point(4, 4), CreatureState.LEAVING_PRISON);
+        EntityId entity = skeleton.getEntityId();
+
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertEquals(BELOW_DOOR, entityData.getComponent(entity, Navigation.class).target);
+        assertTrue(events.isEmpty());
+
+        // It opens the door once it stands at it
+        entityData.setComponent(entity, new Position(0, new Vector3f(BELOW_DOOR.x, 0, BELOW_DOOR.y)));
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertTrue(events.isEmpty());
+        entityData.removeComponent(entity, Navigation.class);
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertEquals(DOOR, entityData.getComponent(entity, Navigation.class).target);
+        assertEquals(List.of(List.of(GameEventType.PRISON_DOOR_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
+        assertEquals(CreatureState.LEAVING_PRISON, skeleton.getStateMachine().getCurrentState());
+
+        entityData.removeComponent(entity, Navigation.class);
+        entityData.setComponent(entity, new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)));
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertEquals(List.of(GameEventType.PRISON_DOOR_CLOSED, ThingFlag.ROOM, 11, DOOR), events.getLast());
+        assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
+    }
+
+    @Test
+    void skeletonWithoutAPrisonAroundItIsIdle() {
+        CreatureController skeleton = createCreature(KEEPER, KEEPER, new Point(9, 9), CreatureState.LEAVING_PRISON);
+
+        CreatureState.LEAVING_PRISON.update(skeleton);
+
+        assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
+        assertTrue(events.isEmpty());
+    }
+
     private CreatureController createJailBreaker(short owner, Point tile) {
 
         // In a state that does nothing by itself
@@ -316,7 +360,10 @@ class JailBreakTest {
                 stub(IEntityPositionLookup.class, (name, args) -> "getSensedEntities".equals(name) ? Set.of() : null),
                 stub(IMapController.class, (name, args) -> "getRoomControllerByCoordinates".equals(name)
                         && prison.getRoomInstance().hasCoordinate((Point) args[0]) ? prison : null),
-                levelInfo(), null, null, null);
+                levelInfo(), null, null, stub(GameEventService.class, (name, args) -> {
+                    events.add(List.of(args));
+                    return null;
+                }));
         controller.getStateMachine().setInitialState(state);
         controllers.put(entity, controller);
         return controller;
@@ -324,7 +371,15 @@ class JailBreakTest {
 
     private PrisonController createPrison() {
         IObjectsController objectsController = stub(IObjectsController.class,
-                (name, args) -> "loadObject".equals(name) ? entityData.createEntity() : null);
+                (name, args) -> {
+                    if (!"loadObject".equals(name)) {
+                        return null;
+                    }
+                    EntityId object = entityData.createEntity();
+                    entityData.setComponent(object, new ObjectViewState((short) args[0], GameObject.State.NONE,
+                            ObjectViewState.GameObjectAnimState.MESH_RESOURCE, true));
+                    return object;
+                });
 
         // A 5 x 5 Prison at 1, 1 with the cage of 3 x 3 in its middle
         RoomInstance roomInstance = new RoomInstance(RoomFixtures.room((short) 11,

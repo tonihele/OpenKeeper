@@ -313,18 +313,21 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
      * An object without a model of its own, like the Casino's pay out adjuster,
      * shows an indicator that moves once to where it points and stays there.
      * So does the My Pet Dungeon level indicator after a pull of its lever, and
-     * the Prison Door Bar once it is down or up.
+     * the Prison Door and its bar once they have moved.
      *
      * @return true to hold the last frame
      */
     @Override
     public boolean isHoldLastFrame() {
-        return getDataObject().getMeshResource() == null || isLevelIndicator() || isSwitchedDoorBar();
+        return getDataObject().getMeshResource() == null || isLevelIndicator() || isMovedPrisonDoor();
     }
 
-    private boolean isSwitchedDoorBar() {
-        return currentState.state == GameObject.State.CLOSE_PRISON_DOOR_BAR
-                || currentState.state == GameObject.State.OPEN_PRISON_DOOR_BAR;
+    private boolean isMovedPrisonDoor() {
+        return switch (currentState.state) {
+            case PRISON_DOOR_OPEN, PRISON_DOOR_CLOSE, OPEN_PRISON_DOOR_BAR, CLOSE_PRISON_DOOR_BAR -> true;
+            // What the hand holds has no state
+            case null, default -> false;
+        };
     }
 
     private boolean isLevelIndicator() {
@@ -340,7 +343,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         showLevel();
 
         // The hand finds the bar where it is now, not where it was before it moved
-        if (isSwitchedDoorBar()) {
+        if (isMovedPrisonDoor()) {
             getSpatial().depthFirstTraversal(child -> {
                 if (child instanceof Geometry geometry) {
                     geometry.getMesh().clearCollisionData();

@@ -122,6 +122,10 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
             case PRISON_SKELETON_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN004.getId(), null);
+            case PRISON_DOOR_OPENED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_OPEN.getId(), event.position);
+            case PRISON_DOOR_CLOSED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_CLOSE.getId(), event.position);
             case CREATURE_CLAIM_TILE ->
                 add(sounds, subject, ThingSounds.CREATURE_CLAIM, event.position);
             case CREATURE_STANDING_GUARD ->
