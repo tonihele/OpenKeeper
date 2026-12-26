@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.NetworkConstants;
 import toniarts.openkeeper.game.network.message.GameLoadProgressData;
+import toniarts.openkeeper.game.network.message.HeartbeatMessage;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.session.GameSession;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -46,6 +47,9 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.Collection;
 import java.util.List;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Client side service for the game lobby services
@@ -60,6 +64,9 @@ public final class GameClientService extends AbstractClientService
     private RmiClientService rmiService;
     private GameSession delegate;
     private EntityData entityData;
+    private final PeerTimeoutSystem peerTimeouts = new PeerTimeoutSystem();
+    private EntityId host;
+    private ScheduledExecutorService peerWatcher;
 
     private final GameSessionCallback sessionCallback = new GameSessionCallback();
     private final SafeArrayList<GameSessionListener> listeners = new SafeArrayList<>(GameSessionListener.class);
@@ -120,6 +127,42 @@ public final class GameClientService extends AbstractClientService
     public void start() {
         logger.log(Level.DEBUG, "start()");
         super.start();
+
+        // Own thread, level loading blocks the main thread for a long time
+        host = peerTimeouts.register(nowMs());
+        peerWatcher = Executors.newSingleThreadScheduledExecutor((Runnable r) -> new Thread(r, "HostWatcher"));
+        peerWatcher.scheduleWithFixedDelay(this::checkHost, NetworkConstants.HEARTBEAT_INTERVAL_MS,
+                NetworkConstants.HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS);
+    }
+
+    @Override
+    public void terminate(ClientServiceManager serviceManager) {
+        if (peerWatcher != null) {
+            peerWatcher.shutdownNow();
+        }
+        super.terminate(serviceManager);
+    }
+
+    /**
+     * Sends the keep-alive and leaves the game if the host has been silent too
+     * long (DKII.EXE 0x522FA0). Closing the client ends the game through the
+     * normal disconnect handling.
+     */
+    private void checkHost() {
+        try {
+            getClient().send(new HeartbeatMessage());
+            if (!peerTimeouts.expired(nowMs(), NetworkConstants.PEER_TIMEOUT_MS).isEmpty()) {
+                logger.log(Level.INFO, "No word from the host for over {0} ms, leaving", NetworkConstants.PEER_TIMEOUT_MS);
+                peerWatcher.shutdown();
+                getClient().close();
+            }
+        } catch (RuntimeException ex) {
+            logger.log(Level.ERROR, "Failed to check the host", ex);
+        }
+    }
+
+    private static long nowMs() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
     }
 
     private GameSession getDelegate() {
@@ -284,6 +327,11 @@ public final class GameClientService extends AbstractClientService
 
         @Override
         public void messageReceived(Client source, Message message) {
+
+            // Any message counts as hearing from the host
+            if (host != null) {
+                peerTimeouts.heard(host, nowMs());
+            }
             if (message instanceof GameLoadProgressData data) {
                 logger.log(Level.TRACE, "onLoadStatusUpdate({0},{1})", new Object[]{data.getProgress(), data.getKeeperId()});
                 for (GameSessionListener l : listeners.getArray()) {

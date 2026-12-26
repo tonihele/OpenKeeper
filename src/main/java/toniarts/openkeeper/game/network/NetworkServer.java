@@ -107,6 +107,7 @@ import toniarts.openkeeper.game.component.KeeperAiNoPrisoner;
 import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.KeeperInformation;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
+import toniarts.openkeeper.game.component.LastHeard;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.MapTile;
@@ -178,6 +179,7 @@ import toniarts.openkeeper.game.network.chat.ChatHostedService;
 import toniarts.openkeeper.game.network.game.GameHostedService;
 import toniarts.openkeeper.game.network.lobby.LobbyHostedService;
 import toniarts.openkeeper.game.network.message.GameLoadProgressData;
+import toniarts.openkeeper.game.network.message.HeartbeatMessage;
 import toniarts.openkeeper.game.network.message.StreamedMessage;
 import toniarts.openkeeper.game.network.session.AccountHostedService;
 import toniarts.openkeeper.game.network.streaming.StreamingHostedService;
@@ -218,6 +220,7 @@ public final class NetworkServer {
             // Messages
             Serializer.registerClass(StreamedMessage.class, new FieldSerializer());
             Serializer.registerClass(GameLoadProgressData.class, new FieldSerializer());
+            Serializer.registerClass(HeartbeatMessage.class, new FieldSerializer());
 
             // Lobby
             Serializer.registerClass(ClientInfo.class, new FieldSerializer());
@@ -323,6 +326,7 @@ public final class NetworkServer {
             Serializer.registerClass(KeeperDefeated.class, new FieldSerializer());
             Serializer.registerClass(KeeperInformation.class, new FieldSerializer());
             Serializer.registerClass(KeeperSpellCast.class, new FieldSerializer());
+            Serializer.registerClass(LastHeard.class, new FieldSerializer());
             Serializer.registerClass(LevelIndicator.class, new FieldSerializer());
             Serializer.registerClass(Mana.class, new FieldSerializer());
             Serializer.registerClass(MapTile.class, new FieldSerializer());

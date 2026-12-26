@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.NetworkConstants;
 import toniarts.openkeeper.game.network.message.GameLoadProgressData;
+import toniarts.openkeeper.game.network.message.HeartbeatMessage;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSession;
@@ -83,6 +84,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     private final SafeArrayList<GameSessionServiceListener> serverListeners = new SafeArrayList<>(GameSessionServiceListener.class);
     private RmiHostedService rmiService;
     private ScheduledExecutorService entityUpdater;
+    private ScheduledExecutorService peerWatcher;
+    private static final String ATTRIBUTE_PEER = "game.peer";
+    private final PeerTimeoutSystem peerTimeouts = new PeerTimeoutSystem();
 
     /**
      * Creates a new lobby service that will use the default reliable channel
@@ -107,11 +111,44 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
 
         // Listen for other client progresses
         getServer().addMessageListener(new ServerMessageListener());
+
+        // Own thread, so a busy logic or render thread cannot starve the keep-alive
+        peerWatcher = Executors.newSingleThreadScheduledExecutor((Runnable r) -> new Thread(r, "PeerWatcher"));
+        peerWatcher.scheduleWithFixedDelay(this::checkPeers, NetworkConstants.HEARTBEAT_INTERVAL_MS,
+                NetworkConstants.HEARTBEAT_INTERVAL_MS, TimeUnit.MILLISECONDS);
+    }
+
+    /**
+     * Sends the keep-alive and drops the players that have been silent too
+     * long (DKII.EXE 0x522FA0, which dumps the player). Closing the connection
+     * makes jME call {@link #stopHostingOnConnection}.
+     */
+    private void checkPeers() {
+        try {
+            getServer().broadcast(new HeartbeatMessage());
+            List<EntityId> silent = peerTimeouts.expired(nowMs(), NetworkConstants.PEER_TIMEOUT_MS);
+            for (HostedConnection conn : getServer().getConnections()) {
+                EntityId peer = conn.getAttribute(ATTRIBUTE_PEER);
+                if (peer != null && silent.contains(peer)) {
+                    logger.log(Level.INFO, "No word from {0} for over {1} ms, dropping", conn, NetworkConstants.PEER_TIMEOUT_MS);
+                    conn.close("timeout");
+                }
+            }
+        } catch (RuntimeException ex) {
+            logger.log(Level.ERROR, "Failed to check the peers", ex);
+        }
+    }
+
+    private static long nowMs() {
+        return TimeUnit.NANOSECONDS.toMillis(System.nanoTime());
     }
 
     @Override
     public void terminate(HostedServiceManager serviceManager) {
         super.terminate(serviceManager);
+        if (peerWatcher != null) {
+            peerWatcher.shutdownNow();
+        }
         if (entityUpdater != null) {
             entityUpdater.shutdownNow();
             try {
@@ -130,9 +167,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
+        conn.setAttribute(ATTRIBUTE_SESSION, session);
         players.put(clientInfo, session);
         playersByConnection.put(conn, clientInfo);
         playersInTransition.put(clientInfo, false);
+        conn.setAttribute(ATTRIBUTE_PEER, peerTimeouts.register(nowMs()));
 
         // Expose the session as an RMI resource to the client
         RmiRegistry rmi = rmiService.getRmiRegistry(conn);
@@ -160,7 +199,23 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
             players.remove(player.clientInfo);
             playersByConnection.remove(conn);
             playersInTransition.remove(player.clientInfo);
+            EntityId peer = conn.getAttribute(ATTRIBUTE_PEER);
+            if (peer != null) {
+                conn.setAttribute(ATTRIBUTE_PEER, null);
+                peerTimeouts.remove(peer);
+            }
+
+            // The others may have been waiting for this player only
+            synchronized (loadLock) {
+                if (!player.clientInfo.isLoaded() && !players.isEmpty() && isEveryoneLoaded()) {
+                    startGame();
+                }
+            }
         }
+    }
+
+    private boolean isEveryoneLoaded() {
+        return players.keySet().stream().allMatch(ClientInfo::isLoaded);
     }
 
     @Override
@@ -194,6 +249,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
 
     @Override
     public void startGame() {
+        peerTimeouts.resetAll(nowMs());
         for (GameSessionImpl gameSession : players.values()) {
             gameSession.onGameStarted();
         }
@@ -497,6 +553,12 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         public void messageReceived(HostedConnection source, Message message) {
             ClientInfo clientInfo = playersByConnection.get(source);
 
+            // Any message counts as hearing from the player
+            EntityId peer = source.getAttribute(ATTRIBUTE_PEER);
+            if (peer != null) {
+                peerTimeouts.heard(peer, nowMs());
+            }
+
             if (message instanceof GameLoadProgressData data) {
                 logger.log(Level.TRACE, "onLoadStatus({0},{1})", new Object[]{data.getProgress(), clientInfo.getKeeper().getId()});
 
@@ -541,18 +603,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
 
         @Override
         public void loadComplete() {
-            clientInfo.setLoaded(true);
-            boolean allLoaded = true;
             for (GameSessionImpl gameSession : players.values()) {
-                if (!gameSession.clientInfo.isLoaded()) {
-                    allLoaded = false;
-                }
                 gameSession.onLoadComplete(clientInfo.getKeeper().getId());
             }
 
             // Start the game if everyone has loaded
-            if (allLoaded) {
-                startGame();
+            synchronized (loadLock) {
+                clientInfo.setLoaded(true);
+                if (isEveryoneLoaded()) {
+                    startGame();
+                }
             }
         }
 
