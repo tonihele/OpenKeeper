@@ -22,7 +22,9 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.function.Function;
 import java.util.function.Predicate;
@@ -31,6 +33,8 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
+import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -38,6 +42,9 @@ import toniarts.openkeeper.utils.WorldUtils;
  * including door and trap blueprints.
  */
 public final class CameraTargetCycler implements AutoCloseable {
+
+    private static final int MIN_TOUR_ROOMS = 3;
+
     private final EntitySet doors;
     private final EntitySet traps;
     private final EntitySet rooms;
@@ -85,6 +92,29 @@ public final class CameraTargetCycler implements AutoCloseable {
                 },
                 entity -> WorldUtils.pointToVector3f(
                         entity.get(RoomComponent.class).location));
+    }
+
+    /**
+     * One of the rooms at random, for the tour of an idle keeper's dungeon.
+     * DK II never picks the room the keeper has had the longest, and doesn't
+     * mind the same room twice (DKII.EXE 0x409990).
+     *
+     * @return the centre of the room, or {@code null} with less than 3 rooms
+     */
+    public Vector3f randomRoom() {
+        if (closed) {
+            return null;
+        }
+
+        rooms.applyChanges();
+        List<Point> centres = rooms.stream()
+                .sorted(Comparator.comparingLong(entity -> entity.getId().getId()))
+                .map(entity -> entity.get(RoomComponent.class))
+                .filter(room -> !room.destroyed && room.location != null)
+                .map(room -> room.location)
+                .toList();
+        return centres.size() < MIN_TOUR_ROOMS ? null
+                : WorldUtils.pointToVector3f(Utils.getRandomItem(centres.subList(1, centres.size())));
     }
 
     // TODO: Verify cycling order against DKII, including whether the last
