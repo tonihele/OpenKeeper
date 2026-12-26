@@ -101,6 +101,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final List<AbstractPauseAwareState> appStates = new ArrayList<>();
     protected PlayerInteractionState interactionState;
     private PossessionInteractionState possessionState;
+    private EntityId possessWhenStarted;
     protected PlayerCameraState cameraState;
     private PossessionCameraState possessionCameraState;
 
@@ -289,6 +290,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         heartEntities.applyChanges();
         if (cameraTargetCycler != null) {
             cameraTargetCycler.update();
+        }
+        if (possessWhenStarted != null) {
+            startPossession(possessWhenStarted);
+            possessWhenStarted = null;
         }
         screen.update(tpf);
     }
@@ -775,7 +780,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             if (possessionState == null) {
                 return;
             }
-            if (target != null) {
+            if (!possessionState.isInitialized()) {
+
+                // The level script can possess on the first tick, the states start with the next update
+                possessWhenStarted = target;
+            } else if (target != null) {
                 startPossession(target);
             } else if (possessionState.isEnabled()) {
                 possessionState.setEnabled(false);
