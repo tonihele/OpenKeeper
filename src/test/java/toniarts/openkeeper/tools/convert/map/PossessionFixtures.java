@@ -20,8 +20,8 @@ import java.util.EnumSet;
 import java.util.List;
 
 /**
- * Builds the level variables and creature spells a possessed creature's
- * attack reads, their setters are protected
+ * Builds the level variables, creatures and creature spells a possessed
+ * creature's attack reads, their setters are protected
  *
  * @author OpenKeeper
  */
@@ -35,6 +35,19 @@ public final class PossessionFixtures {
         stat.setStatId(statType);
         stat.setValue(value);
         return stat;
+    }
+
+    public static Creature creature(short creatureId, Material material) {
+        Creature creature = creature(material);
+        creature.setCreatureId(creatureId);
+        creature.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
+        return creature;
+    }
+
+    public static Creature creature(Material material) {
+        Creature creature = new Creature();
+        creature.setMaterial(material);
+        return creature;
     }
 
     public static Variable.MiscVariable miscVariable(Variable.MiscVariable.MiscType type, int value) {

@@ -130,6 +130,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.CREATURE_STORE_ITEM, event.position);
             case CREATURE_REINFORCE_WALL ->
                 add(sounds, subject, ThingSounds.CREATURE_REINFORCE, event.position);
+            case CREATURE_BATTLE_CALL ->
+                add(sounds, subject, ThingSounds.CREATURE_BATTLE_CALL, event.position);
             case CREATURE_SULK ->
                 add(sounds, subject, ThingSounds.CREATURE_SULK, event.position);
             case CREATURE_ARM_TRAP -> // From the worker's own bank, not the trap's (0x4671B0)
