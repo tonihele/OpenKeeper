@@ -140,6 +140,18 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     public void onShowMessage(int textId);
 
     /**
+     * Show a system message with its mentor speech
+     *
+     * @param speechId the mentor speech ID, the text is the speech text
+     * @param position the place the message is about
+     * @param namedPlayerId the player whose name the text shows as %3, 0 for
+     * none
+     * @param seconds how long the message stays
+     */
+    @Asynchronous
+    public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds);
+
+    /**
      * A keeper gave gold to another keeper, and the client is one of the two
      *
      * @param giverId the keeper who gave the gold

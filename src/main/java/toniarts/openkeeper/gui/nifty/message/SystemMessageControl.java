@@ -40,7 +40,9 @@ public final class SystemMessageControl extends AbstractController {
     private boolean unread = true;
     private String text = "";
     private final Long createdAt = System.currentTimeMillis();
+    private long lifetime = 60000;
     private Screen hud;
+    private SystemMessageTarget target;
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
@@ -121,6 +123,22 @@ public final class SystemMessageControl extends AbstractController {
     }
 
     /**
+     * @return how long the message stays, in milliseconds
+     */
+    public long getLifetime() {
+        return this.lifetime;
+    }
+
+    /**
+     * Set how long the message stays
+     *
+     * @param lifetime the time in milliseconds
+     */
+    public void setLifetime(long lifetime) {
+        this.lifetime = lifetime;
+    }
+
+    /**
      * @return true if system message unread by the user
      */
     public boolean isUnread() {
@@ -132,5 +150,22 @@ public final class SystemMessageControl extends AbstractController {
      */
     public String getText() {
         return this.text;
+    }
+
+    /**
+     * @return what the message is about, or {@code null} if it is about no
+     * particular place
+     */
+    public SystemMessageTarget getTarget() {
+        return this.target;
+    }
+
+    /**
+     * Set what the message is about, the message box then offers to zoom to it
+     *
+     * @param target the target, or {@code null} if none
+     */
+    public void setTarget(SystemMessageTarget target) {
+        this.target = target;
     }
 }
