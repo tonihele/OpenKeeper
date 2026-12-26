@@ -145,7 +145,7 @@ class CombatPitControllerTest {
     }
 
     @Test
-    void fightersOfARemovedOrCapturedPitWalkFree() {
+    void fightersOfARemovedPitWalkFreeAndThoseOfACapturedOneFightOn() {
         EntityData entityData = new DefaultEntityData();
         CombatPitController removed = buildPit(entityData, 5);
         CombatPitController captured = buildPit(entityData, 5);
@@ -160,10 +160,11 @@ class CombatPitControllerTest {
         removed.remove();
         captured.captured(Player.KEEPER3_ID);
 
-        for (EntityId freed : new EntityId[]{prisoner, secondPrisoner}) {
-            assertNull(entityData.getComponent(freed, CombatPitFighter.class));
-            assertEquals(Player.KEEPER2_ID, entityData.getComponent(freed, Owner.class).controlId);
-        }
+        assertNull(entityData.getComponent(prisoner, CombatPitFighter.class));
+        assertEquals(Player.KEEPER2_ID, entityData.getComponent(prisoner, Owner.class).controlId);
+        assertEquals(captured.getEntityId(), entityData.getComponent(secondPrisoner, CombatPitFighter.class).pit);
+        assertEquals(Player.KEEPER2_ID, entityData.getComponent(secondPrisoner, Owner.class).ownerId);
+        assertEquals(Player.KEEPER3_ID, entityData.getComponent(secondPrisoner, Owner.class).controlId);
         assertEquals(other.getEntityId(), entityData.getComponent(elsewhere, CombatPitFighter.class).pit);
         assertEquals(Player.KEEPER1_ID, entityData.getComponent(elsewhere, Owner.class).controlId);
     }
