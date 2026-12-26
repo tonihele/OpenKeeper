@@ -301,6 +301,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isEnemyAtOurGuardRoom();
 
     /**
+     * Drops out of the fight without withdrawing: we go idle, and look for an
+     * enemy again on another tile or some turns later (DK II 0x4602E0, 0x45E9F0)
+     */
+    public void dropOutOfFight();
+
+    /**
      * Starts backing off from the attack target, sets how long we back off
      */
     public void startBackOff();
