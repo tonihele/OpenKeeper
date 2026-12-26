@@ -332,6 +332,25 @@ class CreatureStateTest {
     }
 
     @Test
+    void hungryAndTiredCreatureEatsFirst() {
+        AtomicReference<CreatureState> state = new AtomicReference<>(CreatureState.IDLE);
+        StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(state);
+        List<String> needs = new ArrayList<>();
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "hasLair", "isNeedForSleep", "isHungry" -> true;
+                    case "goToSleep", "goToEat" -> needs.add(method.getName());
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        CreatureState.IDLE.enter(creature);
+
+        assertEquals(List.of("goToEat"), needs);
+        assertEquals(CreatureState.WORK, state.get());
+    }
+
+    @Test
     void heroWhoseObjectiveCannotStartStaysWhereItIs() {
         AtomicReference<CreatureState> state = new AtomicReference<>(CreatureState.IDLE);
         StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(state);
