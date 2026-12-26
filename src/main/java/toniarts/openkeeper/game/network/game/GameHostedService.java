@@ -83,6 +83,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     private final SafeArrayList<GameSessionServiceListener> serverListeners = new SafeArrayList<>(GameSessionServiceListener.class);
     private RmiHostedService rmiService;
     private ScheduledExecutorService entityUpdater;
+    private volatile GameStartSynchronizer startSync;
 
     /**
      * Creates a new lobby service that will use the default reliable channel
@@ -129,6 +130,10 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     public void startHostingOnConnection(HostedConnection conn, ClientInfo clientInfo) {
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
+        if (startSync == null) {
+            startSync = new GameStartSynchronizer(getServerEntityData(), System::currentTimeMillis,
+                    NetworkConstants.GAME_START_SYNC_TIMEOUT_MS);
+        }
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
         players.put(clientInfo, session);
         playersByConnection.put(conn, clientInfo);
@@ -192,10 +197,20 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
     }
 
+    private void startIfTimedOut() {
+        synchronized (startSync) {
+            if (startSync.tryStart(false)) {
+                startGame();
+            }
+        }
+    }
+
     @Override
     public void startGame() {
         for (GameSessionImpl gameSession : players.values()) {
-            gameSession.onGameStarted();
+            if (gameSession.clientInfo.isLoaded()) {
+                gameSession.onGameStarted();
+            }
         }
 
         // Start the simulation
@@ -550,9 +565,17 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
                 gameSession.onLoadComplete(clientInfo.getKeeper().getId());
             }
 
-            // Start the game if everyone has loaded
-            if (allLoaded) {
-                startGame();
+            // Start the game if everyone has loaded, or when the wait for the
+            // slowest player runs out. Nothing else may arrive if one hangs.
+            synchronized (startSync) {
+                if (startSync.tryStart(allLoaded)) {
+                    startGame();
+                } else if (startSync.isStarted()) {
+                    onGameStarted(); // Late, the others are already playing
+                } else {
+                    entityUpdater.schedule(GameHostedService.this::startIfTimedOut,
+                            NetworkConstants.GAME_START_SYNC_TIMEOUT_MS, TimeUnit.MILLISECONDS);
+                }
             }
         }
 

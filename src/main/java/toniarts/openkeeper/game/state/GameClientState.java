@@ -552,12 +552,17 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onLoadComplete(short keeperId) {
-            loadingState.setProgress(1f, keeperId);
+            onLoadStatusUpdate(1f, keeperId);
         }
 
         @Override
         public void onLoadStatusUpdate(float progress, short keeperId) {
-            loadingState.setProgress(progress, keeperId);
+
+            // A slow player can still be loading when our game has started
+            IPlayerLoadingProgress loading = loadingState;
+            if (loading != null) {
+                loading.setProgress(progress, keeperId);
+            }
         }
 
         @Override
