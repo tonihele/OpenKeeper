@@ -1406,6 +1406,19 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void creatureCarriedToItsLairComesRoundWithTheDyingTimeItHadLeft() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponents(f.entity, new Health(0, 1000), new Unconscious(-47.5));
+            f.controller.getStateMachine().changeState(CreatureState.UNCONSCIOUS);
+            f.controller.sleep();
+
+            assertEquals(CreatureState.SLEEPING, f.controller.getStateMachine().getCurrentState());
+            assertEquals(50, f.health());
+            assertNull(f.data.getComponent(f.entity, Unconscious.class));
+        }
+    }
+
     private static CreatureComponent workerComponent() {
         CreatureComponent component = new CreatureComponent();
         component.creatureId = 6;
