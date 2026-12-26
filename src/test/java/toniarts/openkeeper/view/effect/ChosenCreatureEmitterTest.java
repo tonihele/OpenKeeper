@@ -2,6 +2,7 @@ package toniarts.openkeeper.view.effect;
 
 import com.jme3.effect.Particle;
 import com.jme3.math.FastMath;
+import com.jme3.renderer.queue.RenderQueue.Bucket;
 import java.util.EnumSet;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.Effect;
@@ -26,6 +27,7 @@ class ChosenCreatureEmitterTest {
     }
     @Test void startsAtTheOriginThenRisesAndDarkens() throws Exception {
         var emitter=emitter();emitter.emitAllParticles();
+        assertEquals(Bucket.Translucent,emitter.getQueueBucket());
         Particle p=emitter.getParticles()[0];
         assertEquals(0,p.position.lengthSquared());assertEquals(0,p.velocity.y);
         float horizontal=p.velocity.x*p.velocity.x+p.velocity.z*p.velocity.z;
