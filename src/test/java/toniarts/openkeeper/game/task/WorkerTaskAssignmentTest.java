@@ -37,23 +37,30 @@ import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.JobPicked;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Placeable;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
+import toniarts.openkeeper.game.controller.object.ObjectController;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.worker.ClaimTileTask;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -85,6 +92,7 @@ class WorkerTaskAssignmentTest {
     private final IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
         case "getMapData" -> map;
         case "isClaimableTile" -> true;
+        case "isWater" -> false;
         default -> null;
     });
     private final INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
@@ -382,6 +390,50 @@ class WorkerTaskAssignmentTest {
         assertNull(entityData.getComponent(miner.getEntityId(), JobPicked.class).goldTile);
     }
 
+    @Test
+    void objectTheKeeperMovedIsFetchedFromItsNewPlace() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        EntityId object = entityData.createEntity();
+        entityData.setComponents(object, new ObjectComponent((short) 1, ObjectType.GOLD), new Placeable(),
+                new Position(0, new Vector3f(5, 1, 10)));
+        taskManager.processTick(0.25f);
+
+        // Picked up, and dropped somewhere else
+        entityData.removeComponent(object, Position.class);
+        entityData.setComponent(object, new InHand());
+        taskManager.processTick(0.25f);
+        entityData.removeComponent(object, InHand.class);
+        entityData.setComponent(object, new Position(0, new Vector3f(15, 1, 10)));
+        taskManager.processTick(0.25f);
+        AtomicReference<Task> work = new AtomicReference<>();
+        taskManager.addToUnemployedWorkerQueue(walkingImp(new Point(10, 10), work), gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(new Point(15, 10), work.get().getTaskLocation());
+    }
+
+    @Test
+    void objectDroppedOnTheWayIsFetchedFromThere() {
+        addLand(0, 20, 10);
+        TaskManager taskManager = taskManager();
+        EntityId object = entityData.createEntity();
+        entityData.setComponents(object, new ObjectComponent((short) 1, ObjectType.GOLD), new Placeable(),
+                new Position(0, new Vector3f(5, 1, 10)));
+        taskManager.processTick(0.25f);
+
+        // An imp carried it a while and let go of it, it never left the map
+        entityData.setComponent(object, new Position(0, new Vector3f(15, 1, 10)));
+        taskManager.processTick(0.25f);
+        AtomicReference<Task> work = new AtomicReference<>();
+        taskManager.addToUnemployedWorkerQueue(walkingImp(new Point(10, 10), work), gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(new Point(15, 10), work.get().getTaskLocation());
+    }
+
     private void addLand(int fromX, int toX, int y) {
         for (int x = fromX; x <= toX; x++) {
             land.add(new Point(x, y));
@@ -420,7 +472,11 @@ class WorkerTaskAssignmentTest {
             case "createController" -> knockedOutCreature((EntityId) args[0]);
             default -> null;
         });
-        return new TaskManager(entityData, gameWorldController, mapController, null, creaturesController, navigationService, List.of(player), levelInfo, null, Map.of());
+        IObjectsController objectsController = stub(IObjectsController.class, (name, args) -> switch (name) {
+            case "createController" -> new ObjectController((EntityId) args[0], entityData, new GameObject(), null, mapController, null, 4);
+            default -> null;
+        });
+        return new TaskManager(entityData, gameWorldController, mapController, objectsController, creaturesController, navigationService, List.of(player), levelInfo, null, Map.of());
     }
 
     private IMapTileInformation tile(Point location) {
@@ -431,6 +487,7 @@ class WorkerTaskAssignmentTest {
             case "getLocation" -> location;
             case "getX" -> location.x;
             case "getY" -> location.y;
+            case "getOwnerId" -> PLAYER_ID;
             case "isSelected" -> false;
             case "getGold" -> gold.contains(location) ? 1000 : 0;
             default -> null;
@@ -458,6 +515,7 @@ class WorkerTaskAssignmentTest {
             case "getPosition" -> new Vector3f(location.x + 0.3f, 0, location.y);
             case "getOwnerId" -> PLAYER_ID;
             case "getEntityId" -> entityId;
+            case "isTooMuchGold" -> false;
             case "getAssignedTask" -> work.get();
             case "setAssignedTask" -> {
                 work.set((Task) args[0]);
