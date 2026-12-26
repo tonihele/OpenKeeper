@@ -498,6 +498,20 @@ public final class LocalGameSession implements GameSessionServerService, GameSes
     }
 
     @Override
+    public void usePossessedAbility(int ability) {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onUsePossessedAbility(ability, PLAYER_ID);
+        }
+    }
+
+    @Override
+    public void addPossessedFollower() {
+        for (GameSessionServiceListener listener : serverListeners.getArray()) {
+            listener.onAddPossessedFollower(PLAYER_ID);
+        }
+    }
+
+    @Override
     public void endPossession() {
         for (GameSessionServiceListener listener : serverListeners.getArray()) {
             listener.onEndPossession(PLAYER_ID);
