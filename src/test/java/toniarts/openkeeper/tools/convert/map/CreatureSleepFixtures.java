@@ -87,6 +87,7 @@ public final class CreatureSleepFixtures {
         creature.setCreatureId((short) 1);
         creature.setName("Imp");
         creature.setFightStyle(Creature.FightStyle.NON_FIGHTER);
+        creature.setJobClass(Creature.JobClass.SCOUT);
         creature.setFlags(EnumSet.of(Creature.CreatureFlag.IS_WORKER, Creature.CreatureFlag.ALWAYS_FLEE));
         return creature;
     }

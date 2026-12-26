@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -162,6 +163,14 @@ class GuardPostSystemTest {
         EntityId onItsWay = createCreature(KEEPER, new Point(12, 20), 10);
         entityData.setComponents(onItsWay, new CreatureAi(0, CreatureState.HEART_CALL, (short) 1),
                 new Navigation(new Point(23, 22), null, List.of()));
+
+        tick();
+
+        assertTrue(sent.isEmpty());
+
+        // Nor while a scout runs to the Guard Room with the news of it
+        entityData.setComponents(onItsWay, new CreatureAi(0, CreatureState.FETCH_GUARDS, (short) 1),
+                new Navigation(GUARD_ROOM, null, List.of()), new GuardCall(new Point(23, 22), 100));
 
         tick();
 

@@ -622,10 +622,12 @@ public enum CreatureState implements State<ICreatureController> {
             }
 
             // Our time is up or we can't back away. We withdraw, and finding nowhere to go we stay backing off and try
-            // again on the next tick. With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50),
-            // 0x4602E0 fails and leaves us idle (0x476FC0)
+            // again on the next tick. With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50): a
+            // scout fetches the guards, for the others 0x4602E0 fails and leaves them idle (0x476FC0)
             if (entity.isEnemyAtOurGuardRoom()) {
-                entity.dropOutOfFight();
+                if (!entity.fetchGuards()) {
+                    entity.dropOutOfFight();
+                }
             } else {
                 entity.flee();
             }
@@ -1140,6 +1142,34 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
 
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, FETCH_GUARDS {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.resetFollowTarget();
+            entity.unassingCurrentTask();
+            entity.setMovementSpeed(true);
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // It minds no enemy until it gets there (DK II 0x475660)
+            if (entity.isStopped()) {
+                entity.sendGuards();
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+            entity.setMovementSpeed(false);
         }
 
         @Override

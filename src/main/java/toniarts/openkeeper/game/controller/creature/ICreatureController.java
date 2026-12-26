@@ -307,6 +307,24 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void dropOutOfFight();
 
     /**
+     * Runs to the Guard Room nearest the enemy creature we fight, to fetch the
+     * guards. Only a scout does, such as an Imp, when the enemy's side within 5
+     * tiles of us has at least three quarters of the threat ours has there. Not
+     * while a Call to Arms is up or somebody is already on the way (DK II
+     * 0x4752B0)
+     *
+     * @return true if we run there
+     */
+    public boolean fetchGuards();
+
+    /**
+     * Sends the guards of the Guard Room we ran to to the enemy, until their
+     * threat exceeds one and a half times what our side was short of (DK II
+     * 0x475660)
+     */
+    public void sendGuards();
+
+    /**
      * Starts backing off from the attack target, sets how long we back off
      */
     public void startBackOff();

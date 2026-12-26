@@ -34,21 +34,30 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.task.ITaskManager;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -80,6 +89,8 @@ class CreatureBackOffTest {
     private final AtomicReference<Boolean> cornered = new AtomicReference<>(false);
     private final AtomicReference<Boolean> enemyAtGuardRoom = new AtomicReference<>(false);
     private final List<IRoomController> guardRooms = new ArrayList<>();
+    private final AtomicReference<Boolean> fetchesGuards = new AtomicReference<>(false);
+    private final List<GameEventType> events = new ArrayList<>();
     private final AtomicReference<Boolean> withdraws = new AtomicReference<>(false);
     private final AtomicReference<Boolean> findsSomewhereToWithdrawTo = new AtomicReference<>(true);
     private final Set<Point> walkable = new HashSet<>();
@@ -353,6 +364,116 @@ class CreatureBackOffTest {
         canBackOff.set(false);
         CreatureState.BACK_OFF.update(creature);
         assertEquals(CreatureState.IDLE, state.get());
+
+        // A scout that runs for the guards doesn't drop out
+        state.set(CreatureState.BACK_OFF);
+        fetchesGuards.set(true);
+        CreatureState.BACK_OFF.update(creature);
+        assertEquals(CreatureState.FETCH_GUARDS, state.get());
+    }
+
+    @Test
+    void scaredScoutFetchesTheGuardsOfTheNearestGuardRoom() {
+        EntityId imp = scoutFightingAGiantAtItsGuardRoom();
+        guardRoom(new Point(30, 10));
+        EntityId guard = guard(new Point(20, 10), 200);
+        EntityId second = guard(new Point(20, 10), 200);
+        EntityId third = guard(new Point(20, 10), 200);
+        EntityId farGuard = guard(new Point(30, 10), 200);
+        CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
+
+        // Of the Giant's 160 the Imp's 2 meet one, the guards have to make up for one and a half times the rest
+        assertTrue(controller.fetchGuards());
+        assertEquals(CreatureState.FETCH_GUARDS, controller.getStateMachine().getCurrentState());
+        assertNull(data.getComponent(imp, AttackTarget.class));
+        assertTrue(data.getComponent(imp, Mobile.class).running);
+        assertEquals(new Point(20, 10), data.getComponent(imp, Navigation.class).target);
+        assertEquals(new Point(11, 10), data.getComponent(imp, GuardCall.class).enemyTile);
+        assertEquals(238, data.getComponent(imp, GuardCall.class).threatToMeet);
+
+        // Once there it sends them one by one, to where the Giant was, and goes idle
+        data.setComponent(imp, new Position(0, WorldUtils.pointToVector3f(new Point(20, 10))));
+        data.removeComponent(imp, Navigation.class);
+        data.setComponent(imp, new CreatureAi(0, CreatureState.FETCH_GUARDS, (short) 1, CreatureState.DEAD));
+        controller.getStateMachine().update();
+        assertEquals(CreatureState.DEAD, controller.getStateMachine().getCurrentState());
+        assertFalse(data.getComponent(imp, Mobile.class).running);
+        assertEquals(List.of(GameEventType.CREATURE_REPORTED), events);
+        assertEquals(2, List.of(guard, second, third).stream().filter(entity -> {
+            Navigation navigation = data.getComponent(entity, Navigation.class);
+            return navigation != null && navigation.target.equals(new Point(11, 10));
+        }).count());
+        assertNull(data.getComponent(farGuard, Navigation.class));
+    }
+
+    @Test
+    void onlyAScoutOfTheWeakerSideFetchesTheGuardsAndOnlyOneAtATime() {
+        EntityId imp = scoutFightingAGiantAtItsGuardRoom();
+        assertFalse(controller(imp).fetchGuards(), "Not a scout");
+        CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
+
+        EntityId banner = data.createEntity();
+        data.setComponents(banner, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new CallToArms());
+        assertFalse(controller.fetchGuards(), "The Call to Arms is up");
+        data.removeEntity(banner);
+
+        // Another one runs with the same news, then with that of an enemy farther away
+        EntityId other = creature(Player.KEEPER1_ID, 25, 5, 2, 1.84f);
+        data.setComponents(other, new CreatureAi(0, CreatureState.FETCH_GUARDS, (short) 1), new Navigation(new Point(20, 10), null, List.of()),
+                new GuardCall(new Point(15, 10), 100));
+        assertFalse(controller.fetchGuards(), "Somebody is on the way");
+        data.setComponent(other, new GuardCall(new Point(16, 10), 100));
+
+        // Three quarters of 216 are 162, more than the Giant's 160
+        EntityId ally = creature(Player.KEEPER1_ID, 9, 100, 214, 1);
+        assertFalse(controller.fetchGuards(), "Its side is a match for the Giant");
+        creatures.remove(ally);
+
+        assertTrue(controller.fetchGuards());
+    }
+
+    @Test
+    void outnumberedScoutThatIsNotFightingFetchesTheGuardsOrWithdraws() {
+        EntityId imp = scoutFightingAGiantAtItsGuardRoom();
+        data.removeComponent(imp, AttackTarget.class);
+        data.setComponent(imp, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
+        CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
+
+        assertTrue(controller.shouldFleeOrAttack());
+        assertEquals(CreatureState.FETCH_GUARDS, controller.getStateMachine().getCurrentState());
+
+        // With somebody on the way already it withdraws (0x45BDF0), to its lair here
+        EntityId lair = data.createEntity();
+        data.setComponent(lair, new Position(0, WorldUtils.pointToVector3f(new Point(30, 10))));
+        data.setComponent(imp, new CreatureSleep(lair, 0, 0, 0));
+        EntityId other = creature(Player.KEEPER1_ID, 25, 5, 2, 1.84f);
+        data.setComponents(other, new CreatureAi(0, CreatureState.FETCH_GUARDS, (short) 1), new Navigation(new Point(20, 10), null, List.of()),
+                new GuardCall(new Point(11, 10), 100));
+        data.setComponent(imp, new CreatureAi(0, CreatureState.CELEBRATING, (short) 1));
+        controller = controller(imp, CreatureSleepFixtures.worker());
+        assertTrue(controller.shouldFleeOrAttack());
+        assertEquals(CreatureState.FLEE, controller.getStateMachine().getCurrentState());
+    }
+
+    private EntityId scoutFightingAGiantAtItsGuardRoom() {
+        settings.put(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, CreatureSleepFixtures.variable(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, 10));
+        EntityId imp = creature(Player.KEEPER1_ID, 10, 5, 2, 1.84f);
+        EntityId giant = creature(Player.GOOD_PLAYER_ID, 11, 400, GIANT_THREAT, 0.9f);
+        data.getComponent(giant, CreatureComponent.class).creatureId = 2;
+        data.setComponents(imp, new CreatureAi(0, CreatureState.BACK_OFF, (short) 1), new Mobile(false, false, false, 1.84f, false));
+        fight(imp, giant);
+        fight(giant, imp);
+        guardRoom(new Point(20, 10));
+        walkable.addAll(List.of(new Point(20, 10), new Point(30, 10), new Point(11, 10)));
+
+        return imp;
+    }
+
+    private EntityId guard(Point guardRoom, int threat) {
+        EntityId guard = creature(Player.KEEPER1_ID, guardRoom.x, 100, threat, 1);
+        data.setComponents(guard, new CreatureAi(0, CreatureState.WORK, (short) 6), new TaskComponent(guard.getId(), null, guardRoom, TaskType.GUARD, 0, true));
+
+        return guard;
     }
 
     @Test
@@ -364,6 +485,9 @@ class CreatureBackOffTest {
         fight(giant, imp);
         walkable.add(new Point(11, 10));
         guardRoom(new Point(8, 8), new Point(12, 12));
+
+        // Its side is a match for the Giant, or it would fetch the guards or withdraw
+        creature(Player.KEEPER1_ID, 9, 100, 300, 1);
         CreatureController controller = controller(imp, CreatureSleepFixtures.worker());
 
         // A target state stands in for the idle one, which looks for work
@@ -558,7 +682,8 @@ class CreatureBackOffTest {
                 yield sensed;
             }
             case "getEntitiesInLocation" -> creatures.stream()
-                    .filter(creature -> WorldUtils.vectorToPoint(data.getComponent(creature, Position.class).position).equals(args[0])).toList();
+                    .filter(creature -> WorldUtils.vectorToPoint(data.getComponent(creature, Position.class).position)
+                            .equals(args.length == 2 ? new Point((int) args[0], (int) args[1]) : args[0])).toList();
             default -> throw new UnsupportedOperationException(method);
         });
         INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
@@ -580,15 +705,28 @@ class CreatureBackOffTest {
         });
         IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
             case "getRoomsByFunction" -> (Short) args[1] == Player.KEEPER1_ID ? guardRooms : List.of();
+            case "getRoomControllerByCoordinates" -> guardRooms.stream()
+                    .filter(room -> room.getRoomInstance().getCoordinates().contains((Point) args[0])).findFirst().orElse(null);
+            case "getRoomControllers" -> List.of();
             default -> throw new UnsupportedOperationException(method);
         });
         ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> switch (method) {
             case "isValidEntity" -> creatures.contains((EntityId) args[0]);
-            case "createController" -> controller((EntityId) args[0]);
+            case "createController" -> {
+                CreatureController created = controller((EntityId) args[0]);
+                CreatureAi ai = data.getComponent((EntityId) args[0], CreatureAi.class);
+                created.getStateMachine().setInitialState(ai != null ? ai.getCreatureState() : null);
+                yield created;
+            }
             default -> throw new UnsupportedOperationException(method);
         });
-        return new CreatureController(entity, data, definition, navigation, null, () -> time,
-                settings, creaturesController, lookup, mapController, levelInfo, null, null, null);
+        ITaskManager taskManager = proxy(ITaskManager.class, (method, args) -> null);
+        GameEventService gameEventService = proxy(GameEventService.class, (method, args) -> {
+            events.add((GameEventType) args[0]);
+            return null;
+        });
+        return new CreatureController(entity, data, definition, navigation, taskManager, () -> time,
+                settings, creaturesController, lookup, mapController, levelInfo, null, null, gameEventService);
     }
 
     private ICreatureController creature(AtomicReference<CreatureState> state, AtomicReference<Boolean> scared,
@@ -614,6 +752,12 @@ class CreatureBackOffTest {
             case "dropOutOfFight" -> {
                 state.set(CreatureState.IDLE);
                 yield null;
+            }
+            case "fetchGuards" -> {
+                if (fetchesGuards.get()) {
+                    state.set(CreatureState.FETCH_GUARDS);
+                }
+                yield fetchesGuards.get();
             }
             case "isBackOffOver" -> over.get();
             case "backOff" -> canBackOff.get();

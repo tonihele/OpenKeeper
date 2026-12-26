@@ -236,6 +236,9 @@ public enum GameEventType {
     /** A creature begins the standing phase of Guard Room duty. */
     CREATURE_STANDING_GUARD,
 
+    /** A creature told the guards of a Guard Room about an enemy. */
+    CREATURE_REPORTED,
+
     /** Jack explodes after leaving the Jack in the Box. */
     JACK_EXPLODED,
 
