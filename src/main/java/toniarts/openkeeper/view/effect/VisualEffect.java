@@ -102,6 +102,8 @@ public class VisualEffect {
     private final Vector3f origin = new Vector3f();
     private final Vector3f velocity = new Vector3f();
     private boolean flying;
+    private boolean spent;
+    private float flightTime;
 
     private record MeshCollectionPart(String name, Vector3f offset) {
     }
@@ -176,6 +178,8 @@ public class VisualEffect {
             velocity.set(0, effect.getMinSpeedYz() + FastMath.nextRandomFloat() * (effect.getMaxSpeedYz() - effect.getMinSpeedYz()),
                     effect.getMinSpeedXy() + FastMath.nextRandomFloat() * (effect.getMaxSpeedXy() - effect.getMinSpeedXy()));
             flying = effect.getMass() != 0 || velocity.lengthSquared() != 0;
+            spent = false;
+            flightTime = 0;
         }
 
         // The first batch comes on the next update
@@ -313,37 +317,17 @@ public class VisualEffect {
      * Moves an effect without art of its own by its speed, mass and air
      * friction, the way its art would move. The side of a solid tile stops
      * it and the ground throws it back up (0x4476E0, 0x446C70). An effect
-     * that dies when it hits something makes no more elements from then on
+     * that dies when it hits something makes no more elements from then on,
+     * and comes to rest when the last of them is gone
      */
     private void fly(float tpf) {
-        if (!flying || tpf <= 0) {
+        if (!flying || tpf <= 0 || spent && effectElements.isEmpty()) {
             return;
         }
-        velocity.y -= effect.getMass() * GRAVITY_FACTOR * tpf;
-        if (effect.getAirFriction() != 0) {
-            velocity.multLocal(FastMath.pow(1f - 16f * effect.getAirFriction(), tpf * 20f));
-        }
-        boolean dies = effect.getFlags().contains(Effect.EffectFlag.DIE_WHEN_HIT_SOLID);
-        Vector3f from = effectNode.localToWorld(origin, null);
-        Vector3f step = velocity.mult(tpf);
-        Vector3f to = effectNode.localToWorld(origin.add(step.x, 0, step.z), null);
-        Terrain ahead = WorldUtils.vectorToPoint(to).equals(WorldUtils.vectorToPoint(from)) ? null : getTerrain(to);
-        if (ahead != null && ahead.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
-            addEffect(effect.getHitSolidEffectId(), origin.clone());
-            velocity.set(0, dies ? 0 : velocity.y, 0);
-            step.set(velocity).multLocal(tpf);
-        }
-        origin.addLocal(step);
-        float below = WorldUtils.FLOOR_HEIGHT - from.y - step.y;
-        boolean landed = from.y >= WorldUtils.FLOOR_HEIGHT && below > 0;
-        if (landed) {
-            handleEffectHit(origin);
-            origin.y += below * (1 + effect.getElasticity());
-            velocity.multLocal(effect.getElasticity(), -effect.getElasticity(), effect.getElasticity());
-        }
-        if (dies && (landed || ahead != null && velocity.lengthSquared() == 0)) {
-            generationStepsRemaining = 0;
-            lifetimeLeft = 0;
+
+        // In effect ticks however long the frame took, a long step would go deep into the ground
+        for (flightTime += tpf; flightTime >= EFFECT_TICK; flightTime -= EFFECT_TICK) {
+            flyTick();
         }
 
         // The light goes with it
@@ -351,6 +335,35 @@ public class VisualEffect {
         if (lightRules != null && lightRules.getThingLight(this) != null) {
             lightRules.updateThingLightPosition(this, effectNode.localToWorld(origin, null),
                     LightConstants.toJmeOffset(effect.getLight().getmKPos()));
+        }
+    }
+
+    private void flyTick() {
+        velocity.y -= effect.getMass() * GRAVITY_FACTOR * EFFECT_TICK;
+        velocity.multLocal(1f - 16f * effect.getAirFriction());
+        boolean dies = effect.getFlags().contains(Effect.EffectFlag.DIE_WHEN_HIT_SOLID);
+        Vector3f from = effectNode.localToWorld(origin, null);
+        Vector3f step = velocity.mult(EFFECT_TICK);
+        Vector3f to = effectNode.localToWorld(origin.add(step.x, 0, step.z), null);
+        Terrain ahead = WorldUtils.vectorToPoint(to).equals(WorldUtils.vectorToPoint(from)) ? null : getTerrain(to);
+        if (ahead != null && ahead.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+            addEffect(effect.getHitSolidEffectId(), origin.clone());
+            velocity.set(0, dies ? 0 : velocity.y, 0);
+            step.set(velocity).multLocal(EFFECT_TICK);
+        }
+        origin.addLocal(step);
+        float below = WorldUtils.FLOOR_HEIGHT - from.y - step.y;
+        boolean landed = from.y >= WorldUtils.FLOOR_HEIGHT && below > 0;
+        if (landed) {
+            origin.y += below;
+            handleEffectHit(origin);
+            origin.y += below * effect.getElasticity();
+            velocity.multLocal(effect.getElasticity(), -effect.getElasticity(), effect.getElasticity());
+        }
+        if (dies && (landed || ahead != null && velocity.lengthSquared() == 0)) {
+            spent = true;
+            generationStepsRemaining = 0;
+            lifetimeLeft = 0;
         }
     }
 
