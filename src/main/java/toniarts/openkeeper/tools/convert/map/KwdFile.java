@@ -1326,10 +1326,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
 
             creature.setIcon1Resource(readArtResource(reader));
             creature.setIcon2Resource(readArtResource(reader));
-            //
-            creature.setUnkcec(reader.readUnsignedShort());
-            creature.setUnkcee(reader.readUnsignedInteger());
-            creature.setUnkcf2(reader.readUnsignedInteger());
+            creature.setSwipeSpeed(reader.readUnsignedShort());
+            creature.setWorkModifierDefault(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
+            creature.setWorkModifierLevelIncrease(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
             creature.setOrderInEditor(reader.readUnsignedByte());
             creature.setAngerStringIdGeneral(reader.readUnsignedShort());
             creature.setShotDelay(reader.readIntegerAsFloat());

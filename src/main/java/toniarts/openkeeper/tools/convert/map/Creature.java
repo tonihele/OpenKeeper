@@ -484,9 +484,9 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private final Attributes attributes = new Attributes();
     private ArtResource icon1Resource;
     private ArtResource icon2Resource;
-    private int unkcec; // cec
-    private int unkcee; // cee
-    private int unkcf2; // cf2
+    private int swipeSpeed; // cec, frames per second
+    private float workModifierDefault; // cee, unsigned fixed point
+    private float workModifierLevelIncrease; // cf2, unsigned fixed point
     private short orderInEditor; // cf6
     private int angerStringIdGeneral; // cf7
     private float shotDelay; // cf9
@@ -807,28 +807,28 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.icon2Resource = icon2Resource;
     }
 
-    public int getUnkcec() {
-        return unkcec;
+    public int getSwipeSpeed() {
+        return swipeSpeed;
     }
 
-    protected void setUnkcec(int unkcec) {
-        this.unkcec = unkcec;
+    protected void setSwipeSpeed(int swipeSpeed) {
+        this.swipeSpeed = swipeSpeed;
     }
 
-    public int getUnkcee() {
-        return unkcee;
+    public float getWorkModifierDefault() {
+        return workModifierDefault;
     }
 
-    protected void setUnkcee(int unkcee) {
-        this.unkcee = unkcee;
+    protected void setWorkModifierDefault(float workModifierDefault) {
+        this.workModifierDefault = workModifierDefault;
     }
 
-    public int getUnkcf2() {
-        return unkcf2;
+    public float getWorkModifierLevelIncrease() {
+        return workModifierLevelIncrease;
     }
 
-    protected void setUnkcf2(int unkcf2) {
-        this.unkcf2 = unkcf2;
+    protected void setWorkModifierLevelIncrease(float workModifierLevelIncrease) {
+        this.workModifierLevelIncrease = workModifierLevelIncrease;
     }
 
     public short getOrderInEditor() {
