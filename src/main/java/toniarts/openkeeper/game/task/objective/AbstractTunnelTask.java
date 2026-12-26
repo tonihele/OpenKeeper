@@ -77,10 +77,26 @@ abstract class AbstractTunnelTask extends AbstractObjectiveTask {
         }
         Task current = super.getCurrentTask();
         if (stepDone) {
+            releaseWorkers();
             creature.unassingCurrentTask();
             current.assign(creature, true);
         }
         return current;
+    }
+
+    /**
+     * The party's diggers only help with the digging. Once a tile is dug they
+     * follow their leader again, until the next one
+     */
+    private void releaseWorkers() {
+        if (creature.getParty() == null) {
+            return;
+        }
+        for (ICreatureController member : creature.getParty().getActualMembers()) {
+            if (!member.equals(creature) && member.getAssignedTask() instanceof ObjectiveTask task && task.getId() == getId()) {
+                member.unassingCurrentTask();
+            }
+        }
     }
 
     /**

@@ -30,12 +30,14 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.creature.IPartyController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -107,6 +109,7 @@ class KillPlayerTest {
                     Terrain.TerrainFlag.IMPENETRABLE), 0, 0, 0, (short) 0));
     private final Map<Point, Short> terrainIds = new HashMap<>();
     private final Set<Point> lookedAt = new HashSet<>();
+    private IPartyController party;
     private ICreatureController hero;
 
     @Test
@@ -204,6 +207,34 @@ class KillPlayerTest {
                 List.of(new Point(2, 1), new Point(3, 1), new Point(3, 2), new Point(4, 2), new Point(4, 3), new Point(5, 3))), tunnels);
     }
 
+    /**
+     * A leader that can't dig has its Dwarf dig. Between two tiles the Dwarf
+     * follows its leader
+     */
+    @Test
+    void partyDiggerIsReleasedOnceATileIsDug() {
+        List<ICreatureController> members = new ArrayList<>();
+        party = stub(IPartyController.class, (name, args) -> switch (name) {
+            case "getActualMembers" -> members;
+            case "isWorkersAvailable" -> true;
+            default -> null;
+        });
+        List<Task> jobs = new ArrayList<>();
+        members.add(stub(ICreatureController.class, (name, args) -> switch (name) {
+            case "getAssignedTask" -> jobs.isEmpty() ? null : jobs.getFirst();
+            case "unassingCurrentTask" -> jobs.removeFirst();
+            default -> null;
+        }));
+        KillPlayer task = createTask(ROCK_ALL_ROUND, false);
+        jobs.add(task.getCurrentTask());
+        assertEquals(TaskType.DIG_TILE, jobs.getFirst().getTaskType());
+
+        terrainIds.put(new Point(2, 1), FLOOR);
+        task.getCurrentTask();
+
+        assertEquals(List.of(), jobs);
+    }
+
     private static List<Point> getDigs(KillPlayer task) {
         List<Point> digs = new ArrayList<>();
         for (ObjectiveTask subTask : task.getTaskQueue()) {
@@ -287,6 +318,7 @@ class KillPlayerTest {
             case "getCreatureCoordinates" -> heroLocation;
             case "getOwnerId" -> HERO;
             case "isWorker" -> worker;
+            case "getParty" -> party;
             default -> null;
         });
 
