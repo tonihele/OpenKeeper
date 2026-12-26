@@ -16,7 +16,11 @@
  */
 package toniarts.openkeeper.view.map;
 
+import com.jme3.renderer.RenderManager;
+import com.jme3.renderer.ViewPort;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
+import com.jme3.scene.control.AbstractControl;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -28,7 +32,10 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 
-/** Keeps a room's running trail separate from its disposable geometry. */
+/**
+ * Keeps a room's running trail separate from its disposable geometry, and the trails of all rooms separate from the
+ * scene they are shown in.
+ */
 public final class RoomFlameManager {
     private record RoomKey(short type, List<Point> tiles) {
         RoomKey(RoomInstance room) {
@@ -37,14 +44,32 @@ public final class RoomFlameManager {
     }
 
     private final Map<RoomKey, Node> trails = new HashMap<>();
-    private final Node parent;
+    // The flames come and go all the time, and whenever a node does, the root of its scene goes through every node
+    // of the scene to find the ones to update. A small scene of their own keeps that away from the whole map
+    private final Node flames = new Node("Room perimeter flames");
     private final EffectManagerState effects;
     private final IFogOfWarInformation fog;
 
     public RoomFlameManager(Node parent, EffectManagerState effects, IFogOfWarInformation fog) {
-        this.parent = parent;
         this.effects = effects;
         this.fog = fog;
+
+        Node scene = new Node("Room perimeter flame scene");
+        scene.setCullHint(Spatial.CullHint.Never);
+        scene.addControl(new AbstractControl() {
+
+            @Override
+            protected void controlUpdate(float tpf) {
+                flames.updateLogicalState(tpf);
+            }
+
+            @Override
+            protected void controlRender(RenderManager rm, ViewPort vp) {
+                flames.updateGeometricState();
+                rm.renderScene(flames, vp);
+            }
+        });
+        parent.attachChild(scene);
     }
 
     public void add(RoomInstance room) {
@@ -54,7 +79,7 @@ public final class RoomFlameManager {
         Node trailNode = trails.computeIfAbsent(new RoomKey(room), key -> {
             Node trail = new Node("Room perimeter flame");
             trail.addControl(new RoomFlameControl(room, effects, fog));
-            parent.attachChild(trail);
+            flames.attachChild(trail);
             return trail;
         });
         trailNode.getControl(RoomFlameControl.class).updateRoom(room);
