@@ -52,6 +52,7 @@ import toniarts.openkeeper.game.component.CreatureSpells;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Disguised;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.GamblingFearless;
@@ -60,9 +61,11 @@ import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
+import toniarts.openkeeper.game.component.Frightened;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Hypnotised;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Invisible;
 import toniarts.openkeeper.game.component.Invulnerable;
@@ -84,6 +87,7 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.Senses;
@@ -208,6 +212,9 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int OWN_LAND_WANDER_DISTANCE = 10;
 
+    private static final int IMP_TELEPORT_OUT_EFFECT = 321;
+    private static final int IMP_TELEPORT_IN_EFFECT = 322;
+
     /**
      * Possessed movement speed relative to walking forward
      */
@@ -308,6 +315,27 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final float POSSESSED_SPELL_REACH_SQUARED = 91;
 
+    /**
+     * A possessed Bile Demon picks up a worker closer than a tile (0x516EC0)
+     * and holds it half a tile in front of it (0x4831D0). DK II throws the
+     * worker with its physics, here it lands two tiles further ahead.
+     */
+    private static final float POSSESSED_PICK_UP_REACH = WorldUtils.TILE_WIDTH;
+    private static final float POSSESSED_CARRY_DISTANCE = WorldUtils.TILE_WIDTH / 2;
+    private static final float POSSESSED_THROW_DISTANCE = 2 * WorldUtils.TILE_WIDTH;
+
+    /**
+     * A thrown or dropped worker takes this much damage as it lands (0x4833C0)
+     */
+    private static final int THROWN_WORKER_DAMAGE = 50;
+
+    /**
+     * The possessed Maiden's fear attack frightens its target for 20 game
+     * ticks with this severity (0x40FA90, 0x514470)
+     */
+    private static final int FEAR_ATTACK_TICKS = 20;
+    private static final int FEAR_ATTACK_SEVERITY = 2000;
+
     private final INavigationService navigationService;
     private final ITaskManager taskManager;
     private final IGameTimer gameTimer;
@@ -392,7 +420,8 @@ public final class CreatureController extends EntityController implements ICreat
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
         // its target, wherever it is (0x45EC80)
         if (!isFearless() && !isCombatPitFighter()
-                && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
+                && (isFrightened(entityData.getComponent(entityId, CreatureComponent.class).fear)
+                || (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter()))) {
 
             // Fighters no longer flee from DHeart, our own one that still stands
             IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;
@@ -690,6 +719,23 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         return ourThreat;
+    }
+
+    /**
+     * Has a possessed Maiden frightened us more than we can take. DK II adds
+     * the severity to our fear on each tick of the fear (0x488930), the fear
+     * is gone when its time is up.
+     *
+     * @param fear how much fear we can take
+     * @return true if we are frightened and should run away
+     */
+    private boolean isFrightened(int fear) {
+        Frightened frightened = entityData.getComponent(entityId, Frightened.class);
+        if (frightened != null && frightened.endTime <= gameTimer.getGameTime()) {
+            entityData.removeComponent(entityId, Frightened.class);
+            return false;
+        }
+        return frightened != null && frightened.severity > fear;
     }
 
     @Override
@@ -2902,6 +2948,14 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         pickUpLooseGold();
+        // Hypnotised by the keeper's key, we start following here. Outside FOLLOW only a creature that was
+        // just hypnotised has its hypnotiser as the follow target, FOLLOW drops it on the way out
+        FollowTarget followTarget = entityData.getComponent(entityId, FollowTarget.class);
+        if (followTarget != null && followTarget.entityId.equals(getHypnotiser())
+                && stateMachine.getCurrentState() != CreatureState.FOLLOW) {
+            unassingCurrentTask();
+            stateMachine.changeState(CreatureState.FOLLOW);
+        }
 
         stateMachine.update();
 
@@ -3327,6 +3381,12 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isEnemy(EntityId entity) {
         Owner otherOwner = entityData.getComponent(entity, Owner.class);
         if (otherOwner != null) {
+
+            // We take a creature disguised as one of ours for one of ours (0x45B140)
+            Disguised disguised = entityData.getComponent(entity, Disguised.class);
+            if (disguised != null && disguised.ownerId == getOwnerId()) {
+                return false;
+            }
             Keeper keeper = levelInfo.getPlayer(getSideId(entityId, getOwnerId()));
             if (keeper != null) {
                 return keeper.isEnemy(getSideId(entity, otherOwner.ownerId));
@@ -4094,7 +4154,10 @@ public final class CreatureController extends EntityController implements ICreat
             case PossessedMovement.SPEED_CREEP -> attributes.getShuffleSpeed();
             default -> walkSpeed;
         };
-        Vector2f normalizedDirection = direction.lengthSquared() > 0 ? direction.normalize() : new Vector2f();
+        // A praying creature doesn't move, but still turns
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        boolean praying = possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.PRAY;
+        Vector2f normalizedDirection = direction.lengthSquared() > 0 && !praying ? direction.normalize() : new Vector2f();
         if (normalizedDirection.lengthSquared() > 0) {
 
             // Backing up and strafing are slower than walking forward, relative to the facing
@@ -4144,6 +4207,13 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void executePossessedAttack() {
+
+        // A bat can't attack or cast (DK II stops it at the keys, 0x4100F0)
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        if (possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.TURN_TO_BAT) {
+            return;
+        }
+
         Possessed possessed = entityData.getComponent(entityId, Possessed.class);
         if (possessed != null && possessed.attackSpell > 0) {
             castPossessedSpell(possessed.attackSpell);
@@ -4171,15 +4241,300 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // Nothing to hit, a worker digs but others don't swing at all
-        EntityId target = getPossessedAttackTarget(position);
+        EntityId target = getPossessedAttackTarget(position, false);
         if (target != null) {
             hitWithMelee(target, meleeAttack, firstPersonAttack.damage);
+            revealTo(target);
+
+            // The creature we have hypnotised attacks what we hit (0x514830)
+            EntityId hypnotised = getHypnotised();
+            if (hypnotised != null) {
+                entityData.setComponent(hypnotised, new AttackTarget(target));
+            }
         } else if (isWorker() && digTileInFront(position)) {
             entityData.setComponent(entityId, new CreatureMeleeAttack(meleeAttack, gameTimer.getGameTime()));
         } else {
             return;
         }
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
+    }
+
+    @Override
+    public void usePossessedAbility(int ability) {
+        Creature.SpecialAbility specialAbility = switch (ability) {
+            case 1 -> creature.getFirstPersonSpecialAbility1();
+            case 2 -> creature.getFirstPersonSpecialAbility2();
+            default -> Creature.SpecialAbility.NONE;
+        };
+        if (specialAbility == Creature.SpecialAbility.TURN_TO_BAT || specialAbility == Creature.SpecialAbility.PRAY) {
+            togglePossessedAbility(specialAbility);
+        } else if (specialAbility == Creature.SpecialAbility.PICK_UP_WORKERS) {
+            pickUpOrThrowWorker();
+        } else if (specialAbility == Creature.SpecialAbility.HYPNOTISE) {
+            hypnotiseOrRelease();
+        } else if (specialAbility == Creature.SpecialAbility.DISGUISE_N_STEAL) {
+            disguiseOrReveal();
+        } else if (specialAbility == Creature.SpecialAbility.FEAR_ATTACK) {
+            frightenTarget();
+        }
+    }
+
+    /**
+     * Frightens the creature our melee attack would hit for 20 game ticks
+     * (0x40FA90, 0x514470). Using it again starts the time over. Doors and
+     * traps can't be frightened, so they are passed over.
+     */
+    private void frightenTarget() {
+        EntityId target = getPossessedAttackTarget(entityData.getComponent(entityId, Position.class), true);
+        if (target != null) {
+            double duration = FEAR_ATTACK_TICKS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec();
+            entityData.setComponent(target, new Frightened(entityId, FEAR_ATTACK_SEVERITY, gameTimer.getGameTime() + duration));
+        }
+    }
+
+    /**
+     * Disguises us as a creature of the keeper whose land we stand on, or
+     * drops the disguise (0x517270, 0x48EE90). It can't be done on our own or
+     * neutral land, or while a creature of that keeper or of their allies sees
+     * us: we are within its sight distance and no solid tile is in between.
+     */
+    private void disguiseOrReveal() {
+        if (entityData.getComponent(entityId, Disguised.class) != null) {
+            entityData.removeComponent(entityId, Disguised.class);
+            return;
+        }
+
+        Vector3f position = getPosition();
+        IMapTileInformation tile = mapController.getMapData().getTile(WorldUtils.vectorToPoint(position));
+        Keeper keeper = tile != null ? levelInfo.getPlayer(tile.getOwnerId()) : null;
+        if (keeper == null || keeper.getId() == getOwnerId() || keeper.getId() == Player.NEUTRAL_PLAYER_ID) {
+            return;
+        }
+        for (EntityId entity : entityData.findEntities(null, CreatureComponent.class, Owner.class, Senses.class)) {
+            if (keeper.isAlly(entityData.getComponent(entity, Owner.class).ownerId)
+                    && getDistanceToCreature(entity) < entityData.getComponent(entity, Senses.class).distanceCanSee
+                    && isInSight(position, entity)) {
+                return;
+            }
+        }
+
+        entityData.setComponent(entityId, new Disguised(keeper.getId()));
+    }
+
+    /**
+     * Drops our disguise when we hit or cast at a creature of the keeper we
+     * look like, or of their allies (0x514830)
+     *
+     * @param target what we hit or cast at
+     */
+    private void revealTo(EntityId target) {
+        Disguised disguised = entityData.getComponent(entityId, Disguised.class);
+        Owner owner = entityData.getComponent(target, Owner.class);
+        Keeper keeper = owner != null ? levelInfo.getPlayer(owner.ownerId) : null;
+        if (disguised != null && keeper != null && keeper.isAlly(disguised.ownerId)) {
+            entityData.removeComponent(entityId, Disguised.class);
+        }
+    }
+
+    /**
+     * Hypnotises the nearest enemy creature in sight within 60 degrees of the
+     * view, or lets go of the one we have hypnotised (0x5163C0). It joins our
+     * keeper and follows us (0x461980), our keeper pays
+     * HYPNOTISM_MANA_DRAIN_PER_SECOND for it (0x4C10E0). If the nearest
+     * creature is immune to turncoat, nothing happens.
+     */
+    private void hypnotiseOrRelease() {
+        EntityId hypnotised = getHypnotised();
+        if (hypnotised != null) {
+            releaseHypnotised(hypnotised);
+            return;
+        }
+
+        Position position = entityData.getComponent(entityId, Position.class);
+        EntityId nearestCreature = null;
+        float nearestDistance = Float.MAX_VALUE;
+        for (EntityId entity : entityData.findEntities(null, CreatureComponent.class, Position.class)) {
+            float distance = getDistanceToCreature(entity);
+            if (distance < nearestDistance && canBeHypnotised(entity) && isInFront(position, entity) && isInSight(position.position, entity)) {
+                nearestDistance = distance;
+                nearestCreature = entity;
+            }
+        }
+        if (nearestCreature == null || getCreature(nearestCreature).getFlags().contains(Creature.CreatureFlag.IS_IMMUNE_TO_TURNCOAT)) {
+            return;
+        }
+
+        entityData.setComponent(nearestCreature, new Hypnotised(entityId, entityData.getComponent(nearestCreature, Owner.class).ownerId));
+        changeOwner(nearestCreature, getOwnerId());
+        entityData.removeComponent(nearestCreature, AttackTarget.class);
+        Variable.MiscVariable manaDrain = gameSettings.get(Variable.MiscVariable.MiscType.HYPNOTISM_MANA_DRAIN_PER_SECOND);
+        if (manaDrain != null && manaDrain.getValue() > 0) {
+            entityData.setComponent(nearestCreature, new Mana(-(int) manaDrain.getValue()));
+        }
+
+        // The creature starts following us on its own tick
+        entityData.setComponent(nearestCreature, new FollowTarget(entityId));
+    }
+
+    private boolean canBeHypnotised(EntityId entity) {
+        return !entityId.equals(entity) && creaturesController.isValidEntity(entity) && isEnemy(entity) && !isIncapacitated(entity)
+                && !isCaptive(entity) && entityData.getComponent(entity, Possessed.class) == null
+                && getCreature(entity).getFlags().contains(Creature.CreatureFlag.CAN_BE_HYPNOTIZED);
+    }
+
+    private Creature getCreature(EntityId entity) {
+        return levelInfo.getLevelData().getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId);
+    }
+
+    /**
+     * Is there no solid tile on the line from us to the entity (0x4512F0)
+     */
+    private boolean isInSight(Vector3f position, EntityId entity) {
+        Vector3f target = getPosition(entityData, entity);
+        int steps = (int) FastMath.ceil(position.distance(target) / (WorldUtils.TILE_WIDTH / 8));
+        for (int i = 1; i <= steps; i++) {
+            Point tile = WorldUtils.vectorToPoint(position.clone().interpolateLocal(target, i / (float) steps));
+            if (mapController.getMapData().getTile(tile) == null || mapController.isSolid(tile)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /**
+     * Gets the creature we have hypnotised
+     *
+     * @return the creature, {@code null} if there is none
+     */
+    private EntityId getHypnotised() {
+        return entityData.findEntity(new FieldFilter<>(Hypnotised.class, "entity", entityId), Hypnotised.class);
+    }
+
+    /**
+     * Lets go of the creature we have hypnotised (0x5163C0, 0x514590). It goes
+     * back to its owner and stops fighting (0x45EF50).
+     *
+     * @param hypnotised the creature we have hypnotised
+     */
+    private void releaseHypnotised(EntityId hypnotised) {
+        short ownerId = entityData.getComponent(hypnotised, Hypnotised.class).ownerId;
+        entityData.removeComponent(hypnotised, Hypnotised.class);
+        entityData.removeComponent(hypnotised, Mana.class);
+        entityData.removeComponent(hypnotised, AttackTarget.class);
+        changeOwner(hypnotised, ownerId);
+
+        // Without the follow target the creature goes back to idle on its own tick
+        FollowTarget followTarget = entityData.getComponent(hypnotised, FollowTarget.class);
+        if (followTarget != null && followTarget.entityId.equals(entityId)) {
+            entityData.removeComponent(hypnotised, FollowTarget.class);
+        }
+    }
+
+    @Override
+    public EntityId getHypnotiser() {
+        Hypnotised hypnotised = entityData.getComponent(entityId, Hypnotised.class);
+        return hypnotised != null ? hypnotised.entity : null;
+    }
+
+    /**
+     * Picks up the nearest worker of our keeper in front of us, or throws the
+     * one we carry (0x516EC0). The worker has to be within a tile and 60
+     * degrees of the view. It leaves its work and its AI while it is carried.
+     */
+    private void pickUpOrThrowWorker() {
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        if (possessedAbility != null && possessedAbility.entity != null) {
+            entityData.removeComponent(entityId, PossessedAbility.class);
+            releaseWorker(possessedAbility.entity, POSSESSED_CARRY_DISTANCE + POSSESSED_THROW_DISTANCE);
+            return;
+        }
+
+        Position position = entityData.getComponent(entityId, Position.class);
+        EntityId nearestWorker = null;
+        float nearestDistance = POSSESSED_PICK_UP_REACH;
+        for (Point tile : WorldUtils.getSurroundingTiles(mapController.getMapData(), WorldUtils.vectorToPoint(position.position), true)) {
+            for (EntityId entity : entityPositionLookup.getEntitiesInLocation(tile)) {
+                float distance = getDistanceToCreature(entity);
+                if (distance < nearestDistance && isOwnWorker(entity) && isInFront(position, entity)) {
+                    nearestDistance = distance;
+                    nearestWorker = entity;
+                }
+            }
+        }
+        if (nearestWorker == null) {
+            return;
+        }
+
+        creaturesController.createController(nearestWorker).unassingCurrentTask();
+        entityData.removeComponent(nearestWorker, CreatureAi.class);
+        entityData.removeComponent(nearestWorker, Navigation.class);
+        CreatureViewState viewState = entityData.getComponent(nearestWorker, CreatureViewState.class);
+        if (viewState != null) {
+            entityData.setComponent(nearestWorker, new CreatureViewState(viewState.creatureId, gameTimer.getGameTime(), Creature.AnimationType.IN_HAND));
+        }
+        entityData.setComponent(entityId, new PossessedAbility(Creature.SpecialAbility.PICK_UP_WORKERS, gameTimer.getGameTime(), nearestWorker));
+    }
+
+    private boolean isOwnWorker(EntityId entity) {
+        Owner owner = entityData.getComponent(entity, Owner.class);
+        return !entityId.equals(entity) && creaturesController.isValidEntity(entity) && owner != null
+                && owner.ownerId == getOwnerId() && !isIncapacitated(entity) && creaturesController.createController(entity).isWorker();
+    }
+
+    /**
+     * Lets go of the worker we carry. It falls down from our height and takes
+     * damage as it lands (0x4833C0). It lands the distance ahead of us, or
+     * short of the first solid tile on the way.
+     *
+     * @param worker the worker we carry
+     * @param distance how far ahead of us it lands
+     */
+    private void releaseWorker(EntityId worker, float distance) {
+
+        // The keeper's hand may have taken it, or it has died
+        Position position = entityData.getComponent(entityId, Position.class);
+        if (position == null || entityData.getComponent(worker, Position.class) == null) {
+            return;
+        }
+
+        int steps = Math.round(distance / (WorldUtils.TILE_WIDTH / 4));
+        Vector3f step = new Vector3f(FastMath.sin(position.rotation), 0, FastMath.cos(position.rotation)).multLocal(distance / steps);
+        Vector3f landing = position.position.clone();
+        for (int i = 0; i < steps; i++) {
+            Point tile = WorldUtils.vectorToPoint(landing.add(step));
+            if (mapController.getMapData().getTile(tile) == null || mapController.isSolid(tile)) {
+                break;
+            }
+            landing.addLocal(step);
+        }
+        landing.y += creature.getAttributes().getHeight();
+
+        entityData.setComponent(worker, new Position(position.rotation, landing));
+        entityData.setComponent(worker, new CreatureFall());
+        setDamage(worker, THROWN_WORKER_DAMAGE);
+    }
+
+    /**
+     * Turns an ability that stays on, such as the Vampire's bat form, on or
+     * off. A bat flies (0x517190, 0x48ED40). A praying creature stays still
+     * and heals (0x517220).
+     *
+     * @param ability the ability to turn on or off
+     */
+    private void togglePossessedAbility(Creature.SpecialAbility ability) {
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        boolean on = possessedAbility == null || possessedAbility.ability != ability;
+        if (on) {
+            entityData.setComponent(entityId, new PossessedAbility(ability, gameTimer.getGameTime()));
+        } else {
+            entityData.removeComponent(entityId, PossessedAbility.class);
+        }
+
+        Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+        if (ability == Creature.SpecialAbility.TURN_TO_BAT && mobile != null) {
+            entityData.setComponent(entityId, new Mobile(on || creature.getFlags().contains(Creature.CreatureFlag.CAN_FLY),
+                    mobile.canWalkOnWater, mobile.canWalkOnLava, mobile.maxSpeed));
+        }
     }
 
     /**
@@ -4205,7 +4560,14 @@ public final class CreatureController extends EntityController implements ICreat
         firstPersonAttack.attactStartTime = attack.attactStartTime;
         toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(attack.creatureSpellId);
         Set<CreatureSpellFlag> flags = creatureSpell.getFlags();
-        if (!isAttackRecharged(firstPersonAttack) || flags.contains(CreatureSpellFlag.IMP_TELEPORT) || flags.contains(CreatureSpellFlag.IMP_HASTE)) {
+        if (!isAttackRecharged(firstPersonAttack) || flags.contains(CreatureSpellFlag.IMP_HASTE)) {
+            return;
+        }
+
+        // The Imp's teleport is no cast, and it recharges even with no heart to go to
+        if (flags.contains(CreatureSpellFlag.IMP_TELEPORT)) {
+            teleportToDungeonHeart(position);
+            entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
             return;
         }
 
@@ -4215,6 +4577,7 @@ public final class CreatureController extends EntityController implements ICreat
             entityData.setComponent(entityId, new CastShot(attack.creatureSpellId, target, attack.range,
                     gameTimer.getGameTime() + getShotDelay(attack.creatureSpellId)));
             releaseCastShot();
+            revealTo(target);
         } else {
             PossessedMovement movement = entityData.getComponent(entityId, PossessedMovement.class);
             float pitch = movement != null ? movement.pitch : 0;
@@ -4227,6 +4590,26 @@ public final class CreatureController extends EntityController implements ICreat
         }
         entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.CAST_SPELL));
+    }
+
+    /**
+     * Teleports the possessed Imp to the first tile of its keeper's dungeon
+     * heart, its top left corner, which can always be walked on. In DK II it's
+     * the heart closest to it (0x514830, 0x4C61C0). Where it looks doesn't
+     * matter.
+     *
+     * @param position the position of the Imp
+     */
+    private void teleportToDungeonHeart(Position position) {
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
+        Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
+        if (heart != null) {
+            Point corner = mapController.getRoomControllerByCoordinates(heart).getRoomInstance().getCoordinates().getFirst();
+            Vector3f destination = WorldUtils.pointToVector3f(corner).setY(WorldUtils.FLOOR_HEIGHT);
+            gameEventService.emitEffect(IMP_TELEPORT_OUT_EFFECT, position.position, 0);
+            gameEventService.emitEffect(IMP_TELEPORT_IN_EFFECT, destination, 0);
+            entityData.setComponent(entityId, new Position(position.rotation, destination));
+        }
     }
 
     /**
@@ -4353,15 +4736,17 @@ public final class CreatureController extends EntityController implements ICreat
      * creature doesn't matter here.
      *
      * @param position the position of the possessed creature
+     * @param creaturesOnly whether to pass over the doors and the traps
      * @return the target to hit, or {@code null} if there is nothing to hit
      */
-    private EntityId getPossessedAttackTarget(Position position) {
+    private EntityId getPossessedAttackTarget(Position position, boolean creaturesOnly) {
         EntityId nearestTarget = null;
         float nearestDistance = Float.MAX_VALUE;
         for (Point tile : WorldUtils.getSurroundingTiles(mapController.getMapData(), WorldUtils.vectorToPoint(position.position), true)) {
             for (EntityId entity : entityPositionLookup.getEntitiesInLocation(tile)) {
                 float distance = getDistanceToCreature(entity);
-                if (distance < nearestDistance && isPossessedAttackTarget(entity) && isInFront(position, entity)) {
+                if (distance < nearestDistance && isPossessedAttackTarget(entity) && isInFront(position, entity)
+                        && (!creaturesOnly || creaturesController.isValidEntity(entity))) {
                     nearestDistance = distance;
                     nearestTarget = entity;
                 }
@@ -4373,16 +4758,21 @@ public final class CreatureController extends EntityController implements ICreat
 
     /**
      * Can the possessed creature hit the entity with its melee attack. Any
-     * creature but our own, also neutral and allied ones. Doors, traps and the
-     * Dungeon Heart can be added here.
+     * creature but our own, also neutral and allied ones, and the doors that
+     * are not ours. Traps can be added here. The Dungeon Heart can't be hit, it
+     * is not among the objects the original game lets a possessed creature
+     * hit.
      *
      * @param entity the entity in reach
      * @return true if the entity is something to hit
      */
     private boolean isPossessedAttackTarget(EntityId entity) {
         Owner owner = entityData.getComponent(entity, Owner.class);
-        return !entityId.equals(entity) && creaturesController.isValidEntity(entity)
-                && owner != null && owner.ownerId != getOwnerId() && !isIncapacitated(entity);
+        if (entityId.equals(entity) || owner == null || owner.ownerId == getOwnerId()) {
+            return false;
+        }
+        return DoorAttackTarget.isBreakable(entityData, entity)
+                || (creaturesController.isValidEntity(entity) && !isIncapacitated(entity));
     }
 
     private boolean isInFront(Position position, EntityId entity) {
@@ -4478,6 +4868,23 @@ public final class CreatureController extends EntityController implements ICreat
             entityData.setComponent(entityId, new Mana(manaGeneration));
         }
 
+        // The abilities only last the possession, a carried worker falls down (0x4831D0)
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        if (possessedAbility != null) {
+            togglePossessedAbility(possessedAbility.ability);
+        }
+        if (possessedAbility != null && possessedAbility.entity != null) {
+            releaseWorker(possessedAbility.entity, POSSESSED_CARRY_DISTANCE);
+        }
+
+        // The hypnotised creature is let go (0x514590)
+        EntityId hypnotised = getHypnotised();
+        if (hypnotised != null) {
+            releaseHypnotised(hypnotised);
+        }
+
+        // The disguise drops (0x4BE090)
+        entityData.removeComponent(entityId, Disguised.class);
         entityData.removeComponent(entityId, PossessedMovement.class);
         entityData.removeComponent(entityId, Possessed.class);
         entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.IDLE, getCreature().getCreatureId()));
