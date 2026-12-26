@@ -594,14 +594,19 @@ public final class CreatureController extends EntityController implements ICreat
                     Position position = entityData.getComponent(entity, Position.class);
                     if (owner != null && owner.ownerId != Player.NEUTRAL_PLAYER_ID && owner.ownerId != Player.GOOD_PLAYER_ID
                             && position != null && entityData.getComponent(entity, CreatureComponent.class) != null
-                            && entityPositionLookup.hasLineOfSight(getPosition(), position.position,
-                                    door -> !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE))) {
+                            && hasFreeLineTo(entity)) {
                         convertCreature(owner.ownerId);
                         return;
                     }
                 }
             }
         }
+    }
+
+    private boolean hasFreeLineTo(EntityId entity) {
+        Vector3f position = getPosition(entityData, entity);
+        return position != null && entityPositionLookup.hasLineOfSight(getPosition(), position,
+                door -> !door.blueprint && !levelInfo.getLevelData().getDoorById(door.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE));
     }
 
     private boolean isTargetedByEnemyFighter() {
@@ -1817,8 +1822,10 @@ public final class CreatureController extends EntityController implements ICreat
         }
         float distanceNeeded = Math.max(getPreferredAttackDistance(), getPossibleAttackDistance());
 
+        // With something in between, DK II's creature doesn't attack but walks on to its target until the line to it
+        // is free (0x45E8F0, 0x470E30)
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
-        return isInRange(distanceNeeded, attackTarget);
+        return isInRange(distanceNeeded, attackTarget) && hasFreeLineTo(attackTarget);
     }
 
     /**
