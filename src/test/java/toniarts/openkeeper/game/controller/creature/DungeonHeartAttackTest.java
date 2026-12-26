@@ -394,6 +394,19 @@ class DungeonHeartAttackTest {
     }
 
     @Test
+    void enemyPickedUpWhileStillSensedIsNoTarget() {
+        EntityId imp = createCreature(KEEPER, IMP, new Point(10, 20));
+        EntityId fighter = createCreature(KEEPER, FIGHTER, new Point(10, 21));
+        EntityId pickedUp = createCreature(HERO, FIGHTER, new Point(10, 20));
+        entityData.removeComponent(pickedUp, Position.class);
+        sensed.put(imp, Set.of(pickedUp));
+        sensed.put(fighter, Set.of(pickedUp));
+
+        assertNull(createController(imp).getAttackTarget());
+        assertNull(createController(fighter).getAttackTarget());
+    }
+
+    @Test
     void creatureChasingPicksAgainEveryTurnAndStopsWhenItPicksAnother() {
         EntityId hero = createCreature(HERO, FIGHTER, new Point(10, 20));
         EntityId target = createCreature(KEEPER, FIGHTER, new Point(10, 23));
