@@ -117,7 +117,7 @@ final class KeeperAiBattles {
      * class too
      */
     static final Set<CreatureState> FIGHTING = Set.of(CreatureState.FIGHT, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL,
-            CreatureState.BACK_OFF, CreatureState.FLEE);
+            CreatureState.BACK_OFF, CreatureState.FLEE, CreatureState.FETCH_GUARDS);
 
     /**
      * The states the hand leaves a creature alone in

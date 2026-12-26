@@ -161,6 +161,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public IEntityController getAttackTarget();
 
+    /**
+     * Tells if the creature we are after is out of our reach
+     *
+     * @return true if we have a creature as our target and can't hit it from
+     * where we are
+     */
+    public boolean isChasing();
+
     public boolean isWithinAttackDistance(EntityId attackTarget);
 
     /**
@@ -187,6 +195,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void castTrainingShot(EntityId target);
 
     public void stopCreature();
+
+    /**
+     * Turns towards the target at the creature's turn speed, a creature only
+     * attacks the target it faces
+     *
+     * @param attackTarget the target
+     * @return true if we face the target
+     */
+    public boolean turnToAttackTarget(EntityId attackTarget);
 
     public void executeAttack(EntityId attackTarget);
 
@@ -276,6 +293,41 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isCornered();
 
     /**
+     * Tells whether the enemy creature we fight is in or near one of our
+     * keeper's Guard Rooms: inside the room's bounds widened by the level's
+     * guard room reporting distance. A scared creature doesn't withdraw from
+     * such an enemy when its back-off time runs out. Never so for neutral
+     * creatures and heroes (DK II 0x460B50)
+     *
+     * @return true if our target is at one of our Guard Rooms
+     */
+    public boolean isEnemyAtOurGuardRoom();
+
+    /**
+     * Drops out of the fight without withdrawing: we go idle, and look for an
+     * enemy again on another tile or some turns later (DK II 0x4602E0, 0x45E9F0)
+     */
+    public void dropOutOfFight();
+
+    /**
+     * Runs to the Guard Room nearest the enemy creature we fight, to fetch the
+     * guards. Only a scout does, such as an Imp, when the enemy's side within 5
+     * tiles of us has at least three quarters of the threat ours has there. Not
+     * while a Call to Arms is up or somebody is already on the way (DK II
+     * 0x4752B0)
+     *
+     * @return true if we run there
+     */
+    public boolean fetchGuards();
+
+    /**
+     * Sends the guards of the Guard Room we ran to to the enemy, until their
+     * threat exceeds one and a half times what our side was short of (DK II
+     * 0x475660)
+     */
+    public void sendGuards();
+
+    /**
      * Starts backing off from the attack target, sets how long we back off
      */
     public void startBackOff();
@@ -303,6 +355,16 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean backOff();
 
     /**
+     * Our Dungeon Heart calls us to an enemy near it. We go when we are idle
+     * or working, will fight, have more than a quarter of our health and can
+     * walk there. The Horned Reaper never answers (DK II 0x4D9690)
+     *
+     * @param enemyTile where the enemy is
+     * @return true if we set off
+     */
+    public boolean answerHeartCall(Point enemyTile);
+
+    /**
      * A hero set to return to the hero lair withdraws there from a fight when
      * it is badly hurt. Starts the walk to the hero lair if so
      *
@@ -317,6 +379,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if we should withdraw to our heart
      */
     public boolean shouldWithdrawToHeart();
+
+    /**
+     * Tells whether we are hurt too badly to fight on, away from our own
+     * Dungeon Heart. Such a creature withdraws rather than fights
+     *
+     * @return true if we should withdraw from a fight
+     */
+    public boolean isBadlyHurt();
 
     /**
      * Walks to a tile of our own land some way off, as a recuperating hero

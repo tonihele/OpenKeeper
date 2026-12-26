@@ -391,12 +391,23 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
             entity.unassingCurrentTask();
+
+            // A fight is run, not walked (DK II 0x45EB20 sets movement mode 1, the run speed: 0x4887D0). That is when it
+            // starts and between two spells (0x45F030). A swing is part of the same fight, so the speed stays as it is,
+            // changed by a web or a slap or not
+            if (entity.getStateMachine().getPreviousState() != MELEE_ATTACK) {
+                entity.setMovementSpeed(true);
+            }
         }
 
         @Override
         public void update(ICreatureController entity) {
+            boolean chasing = entity.isChasing();
             IEntityController attackTarget = entity.getAttackTarget();
             if (attackTarget == null) {
+
+                // Back to a walk once the fight is over (DK II 0x47A980)
+                entity.setMovementSpeed(false);
                 entity.getStateMachine().changeState(entity.isCombatPitFighter() ? COMBAT_PIT : IDLE); // Nothing to do
                 return;
             }
@@ -425,12 +436,18 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
-            // If we have reached the target, stop and fight!
-            if (entity.isWithinAttackDistance(attackTarget.getEntityId())) {
+            // If we have reached the target, stop and fight! With its target out of reach the original picks again and
+            // goes after the one it picks in its chase state, even one in reach, so that turn it only sets off (0x45F030,
+            // 0x471D10)
+            if (!chasing && entity.isWithinAttackDistance(attackTarget.getEntityId())) {
 
-                // Attack!!
+                // Attack!! The original stops chasing and attacks from the next turn on, once it faces the target
+                // (0x470E30, 0x45F030)
+                boolean arriving = !entity.isStopped();
                 entity.stopCreature();
-                entity.executeAttack(attackTarget.getEntityId());
+                if (!arriving && entity.turnToAttackTarget(attackTarget.getEntityId())) {
+                    entity.executeAttack(attackTarget.getEntityId());
+                }
             } else {
                 entity.navigateToAttackTarget(attackTarget.getEntityId());
             }
@@ -570,6 +587,8 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
 
+            // Back to a walk once the withdraw is over (DK II 0x461850)
+            entity.setMovementSpeed(false);
         }
 
         @Override
@@ -587,20 +606,30 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void update(ICreatureController entity) {
 
-            // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0).
-            // Finding nowhere to withdraw to, we stay backing off and try again on the next tick
-            if (entity.isBackOffOver()) {
-                entity.flee();
-            } else if (!entity.isScared() || entity.getAttackTarget() == null) {
-                entity.getStateMachine().changeState(FIGHT);
-            } else if (!entity.backOff()) {
-
-                // Cornered, with no way back, it fights on (0x4602E0)
+            // Fight again once we aren't scared, or when cornered with no way back (DK II 0x4602E0)
+            if (!entity.isBackOffOver()) {
+                if (!entity.isScared() || entity.getAttackTarget() == null) {
+                    entity.getStateMachine().changeState(FIGHT);
+                    return;
+                }
+                if (entity.backOff()) {
+                    return;
+                }
                 if (entity.isCornered()) {
                     entity.getStateMachine().changeState(FIGHT);
-                } else {
-                    entity.flee();
+                    return;
                 }
+            }
+
+            // Our time is up or we can't back away. We withdraw, and finding nowhere to go we stay backing off and try
+            // again on the next tick. With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50): a
+            // scout fetches the guards, for the others 0x4602E0 fails and leaves them idle (0x476FC0)
+            if (entity.isEnemyAtOurGuardRoom()) {
+                if (!entity.fetchGuards()) {
+                    entity.dropOutOfFight();
+                }
+            } else {
+                entity.flee();
             }
         }
 
@@ -1084,6 +1113,63 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void exit(ICreatureController entity) {
             entity.resetFollowTarget();
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, HEART_CALL {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.unassingCurrentTask();
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // Called by its Dungeon Heart it walks to where the enemy was seen, and fights what it
+            // meets on the way (DK II 0x4D9690)
+            if (entity.shouldFleeOrAttack()) {
+                return;
+            }
+            if (entity.isStopped()) {
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, FETCH_GUARDS {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.resetFollowTarget();
+            entity.unassingCurrentTask();
+            entity.setMovementSpeed(true);
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // It minds no enemy until it gets there (DK II 0x475660)
+            if (entity.isStopped()) {
+                entity.sendGuards();
+                entity.getStateMachine().changeState(IDLE);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+            entity.setMovementSpeed(false);
         }
 
         @Override
