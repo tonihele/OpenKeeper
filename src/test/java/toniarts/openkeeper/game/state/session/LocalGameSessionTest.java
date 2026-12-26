@@ -19,10 +19,16 @@ package toniarts.openkeeper.game.state.session;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.AI;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.ClientEntityData;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -59,6 +65,29 @@ class LocalGameSessionTest {
 
         assertInstanceOf(ClientEntityData.class, session.getEntityData());
         assertSame(session.getEntityData(), session.getEntityData());
+    }
+
+    @Test
+    void restartedGameHasTheSameKeepersWithoutWhatTheyGotInTheirGame() {
+        Keeper good = new Keeper(false, Player.GOOD_PLAYER_ID);
+        Keeper human = new Keeper(false, Player.KEEPER1_ID);
+        human.createAlliance(Player.KEEPER3_ID);
+        Keeper computer = new Keeper(true, Player.KEEPER3_ID);
+        computer.setAiType(AI.AIType.PSYCHOTIC);
+        computer.setDestroyed(Player.KEEPER1_ID);
+
+        List<Keeper> players = LocalGameSession.getNewPlayers(List.of(good, human, computer));
+
+        assertEquals(2, players.size());
+        Keeper newHuman = players.get(0);
+        assertEquals(Player.KEEPER1_ID, newHuman.getId());
+        assertFalse(newHuman.isAi());
+        assertFalse(newHuman.isAlly(Player.KEEPER3_ID));
+        Keeper newComputer = players.get(1);
+        assertEquals(Player.KEEPER3_ID, newComputer.getId());
+        assertTrue(newComputer.isAi());
+        assertEquals(AI.AIType.PSYCHOTIC, newComputer.getAiType());
+        assertFalse(newComputer.isDestroyed());
     }
 
 }

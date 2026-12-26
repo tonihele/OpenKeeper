@@ -20,6 +20,7 @@ import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.math.Vector3f;
@@ -49,6 +50,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
+import toniarts.openkeeper.game.state.session.LocalGameSession;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -112,6 +114,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final ActionListener pauseKeyListener = this::onPauseKey;
     private static final String ZOOM_TO_NEXT_FIGHT_KEY_MAPPING = Settings.Setting.ZOOM_TO_NEXT_FIGHT.name();
     private final ActionListener zoomToNextFightKeyListener = this::onZoomToNextFightKey;
+    private static final String RESTART_LEVEL_KEY_MAPPING = Settings.Setting.RESTART_LEVEL.name();
+    private static final String RESTART_LEVEL_CONTROL_KEY_MAPPING = "RESTART_LEVEL_CONTROL";
+    private final ActionListener restartLevelKeyListener = this::onRestartLevelKey;
+    private boolean restartLevelControlPressed = false;
 
     public PlayerState(int playerId, IKwdFile kwdFile, EntityData entityData, boolean enabled, Main app, @Nullable CampaignLevel campaignLevel) {
         this.playerId = (short) playerId;
@@ -156,6 +162,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         cameraState = null;
         possessionCameraState = null;
 
+        // If the player went on after the level ended, the end game state is still here for the pause menu
+        EndGameState endGameState = stateManager.getState(EndGameState.class);
+        if (endGameState != null) {
+            stateManager.detach(endGameState);
+        }
 
         // Disassemble Nifty
         screen.cleanup();
@@ -303,7 +314,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     /**
      * The pause key opens and closes the game menu. This state stays enabled
      * during the pause, so the same key also resumes. The zoom to next fight
-     * key is registered with it.
+     * and the restart level key are registered with it.
      */
     private void registerPauseKey() {
         if (!pauseKeyRegistered) {
@@ -313,6 +324,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             app.getInputManager().addMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING,
                     new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_NEXT_FIGHT)));
             app.getInputManager().addListener(zoomToNextFightKeyListener, ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
+            app.getInputManager().addMapping(RESTART_LEVEL_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.RESTART_LEVEL)));
+            app.getInputManager().addMapping(RESTART_LEVEL_CONTROL_KEY_MAPPING,
+                    new KeyTrigger(KeyInput.KEY_LCONTROL), new KeyTrigger(KeyInput.KEY_RCONTROL));
+            app.getInputManager().addListener(restartLevelKeyListener, RESTART_LEVEL_KEY_MAPPING, RESTART_LEVEL_CONTROL_KEY_MAPPING);
             pauseKeyRegistered = true;
         }
     }
@@ -338,12 +354,26 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
     }
 
+    private void onRestartLevelKey(String name, boolean isPressed, float tpf) {
+        if (RESTART_LEVEL_CONTROL_KEY_MAPPING.equals(name)) {
+            restartLevelControlPressed = isPressed;
+        } else if (isPressed && restartLevelControlPressed && !paused) {
+
+            // Like DK II (0x405010) at once, from any view, but not while the menu is open
+            restartLevel();
+        }
+    }
+
     private void unregisterPauseKey() {
         if (pauseKeyRegistered) {
             app.getInputManager().deleteMapping(PAUSE_KEY_MAPPING);
             app.getInputManager().removeListener(pauseKeyListener);
             app.getInputManager().deleteMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
             app.getInputManager().removeListener(zoomToNextFightKeyListener);
+            app.getInputManager().deleteMapping(RESTART_LEVEL_KEY_MAPPING);
+            app.getInputManager().deleteMapping(RESTART_LEVEL_CONTROL_KEY_MAPPING);
+            app.getInputManager().removeListener(restartLevelKeyListener);
+            restartLevelControlPressed = false;
             pauseKeyRegistered = false;
         }
     }
@@ -515,6 +545,39 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
                     ? CursorFactory.getCursor(CursorFactory.CursorType.POINTER, app.getAssetManager()) : null);
         }
+    }
+
+    /**
+     * Leaves this game and starts its level again from the beginning, with the
+     * same players. Like in DK II (0x513870) nothing of this game is kept, it
+     * doesn't count as an attempt either, and a multiplayer game goes on.
+     */
+    public void restartLevel() {
+        GameClientState gameState = stateManager.getState(GameClientState.class);
+        if (gameState.isMultiplayer()) {
+            return;
+        }
+
+        // Stop the game first, so that nothing comes in from it any more
+        stateManager.getState(GameServerState.class).detach();
+        cameraState.skipScriptedCamera();
+        SoundState soundState = stateManager.getState(SoundState.class);
+        soundState.clearSpeechQueue();
+        soundState.stopSpeech();
+        soundState.changeBackground(SoundState.Background.AMBIENCE);
+
+        List<Keeper> players = List.copyOf(gameState.getPlayers());
+        setEnabled(false);
+        gameState.detach();
+
+        // States are cleaned up before new ones are initialized, so nothing of this game is left when the new one starts
+        stateManager.attach(new AbstractAppState() {
+            @Override
+            public void initialize(AppStateManager stateManager, Application application) {
+                stateManager.detach(this);
+                LocalGameSession.restartLocalGame(kwdFile, players, stateManager, app, campaignLevel);
+            }
+        });
     }
 
     public void quitToMainMenu() {
