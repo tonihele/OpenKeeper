@@ -83,7 +83,7 @@ class TransferCreatureSpecialTest {
         EntityId own = creature(KEEPER_ID);
         EntityId transfer = specialInHand();
 
-        world.drop(transfer, TILE, new Vector2f(1.5f, 1.5f), own, KEEPER_ID);
+        world.drop(transfer, TILE, new Vector2f(1.5f, 1.5f), own, 0, KEEPER_ID);
 
         assertNull(entityData.getComponent(own, CreatureComponent.class));
         assertNull(entityData.getComponent(transfer, ObjectComponent.class));
@@ -101,7 +101,7 @@ class TransferCreatureSpecialTest {
         EntityId enemy = creature(ENEMY_ID);
         EntityId transfer = specialInHand();
 
-        world.drop(transfer, TILE, new Vector2f(1.5f, 1.5f), enemy, KEEPER_ID);
+        world.drop(transfer, TILE, new Vector2f(1.5f, 1.5f), enemy, 0, KEEPER_ID);
 
         assertNotNull(entityData.getComponent(enemy, CreatureComponent.class));
         assertEquals(0, entityData.findEntities(null, TransferredCreature.class).size());
@@ -114,7 +114,7 @@ class TransferCreatureSpecialTest {
         EntityId own = creature(KEEPER_ID);
         EntityId transfer = specialInHand();
 
-        world.drop(transfer, TILE, new Vector2f(1.5f, 1.5f), own, KEEPER_ID);
+        world.drop(transfer, TILE, new Vector2f(1.5f, 1.5f), own, 0, KEEPER_ID);
 
         assertNotNull(entityData.getComponent(own, CreatureComponent.class));
         assertEquals(0, entityData.findEntities(null, TransferredCreature.class).size());

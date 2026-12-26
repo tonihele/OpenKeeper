@@ -832,7 +832,7 @@ final class KeeperAiBattles {
         if (!creature.equals(playerController.getHandControl().peek())) {
             return false;
         }
-        gameWorldController.drop(creature, tile, WorldUtils.pointToVector2f(tile), null, playerId);
+        gameWorldController.drop(creature, tile, WorldUtils.pointToVector2f(tile), null, 0, playerId);
 
         return !creature.equals(playerController.getHandControl().peek());
     }
