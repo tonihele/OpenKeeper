@@ -192,6 +192,12 @@ public final class CreatureController extends EntityController implements ICreat
      * DKII.EXE adds to the effect radius is 2, the radius is guessed at 5
      */
     private static final int FLEE_DISTANCE = 7;
+
+    /**
+     * How far past the edge of a tremor, in tiles, a creature that runs from it
+     * aims (DK II 0x4764A0)
+     */
+    private static final int TREMOR_FLEE_MARGIN = 2;
     /**
      * The bridges, which a keeper's creature never withdraws to: the Wooden,
      * Stone and Hero Stone Bridge (DK II 0x4C63D0 skips room types 8, 0x11
@@ -279,6 +285,18 @@ public final class CreatureController extends EntityController implements ICreat
             CreatureState.WANDER, CreatureState.WORK, CreatureState.FIGHT, CreatureState.FOLLOW, CreatureState.FLEE,
             CreatureState.SLEEPING, CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.EATING,
             CreatureState.CHICKEN);
+
+    /**
+     * The states a creature doesn't run from a tremor in: down, asleep, held
+     * captive or otherwise not to be disturbed (DK II's state class 1, the
+     * states 0xD2, 0x107 and 0x108, 0x4764A0, and the states in which a
+     * creature can't be attacked, 0x45A8B0)
+     */
+    private static final Set<CreatureState> TREMOR_PROOF_STATES = EnumSet.of(CreatureState.ENTERING_DUNGEON,
+            CreatureState.PICKED_UP, CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.IMPRISONED,
+            CreatureState.TORTURED, CreatureState.DRAGGED, CreatureState.FALLEN, CreatureState.GETTING_UP,
+            CreatureState.COMBAT_PIT, CreatureState.DANCING, CreatureState.CELEBRATING, CreatureState.JAIL_BREAK,
+            CreatureState.SLEEPING, CreatureState.RECUPERATING, CreatureState.JACK_IN_THE_BOX, CreatureState.DEAD);
 
     /**
      * The steps of a creature under the Chicken spell that has no Hatchery to
@@ -2731,9 +2749,28 @@ public final class CreatureController extends EntityController implements ICreat
     private void fleeFrom(Point threat) {
         Point ourLocation = getCreatureCoordinates();
         FleeDestinationFinder finder = createFleeDestinationFinder(ourLocation);
-        finder.findAwayFrom(ourLocation, threat, FLEE_DISTANCE)
+        finder.findAwayFrom(ourLocation, threat, FLEE_DISTANCE, true)
                 .or(() -> finder.findAround(ourLocation))
                 .ifPresent(destination -> createNavigation(ourLocation, destination, null));
+    }
+
+    @Override
+    public void runFromTremor(Point centre, int radius) {
+
+        // Without the AI component the creature is in hand, falling or possessed. One that is on its way somewhere
+        // doesn't mind the tremor, so one that runs already isn't sent somewhere else either (DK II 0x4764A0, all
+        // walks are the states 6 to 9)
+        if (entityData.getComponent(entityId, CreatureAi.class) == null || isIncapacitated() || isCombatPitFighter()
+                || isInvisible(entityId) || !isStopped() || TREMOR_PROOF_STATES.contains(stateMachine.getCurrentState())) {
+            return;
+        }
+
+        Point ourLocation = getCreatureCoordinates();
+        createFleeDestinationFinder(ourLocation).findAwayFrom(ourLocation, centre, radius + TREMOR_FLEE_MARGIN, false)
+                .ifPresent(destination -> {
+                    changeToFlee();
+                    createNavigation(ourLocation, destination, null);
+                });
     }
 
     private FleeDestinationFinder createFleeDestinationFinder(Point ourLocation) {

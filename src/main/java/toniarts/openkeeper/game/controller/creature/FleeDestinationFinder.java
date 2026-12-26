@@ -26,7 +26,7 @@ import toniarts.openkeeper.utils.Point;
  * Picks where a creature runs to when it flees from a threat, following
  * DKII.EXE's run away (RunAway at 0x4764A0 and 0x476390).
  *
- * @see #findAwayFrom(Point, Point, int)
+ * @see #findAwayFrom(Point, Point, int, boolean)
  */
 public final class FleeDestinationFinder {
 
@@ -88,15 +88,17 @@ public final class FleeDestinationFinder {
      * creature's own, is the destination. When the area has floor of the
      * creature's owner, only that floor will do, and if none of it can be
      * reached the creature doesn't run this way at all. If the area has no
-     * reachable tile, the creature runs from the area's far corner instead, a
-     * random number of tiles on each axis.
+     * tile for it, the creature runs a random number of tiles on each axis,
+     * away from the threat.
      *
      * @param creature the creature's tile
      * @param threat the threat's tile
      * @param distance how far from the threat, in tiles, to aim
+     * @param anyFloor whether floor that isn't the creature's owner's will do
+     * in an area without the owner's floor. DK II only takes the owner's floor
      * @return the destination, empty if nothing was found
      */
-    public Optional<Point> findAwayFrom(Point creature, Point threat, int distance) {
+    public Optional<Point> findAwayFrom(Point creature, Point threat, int distance, boolean anyFloor) {
         int dx = creature.x - threat.x;
         int dy = creature.y - threat.y;
         double length = Math.hypot(dx, dy);
@@ -117,7 +119,7 @@ public final class FleeDestinationFinder {
                     ownFloorFound = true;
                     candidates.clear();
                 }
-                if ((own || !ownFloorFound) && tileCheck.test(x, y) && !(x == creature.x && y == creature.y)) {
+                if ((own || anyFloor && !ownFloorFound) && tileCheck.test(x, y) && !(x == creature.x && y == creature.y)) {
                     candidates.add(new Point(x, y));
                 }
             }
@@ -125,7 +127,7 @@ public final class FleeDestinationFinder {
         if (!candidates.isEmpty()) {
             return Optional.of(candidates.get(random.nextInt(candidates.size())));
         }
-        return ownFloorFound ? Optional.empty() : findRunningFrom(creature, new Point(maxX, maxY), AWAY_TRIES);
+        return ownFloorFound ? Optional.empty() : findRunningFrom(creature, threat, AWAY_TRIES);
     }
 
     /**
