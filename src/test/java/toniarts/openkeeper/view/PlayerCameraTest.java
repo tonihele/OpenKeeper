@@ -259,6 +259,11 @@ class PlayerCameraTest {
         containerField.setAccessible(true);
         Container container = (Container) containerField.get(state);
 
+        // The state is initialized, so the glides start at once
+        Field initializedField = com.jme3.app.state.AbstractAppState.class.getDeclaredField("initialized");
+        initializedField.setAccessible(true);
+        initializedField.set(state, true);
+
         // A long glide, then 0.1 s later a click on a place next to the camera
         state.zoomToPoint(new Vector3f(10f, 0, 40f));
         container.update(0.1f);
