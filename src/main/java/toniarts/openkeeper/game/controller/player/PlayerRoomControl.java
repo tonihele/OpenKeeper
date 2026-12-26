@@ -18,7 +18,6 @@ package toniarts.openkeeper.game.controller.player;
 
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -39,10 +38,8 @@ import toniarts.openkeeper.tools.convert.map.Room;
 public final class PlayerRoomControl extends AbstractResearchablePlayerControl<Room, ResearchableEntity, PlayerRoomListener> implements RoomListener {
 
     private int roomCount = 0;
-    private boolean portalsOpen = true;
     private final Map<Room, Set<IRoomController>> roomControllers = new HashMap<>();
     private IRoomController dungeonHeart;
-    private final Set<Room> availableWhenOwned = new HashSet<>();
 
     public PlayerRoomControl(Keeper keeper, List<Room> rooms) {
         super(keeper, keeper.getAvailableRooms(), rooms);
@@ -63,7 +60,7 @@ public final class PlayerRoomControl extends AbstractResearchablePlayerControl<R
     public boolean setTypeAvailable(Room type, boolean available, boolean discovered) {
 
         // A set availability replaces the owners only rule
-        availableWhenOwned.remove(type);
+        keeper.getRoomsAvailableWhenOwned().remove(type.getRoomId());
 
         return setRoomTypeAvailable(type, available, discovered);
     }
@@ -89,12 +86,12 @@ public final class PlayerRoomControl extends AbstractResearchablePlayerControl<R
      * @param type the room type
      */
     public void setTypeAvailableWhenOwned(Room type) {
-        availableWhenOwned.add(type);
+        keeper.getRoomsAvailableWhenOwned().add(type.getRoomId());
         updateAvailableWhenOwned(type);
     }
 
     private void updateAvailableWhenOwned(Room type) {
-        if (availableWhenOwned.contains(type)) {
+        if (keeper.getRoomsAvailableWhenOwned().contains(type.getRoomId())) {
             setRoomTypeAvailable(type, getTypeCount(type) > 0, true);
         }
     }
@@ -159,11 +156,11 @@ public final class PlayerRoomControl extends AbstractResearchablePlayerControl<R
     }
 
     public boolean isPortalsOpen() {
-        return portalsOpen;
+        return keeper.isPortalsOpen();
     }
 
     public void setPortalsOpen(boolean portalsOpen) {
-        this.portalsOpen = portalsOpen;
+        keeper.setPortalsOpen(portalsOpen);
     }
 
     /** Sums current owned room script counters; type zero selects every room type. */

@@ -74,13 +74,18 @@ class PayDaySystemTest {
     private final Map<Short, Creature> creatures = new HashMap<>();
     private final PlayerStatsControl keeperStats = new PlayerStatsControl();
     private final List<String> events = new ArrayList<>();
-    private final PayDaySystem payDaySystem;
+    private PayDaySystem payDaySystem;
     private double gameTime;
 
     PayDaySystemTest() {
         creatures.put(GOBLIN, PayDayFixtures.creature(GOBLIN, ANGER_NO_PAY));
         creatures.put(IMP, PayDayFixtures.creature(IMP, 0));
-        payDaySystem = new PayDaySystem(entityData, kwdFile(), () -> gameTime,
+        payDaySystem = createPayDaySystem();
+        payDaySystem.start();
+    }
+
+    private PayDaySystem createPayDaySystem() {
+        return new PayDaySystem(entityData, kwdFile(), () -> gameTime,
                 List.of(playerController(Player.GOOD_PLAYER_ID, new PlayerStatsControl()), playerController(KEEPER, keeperStats)),
                 gameSettings(),
                 (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class},
@@ -308,7 +313,6 @@ class PayDaySystemTest {
 
     @Test
     void theClockIsEmptyBeforeItStarts() {
-        payDaySystem.start();
         addCreature(KEEPER, IMP, 0, true);
 
         tick(0);
@@ -319,7 +323,6 @@ class PayDaySystemTest {
 
     @Test
     void theClockCountsDownToThePayDayAndShowsItsCost() {
-        payDaySystem.start();
         addCreature(KEEPER, GOBLIN, WAGE, false);
         addCreature(KEEPER, GOBLIN, 300, false);
 
@@ -333,7 +336,6 @@ class PayDaySystemTest {
 
     @Test
     void theClockStartsAgainOnPayDay() {
-        payDaySystem.start();
         addCreature(KEEPER, GOBLIN, WAGE, false);
 
         tick(0);
@@ -345,8 +347,28 @@ class PayDaySystemTest {
     }
 
     @Test
-    void theCostLeavesOutWhoIsNotPaidOnTheNextPayDay() {
+    void theClockOfALoadedGameGoesOn() {
+        EntityId goblin = addCreature(KEEPER, GOBLIN, WAGE, false);
+        tick(0);
+        tick(FIRST_PAY_DAY);
+        assertEquals(WAGE, owed(goblin));
+
+        // A loaded game has a new system on the same entities
+        payDaySystem = createPayDaySystem();
         payDaySystem.start();
+        tick(FIRST_PAY_DAY + 50);
+
+        assertEquals(1, entityData.findEntities(null, PayDayClock.class).size());
+        assertEquals(new PayDayClock(FREQUENCY - 50, FREQUENCY, WAGE), payDayClock(KEEPER));
+
+        tick(FIRST_PAY_DAY + FREQUENCY - 1);
+        assertEquals(WAGE, owed(goblin));
+        tick(FIRST_PAY_DAY + FREQUENCY);
+        assertEquals(2 * WAGE, owed(goblin));
+    }
+
+    @Test
+    void theCostLeavesOutWhoIsNotPaidOnTheNextPayDay() {
         addCreature(KEEPER, GOBLIN, WAGE, false);
         EntityId prisoner = addCreature(KEEPER, GOBLIN, 300, false);
         entityData.setComponent(prisoner, new CreatureImprisoned());
@@ -364,7 +386,6 @@ class PayDaySystemTest {
 
     @Test
     void aCreatureComingLaterStartsTheClock() {
-        payDaySystem.start();
         tick(0);
         tick(30);
         assertEquals(0, payDayClock(KEEPER).timeLeft);
@@ -378,7 +399,6 @@ class PayDaySystemTest {
 
     @Test
     void aNeutralCreatureJoiningStartsTheClock() {
-        payDaySystem.start();
         EntityId goblin = addCreature(Player.NEUTRAL_PLAYER_ID, GOBLIN, WAGE, false);
         tick(0);
         tick(30);
@@ -395,7 +415,6 @@ class PayDaySystemTest {
 
     @Test
     void onlyTheKeepersHaveAClock() {
-        payDaySystem.start();
         assertEquals(1, entityData.getEntities(PayDayClock.class).size());
 
         payDaySystem.stop();

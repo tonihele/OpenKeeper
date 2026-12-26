@@ -130,6 +130,29 @@ class SlapSystemTest {
         assertEquals(2, entityData.getComponent(bigWinner, CasinoBigWinner.class).slapCount);
     }
 
+    @Test
+    void aSlapFromBeforeTheSaveIsNotGivenAgain() {
+        EntityId bigWinner = creature(KEEPER, 1500);
+        entityData.setComponent(bigWinner, new CasinoBigWinner(200, 4000, 0));
+        entityData.setComponent(bigWinner, new CreatureEfficiency(100));
+        EntityId otherCreature = creature(KEEPER, 0);
+        slap(bigWinner);
+        assertEquals(110, entityData.getComponent(bigWinner, CreatureEfficiency.class).efficiencyPercentage);
+
+        // A loaded game has a new system on the same entities
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+        slapSystem.processTick(0.25f);
+
+        assertEquals(500, entityData.getComponent(bigWinner, Gold.class).gold);
+        assertEquals(1, entityData.getComponent(bigWinner, CasinoBigWinner.class).slapCount);
+        assertEquals(1000, entityData.getComponent(otherCreature, CreatureMood.class).other);
+        assertEquals(110, entityData.getComponent(bigWinner, CreatureEfficiency.class).efficiencyPercentage);
+
+        // The bonus still ends
+        slapSystem.processTick(25);
+        assertEquals(100, entityData.getComponent(bigWinner, CreatureEfficiency.class).efficiencyPercentage);
+    }
+
     private void slap(EntityId creature) {
         entityData.setComponent(creature, new Slapped(0));
         slapSystem.processTick(0.25f);
@@ -228,7 +251,7 @@ class SlapSystemTest {
     @Test
     void slapSpeedsTheCreatureUpByHalfForAHundredSeconds() {
         EntityId creature = slappedCreature(2f);
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+        slapSystem.processTick(0);
 
         assertEquals(3f, entityData.getComponent(creature, Mobile.class).maxSpeed, 0.0001f);
 
@@ -243,7 +266,7 @@ class SlapSystemTest {
     @Test
     void slapDuringTheSpeedUpNeitherAddsToItNorExtendsIt() {
         EntityId creature = slappedCreature(2f);
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+        slapSystem.processTick(0);
 
         slapSystem.processTick(10f);
         entityData.setComponent(creature, new Slapped(10));
@@ -258,7 +281,7 @@ class SlapSystemTest {
     void slapMakesTheCreatureWorkFasterForAHundredTicks() {
         EntityId creature = slappedCreature(2f);
         entityData.setComponent(creature, new CreatureEfficiency(80));
-        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+        slapSystem.processTick(0);
         assertEquals(90, entityData.getComponent(creature, CreatureEfficiency.class).efficiencyPercentage);
 
         // DK II's work faster timer is 100 ticks, 25 seconds at 4 ticks a second (0x48B8A0, 0x48E160)

@@ -90,8 +90,10 @@ public final class FiveByFiveRotatedController extends AbstractRoomController im
             }
         });
 
-        // Init the spawn point
-        entityData.setComponent(entityId, new ImpGenerator(start, Double.MIN_VALUE));
+        // Init the spawn point, a loaded Dungeon Heart carries on with its spawn time
+        if (getEntityComponent(ImpGenerator.class) == null) {
+            entityData.setComponent(entityId, new ImpGenerator(start, Double.MIN_VALUE));
+        }
     }
 
     @Override
