@@ -800,7 +800,11 @@ public class PlayerEntityViewState extends AbstractAppState {
             return;
         }
 
-        effectManagerState.load(nodeShots, position.clone(), shot.getCreationEffectId(), false);
+        // The effect generates its elements every turn it lives, an Inferno burns on that way
+        VisualEffect creation = effectManagerState.load(nodeShots, position.clone(), shot.getCreationEffectId(), false);
+        if (creation != null) {
+            creation.generateThroughoutLifetime();
+        }
 
         // A shot processed at its start hits there, a lightning strike for example
         if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_START)) {

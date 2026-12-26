@@ -89,6 +89,7 @@ public class VisualEffect {
     private final short ownerId;
     private boolean infinite;
     private int generationStepsRemaining;
+    private boolean generatingThroughoutLifetime;
     private double generationStepRemainder;
     private Spatial lightTarget;
     // Populated only for a MESH_COLLECTION effect:
@@ -191,8 +192,7 @@ public class VisualEffect {
             generateMeshCollectionParts();
         }
 
-        // The next effect is chaining the effects, they'll start immediately
-        // TODO: probably start this after the effect is through!
+        // The next effect is chaining the effects, they'll start immediately, as in DK II (0x440350)
         if (effect.getNextEffectId() != 0) {
             addEffect(effect.getNextEffectId(), null);
         }
@@ -344,6 +344,9 @@ public class VisualEffect {
         }
 
         VisualEffect visualEffect = new VisualEffect(effectManagerState, effectNode, location, kwdFile.getEffect(id), false, ownerId);
+        if (generatingThroughoutLifetime) {
+            visualEffect.generateThroughoutLifetime();
+        }
         effects.add(visualEffect);
         effectNode.attachChild(visualEffect.effectNode);
     }
@@ -714,8 +717,13 @@ public class VisualEffect {
     /**
      * Emit particle elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
+     * The effects this one generates, chains to or dies into do the same, each
+     * for its own lifetime: DK II runs every effect's generator on each of its
+     * turns while its hp lasts (0x434E80).
      */
     public void generateThroughoutLifetime() {
+        generatingThroughoutLifetime = true;
+        effects.forEach(VisualEffect::generateThroughoutLifetime);
         generationStepsRemaining = FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp());
         generationStepRemainder = 0;
         for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
@@ -745,8 +753,11 @@ public class VisualEffect {
                 generationStepRemainder -= steps * 0.05;
                 // Native CBridge advances life by elapsed 50 ms steps, but CUBE_GEN
                 // emits one packet per update call, including when that call catches up.
+                // It skips calls at random, only one in generateRandomness + 1 emits (0x4386F0).
+                boolean emits = effect.getGenerationType() != Effect.GenerationType.CUBE_GEN
+                        || FastMath.nextRandomInt(0, effect.getGenerateRandomness()) == 0;
                 for (Spatial element : effectElements.keySet()) {
-                    if (element instanceof ParticleEmitter emitter) {
+                    if (emits && element instanceof ParticleEmitter emitter) {
                         emitter.emitParticles(effect.getElementsPerTurn());
                     }
                 }
