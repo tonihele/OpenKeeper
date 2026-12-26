@@ -16,9 +16,13 @@
  */
 package toniarts.openkeeper.game.task.worker;
 
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.KeeperAiPrisoner;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -38,26 +42,43 @@ class CaptureEnemyCreatureTaskTest {
 
     private static final short KEEPER = Player.KEEPER1_ID;
     private static final short ENEMY = Player.KEEPER2_ID;
+    private static final EntityId ENTITY = new EntityId(7);
 
     @Test
     void enemyOnOurLandIsCaptured() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), null, enemy(), KEEPER, null);
 
         assertTrue(task.isValid(null));
     }
 
     @Test
     void enemyOnUnclaimedLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(Player.NEUTRAL_PLAYER_ID), null, enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
     }
 
     @Test
     void enemyOnEnemyLandIsLeft() {
-        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), enemy(), KEEPER, null);
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(ENEMY), null, enemy(), KEEPER, null);
 
         assertFalse(task.isValid(null));
+    }
+
+    @Test
+    void pickedEnemyGoesBeforeOurOwnCreatureAndAnyOtherAfterIt() {
+        EntityData entityData = new DefaultEntityData();
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), entityData, enemy(), KEEPER, null);
+        int rescue = new RescueCreatureTask(null, null, map(KEEPER), enemy(), KEEPER).getPriority();
+
+        assertTrue(task.getPriority() > rescue);
+
+        // Picked by another computer player, or by ours
+        entityData.setComponent(ENTITY, new KeeperAiPrisoner(1 << ENEMY));
+        assertTrue(task.getPriority() > rescue);
+        entityData.setComponent(ENTITY, new KeeperAiPrisoner(1 << ENEMY | 1 << KEEPER));
+        assertTrue(task.getPriority() < rescue);
+        assertTrue(task.isValid(null));
     }
 
     private static ICreatureController enemy() {
@@ -65,6 +86,8 @@ class CaptureEnemyCreatureTaskTest {
                 (proxy, method, args) -> switch (method.getName()) {
             case "isUnconscious" ->
                 true;
+            case "getEntityId" ->
+                ENTITY;
             case "isDragged" ->
                 false;
             case "getPosition" ->

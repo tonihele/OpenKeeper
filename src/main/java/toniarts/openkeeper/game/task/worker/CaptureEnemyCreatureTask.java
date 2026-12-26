@@ -17,8 +17,10 @@
 package toniarts.openkeeper.game.task.worker;
 
 import com.jme3.math.Vector2f;
+import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Objects;
+import toniarts.openkeeper.game.component.KeeperAiPrisoner;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -36,11 +38,13 @@ import toniarts.openkeeper.utils.WorldUtils;
  */
 public final class CaptureEnemyCreatureTask extends AbstractTileTask {
 
+    private final EntityData entityData;
     private final ICreatureController creature;
     private final ITaskManager taskManager;
 
-    public CaptureEnemyCreatureTask(final INavigationService navigationService, final IMapController mapController, ICreatureController creature, short playerId, ITaskManager taskManager) {
+    public CaptureEnemyCreatureTask(final INavigationService navigationService, final IMapController mapController, EntityData entityData, ICreatureController creature, short playerId, ITaskManager taskManager) {
         super(navigationService, mapController, WorldUtils.vectorToPoint(creature.getPosition()), playerId);
+        this.entityData = entityData;
         this.creature = creature;
         this.taskManager = taskManager;
     }
@@ -58,6 +62,18 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
     public boolean isValid(ICreatureController creature) {
         return this.creature.isUnconscious() && !isPrisonCapacityFull() && !this.creature.isDragged()
                 && mapController.getMapData().getTile(getTaskLocation()).getOwnerId() == playerId;
+    }
+
+    /**
+     * Of the knocked out creatures on a tile, the enemies a computer player has
+     * picked for its Prison go first, then the keeper's own creatures and then
+     * the other enemies (DKII.EXE 0x46D810)
+     */
+    @Override
+    public int getPriority() {
+        KeeperAiPrisoner prisoner = entityData.getComponent(creature.getEntityId(), KeeperAiPrisoner.class);
+        boolean picked = prisoner != null && (prisoner.players & 1 << playerId) != 0;
+        return super.getPriority() + (picked ? -1 : 1);
     }
 
     @Override
