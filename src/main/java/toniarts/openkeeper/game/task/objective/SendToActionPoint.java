@@ -43,14 +43,31 @@ public final class SendToActionPoint extends GoToTask {
      */
     private static final int[][] SIDE_NEIGHBOURS = {{0, -1}, {1, 0}, {0, 1}, {-1, 0}};
 
+    /**
+     * How many tiles of the point a creature looks for a way to before it gives
+     * up (0x471EB0)
+     */
+    private static final int MAX_TRIES = 4;
+
     protected final ActionPoint actionPoint;
     private final int ticksPerSecond;
     private boolean executed = false;
     private Point spot;
     private Vector2f spotPosition;
 
+    private SendToActionPoint(final INavigationService navigationService, final IMapController mapController, ActionPoint actionPoint, Point destination,
+            short playerId, int ticksPerSecond) {
+        super(navigationService, mapController, destination, playerId);
+
+        this.actionPoint = actionPoint;
+        this.ticksPerSecond = ticksPerSecond;
+        spot = destination;
+    }
+
     /**
-     * Sends the creature to the action point
+     * Sends the creature to the action point. In DK II the objective fails
+     * for that try when the creature can't get to the point (0x471EB0): it goes
+     * back to doing nothing and tries again later
      *
      * @param navigationService the navigation
      * @param mapController the map
@@ -58,14 +75,14 @@ public final class SendToActionPoint extends GoToTask {
      * @param creature the creature sent
      * @param ticksPerSecond the level's ticks per second, the point's wait
      * delay is in game ticks
+     * @return the task, {@code null} if the creature can't get to any tile of
+     * the point
      */
-    public SendToActionPoint(final INavigationService navigationService, final IMapController mapController, ActionPoint actionPoint, ICreatureController creature,
-            int ticksPerSecond) {
-        super(navigationService, mapController, getDestination(navigationService, mapController, actionPoint, creature), creature.getOwnerId());
-
-        this.actionPoint = actionPoint;
-        this.ticksPerSecond = ticksPerSecond;
-        spot = getTaskLocation();
+    public static SendToActionPoint create(final INavigationService navigationService, final IMapController mapController, ActionPoint actionPoint,
+            ICreatureController creature, int ticksPerSecond) {
+        Point destination = getDestination(navigationService, mapController, actionPoint, creature);
+        return destination != null
+                ? new SendToActionPoint(navigationService, mapController, actionPoint, destination, creature.getOwnerId(), ticksPerSecond) : null;
     }
 
     /**
@@ -77,6 +94,7 @@ public final class SendToActionPoint extends GoToTask {
         Point start = creature.getCreatureCoordinates();
         List<Point> tiles = new ArrayList<>(actionPoint.getPoints());
         Collections.shuffle(tiles, Utils.getRandom());
+        int tries = 0;
         for (Point tile : tiles) {
 
             // No path leads into a solid tile, and a path search that fails goes
@@ -87,8 +105,11 @@ public final class SendToActionPoint extends GoToTask {
             if (navigationService.isReachable(start, tile, creature)) {
                 return tile;
             }
+            if (++tries == MAX_TRIES) {
+                break;
+            }
         }
-        return WorldUtils.vectorToPoint(actionPoint.getCenter());
+        return null;
     }
 
     private static boolean isSolid(IMapController mapController, Point p) {

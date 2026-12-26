@@ -129,6 +129,7 @@ import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.game.task.objective.SendToActionPoint;
 import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
@@ -1210,7 +1211,12 @@ public final class CreatureController extends EntityController implements ICreat
                 //workNavigationRequired = false;
 
                 Point destination = WorldUtils.vectorToPoint(loc);
-                createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition);
+                if (createNavigation(getCreatureCoordinates(), destination, assignedTask.isFaceTarget() ? assignedTask.getFaceLocation() : null, workPosition)
+                        && assignedTask instanceof SendToActionPoint) {
+
+                    // No way there. The walk to an action point fails then, the hero idles and tries again (DK II 0x471EB0)
+                    unassingCurrentTask();
+                }
             } else if (there && assignedTask.isFaceTarget() && isStopped()) {
 
                 // Already in place, say dropped there, it still turns to face its target before it starts (DK II 0x4654F0)
