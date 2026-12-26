@@ -302,12 +302,16 @@ class ShotsControllerTest {
     }
 
     @Test
-    void healingShotTakesTheDamageAway() {
-        EntityId creature = entityData.createEntity();
+    void keeperHealPlaysTheHitEffectOnceAtTheCreature() {
+        shotsById.put(HEAL_ID, ShotFixtures.healShot(HEAL_ID, 54));
+        EntityId creature = createCreature();
 
         shotsController.createShot(HEAL_ID, 50, 0, PLAYER_ID, new Vector3f(), creature, null);
 
         assertEquals(-50, entityData.getComponent(creature, Damage.class).damage);
+        assertEquals(1, effects.size());
+        assertEquals(54, effects.getFirst()[0]);
+        assertEquals(entityData.getComponent(creature, Position.class).position, effects.getFirst()[1]);
     }
 
     @Test
@@ -358,6 +362,7 @@ class ShotsControllerTest {
 
     @Test
     void healingDoesNothingToAHornedReaper() {
+        shotsById.put(HEAL_ID, ShotFixtures.healShot(HEAL_ID, 54));
         EntityId reaper = createCreature(PLAYER_ID, 10, 10);
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = REAPER_ID;
@@ -366,6 +371,7 @@ class ShotsControllerTest {
         shotsController.createShot(HEAL_ID, 50, 0, PLAYER_ID, new Vector3f(10, 1, 10), reaper, null);
 
         assertNull(entityData.getComponent(reaper, Damage.class));
+        assertTrue(effects.isEmpty());
     }
 
     @Test

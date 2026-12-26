@@ -329,6 +329,12 @@ public final class ShotFixtures {
         return shot(INFERNO_ID, Shot.ProcessType.INFERNO, 30, EnumSet.of(Shot.ShotProcessFlag.CONSTANT));
     }
 
+    public static Shot healShot(short shotId, int hitEffectId) {
+        Shot shot = shot(shotId, Shot.ProcessType.MODIFY_HEALTH, 0, EnumSet.of(Shot.ShotProcessFlag.HIT_COLLIDE_THING));
+        shot.setHitThingEffectId(hitEffectId);
+        return shot;
+    }
+
     /**
      * Shot 53, Heal Instant Shot, as it ships in the original data: it is cast
      * on own creatures and dies into the given shot

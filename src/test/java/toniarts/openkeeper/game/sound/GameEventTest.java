@@ -84,6 +84,22 @@ class GameEventTest {
     }
 
     @Test
+    void keeperHealPlaysTheChoirOnceFromTheSpellBank() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getKeeperSpellById" -> (int) args[0] == 10 ? SoundFixtures.keeperSpell("KEEPER_SPELL_HEAL") : null;
+                    case "getShotById" -> ShotFixtures.healShot((short) 4, 54);
+                    default -> null;
+                });
+        Point tile = new Point(2, 3);
+        GameEvent launch = new GameEvent(GameEventType.SHOT_LAUNCH, ThingFlag.KEEPER_SPELL, 10, null, 0, null, tile);
+        GameEvent hit = new GameEvent(GameEventType.SHOT_HIT, ThingFlag.SHOT, 4, ThingFlag.CREATURE, 1, new EntityId(1), tile);
+
+        assertEquals(List.of(new GameEventSounds.Sound("KEEPER_SPELL_HEAL", 239, tile)), GameEventSounds.getSounds(launch, level));
+        assertTrue(GameEventSounds.getSounds(hit, level).isEmpty());
+    }
+
+    @Test
     void aGenericShotLaunchStillUsesItsOrdinaryLaunchEvent() {
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
