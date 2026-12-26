@@ -956,6 +956,33 @@ public enum CreatureState implements State<ICreatureController> {
         public boolean onMessage(ICreatureController entity, Telegram telegram) {
             return true;
         }
+    }, COMBAT_PIT_VICTORY {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.stopCreature();
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // Cheer, then the win cheers us up and we fight on. DK II has this state (0x457CF0) but never enters it,
+            // CombatPitVictorySystem does with the unfinished extras on
+            if (entity.isStateTimeExceeded()) {
+                entity.cheerUpCombatPitVictor();
+                entity.getStateMachine().changeState(COMBAT_PIT);
+            }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
     }, DANCING {
 
         @Override
