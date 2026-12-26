@@ -54,7 +54,7 @@ class TorchPlacementTest {
 
     @Test
     void oddXAndEvenYAllowAllWallsInPriorityOrder() {
-        assertEquals(List.of(WallDirection.NORTH, WallDirection.WEST, WallDirection.SOUTH, WallDirection.EAST),
+        assertEquals(List.of(WallDirection.NORTH, WallDirection.WEST, WallDirection.EAST, WallDirection.SOUTH),
                 TorchPlacement.getTorchDirections(3, 4));
     }
 
@@ -67,7 +67,7 @@ class TorchPlacementTest {
 
         // Not on the west wall beside the furniture at (1, 2), where other rooms have one
         assertEquals(List.of(WallDirection.NORTH, WallDirection.SOUTH), TorchPlacement.getTorchDirections(1, 2, tortureChamber));
-        assertEquals(List.of(WallDirection.NORTH, WallDirection.WEST, WallDirection.SOUTH, WallDirection.EAST),
+        assertEquals(List.of(WallDirection.NORTH, WallDirection.WEST, WallDirection.EAST, WallDirection.SOUTH),
                 TorchPlacement.getTorchDirections(1, 3, tortureChamber));
 
         // Not on the north wall beside the furniture at (2, 1), but on the west and east walls
@@ -89,7 +89,7 @@ class TorchPlacementTest {
 
         // Not the west wall beside the furniture at (1, 2), only the north and south walls
         assertEquals(List.of(new Point(1, 1), new Point(1, 3)), TorchPlacement.getTorchWallCandidates(1, 2, tortureChamber));
-        assertEquals(List.of(new Point(1, 1), new Point(0, 2), new Point(1, 3), new Point(2, 2)),
+        assertEquals(List.of(new Point(1, 1), new Point(0, 2), new Point(2, 2), new Point(1, 3)),
                 TorchPlacement.getTorchWallCandidates(1, 2, null));
     }
 

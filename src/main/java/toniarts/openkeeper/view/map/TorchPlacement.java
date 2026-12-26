@@ -39,8 +39,12 @@ public final class TorchPlacement {
     private static final List<WallDirection> NO_TORCH_DIRECTIONS = List.of();
     private static final List<WallDirection> HORIZONTAL_TORCH_DIRECTIONS = List.of(WallDirection.NORTH, WallDirection.SOUTH);
     private static final List<WallDirection> VERTICAL_TORCH_DIRECTIONS = List.of(WallDirection.WEST, WallDirection.EAST);
+
+    // DK II goes over the walls of a level row by row (CWorld 0x50B5B0), and the first wall to hang
+    // a torch on a floor tile keeps it (CBridge 0x439B90). So the wall to the east comes before the
+    // one to the south
     private static final List<WallDirection> ALL_TORCH_DIRECTIONS = List.of(WallDirection.NORTH, WallDirection.WEST,
-            WallDirection.SOUTH, WallDirection.EAST);
+            WallDirection.EAST, WallDirection.SOUTH);
 
     /**
      * The Torture Chamber and the Casino, whose torches DK II puts between
