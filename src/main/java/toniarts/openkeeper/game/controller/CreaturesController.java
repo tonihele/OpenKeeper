@@ -230,6 +230,10 @@ public final class CreaturesController implements ICreaturesController {
 
     @Override
     public EntityId spawnCreature(Thing.Creature creature, Vector2f position) {
+        return spawnCreature(creature, position, true);
+    }
+
+    private EntityId spawnCreature(Thing.Creature creature, Vector2f position, boolean levelStart) {
         Integer triggerId = null;
         short ownerId = 0;
         Integer healthPercentage = null;
@@ -266,23 +270,25 @@ public final class CreaturesController implements ICreaturesController {
             ownerId = deadBody.getPlayerId();
         }
 
+        // Only the start of the level looks at the flag, not a hero party or a script later on (DKII.EXE 0x50B5B0)
+        boolean actsAsDropped = levelStart && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED);
         return spawnCreature(creature.getCreatureId(), ownerId, level, position, healthPercentage, creature.getGoldHeld(),
-                triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly);
+                triggerId != null && triggerId != 0 ? triggerId : null, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, flags, diesInstantly, actsAsDropped);
     }
 
     @Override
     public EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position,
             EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly) {
-        return spawnCreature(creatureId, playerId, level, position, 100, 0, null, null, (short) 0, 0, flags, diesInstantly);
+        return spawnCreature(creatureId, playerId, level, position, 100, 0, null, null, (short) 0, 0, flags, diesInstantly, false);
     }
 
     private EntityId spawnCreature(short creatureId, short ownerId, int level, Vector2f position, Integer healthPercentage, int money,
             Integer triggerId, Thing.HeroParty.Objective objective, short objectiveTargetPlayerId, int objectiveTargetActionPointId,
-            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly) {
+            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly, boolean actsAsDropped) {
 
         // Only a creature set to act as dropped is taken in by a prison or a torture chamber it stands in
         boolean startsDying = flags != null && flags.contains(Thing.Creature.CreatureFlag.START_AS_DYING);
-        SpawnType spawnType = !startsDying && flags != null && flags.contains(Thing.Creature.CreatureFlag.ACT_AS_DROPPED) ? SpawnType.DROP : SpawnType.PLACE;
+        SpawnType spawnType = !startsDying && actsAsDropped ? SpawnType.DROP : SpawnType.PLACE;
         EntityId entityId = loadCreature(creatureId, ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, money,
                 triggerId, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
         if (ownerId == Player.GOOD_PLAYER_ID && flags != null && flags.contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK)) {
@@ -802,7 +808,7 @@ public final class CreaturesController implements ICreaturesController {
             partySpeed = Math.min(partySpeed, kwdFile.getCreature(creature.getCreatureId()).getAttributes().getSpeed());
         }
         for (Thing.GoodCreature creature : partyController.getMembers()) {
-            EntityId entityId = spawnCreature(creature, position);
+            EntityId entityId = spawnCreature(creature, position, false);
             entityData.setComponent(entityId, new Party(partyController.getId(), true));
             Mobile mobile = entityData.getComponent(entityId, Mobile.class);
             entityData.setComponent(entityId, new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava, partySpeed));

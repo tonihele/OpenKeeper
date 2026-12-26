@@ -23,6 +23,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,14 +32,18 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.JailBreaker;
+import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.controller.CreaturesController;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.IGameWorldController;
+import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.creature.PartyType;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.utils.Point;
 
@@ -88,7 +93,8 @@ class ActAsDroppedTest {
 
     /**
      * A creature the level script creates takes the flags of the action, the
-     * same way as a placed creature takes its own (DKII.EXE 0x518AD0)
+     * same way as a placed creature takes its own (DKII.EXE 0x518AD0). Except
+     * act as dropped, only the start of the level looks at it (0x50B5B0)
      */
     @Test
     void aCreatureCreatedByTheScriptTakesTheFlagsOfItsAction() {
@@ -107,19 +113,41 @@ class ActAsDroppedTest {
         assertEquals(true, entityData.getComponent(fighter, JailBreaker.class) != null);
         assertEquals(true, entityData.getComponent(fighter, CreatureComponent.class).diesInstantly);
 
-        assertEquals(CreatureState.IMPRISONED, entityData.getComponent(dropped, CreatureAi.class).getCreatureState());
+        assertEquals(CreatureState.IDLE, entityData.getComponent(dropped, CreatureAi.class).getCreatureState());
         assertEquals(true, entityData.getComponent(dropped, Peaceful.class) != null);
         assertEquals(false, entityData.getComponent(dropped, ReturnToHeroLair.class) != null);
         assertEquals(false, entityData.getComponent(dropped, JailBreaker.class) != null);
         assertEquals(false, entityData.getComponent(dropped, CreatureComponent.class).diesInstantly);
     }
 
-    private static CreaturesController creaturesController(EntityData entityData) {
+    /**
+     * A hero party comes after the start of the level, so its members don't
+     * act as dropped either (DKII.EXE 0x519F90)
+     */
+    @Test
+    void aHeroPartyMemberDoesNotActAsDropped() {
+        EntityData entityData = new DefaultEntityData();
+        Thing.GoodCreature hero = new Thing.GoodCreature();
+        hero.setCreatureId(DWARF);
+        hero.setLevel((short) 1);
+        hero.setInitialHealth(100);
+        hero.setFlags(EnumSet.of(Thing.Creature.CreatureFlag.ACT_AS_DROPPED));
+        Thing.HeroParty party = new Thing.HeroParty();
+        party.setId((short) 1);
+        party.setHeroPartyMembers(List.of(hero));
+
+        creaturesController(entityData, party).spawnHeroParty((short) 1, PartyType.NONE, new Vector2f(3, 3));
+
+        EntityId member = entityData.findEntities(null, Party.class).iterator().next();
+        assertEquals(CreatureState.IDLE, entityData.getComponent(member, CreatureAi.class).getCreatureState());
+    }
+
+    private static CreaturesController creaturesController(EntityData entityData, Thing.HeroParty... heroParties) {
         Creature dwarf = ShotFixtures.creature(DWARF, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         dwarf.setMeleeAttackType(Creature.AttackType.MELEE_BLUNT);
         dwarf.setSpells(List.of());
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
-            case "getThings" -> List.of();
+            case "getThings" -> args[0] == Thing.HeroParty.class ? List.of(heroParties) : List.of();
             case "getGameLevel" -> new GameLevel();
             case "getCreature" -> dwarf;
             case "getImp" -> ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
@@ -142,7 +170,10 @@ class ActAsDroppedTest {
         IMapController mapController = stub(IMapController.class, (method, args) -> room);
         IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> 0.0);
 
-        return new CreaturesController(kwdFile, entityData, null, gameTimer, stub(IGameController.class, (method, args) -> null), mapController, null);
+        IGameController gameController = stub(IGameController.class,
+                (method, args) -> method.equals("getGameWorldController") ? stub(IGameWorldController.class, (m, a) -> null) : null);
+
+        return new CreaturesController(kwdFile, entityData, Map.of(), gameTimer, gameController, mapController, stub(ILevelInfo.class, (method, args) -> null));
     }
 
     @SuppressWarnings("unchecked")
