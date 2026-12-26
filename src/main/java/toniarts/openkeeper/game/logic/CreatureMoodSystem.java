@@ -72,13 +72,14 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
     private static final Set<TaskType> ROOM_JOBS = EnumSet.of(TaskType.GUARD, TaskType.RESEARCH, TaskType.TRAIN, TaskType.MANUFACTURE);
 
     /**
-     * Prison, torture and fight states, DKII adds no anger for the needs in
-     * them (DKII.EXE 0x478D00 skips the states with state flag 2 and the fight
-     * group 0x16, which also covers walking to a fight)
+     * Prison, torture and fight states, and lying stunned or getting up after
+     * a drop, DKII adds no anger for the needs in them (DKII.EXE 0x478D00 skips
+     * the states with state flag 2 and the fight group 0x16, which also covers
+     * walking to a fight and withdrawing from one)
      */
     private static final Set<CreatureState> NEED_ANGER_HELD_STATES = EnumSet.of(CreatureState.FIGHT,
-            CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.BACK_OFF,
-            CreatureState.IMPRISONED, CreatureState.TORTURED, CreatureState.ENTERING_DUNGEON);
+            CreatureState.MELEE_ATTACK, CreatureState.CAST_SPELL, CreatureState.BACK_OFF, CreatureState.FLEE,
+            CreatureState.FALLEN, CreatureState.GETTING_UP, CreatureState.IMPRISONED, CreatureState.TORTURED, CreatureState.ENTERING_DUNGEON);
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
