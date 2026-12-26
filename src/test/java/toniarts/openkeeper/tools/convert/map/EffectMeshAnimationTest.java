@@ -22,9 +22,14 @@ import com.jme3.anim.AnimTrack;
 import com.jme3.anim.TransformTrack;
 import com.jme3.asset.DesktopAssetManager;
 import com.jme3.asset.ModelKey;
+import com.jme3.asset.TextureKey;
+import com.jme3.material.Material;
 import com.jme3.math.Vector3f;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.jme3.scene.shape.Quad;
+import com.jme3.texture.Texture2D;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
@@ -36,6 +41,8 @@ import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
 import toniarts.openkeeper.view.effect.EffectEmitter;
 import toniarts.openkeeper.view.effect.EffectManagerState;
+import toniarts.openkeeper.view.effect.VisualEffect;
+import toniarts.openkeeper.view.lighting.LightRules;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -79,6 +86,32 @@ class EffectMeshAnimationTest {
         assertNull(model.getControl(AnimComposer.class));
         assertEquals(Vector3f.ZERO, model.getLocalTranslation());
         assertEquals(Vector3f.UNIT_XYZ, sourceModel.getLocalScale());
+    }
+
+    @Test
+    void meshOfAnEffectWithoutALightIsLitByTheLightsAround() {
+        // The Tremor Rocks, effects 305 and 306
+        ArtResource resource = new ArtResource("test-unlit-effect", ArtResourceType.MESH);
+        resource.setData(ArtResource.KEY_SCALE, 1f);
+        Effect effect = effect(resource);
+        var assets = new DesktopAssetManager(true) {
+            @Override
+            public Spatial loadModel(ModelKey key) {
+                var texture = new Texture2D();
+                texture.setKey(new TextureKey("rock.png"));
+                var model = new Geometry("rock", new Quad(1, 1));
+                model.setMaterial(new Material(this, "MatDefs/DkLighting/Vertex.j3md"));
+                model.getMaterial().setTexture("DiffuseMap", texture);
+                return model;
+            }
+        };
+        var effects = new EffectManagerState(level(effect, null), assets);
+        effects.setLightRulesSupplier(LightRules::new);
+
+        VisualEffect rocks = effects.load(new Node(), null, 1, false);
+        rocks.update(0.05f);
+
+        assertNotNull(((Geometry) rocks.getEffectNode().getChild(0)).getMaterial().getTextureParam("LightData"));
     }
 
     @Test
@@ -138,20 +171,23 @@ class EffectMeshAnimationTest {
         assertEquals(4.74f, beams.getLocalScale().x, 1e-2);
     }
 
-    private static Node load(Effect effect, EffectElement element, Node model) {
-        var data = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
+    private static IKwdFile level(Effect effect, EffectElement element) {
+        return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEffect" -> effect;
                     case "getEffectElement" -> element;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
+    }
+
+    private static Node load(Effect effect, EffectElement element, Node model) {
         var assets = new DesktopAssetManager() {
             @Override
             public Spatial loadModel(ModelKey key) {
                 return model;
             }
         };
-        return new EffectManagerState(data, assets).load(new Node(), null, 1, false).getEffectNode();
+        return new EffectManagerState(level(effect, element), assets).load(new Node(), null, 1, false).getEffectNode();
     }
 
     private static ArtResource animatedResource(String name, Integer fps) {
