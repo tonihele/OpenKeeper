@@ -2483,7 +2483,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         stateMachine.changeState(CreatureState.CALL_TO_ARMS);
         setFollowTarget(banner);
-        entityData.setComponent(entityId, new Navigation(destination, null, SteeringUtils.pathToList(path)));
+        createNavigation(getCreatureCoordinates(), destination, null);
         return true;
     }
 
