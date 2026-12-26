@@ -455,7 +455,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
     }
 
     public void setPossessedCreature(EntityId entityId) {
-        fogOfWarController.setPossessedCreature(entityId);
+        fogOfWarController.setPossessedCreature(entityId, (float) app.getCamera().getWidth() / app.getCamera().getHeight());
     }
 
     public void addFogOfWarTilesDirtyListener(Consumer<Point[]> listener) {

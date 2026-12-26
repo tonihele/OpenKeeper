@@ -38,6 +38,8 @@ import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.state.AbstractPauseAwareState;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
@@ -61,9 +63,19 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      */
     private static final float ROTATION_SEND_INTERVAL = 0.1f;
     /**
-     * How far the possessed creature can see, in tiles
+     * The tangent of half the field of view at a lens of 1. DK II's focal
+     * length is 320 times the lens in pixels (0x598880), whatever the screen,
+     * so its view gets wider with the resolution. This is half the height of
+     * its 640 x 480 screen, the one the lens is made for. Wider screens keep
+     * the height.
      */
-    public static final float VIEW_DISTANCE_TILES = 15f;
+    private static final float LENS_FOV_SCALE = 240f / 320f;
+    /**
+     * The lens and how far the possessed creature can see, in tiles, of DK
+     * II's own levels, for a level without a first person camera
+     */
+    private static final float LENS = 1f;
+    private static final float VIEW_DISTANCE_TILES = 12f;
     /**
      * Tunable, the original's unit is unknown: how many degrees of turn roll a
      * unit of mouse analog input adds, the roll is clamped by the walk cycle
@@ -167,11 +179,69 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     }
 
     /**
+     * The level's first person camera. Like in DK II (0x449A30), a later
+     * record of the same mode replaces the earlier one.
+     */
+    private static Thing.Camera getCameraPresets(IKwdFile kwdFile) {
+        Thing.Camera result = null;
+        for (Thing.Camera thing : kwdFile.getThings(Thing.Camera.class)) {
+            if (thing.getId() == Thing.Camera.CameraMode.POSSESSION) {
+                result = thing;
+            }
+        }
+
+        return result;
+    }
+
+    /**
+     * How far the possessed creature can see. It is the view distance of the
+     * level's first person camera, beyond it DK II draws nothing.
+     *
+     * @param kwdFile the level
+     * @return the distance in tiles
+     */
+    public static float getViewDistance(IKwdFile kwdFile) {
+        Thing.Camera presets = getCameraPresets(kwdFile);
+
+        return presets != null ? presets.getViewDistanceValue() : VIEW_DISTANCE_TILES;
+    }
+
+    /**
+     * How far away the furthest thing in the first person view can be. That
+     * is a corner of the view at the view distance: the wider the screen, the
+     * further off it is.
+     *
+     * @param kwdFile the level
+     * @param aspect the width of the screen divided by its height
+     * @return the distance in tiles
+     */
+    public static float getViewReach(IKwdFile kwdFile, float aspect) {
+        float tan = FastMath.tan(getFieldOfView(kwdFile) * FastMath.DEG_TO_RAD / 2);
+
+        return getViewDistance(kwdFile) * FastMath.sqrt(1 + tan * tan * (1 + aspect * aspect));
+    }
+
+    /**
+     * The field of view of the first person view, from the lens of the
+     * level's first person camera
+     *
+     * @param kwdFile the level
+     * @return the angle from the bottom to the top of the screen, in degrees
+     */
+    static float getFieldOfView(IKwdFile kwdFile) {
+        Thing.Camera presets = getCameraPresets(kwdFile);
+
+        return 2 * FastMath.atan(LENS_FOV_SCALE / (presets != null ? presets.getLensValue() : LENS)) * FastMath.RAD_TO_DEG;
+    }
+
+    /**
      * Load the initial camera position, looking the way the creature faces
      */
     private void loadCameraStartLocation() {
         Camera cam = app.getCamera();
-        cam.setFrustumPerspective(45, (float) cam.getWidth() / cam.getHeight(), 0.01f, VIEW_DISTANCE_TILES * WorldUtils.TILE_WIDTH);
+        IKwdFile kwdFile = stateManager.getState(GameClientState.class).getLevelData();
+        cam.setFrustumPerspective(getFieldOfView(kwdFile), (float) cam.getWidth() / cam.getHeight(), 0.01f,
+                getViewDistance(kwdFile) * WorldUtils.TILE_WIDTH);
         if (targetSpatial != null) {
             updateCameraLocation();
             Vector3f facing = targetSpatial.getWorldRotation().mult(Vector3f.UNIT_Z);
