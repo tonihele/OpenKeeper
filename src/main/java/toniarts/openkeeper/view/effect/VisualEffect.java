@@ -756,9 +756,9 @@ public class VisualEffect {
         updateCircularPath(tpf);
 
         // Lighting: bind the effect model to the vertex light every frame -- nearby lights flicker/pulse even though effectNode's
-        // own position is set once at construction and never moves.
+        // own position is set once at construction and never moves. The model needs no light of its own for that (0x580EC0).
         LightRules lightRules = getLightRules();
-        if (lightRules != null && lightTarget != null && lightRules.getThingLight(this) != null) {
+        if (lightRules != null && lightTarget != null) {
             AssetUtils.applyVertexLight(assetManager, lightTarget, lightRules, false);
         }
         lightMeshElements(lightRules);
