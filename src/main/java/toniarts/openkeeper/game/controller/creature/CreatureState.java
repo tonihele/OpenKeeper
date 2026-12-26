@@ -125,15 +125,15 @@ public enum CreatureState implements State<ICreatureController> {
                 return; // Found work
             }
 
-            // See basic needs
-            if (entity.hasLair() && entity.isNeedForSleep() && entity.goToSleep()) {
+            // See hunger. DK II looks at it before the need for sleep (0x477C20)
+            if (entity.isHungry() && entity.goToEat()) {
                 entity.getStateMachine().changeState(CreatureState.WORK);
                 workResult.accept(true);
                 return; // Found work
             }
 
-            // See hunger
-            if (entity.isHungry() && entity.goToEat()) {
+            // See basic needs
+            if (entity.hasLair() && entity.isNeedForSleep() && entity.goToSleep()) {
                 entity.getStateMachine().changeState(CreatureState.WORK);
                 workResult.accept(true);
                 return; // Found work
