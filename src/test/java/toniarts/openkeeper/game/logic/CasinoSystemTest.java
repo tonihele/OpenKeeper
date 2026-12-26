@@ -38,12 +38,14 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomComponent;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
@@ -70,6 +72,7 @@ class CasinoSystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Map<MiscType, MiscVariable> gameSettings = new EnumMap<>(MiscType.class);
     private final Map<EntityId, StateMachine<ICreatureController, CreatureState>> stateMachines = new HashMap<>();
+    private final List<EntityId> stopped = new ArrayList<>();
     private final List<EntityId> creatures = new ArrayList<>();
     private final RoomInstance roomInstance = new RoomInstance(new Room());
     private final EntityId casinoId = entityData.createEntity();
@@ -144,19 +147,31 @@ class CasinoSystemTest {
     }
 
     @Test
-    void theKeepersOtherCreaturesInTheCasinoStartDancingAtTheJackpot() {
+    void theKeepersOtherGamblersOfTheCasinoStartDancingAtTheJackpot() {
         EntityId bigWinner = creature(KEEPER, new Point(6, 6));
         entityData.setComponent(bigWinner, new CasinoBigWinner(240, 1000, 0));
-        EntityId gambler = creature(KEEPER, new Point(5, 7));
-        EntityId enemyCreature = creature(ENEMY, new Point(7, 5));
-        EntityId otherCreature = creature(KEEPER, new Point(10, 10));
+        EntityId gambler = creature(KEEPER, new Point(5, 7), TaskType.GAMBLE, new Point(5, 7), true);
+        EntityId movingGambler = creature(KEEPER, new Point(6, 7), TaskType.GAMBLE, new Point(7, 7), true);
+        EntityId newGambler = creature(KEEPER, new Point(6, 5), TaskType.GAMBLE, new Point(7, 7), false);
+        List<EntityId> others = List.of(
+                creature(ENEMY, new Point(7, 5), TaskType.GAMBLE, new Point(7, 5), true),
+                creature(KEEPER, new Point(10, 10), TaskType.GAMBLE, new Point(10, 10), true),
+                // Idle, passing through to bed or to another Casino, and on its way to its first table but not in the Casino yet
+                creature(KEEPER, new Point(6, 5)),
+                creature(KEEPER, new Point(6, 5), TaskType.GO_TO_SLEEP, new Point(10, 10), false),
+                creature(KEEPER, new Point(6, 5), TaskType.GAMBLE, new Point(10, 10), false),
+                creature(KEEPER, new Point(10, 10), TaskType.GAMBLE, new Point(7, 7), false));
 
         casinoSystem.processTick(0.25f);
 
         assertEquals(CreatureState.CELEBRATING, stateMachines.get(bigWinner).getCurrentState());
         assertEquals(CreatureState.DANCING, stateMachines.get(gambler).getCurrentState());
-        assertNull(stateMachines.get(enemyCreature));
-        assertNull(stateMachines.get(otherCreature));
+        assertEquals(CreatureState.DANCING, stateMachines.get(movingGambler).getCurrentState());
+        assertEquals(CreatureState.DANCING, stateMachines.get(newGambler).getCurrentState());
+        assertTrue(stopped.containsAll(List.of(gambler, movingGambler, newGambler)));
+        for (EntityId other : others) {
+            assertNull(stateMachines.get(other));
+        }
     }
 
     @Test
@@ -223,6 +238,12 @@ class CasinoSystemTest {
         return entityId;
     }
 
+    private EntityId creature(short ownerId, Point tile, TaskType taskType, Point taskLocation, boolean started) {
+        EntityId entityId = creature(ownerId, tile);
+        entityData.setComponent(entityId, new TaskComponent(1, null, taskLocation, taskType, 0, started));
+        return entityId;
+    }
+
     private ICreaturesController creaturesController() {
         return (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(), new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> {
             if (!"createController".equals(method.getName())) {
@@ -235,6 +256,8 @@ class CasinoSystemTest {
                         stateMachine;
                     case "goToDisco" ->
                         true;
+                    case "stopCreature" ->
+                        stopped.add((EntityId) args[0]);
                     default ->
                         throw new UnsupportedOperationException(creatureMethod.getName());
                 };
