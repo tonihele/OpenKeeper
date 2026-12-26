@@ -25,6 +25,8 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.event.EventBus;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CombatPitFighter;
@@ -1449,6 +1451,27 @@ class KeeperAiSystemTest {
 
         // The one in training is left to it
         assertEquals(Map.of(creature, new Point(1, 4)), dropped);
+    }
+
+    /**
+     * DK II leaves a creature alone in its bed, at its meal and at its pay, but
+     * not one that is still walking there (DKII.EXE 0x4FF5C0)
+     */
+    @ParameterizedTest
+    @EnumSource(value = TaskType.class, names = {"CLAIM_LAIR", "GO_TO_SLEEP", "GO_TO_EAT", "COLLECT_PAY"})
+    void dropsACreatureIntoTheTrainingRoomOnItsWayToRestButNotOnceItIsThere(TaskType taskType) {
+        KeeperAiSystem system = createSystem(withInvasion(ai(0, 0, 9, 1, 50, 0, List.of()), 5, 1, AI.CallToArmsUsagePolicy.AT_HEART, 0), 1000);
+        roomControl.onBuild(createRoom(TRAINING_ROOM, new Point(1, 4)));
+        createCreature(PLAYER_ID, new Point(8, 2), 100, 100, CreatureState.SLEEPING);
+        entityData.setComponent(createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.WORK),
+                new TaskComponent(1, null, new Point(8, 3), taskType, 0, true));
+        EntityId onItsWay = createCreature(PLAYER_ID, new Point(8, 4), 100, 100, CreatureState.WORK);
+        entityData.setComponent(onItsWay, new TaskComponent(2, null, new Point(12, 8), taskType, 0, false));
+        for (int tick = 0; tick < 60; tick++) {
+            system.processTick(0.25f);
+        }
+
+        assertEquals(Map.of(onItsWay, new Point(1, 4)), dropped);
     }
 
     @Test

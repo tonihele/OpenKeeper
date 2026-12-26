@@ -127,8 +127,8 @@ final class KeeperAiBattles {
             CreatureState.FALLEN, CreatureState.GETTING_UP, CreatureState.COMBAT_PIT);
 
     /**
-     * The states and tasks of a creature that looks for its Lair, goes to
-     * bed, sleeps, eats or collects its pay, group 7 of DK II's state table
+     * The states and tasks of a creature that makes its home, goes to bed,
+     * sleeps, eats or collects its pay, group 7 of DK II's state table
      * (0x47BBE0)
      */
     private static final Set<CreatureState> RESTING = Set.of(CreatureState.SLEEPING, CreatureState.GO_TO_SLEEP,
@@ -692,7 +692,7 @@ final class KeeperAiBattles {
                     && entityData.getComponent(creature.getId(), CreatureFall.class) == null
                     && (retreat ? !isLeftAlone(creature) && isWithin(creature.get(Position.class).position, position, ATTACK_DROP_TILES)
                             : !creature.get(CreatureComponent.class).worker && health.health * 2 > health.maxHealth
-                            && !FIGHTING.contains(state) && !isResting(creature))) {
+                            && !FIGHTING.contains(state) && !isResting(creature, true))) {
                 picked = creature;
                 break;
             }
@@ -784,14 +784,17 @@ final class KeeperAiBattles {
     }
 
     /**
-     * Whether a creature looks for its Lair, sleeps, eats or collects its
-     * pay. The computer player drops none of those on a fight (0x4FE0B0) nor
-     * where it trains (0x4FF5C0)
+     * Whether a creature makes its home, sleeps, eats or collects its pay.
+     * The computer player drops none of those on a fight (0x4FE0B0) nor where
+     * it trains (0x4FF5C0)
+     *
+     * @param onItsWay whether one that is still walking there counts too. In
+     * DK II that is a state of its own (7, 0x471A70), not in the group
      */
-    boolean isResting(Entity creature) {
+    boolean isResting(Entity creature, boolean onItsWay) {
         TaskComponent task = entityData.getComponent(creature.getId(), TaskComponent.class);
 
-        return RESTING.contains(creature.get(CreatureAi.class).getCreatureState()) || task != null && RESTING_TASKS.contains(task.taskType);
+        return RESTING.contains(creature.get(CreatureAi.class).getCreatureState()) || task != null && (onItsWay || task.taskStarted) && RESTING_TASKS.contains(task.taskType);
     }
 
     /**
