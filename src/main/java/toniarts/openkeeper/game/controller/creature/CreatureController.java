@@ -4292,7 +4292,7 @@ public final class CreatureController extends EntityController implements ICreat
         Creature.SpecialAbility specialAbility = switch (ability) {
             case 1 -> creature.getFirstPersonSpecialAbility1();
             case 2 -> creature.getFirstPersonSpecialAbility2();
-            case POSSESSED_SNIPER_MODE_KEY -> hasFirstPersonAbility(Creature.SpecialAbility.SNIPER_MODE)
+            case POSSESSED_SNIPER_MODE_KEY -> canUseSniperMode()
                     ? Creature.SpecialAbility.SNIPER_MODE : Creature.SpecialAbility.NONE;
             default -> Creature.SpecialAbility.NONE;
         };
@@ -4310,8 +4310,17 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private boolean hasFirstPersonAbility(Creature.SpecialAbility ability) {
-        return creature.getFirstPersonSpecialAbility1() == ability || creature.getFirstPersonSpecialAbility2() == ability;
+    /**
+     * Sniper mode is for a creature whose sniper zoom, a 20.12 fixed point
+     * number of which only the whole part counts, is at least 2 and that has
+     * one of its first three spells at its level (0x40FDF0). The first person
+     * ability only puts the icon on the screen.
+     *
+     * @return {@code true} if the creature can turn sniper mode on or off
+     */
+    private boolean canUseSniperMode() {
+        return creature.getUnk6() >> 12 >= 2 && creature.getSpells().stream().limit(3)
+                .anyMatch(spell -> spell.getCreatureSpellId() != 0 && spell.getLevelAvailable() <= getLevel());
     }
 
     /**

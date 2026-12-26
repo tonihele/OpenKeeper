@@ -303,7 +303,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      */
     boolean isPossessionAbilityActive(Entity creature, Set<Entity> hypnotised, Creature.SpecialAbility ability) {
         return switch (ability) {
-            case TURN_TO_BAT, PRAY, PICK_UP_WORKERS -> {
+            case TURN_TO_BAT, PRAY, PICK_UP_WORKERS, SNIPER_MODE -> {
                 PossessedAbility active = creature.get(PossessedAbility.class);
                 yield active != null && active.ability == ability;
             }
