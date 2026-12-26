@@ -71,11 +71,6 @@ public final class FogOfWarController implements IFogOfWarInformation {
      * this many tiles, not at every step
      */
     private static final int POSSESSION_STEP = 4;
-    /**
-     * And this far: the far corner of a view as wide as it is deep, plus the
-     * tiles the creature moves before it is lifted again
-     */
-    private static final int POSSESSION_RADIUS = (int) Math.ceil(PossessionCameraState.VIEW_DISTANCE_TILES * Math.sqrt(2)) + POSSESSION_STEP;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -340,10 +335,13 @@ public final class FogOfWarController implements IFogOfWarInformation {
     private void liftFogAround(Point centre) {
         Set<Point> lifted = new HashSet<>(possessionTiles);
         List<Point> hidden = new ArrayList<>();
-        for (int x = centre.x - POSSESSION_RADIUS; x <= centre.x + POSSESSION_RADIUS; x++) {
-            for (int y = centre.y - POSSESSION_RADIUS; y <= centre.y + POSSESSION_RADIUS; y++) {
+
+        // The far corner of a view as wide as it is deep, plus the tiles the creature moves before it is lifted again
+        int radius = (int) Math.ceil(PossessionCameraState.getViewDistance(kwdFile) * Math.sqrt(2)) + POSSESSION_STEP;
+        for (int x = centre.x - radius; x <= centre.x + radius; x++) {
+            for (int y = centre.y - radius; y <= centre.y + radius; y++) {
                 Point p = new Point(x, y);
-                if (mapData.getTile(p) == null || centre.distance(p) > POSSESSION_RADIUS) {
+                if (mapData.getTile(p) == null || centre.distance(p) > radius) {
                     continue;
                 }
                 if (!isVisible(p)) {

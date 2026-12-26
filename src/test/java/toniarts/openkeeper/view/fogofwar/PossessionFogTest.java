@@ -99,8 +99,8 @@ class PossessionFogTest {
         controller.setPossessedCreature(creature);
 
         assertTrue(controller.isVisible(new Point(START.x + 21, START.y)));
-        assertTrue(controller.isVisible(new Point(START.x + 15, START.y + 15)), "The far corner of the view");
-        assertFalse(controller.isVisible(new Point(START.x + 40, START.y)));
+        assertTrue(controller.isVisible(new Point(START.x + 12, START.y + 12)), "The far corner of the view");
+        assertFalse(controller.isVisible(new Point(START.x + 22, START.y)), "Past the 12 tiles of DK II, see PossessionCameraState");
         assertTrue(dirtyTiles.contains(new Point(START.x + 21, START.y)));
         assertFalse(dirtyTiles.contains(new Point(START.x + 40, START.y)));
     }
