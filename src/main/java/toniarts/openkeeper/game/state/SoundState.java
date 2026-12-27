@@ -230,7 +230,7 @@ public final class SoundState extends AbstractPauseAwareState {
         if (engine == null) {
             return 1.0f;
         }
-        return engine.getMasterVolume() / 100f * engine.getChannelVolume(SoundManager.CHANNEL_MUSIC) / 100f;
+        return engine.getLevelMusicGain();
     }
 
     /**
