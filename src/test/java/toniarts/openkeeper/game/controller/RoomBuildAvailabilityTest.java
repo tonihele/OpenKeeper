@@ -50,7 +50,8 @@ class RoomBuildAvailabilityTest {
     private static final short ROOM_TERRAIN_ID = 20;
     private static final Point TILE = new Point(1, 1);
 
-    private final Terrain path = TerrainFixtures.terrain(PATH_ID, flags(Terrain.TerrainFlag.OWNABLE), 0, 10, 10, PATH_ID);
+    private final Terrain path = TerrainFixtures.terrain(PATH_ID,
+            flags(Terrain.TerrainFlag.OWNABLE, Terrain.TerrainFlag.PLAYER_COLOURED_PATH), 0, 10, 10, PATH_ID);
     private final Terrain roomTerrain = TerrainFixtures.terrain(ROOM_TERRAIN_ID,
             flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 10, 10, PATH_ID);
     private final Room library = RoomFixtures.room("Library", (short) 6, ROOM_TERRAIN_ID, Room.TileConstruction.NORMAL,
