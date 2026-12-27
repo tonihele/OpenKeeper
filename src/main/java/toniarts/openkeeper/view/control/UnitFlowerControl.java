@@ -272,6 +272,7 @@ public abstract class UnitFlowerControl<T> extends BillboardControl implements I
             targetTimeVisible = period;
             updateRequired = true;
             unitSpatial.attachChild(getFlower());
+            updateFlowerScale();
 
             // Enable
             setEnabled(true);
@@ -306,6 +307,7 @@ public abstract class UnitFlowerControl<T> extends BillboardControl implements I
 
     @Override
     protected final void controlUpdate(float tpf) {
+        updateFlowerScale();
         super.controlUpdate(tpf);
 
         timeVisible += tpf;
@@ -323,6 +325,23 @@ public abstract class UnitFlowerControl<T> extends BillboardControl implements I
         // See if we need to update
         if (onUpdate(tpf) || updateRequired) {
             generateTexture();
+        }
+    }
+
+    /**
+     * Keep the flower independent of the unit's model scale.
+     */
+    private void updateFlowerScale() {
+        updateFlowerScale(unitSpatial, spatial);
+    }
+
+    static void updateFlowerScale(Spatial unitSpatial, Spatial spatial) {
+        float scale = unitSpatial.getLocalScale().x;
+        if (scale > 0f) {
+            float inverseScale = 1f / scale;
+            if (spatial.getLocalScale().x != inverseScale) {
+                spatial.setLocalScale(inverseScale);
+            }
         }
     }
 
