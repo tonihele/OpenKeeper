@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractTileTask;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -58,6 +59,16 @@ public final class FetchCorpseTask extends AbstractTileTask {
     @Override
     public Vector2f getTarget(ICreatureController creature) {
         return WorldUtils.pointToVector2f(getTaskLocation());
+    }
+
+    /**
+     * Where the body lies now, the worker that carried it may have
+     * dropped it on the way (DKII.EXE 0x48B500)
+     */
+    @Override
+    public Point getTaskLocation() {
+        Position position = entityData.getComponent(corpse, Position.class);
+        return position != null ? WorldUtils.vectorToPoint(position.position) : super.getTaskLocation();
     }
 
     @Override
