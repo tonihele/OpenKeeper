@@ -22,6 +22,10 @@ import com.jme3.effect.ParticleMesh;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -45,7 +49,16 @@ public class EffectParticleEmitter extends ParticleEmitter {
     private ParticleColorFade colorFade;
     // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
     private int alphaFadePercentage = 100;
+    // How far the animation goes on in a turn, 4096 is all of it. 0 = it takes the whole life
+    private int animationStep;
+    private boolean animationLoops;
     private boolean dieWhenHitSolid;
+
+    // A particle's size at its start is random between the limits, and at its end that times the ratio
+    private float minStartSize;
+    private float maxStartSize;
+    private float sizeRatio = 1;
+    private final Map<Particle, Float> startSizes = new IdentityHashMap<>();
 
     private final float airFriction;
     private final float elasticity;
@@ -81,8 +94,46 @@ public class EffectParticleEmitter extends ParticleEmitter {
         alphaFadePercentage = fadePercentage;
     }
 
+    /**
+     * Like DK II, the animation goes on by one frame every 50 ms turn, however
+     * long the particle lives. At its end it starts again or stays on the last
+     * image (0x4B37D0, 0x4B3AD0)
+     *
+     * @param frames the turns the animation takes
+     * @param loops whether it starts again
+     */
+    void setAnimation(int frames, boolean loops) {
+        animationStep = 4096 / Math.max(1, frames);
+        animationLoops = loops;
+    }
+
     void setDieWhenHitSolid(boolean dieWhenHitSolid) {
         this.dieWhenHitSolid = dieWhenHitSolid;
+    }
+
+    /**
+     * Like DK II, every particle draws its own scale between the limits of the
+     * element. One that shrinks or expands ends its life at that times the
+     * scale ratio (0x435F20). A sprite is as wide as its scale times the width
+     * of its art (0x57F3D0), but for one that lies flat the scale is half its
+     * width (0x57FB80)
+     *
+     * @param element the element the particles are
+     */
+    final void setScale(EffectElement element) {
+        ArtResource resource = element.getArtResource();
+
+        // The size of a particle is half its width
+        float halfWidth = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)
+                ? 1 : resource.getData(ArtResource.KEY_WIDTH).floatValue() / 2;
+        minStartSize = element.getMinScale() * halfWidth;
+        maxStartSize = element.getMaxScale() * halfWidth;
+        sizeRatio = element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
+                || element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND) ? element.getScaleRatio() : 1;
+
+        // The bounds are made with these
+        setStartSize(maxStartSize);
+        setEndSize(maxStartSize * sizeRatio);
     }
 
     @Override
@@ -115,6 +166,15 @@ public class EffectParticleEmitter extends ParticleEmitter {
         // upkeep are all private to the base class, so they still have to
         // run through here rather than being reimplemented.
         super.updateParticle(p, tpf, min, max);
+        if (animationStep != 0) {
+            int position = (int) Math.floor((p.startlife - p.life) * 20f + 0.0001f) * animationStep;
+            position = animationLoops ? position % 4096 : Math.min(position, 4095);
+            p.imageIndex = position * getImagesX() / 4096;
+        }
+        if (justSpawned || !startSizes.containsKey(p)) {
+            startSizes.put(p, minStartSize + FastMath.nextRandomFloat() * (maxStartSize - minStartSize));
+        }
+        p.size = startSizes.get(p) * (1 + (sizeRatio - 1) * (1 - p.life / p.startlife));
         if (colorFade != null) {
             colorFade.update(p, justSpawned);
         }
