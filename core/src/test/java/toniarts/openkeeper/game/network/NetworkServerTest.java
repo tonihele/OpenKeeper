@@ -23,13 +23,17 @@ import com.simsilica.es.EntityId;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.state.session.GameSession;
+import toniarts.openkeeper.game.state.session.GameSessionListener;
 
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -67,5 +71,23 @@ class NetworkServerTest {
         }
 
         assertTrue(missing.isEmpty(), "Components not registered in NetworkServer: " + missing);
+    }
+
+    @Test
+    void testEveryEnumOfTheSessionCallsIsRegistered() {
+        Serializer.getExactSerializerRegistration(EntityId.class);
+        NetworkServer.initialize();
+        Set<String> missing = new TreeSet<>();
+        for (Class<?> calls : List.of(GameSession.class, GameSessionListener.class)) {
+            for (Method method : calls.getMethods()) {
+                for (Class<?> type : method.getParameterTypes()) {
+                    if (type.isEnum() && Serializer.getExactSerializerRegistration(type) == null) {
+                        missing.add(type.getName());
+                    }
+                }
+            }
+        }
+
+        assertTrue(missing.isEmpty(), "Enums not registered in NetworkServer: " + missing);
     }
 }

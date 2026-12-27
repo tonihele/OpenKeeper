@@ -714,11 +714,15 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * make their lair: the original sends those back too, a mistake Flame's
      * creatures_setup_lair_fix corrects. Creatures already in the room of
      * their job carry on too, as the original only resets the walk to a room.
+     * Only the living creatures are looked at: the original goes through the
+     * keeper's creature list, and a creature that dies leaves it. A dead body
+     * keeps its owner, but it has no health and nothing to choose. A creature
+     * in the hand has no position, it chooses when it is dropped.
      *
      * @param playerId the keeper whose rooms changed
      */
     private void resetCreatures(short playerId) {
-        for (EntityId entityId : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", playerId), Owner.class, CreatureComponent.class)) {
+        for (EntityId entityId : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", playerId), Owner.class, CreatureComponent.class, Health.class, Position.class)) {
             ICreatureController creature = creaturesController.createController(entityId);
             boolean reset;
             if (creature.getStateMachine().isInState(CreatureState.IDLE)) {
@@ -1194,6 +1198,37 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         return false;
     }
 
+    /**
+     * Tells whether a researcher would rather be in another Library: it
+     * shares its own with a creature of the other side, and its keeper has
+     * another one it can get to, with room for it and without such company.
+     * DK II asks this when the researcher picks its next spot in the Library,
+     * and the researcher leaves when its room finder comes back with another
+     * room (DKII.EXE 0x475E70, 0x476060, with 0x4E85F0 for the company and
+     * 0x4C6AE0 for the room)
+     *
+     * @param creature the researcher
+     * @param library the Library it works in
+     * @return true if it should leave for the other Library
+     */
+    public boolean isLibraryWithoutHatedCompanyInReach(ICreatureController creature, IRoomController library) {
+        if (!hasHatedCompany(creature, ObjectType.RESEARCHER, library)) {
+            return false;
+        }
+        for (IRoomController room : mapController.getRoomsByFunction(ObjectType.RESEARCHER, creature.getOwnerId())) {
+            if (room != library && !room.getObjectControl(ObjectType.RESEARCHER).isFullCapacity()
+                    && !hasHatedCompany(creature, ObjectType.RESEARCHER, room)) {
+                Collection<Point> spots = room.getObjectControl(ObjectType.RESEARCHER).getAvailableCoordinates();
+                Point spot = spots.stream().filter(p -> room.isTileAccessible(null, p)).findFirst().orElse(null);
+                if (spot != null && navigationService.isReachable(creature.getCreatureCoordinates(), spot, creature)) {
+                    return true;
+                }
+            }
+        }
+
+        return false;
+    }
+
     private AbstractTask getRoomTask(ObjectType objectType, Point target, EntityId targetEntity, ICreatureController creature, IRoomController room) {
         switch (objectType) {
             case GOLD -> {
@@ -1516,7 +1551,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
         }
         if (assign) {
             Task task = new WatchCombatPit(navigationService, mapController, nearestPit, nearestSpot, creature.getOwnerId(),
-                    entityData, entityPositionLookup, FastMath.rand);
+                    entityData, entityPositionLookup, FastMath.rand, gameSettings);
             task.assign(creature, true);
             tasksByIds.put(task.getId(), task);
         }
