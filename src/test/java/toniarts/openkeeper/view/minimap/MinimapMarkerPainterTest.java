@@ -25,6 +25,7 @@ import java.util.Set;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Battle;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Owner;
@@ -191,6 +192,36 @@ class MinimapMarkerPainterTest {
         assertTrue(isPainted(raster, 1, 12));
         assertTrue(isPainted(raster, 3, 15));
         assertFalse(isPainted(raster, 0, 12));
+    }
+
+    @Test
+    void newBattleOfTheViewerGetsAGrowingCircle() {
+        EntityId battle = entityData.createEntity();
+        Vector3f position = new Vector3f(8, 0, 8);
+        entityData.setComponent(battle, new Battle(position, Set.of(VIEWER_ID), 3));
+        painter.update();
+        int small = paintedBytes(new FakeFogOfWarInformation());
+        assertTrue(small > 0);
+
+        entityData.setComponent(battle, new Battle(position, Set.of(VIEWER_ID), 20));
+        painter.update();
+        assertTrue(paintedBytes(new FakeFogOfWarInformation()) > small);
+
+        entityData.setComponent(battle, new Battle(position, Set.of(VIEWER_ID), 32 + 3));
+        painter.update();
+        assertEquals(small, paintedBytes(new FakeFogOfWarInformation())); // starts over
+
+        entityData.setComponent(battle, new Battle(position, Set.of(VIEWER_ID), 128 + 3));
+        painter.update();
+        assertFalse(paintsAnything()); // only shown for the first 128 ticks
+    }
+
+    @Test
+    void battleOfOtherPlayersIsNotPainted() {
+        entityData.setComponent(entityData.createEntity(), new Battle(new Vector3f(8, 0, 8), Set.of((short) 4), 3));
+
+        painter.update();
+        assertFalse(paintsAnything());
     }
 
     private boolean isPainted(byte[] raster, int tileX, int tileY) {
