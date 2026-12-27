@@ -37,6 +37,7 @@ import toniarts.openkeeper.view.effect.procedural.ProceduralMeshFactory;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
+import toniarts.openkeeper.view.lighting.LightSource;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
@@ -97,6 +98,7 @@ public class VisualEffect {
     // as debris regardless of the effect's own generation flags.
     private List<MeshCollectionPart> meshCollectionParts;
     private boolean deathEffectSpawned;
+    private boolean removed;
 
     private record MeshCollectionPart(String name, Vector3f offset) {
     }
@@ -224,6 +226,14 @@ public class VisualEffect {
 
                 Material material = AssetUtils.createParticleMaterial(resource, assetManager);
                 g.setMaterial(material);
+                if (resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
+                    java.awt.Color color = getPlayerColor(ownerId, System.nanoTime() / 1_000_000);
+                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA(color.getRed() / 255f,
+                            color.getGreen() / 255f, color.getBlue() / 255f, 1f));
+                }
+                if (!resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)) {
+                    g.addControl(new com.jme3.scene.control.BillboardControl());
+                }
 
                 ((Node) model).attachChild(g);
                 break;
@@ -312,8 +322,13 @@ public class VisualEffect {
                 addEffectElement(id, cubeGen ? null : randomGenerationOffset());
             }
         } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)) {
+            float floorHeight = WorldUtils.FLOOR_HEIGHT - effectNode.getWorldTranslation().y;
             for (Integer id : effect.getGenerateIds()) {
-                addEffect(id, randomGenerationOffset());
+                Vector3f offset = randomGenerationOffset();
+                if (id != 0) {
+                    offset.y = EffectControl.getStartHeight(offset.y, floorHeight, kwdFile.getEffect(id).getElasticity());
+                }
+                addEffect(id, offset);
             }
         }
     }
@@ -408,7 +423,7 @@ public class VisualEffect {
         }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
-        ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
+        EffectParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
                 ParticleMesh.Type.Triangle,
                 poolSize,
                 element.getAirFriction(),
@@ -420,6 +435,7 @@ public class VisualEffect {
             // height band instead of jME3's default emission point
             emitter.setShape(new EmitterCubeGenShape(effect));
         }
+        emitter.setDieWhenHitSolid(element.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
         configureParticleEmissionRate(emitter, element);
 
         Material material = AssetUtils.createParticleMaterial(resource, assetManager);
@@ -499,6 +515,27 @@ public class VisualEffect {
     }
 
     /**
+     * Neutral player-coloured sprites sample the shared seven-colour cycle at
+     * creation. Keep the resulting tint on that sprite for its whole lifetime.
+     * The colours themselves come from the converted game palette.
+     */
+    static java.awt.Color getPlayerColor(short ownerId, long milliseconds) {
+        short colour = colorOwnerId(ownerId, milliseconds);
+        // Neutral's cycle includes white, rather than its blue-grey map tint.
+        if (ownerId == Player.NEUTRAL_PLAYER_ID && colour == Player.NEUTRAL_PLAYER_ID) {
+            return java.awt.Color.WHITE;
+        }
+        return MapThumbnailGenerator.getPlayerColor(colour);
+    }
+
+    static short colorOwnerId(short ownerId, long milliseconds) {
+        if (ownerId != Player.NEUTRAL_PLAYER_ID) {
+            return ownerId;
+        }
+        return (short) (1 + Math.floorMod(Math.floorDiv(milliseconds, 100), 7));
+    }
+
+    /**
      * An element whose art resource is flagged PLAYER_COLOURED is authored
      * with its own color zeroed out (0,0,0) and takes its actual color from
      * the owning player instead - this is how e.g. the claim/tag burst ends
@@ -506,7 +543,7 @@ public class VisualEffect {
      */
     private ColorRGBA getElementColor(EffectElement element) {
         if (element.getArtResource().getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
-            java.awt.Color playerColor = MapThumbnailGenerator.getPlayerColor(ownerId);
+            java.awt.Color playerColor = getPlayerColor(ownerId, System.nanoTime() / 1_000_000);
             return new ColorRGBA(playerColor.getRed() / 255f, playerColor.getGreen() / 255f,
                     playerColor.getBlue() / 255f, playerColor.getAlpha() / 255f);
         }
@@ -663,8 +700,8 @@ public class VisualEffect {
 
     /**
      * The thing-light formula, applied to this effect
-     * (owner = the effect itself). Fade modulators are left to
-     * the effect system to trigger via {@code LightSource.startFade}.
+     * (owner = the effect itself). It fades as the effect's flags say (0x4347E0),
+     * which a light that pulses does not (0x43A2E0).
      * {@code PLAYER_COLOURED} lights take the colour of the effect's owner.
      */
     private void applyEffectLight(Light effectLight) {
@@ -676,8 +713,19 @@ public class VisualEffect {
             lightRules.removeThingLight(this);
             return;
         }
-        lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
+        LightSource light = lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
                 LightConstants.EFFECT_LIGHT_INTENSITY, LightConstants.OBJECT_LIGHTS_PULSE);
+        light.setEffectLight(true);
+        if (effect.getFadeDuration() <= 0 || effectLight.getFlags().contains(Light.LightFlag.PULSE)) {
+            return;
+        }
+        if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN)) {
+            light.startFade(LightSource.FadeKind.IN, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_OUT)) {
+            light.startFade(LightSource.FadeKind.OUT, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN_OUT)) {
+            light.startFade(LightSource.FadeKind.FLASH, effect.getFadeDuration());
+        }
     }
 
     private LightRules getLightRules() {
@@ -752,6 +800,9 @@ public class VisualEffect {
      * @return true if the effect is still valid, false if the effect has died
      */
     public boolean update(float tpf) {
+        if (removed) {
+            return false;
+        }
         if (generationStepsRemaining > 0) {
             generationStepRemainder += tpf;
             int steps = (int) ((generationStepRemainder + 1e-7) / 0.05);
@@ -930,7 +981,12 @@ public class VisualEffect {
     }
 
     public void removeEffect() {
+        removed = true;
         effects.forEach(VisualEffect::removeEffect);
+        LightRules lightRules = getLightRules();
+        if (lightRules != null) {
+            lightRules.removeThingLight(this);
+        }
         effects.clear();
         effectElements.clear();
         effectNode.detachAllChildren();

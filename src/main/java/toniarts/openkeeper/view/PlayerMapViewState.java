@@ -192,8 +192,8 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         effectManager = new EffectManagerState(kwdFile, assetManager);
 
         // Create the actual map
-        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController, playerId,
-                Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
+        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController,
+                effectManager, playerId, Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
 
             @Override
             protected void updateProgress(float progress) {
@@ -299,6 +299,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapRoomContainer.update();
         mapTileContainer.update();
         fogOfWarController.update(tpf);
+        mapLoader.updateQueuedTiles(app.getCamera().getLocation());
 
         // Lighting: pick up live settings changes, advance modulators
         // (pulse/fade/flicker) and re-upload the terrain materials they
@@ -478,7 +479,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                 return;
             }
             tileEffects.update(points);
-            mapLoader.updateTiles(points);
+            mapLoader.queueTiles(points);
         });
     }
 

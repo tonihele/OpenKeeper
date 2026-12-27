@@ -93,6 +93,7 @@ public final class LightSource {
     private boolean flickers;
     private boolean flickerCapable;
     private boolean objectLight;
+    private boolean effectLight;
     private boolean yieldsToTorches;
     private final Modulator modulator = new Modulator();
     private int lifetimeTicks = -1;
@@ -156,6 +157,18 @@ public final class LightSource {
 
     public void setObjectLight(boolean objectLight) {
         this.objectLight = objectLight;
+    }
+
+    /**
+     * @return whether this light belongs to an effect. It reaches a model as a
+     * whole or not at all, like the light of an object
+     */
+    public boolean isEffectLight() {
+        return effectLight;
+    }
+
+    public void setEffectLight(boolean effectLight) {
+        this.effectLight = effectLight;
     }
 
     public void setRadius(float radius) {
@@ -268,12 +281,20 @@ public final class LightSource {
         this.lifetimeTicks = ticks;
     }
 
+    /**
+     * Starts a fade; the first colour of it shows at once.
+     *
+     * @param kind the fade
+     * @param ticks its duration in ticks of
+     * {@link LightConstants#FADE_TICKS_PER_SECOND}
+     */
     public void startFade(FadeKind kind, int ticks) {
         switch (kind) {
             case IN -> modulator.fadeIn(ticks);
             case OUT -> modulator.fadeOut(ticks);
             case FLASH -> modulator.flash(ticks);
         }
+        fadeStep();
     }
 
     public void startPulse() {
@@ -290,8 +311,15 @@ public final class LightSource {
         modulator.updatePresentation(tpf, baseColour, colour);
     }
 
+    void fadeStep() {
+        if (modulator.isFading()) {
+            modulator.apply(baseColour, colour);
+        }
+    }
+
     /**
-     * Advances lifetime and the colour modulator by one simulation tick.
+     * Advances lifetime and the colour modulator (unless it is a fade, which
+     * has its own clock) by one simulation tick.
      *
      * @return {@code false} once this source's lifetime has expired and it
      * should be destroyed; {@code true} otherwise
@@ -303,7 +331,9 @@ public final class LightSource {
                 return false;
             }
         }
-        modulator.apply(baseColour, colour);
+        if (!modulator.isFading()) {
+            modulator.apply(baseColour, colour);
+        }
         return true;
     }
 
