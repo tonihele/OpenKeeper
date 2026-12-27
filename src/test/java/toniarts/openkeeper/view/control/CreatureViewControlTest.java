@@ -16,10 +16,13 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.math.Vector3f;
+import com.jme3.scene.Node;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
@@ -36,6 +39,35 @@ class CreatureViewControlTest {
      * The Mistress walk, Mis_Walk: 48 frames at 20 a second, start distance 573
      */
     private static final float MISTRESS_START_DISTANCE = 573 / 4096f;
+
+    @Test
+    void modelScaleFollowsComponentChangesWithoutCompounding() {
+        DefaultEntityData data = new DefaultEntityData();
+        EntityId id = data.createEntity();
+        CreatureComponent creature = new CreatureComponent();
+        creature.modelScale = 1.25f;
+        data.setComponent(id, creature);
+        CreatureViewControl control = new CreatureViewControl(id, data, new Creature(), null,
+                GameObjectFixtures.gameObject((short) 9, null), null, null);
+        Node root = new Node();
+        root.addControl(control);
+        assertEquals(new Vector3f(1.25f, 1.25f, 1.25f), root.getLocalScale());
+
+        CreatureComponent leveled = new CreatureComponent(creature);
+        assertEquals(1.25f, leveled.modelScale);
+        leveled.modelScale = 1.5f;
+        data.setComponent(id, leveled);
+        control.update(0.1f);
+        control.update(0.1f);
+        assertEquals(new Vector3f(1.5f, 1.5f, 1.5f), root.getLocalScale());
+
+        data.setComponent(id, new CreatureAi(0, CreatureState.CHICKEN, (short) 1));
+        control.update(0.1f);
+        assertEquals(Vector3f.UNIT_XYZ, root.getLocalScale());
+        data.removeComponent(id, CreatureAi.class);
+        control.update(0.1f);
+        assertEquals(1.5f, root.getLocalScale().x);
+    }
 
     @Test
     void creatureOfAnotherKeeperHasNoTooltip() {

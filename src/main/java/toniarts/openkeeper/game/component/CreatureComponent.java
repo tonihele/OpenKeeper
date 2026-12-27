@@ -28,6 +28,7 @@ public final class CreatureComponent implements EntityComponent {
     public String name;
     public String bloodType;
     public float height;
+    public float modelScale = 1f;
     public int fear;
     public int pay;
     public int maxGoldHeld;
@@ -54,6 +55,7 @@ public final class CreatureComponent implements EntityComponent {
         this.name = creatureComponent.name;
         this.bloodType = creatureComponent.bloodType;
         this.height = creatureComponent.height;
+        this.modelScale = creatureComponent.modelScale;
         this.fear = creatureComponent.fear;
         this.pay = creatureComponent.pay;
         this.maxGoldHeld = creatureComponent.maxGoldHeld;

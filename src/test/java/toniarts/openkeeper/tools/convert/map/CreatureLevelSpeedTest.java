@@ -38,8 +38,7 @@ import toniarts.openkeeper.game.controller.IMapController;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Tests that a creature's speeds don't grow with its level, as in the
- * original. This package also permits parser-only fixture setters.
+ * Tests how level percentages affect creature movement and visual scale.
  */
 class CreatureLevelSpeedTest {
 
@@ -47,9 +46,33 @@ class CreatureLevelSpeedTest {
 
     @Test
     void levelTenCreatureWalksAndRunsAsFastAsOnLevelOne() {
+        EntityId entity = spawnKnight(10, 1f);
+
+        assertEquals(2000, entityData.getComponent(entity, Health.class).maxHealth);
+        assertEquals(0.5f, entityData.getComponent(entity, Mobile.class).maxSpeed);
+        assertEquals(0.5f, entityData.getComponent(entity, CreatureComponent.class).speed);
+        assertEquals(0.9f, entityData.getComponent(entity, CreatureComponent.class).runSpeed);
+    }
+
+    @Test
+    void modelScaleUsesTheBaseAtLevelOneAndTruncatesAtHigherLevels() {
+        float base = 4915 / 4096f;
+        EntityId first = spawnKnight(1, base);
+        EntityId tenth = spawnKnight(10, base);
+
+        assertEquals(base, entityData.getComponent(first, CreatureComponent.class).modelScale);
+        assertEquals(6143 / 4096f, entityData.getComponent(tenth, CreatureComponent.class).modelScale);
+        assertEquals(2f, entityData.getComponent(tenth, CreatureComponent.class).height);
+    }
+
+    private final DefaultEntityData entityData = new DefaultEntityData();
+
+    private EntityId spawnKnight(int level, float scale) {
         Creature knight = new Creature();
         knight.setCreatureId(KNIGHT);
         knight.setName("Knight");
+        knight.setScale(scale);
+        knight.getAttributes().setHeight(1f);
         knight.setFlags(EnumSet.noneOf(Creature.CreatureFlag.class));
         knight.setMeleeAttackType(Creature.AttackType.MELEE_BLADE);
         knight.setSpells(List.of());
@@ -59,13 +82,13 @@ class CreatureLevelSpeedTest {
         Creature imp = new Creature();
         imp.setCreatureId((short) 1);
 
-        // Every stat doubles on level 10, the speeds included
+        // Double the stats, including speeds, but give scale a fractional multiplier.
         Map<Variable.CreatureStats.StatType, Variable.CreatureStats> levelTen = new EnumMap<>(Variable.CreatureStats.StatType.class);
         for (Variable.CreatureStats.StatType statType : Variable.CreatureStats.StatType.values()) {
             Variable.CreatureStats stat = new Variable.CreatureStats();
             stat.setStatId(statType);
             stat.setLevel(10);
-            stat.setValue(200);
+            stat.setValue(statType == Variable.CreatureStats.StatType.SCALE ? 125 : 200);
             levelTen.put(statType, stat);
         }
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
@@ -76,18 +99,12 @@ class CreatureLevelSpeedTest {
             case "getCreatureStats" -> levelTen;
             default -> throw new AssertionError(method);
         });
-        DefaultEntityData entityData = new DefaultEntityData();
         CreaturesController creaturesController = new CreaturesController(kwdFile, entityData, Map.of(),
                 stub(IGameTimer.class, (method, args) -> 0.0), stub(IGameController.class, (method, args) -> null),
                 stub(IMapController.class, (method, args) -> null), stub(ILevelInfo.class, (method, args) -> null));
 
-        EntityId entity = creaturesController.spawnCreature(KNIGHT, Player.GOOD_PLAYER_ID, 10, new Vector2f(5, 5),
+        return creaturesController.spawnCreature(KNIGHT, Player.GOOD_PLAYER_ID, level, new Vector2f(5, 5),
                 ICreaturesController.SpawnType.PLACE);
-
-        assertEquals(2000, entityData.getComponent(entity, Health.class).maxHealth);
-        assertEquals(0.5f, entityData.getComponent(entity, Mobile.class).maxSpeed);
-        assertEquals(0.5f, entityData.getComponent(entity, CreatureComponent.class).speed);
-        assertEquals(0.9f, entityData.getComponent(entity, CreatureComponent.class).runSpeed);
     }
 
     @FunctionalInterface
