@@ -21,6 +21,7 @@ import com.jme3.asset.TextureKey;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import com.jme3.renderer.queue.RenderQueue.Bucket;
 import com.jme3.scene.Node;
 import com.jme3.texture.Image;
 import com.jme3.texture.Texture;
@@ -70,6 +71,7 @@ class GoldValueEffectTest {
         for (var digit : value.getChildren()) {
             Texture texture = ((ParticleEmitter) digit).getMaterial().getTextureParam("Texture").getTextureValue();
             assertTrue(((TextureKey) texture.getKey()).isFlipY());
+            assertEquals(Bucket.Translucent, digit.getQueueBucket());
         }
 
         // The other effects draw the same picture as before
