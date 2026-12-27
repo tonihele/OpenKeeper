@@ -28,8 +28,10 @@ import com.jme3.scene.VertexBuffer.Type;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.FloatBuffer;
+import java.util.List;
 import java.util.function.BiFunction;
 import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * Bends the (tile exact) terrain and room meshes so they look carved by hand,
@@ -201,6 +203,28 @@ public final class TerrainDeformer {
                 valid[j * pointsX + i] = false;
             }
         }
+    }
+
+    /**
+     * @param tiles the tiles something stands on
+     * @return how much the lattice points on the tiles (corners, edge middles,
+     * centres) are moved. What stands there only has to be bent again if this
+     * changes
+     */
+    public float[] getShape(List<Point> tiles) {
+        int size = LEVELS * 3;
+        float[] shape = new float[tiles.size() * 3 * 3 * size];
+        int index = 0;
+        for (Point p : tiles) {
+            for (int j = 2 * p.y; j <= 2 * p.y + 2; j++) {
+                for (int i = 2 * p.x; i <= 2 * p.x + 2; i++) {
+                    ensure(i, j);
+                    System.arraycopy(displacements, (j * pointsX + i) * size, shape, index, size);
+                    index += size;
+                }
+            }
+        }
+        return shape;
     }
 
     public void invalidateAll() {

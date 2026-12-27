@@ -28,7 +28,6 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
-import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
 import toniarts.openkeeper.Main;
@@ -107,6 +106,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private PossessionCameraState possessionCameraState;
 
     private boolean transitionEnd = true;
+    /**
+     * How many want the wide screen right now: camera paths, the level's script and the end of the level.
+     */
+    private int wideScreenRequests = 0;
     private PlayerScreenController screen;
     private boolean pauseKeyRegistered = false;
 
@@ -136,9 +139,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         assetManager = this.app.getAssetManager();
         this.stateManager = stateManager;
-        heartEntities = entityData.getEntities(new AndFilter(ObjectComponent.class,
-                        new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
-                        new FieldFilter(Owner.class, "ownerId", playerId)),
+        heartEntities = entityData.getEntities(
+                new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
                 ObjectComponent.class, Owner.class, Health.class);
     }
 
@@ -205,6 +207,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             // Set the pause state
             paused = false;
             screen.setPause(paused);
+            wideScreenRequests = 0;
 
             appStates.add(new ConsoleState());
 
@@ -439,7 +442,20 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         return transitionEnd;
     }
 
+    /**
+     * Asks for the wide screen, or gives it back. Like in DK II (0x44D320) the requests are counted, so a camera
+     * path that ends doesn't bring the HUD back while the level's script still wants the wide screen.
+     *
+     * @param enable {@code true} to ask for the wide screen, {@code false} when done with it
+     */
     public void setWideScreen(boolean enable) {
+        int requests = Math.max(0, wideScreenRequests + (enable ? 1 : -1));
+        boolean changed = (requests == 0) != (wideScreenRequests == 0);
+        wideScreenRequests = requests;
+        if (!changed) {
+            return;
+        }
+
         if (interactionState.isInitialized()) {
             interactionState.setEnabled(!enable);
         }
@@ -722,8 +738,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
      */
     private int getDungeonHeartHealth() {
         for (Entity heart : heartEntities) {
-            Health health = heart.get(Health.class);
-            return health.health * 100 / health.maxHealth;
+            if (heart.get(Owner.class).ownerId == playerId) {
+                Health health = heart.get(Health.class);
+                return health.health * 100 / health.maxHealth;
+            }
         }
 
         return 0;
