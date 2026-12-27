@@ -242,6 +242,14 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
     public void disableFogOfWar(short playerId);
 
     /**
+     * Sets the fog of war option of a skirmish or multiplayer game: with the
+     * fog of war off, the whole map is revealed to every keeper
+     *
+     * @param fogOfWar whether the game is played with the fog of war
+     */
+    public void setFogOfWar(boolean fogOfWar);
+
+    /**
      * The {@code RESET_FOW} console command: reset fog of war for the given
      * player, as if the level had just started
      *
