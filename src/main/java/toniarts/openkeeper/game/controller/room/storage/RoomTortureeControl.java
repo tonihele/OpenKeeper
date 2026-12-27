@@ -251,9 +251,16 @@ public abstract class RoomTortureeControl extends AbstractRoomObjectControl<Enti
         return WorldUtils.vectorToPoint(entityData.getComponent(device, Position.class).position);
     }
 
+    /**
+     * Like in DK II, the victims stay on their devices and the new owner of
+     * the chamber holds them, its own creatures too. They keep their own owner
+     * (DKII.EXE 0x4F1FB0, 0x484CE0)
+     */
     @Override
     public void captured(short playerId) {
-
+        for (EntityId victim : getItems()) {
+            changeEntityOwner(victim, playerId, false);
+        }
     }
 
     @Override
