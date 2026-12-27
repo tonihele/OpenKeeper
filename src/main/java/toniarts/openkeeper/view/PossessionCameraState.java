@@ -63,7 +63,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     /**
      * How far the possessed creature can see, in tiles
      */
-    private static final float VIEW_DISTANCE_TILES = 15f;
+    public static final float VIEW_DISTANCE_TILES = 15f;
     /**
      * Tunable, the original's unit is unknown: how many degrees of turn roll a
      * unit of mouse analog input adds, the roll is clamped by the walk cycle
@@ -403,6 +403,15 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         if (walkCycle != null) {
             walkCycle.reset();
         }
+    }
+
+    /**
+     * Get the data of the possessed creature
+     *
+     * @return the possessed creature, {@code null} if there is none
+     */
+    public Creature getCreature() {
+        return creature;
     }
 
     public void setTarget(EntityId target) {
