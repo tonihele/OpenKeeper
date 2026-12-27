@@ -2081,7 +2081,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         private void processAddedPlayerCreatureEntities(Set<Entity> entities) {
-            for (Entity entity : entities) {
+
+            // After loading a game they all come at once and in no order, the ids keep the order they arrived in
+            for (Entity entity : entities.stream().sorted(Comparator.comparingLong(added -> added.getId().getId())).toList()) {
                 creatureEntities.put(entity.getId(), entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
                     AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class}));
             }
