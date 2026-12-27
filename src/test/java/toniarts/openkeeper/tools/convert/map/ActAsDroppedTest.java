@@ -40,6 +40,8 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.PrisonController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.logic.CreatureFallSystem;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -87,6 +89,24 @@ class ActAsDroppedTest {
     }
 
     /**
+     * Outside a prison or a torture chamber the creature acting as dropped
+     * starts the way a creature dropped from the hand lands: it is on the
+     * ground already, so its first tick leaves it stunned (DKII.EXE 0x46EAB0,
+     * 0x4810E0)
+     */
+    @ParameterizedTest
+    @CsvSource({"false, IDLE", "true, FALLEN"})
+    void aCreatureActingAsDroppedOnOrdinaryGroundLandsStunned(boolean actAsDropped, CreatureState state) {
+        EntityData entityData = new DefaultEntityData();
+
+        EntityId entityId = creaturesController(entityData).spawnCreature(DWARF, Player.GOOD_PLAYER_ID, 1, new Vector2f(8, 8),
+                EnumSet.of(actAsDropped ? Thing.Creature.CreatureFlag.ACT_AS_DROPPED : Thing.Creature.CreatureFlag.WILL_FIGHT), false);
+        new CreatureFallSystem(entityData, () -> 0, stub(GameEventService.class, (method, args) -> null), null).processTick(0.25f);
+
+        assertEquals(state, entityData.getComponent(entityId, CreatureAi.class).getCreatureState());
+    }
+
+    /**
      * A creature the level script creates takes the flags of the action, the
      * same way as a placed creature takes its own (DKII.EXE 0x518AD0)
      */
@@ -118,6 +138,7 @@ class ActAsDroppedTest {
         Creature dwarf = ShotFixtures.creature(DWARF, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
         dwarf.setMeleeAttackType(Creature.AttackType.MELEE_BLUNT);
         dwarf.setSpells(List.of());
+        dwarf.getAttributes().setStunDuration(2);
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
             case "getThings" -> List.of();
             case "getGameLevel" -> new GameLevel();
@@ -139,7 +160,8 @@ class ActAsDroppedTest {
                 (method, args) -> method.equals("loadObject") ? entityData.createEntity() : null);
         PrisonController room = new PrisonController(entityData.createEntity(), entityData, null, prison, objectsController, null);
         room.construct();
-        IMapController mapController = stub(IMapController.class, (method, args) -> room);
+        IMapController mapController = stub(IMapController.class,
+                (method, args) -> prison.hasCoordinate((Point) args[0]) ? room : null);
         IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> 0.0);
 
         return new CreaturesController(kwdFile, entityData, null, gameTimer, stub(IGameController.class, (method, args) -> null), mapController, null);
