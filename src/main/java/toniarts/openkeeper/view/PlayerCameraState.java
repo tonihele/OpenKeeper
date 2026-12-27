@@ -487,7 +487,7 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
         }
         stateManager.getState(SoundState.class).stopSpeech();
         if (transition != null) {
-            transition.stop();
+            transition.skip();
         } else if (glide != null) {
             glide.finish();
         } else {
