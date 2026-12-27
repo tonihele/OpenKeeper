@@ -502,6 +502,11 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return null;
         }
         Room room = kwdFile.getRoomById(roomId);
+        ResearchableEntity researchableEntity = playerControllers.get(playerId).getRoomControl().getTypes().get(room);
+        if (researchableEntity == null || !researchableEntity.isDiscovered()) {
+            logger.log(Level.WARNING, "Room {0} is not available to player {1}", roomId, playerId);
+            return null;
+        }
         Map<Point, Short> selected = placement.plots().stream().collect(Collectors.toMap(
                 point -> point, point -> mapController.getMapData().getTile(point).getTerrainId()));
         boolean bridge = room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_WATER)
