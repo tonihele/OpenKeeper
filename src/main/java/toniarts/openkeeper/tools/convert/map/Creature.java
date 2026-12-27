@@ -553,9 +553,9 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private AttackType meleeAttackType; // f50
     private short unk3eb2;
     private short lairObjectId; // f52
-    private short unk3f1; // f53
+    private short flyHeightPercentage; // f53
     private DeathFallDirection deathFallDirection;
-    private short unk3f2;
+    private short pickUpPriority; // f55
     private String soundCategory; // f56
     private Material material; // f76, armour type
     private ArtResource firstPersonFilterResource; // f77
@@ -1371,12 +1371,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.lairObjectId = lairObjectId;
     }
 
-    public short getUnk3f1() {
-        return unk3f1;
+    public short getFlyHeightPercentage() {
+        return flyHeightPercentage;
     }
 
-    protected void setUnk3f1(short unk3f1) {
-        this.unk3f1 = unk3f1;
+    protected void setFlyHeightPercentage(short flyHeightPercentage) {
+        this.flyHeightPercentage = flyHeightPercentage;
     }
 
     public DeathFallDirection getDeathFallDirection() {
@@ -1387,12 +1387,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.deathFallDirection = deathFallDirection;
     }
 
-    public short getUnk3f2() {
-        return unk3f2;
+    public short getPickUpPriority() {
+        return pickUpPriority;
     }
 
-    protected void setUnk3f2(short unk3f2) {
-        this.unk3f2 = unk3f2;
+    protected void setPickUpPriority(short pickUpPriority) {
+        this.pickUpPriority = pickUpPriority;
     }
 
     @Override
