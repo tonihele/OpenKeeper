@@ -37,6 +37,7 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CombatPitSpectator;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
@@ -57,6 +58,9 @@ import toniarts.openkeeper.tools.convert.map.CombatPitFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -72,6 +76,8 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class WatchCombatPitTest {
 
     private static final short KEEPER = Player.KEEPER1_ID;
+    private static final Map<MiscType, MiscVariable> SETTINGS = Map.of(MiscType.MODIFY_ANGER_OF_PIT_SPECTATOR_PER_SECOND,
+            VariableFixtures.miscVariable(MiscType.MODIFY_ANGER_OF_PIT_SPECTATOR_PER_SECOND, -275));
 
     private final EntityData entityData = new DefaultEntityData();
     private final double[] gameTime = {100};
@@ -90,7 +96,7 @@ class WatchCombatPitTest {
         EntityId fighter = fighter();
         assertTrue(pit.isFightOn());
         ICreatureController spectator = creatureAt(new Point(1, 3));
-        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 3), KEEPER, entityData, positionLookup, rolls(50, 0, 99, 50, 0));
+        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 3), KEEPER, entityData, positionLookup, rolls(50, 0, 99, 50, 0), SETTINGS);
 
         task.executeTask(spectator, 0f);
         assertEquals(Creature.AnimationType.HAPPY, entityData.getComponent(spectator.getEntityId(), CombatPitSpectator.class).animation);
@@ -110,11 +116,37 @@ class WatchCombatPitTest {
         assertNull(entityData.getComponent(spectator.getEntityId(), CombatPitSpectator.class));
     }
 
+    /**
+     * DKII.EXE 0x47AA70: the pit spectator variable goes on the other, the
+     * general and the no work anger
+     */
+    @Test
+    void watchingCalmsTheSpectatorOnceASecond() {
+        fighter();
+        ICreatureController spectator = creatureAt(new Point(1, 3));
+        entityData.setComponent(spectator.getEntityId(), new CreatureMood(1000, 1000, 1000, 1000, 1000, 1000));
+        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 3), KEEPER, entityData, positionLookup, rolls(50, 0, 99, 50, 0), SETTINGS);
+
+        task.executeTask(spectator, 0f);
+        task.executeTask(spectator, 0.75f);
+        assertEquals(1000, entityData.getComponent(spectator.getEntityId(), CreatureMood.class).general);
+
+        task.executeTask(spectator, 1f);
+        task.executeTask(spectator, 1.25f);
+        CreatureMood mood = entityData.getComponent(spectator.getEntityId(), CreatureMood.class);
+        assertEquals(725, mood.general);
+        assertEquals(725, mood.noWork);
+        assertEquals(725, mood.other);
+        assertEquals(1000, mood.noFood);
+        assertEquals(1000, mood.noLair);
+        assertEquals(1000, mood.noPay);
+    }
+
     @Test
     void spectatorIdlesOnALowRollAndCheersTwiceOnAHighOne() {
         fighter();
         ICreatureController spectator = creatureAt(new Point(1, 3));
-        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 3), KEEPER, entityData, positionLookup, rolls(30, 99, 31, 1, 99));
+        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 3), KEEPER, entityData, positionLookup, rolls(30, 99, 31, 1, 99), SETTINGS);
 
         task.executeTask(spectator, 0f);
         assertEquals(Creature.AnimationType.IDLE_1, entityData.getComponent(spectator.getEntityId(), CombatPitSpectator.class).animation);
@@ -133,7 +165,7 @@ class WatchCombatPitTest {
         fighter();
         ICreatureController spectator = creatureAt(new Point(1, 1));
         creaturesOnTiles.put(new Point(2, 1), List.of(creatureAt(new Point(2, 1))));
-        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 1), KEEPER, entityData, positionLookup, rolls(50, 0, 35, 0));
+        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 1), KEEPER, entityData, positionLookup, rolls(50, 0, 35, 0), SETTINGS);
 
         task.executeTask(spectator, 0f);
         task.executeTask(spectator, 1f);
@@ -148,7 +180,7 @@ class WatchCombatPitTest {
     void spectatorStayingOnItsTileShufflesToANewPlaceOnIt() {
         fighter();
         ICreatureController spectator = creatureAt(new Point(1, 3));
-        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 3), KEEPER, entityData, positionLookup, rolls(50, 0, 99));
+        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(1, 3), KEEPER, entityData, positionLookup, rolls(50, 0, 99), SETTINGS);
         Vector2f place = task.getWorkPosition(spectator);
 
         task.executeTask(spectator, 0f);
@@ -167,7 +199,7 @@ class WatchCombatPitTest {
         ICreatureController spectator = creatureAt(new Point(3, 1));
         creaturesOnTiles.put(new Point(3, 1), List.of(spectator, creatureAt(new Point(3, 1))));
         creaturesOnTiles.put(new Point(2, 1), List.of(creatureAt(new Point(2, 1))));
-        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(3, 1), KEEPER, entityData, positionLookup, rolls(0));
+        WatchCombatPit task = new WatchCombatPit(null, null, pit, new Point(3, 1), KEEPER, entityData, positionLookup, rolls(0), SETTINGS);
 
         task.executeTask(spectator, 0f);
 
@@ -265,7 +297,7 @@ class WatchCombatPitTest {
                 -> "findPath".equals(method.getName()) && !walledIn.contains((Point) args[1]) ? new DefaultGraphPath<>() : null);
         return new TaskManager(entityData, stub(IGameWorldController.class, (proxy, method, args) -> null),
                 mapController, stub(IObjectsController.class, (proxy, method, args) -> null), stub(ICreaturesController.class, (proxy, method, args) -> null),
-                navigation, List.of(player), stub(ILevelInfo.class, (proxy, method, args) -> null), positionLookup, Map.of());
+                navigation, List.of(player), stub(ILevelInfo.class, (proxy, method, args) -> null), positionLookup, SETTINGS);
     }
 
     /**
