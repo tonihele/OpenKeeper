@@ -21,6 +21,7 @@ import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -47,6 +48,7 @@ public class EffectParticleEmitter extends ParticleEmitter {
     // How far the animation goes on in a turn, 4096 is all of it. 0 = it takes the whole life
     private int animationStep;
     private boolean animationLoops;
+    private boolean dieWhenHitSolid;
 
     private final float airFriction;
     private final float elasticity;
@@ -60,6 +62,9 @@ public class EffectParticleEmitter extends ParticleEmitter {
         this.elasticity = elasticity;
         this.directionalFriction = directionalFriction;
         this.whirlpoolRate = whirlpoolRate;
+
+        // After the ambient occlusion, like the torch flames. It would draw the edges of the wall behind onto the mist
+        setQueueBucket(RenderQueue.Bucket.Translucent);
     }
 
     void setColorFade(ParticleColorFade colorFade) {
@@ -92,23 +97,28 @@ public class EffectParticleEmitter extends ParticleEmitter {
         animationLoops = loops;
     }
 
+    void setDieWhenHitSolid(boolean dieWhenHitSolid) {
+        this.dieWhenHitSolid = dieWhenHitSolid;
+    }
+
     @Override
     protected void updateParticle(Particle p, float tpf, Vector3f min, Vector3f max) {
         if (airFriction != 0) {
             p.velocity.multLocal(FastMath.pow(1f - 16f * airFriction, tpf * 20f));
         }
 
-        // The parent emitter's world Y offset - particles are stored in
-        // the emitter's local space (see VisualEffect.createParticleElement's
-        // setInWorldSpace(false)), same convention as EffectElementControl.
-        float floorHeightLocal = WorldUtils.FLOOR_HEIGHT
-                - (getWorldTranslation().y - getLocalTranslation().y);
+        // Particles are stored in the emitter's local space (see
+        // VisualEffect.createParticleElement's setInWorldSpace(false))
+        float floorHeightLocal = WorldUtils.FLOOR_HEIGHT - getWorldTranslation().y;
 
         // A particle's first-ever update call always has life == startlife -
         // tpf (jME3 decrements life by tpf before calling updateParticle, in
         // every emission path), so this is the "just spawned" check - not
         // whirled on the spawn tick, same as EffectElementControl.
         boolean justSpawned = (p.startlife - p.life) <= tpf + 1e-4f;
+        if (justSpawned) {
+            p.position.y = EffectControl.getStartHeight(p.position.y, floorHeightLocal, elasticity);
+        }
         // Unlike EffectElementControl's persistent `landed` flag, a stuck
         // DIRECTIONAL_FRICTION particle re-derives floor contact every tick
         // from its position alone - checked pre-tick here so a landed
@@ -167,6 +177,25 @@ public class EffectParticleEmitter extends ParticleEmitter {
                 p.position.x += sway * FastMath.cos(direction);
                 p.position.z += sway * FastMath.sin(direction);
             }
+        } else if (p.position.y < floorHeightLocal - 0.001f && EffectControl.isOverFloor(floorHeightLocal)) {
+            hitFloor(p, floorHeightLocal);
         }
+    }
+
+    /**
+     * Ends the particle or lets it bounce, like
+     * {@link EffectElementControl} does with a mesh. One with no elasticity
+     * stays on the floor for the rest of its life (0x446C70).
+     */
+    private void hitFloor(Particle p, float floorHeight) {
+        if (dieWhenHitSolid) {
+            // The base class frees it on the next update
+            p.life = Float.MIN_VALUE;
+            p.size = 0;
+            return;
+        }
+        p.position.y = floorHeight + (floorHeight - p.position.y) * elasticity;
+        p.velocity.multLocal(elasticity, -elasticity, elasticity);
+        p.rotateSpeed = 0;
     }
 }

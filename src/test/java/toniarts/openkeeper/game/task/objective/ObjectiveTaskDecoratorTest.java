@@ -68,6 +68,43 @@ class ObjectiveTaskDecoratorTest {
         assertEquals(List.of(leader, alive), assigned);
     }
 
+    /**
+     * The workers get the step with the objective's id, the task manager
+     * doesn't know the dig task itself. Without it they only followed their
+     * leader and nobody dug
+     */
+    @Test
+    void workerGetsAJobTheTaskManagerKnows() {
+        List<ICreatureController> members = new ArrayList<>();
+        IPartyController party = stub(IPartyController.class, (name, args) -> "getActualMembers".equals(name) ? members : null);
+        List<Task> jobs = new ArrayList<>();
+        ICreatureController worker = stub(ICreatureController.class, (name, args) -> switch (name) {
+            case "getParty" -> party;
+            case "isWorker" -> true;
+            case "setAssignedTask" -> jobs.add((Task) args[0]);
+            default -> null;
+        });
+        members.add(worker);
+        Task dig = stub(Task.class, (name, args) -> {
+            if ("assign".equals(name) && (Boolean) args[1]) {
+                ((ICreatureController) args[0]).setAssignedTask(null);
+            }
+            return "canAssign".equals(name) ? true : null;
+        });
+        ObjectiveTaskDecorator step = new ObjectiveTaskDecorator(7, dig) {
+
+            @Override
+            public boolean isWorkerPartyTask() {
+                return true;
+            }
+
+        };
+
+        step.assign(creature(party, false), true);
+
+        assertEquals(List.of(step), jobs);
+    }
+
     private static ICreatureController creature(IPartyController party, boolean worker) {
         return stub(ICreatureController.class, (name, args) -> switch (name) {
             case "getParty" -> party;

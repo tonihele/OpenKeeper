@@ -69,7 +69,10 @@ public class ObjectiveTaskDecorator implements ObjectiveTask {
             // Assign to all workers, a dead, knocked out or converted member is still on its list
             for (ICreatureController c : creature.getParty().getActualMembers()) {
                 if (!c.equals(creature) && !c.isIncapacitated() && c.getParty() != null && c.isWorker() && task.canAssign(c)) {
-                    task.assign(c, true);
+                    task.assign(c, false);
+
+                    // The task manager only knows the objective, not its steps
+                    c.setAssignedTask(this);
                 }
             }
         }
