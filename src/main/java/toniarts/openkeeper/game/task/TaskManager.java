@@ -529,7 +529,11 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     }
 
     private void processDeletedCorpseEntities(Set<Entity> entities) {
-        // TODO:
+
+        // The body is gone, so is the work on it
+        if (!entities.isEmpty()) {
+            taskQueues.values().forEach(this::removeObsoleteTileTasks);
+        }
     }
 
     private void processAddedFreeObjectEntities(Set<Entity> entities) {
@@ -555,7 +559,12 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     }
 
     private void processDeletedFreeObjectEntities(Set<Entity> entities) {
-        // TODO:
+
+        // Used up or in the keeper's hand. It gets a new task where the keeper drops it, it may be on the land of
+        // another one
+        if (!entities.isEmpty()) {
+            taskQueues.values().forEach(this::removeObsoleteTileTasks);
+        }
     }
 
     private void addListeners(Collection<IPlayerController> players) {

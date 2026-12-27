@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.task.worker;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import java.util.Objects;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -27,6 +28,7 @@ import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractTileTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -49,6 +51,16 @@ public final class FetchObjectTask extends AbstractTileTask {
     @Override
     public Vector2f getTarget(ICreatureController creature) {
         return WorldUtils.pointToVector2f(getTaskLocation()); // FIXME 0.5f not needed?
+    }
+
+    /**
+     * Where the object lies now, the worker that carried it may have
+     * dropped it on the way (DKII.EXE 0x48B500)
+     */
+    @Override
+    public Point getTaskLocation() {
+        Vector3f position = gameObject.getPosition();
+        return position != null ? WorldUtils.vectorToPoint(position) : super.getTaskLocation();
     }
 
     @Override
@@ -112,7 +124,9 @@ public final class FetchObjectTask extends AbstractTileTask {
 
     @Override
     public boolean isRemovable() {
-        return gameObject.isRemoved() || gameObject.isStoredInRoom();
+
+        // In the keeper's hand it has no position either
+        return gameObject.getPosition() == null || gameObject.isStoredInRoom();
     }
 
     @Override
