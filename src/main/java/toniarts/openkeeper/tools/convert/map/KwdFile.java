@@ -1262,6 +1262,12 @@ public final class KwdFile implements IKwdFile, IKwdMap {
         gameLevel.setUnknown(unknown);
     }
 
+    // Creature offsets 0xEE0 and 0xEE4 map to stats 25 and 26 (DK II 0x493BD1, 0x494C0A).
+    static void readCreatureAbilityStats(IResourceChunkReader reader, Creature creature) {
+        creature.setAbilityJumpHeight(reader.readIntegerAsFloat());
+        creature.setAbilityCreepPercentage(reader.readInteger());
+    }
+
     /**
      * Reads the Creatures.kwd
      *
@@ -1445,8 +1451,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.getAttributes().setGuardDuration(reader.readIntegerAsFloat());
             creature.getAttributes().setIdleDuration(reader.readIntegerAsFloat());
             creature.getAttributes().setSlapFearlessDuration(reader.readIntegerAsFloat());
-            creature.setUnkee0(reader.readInteger());
-            creature.setUnkee4(reader.readInteger());
+            readCreatureAbilityStats(reader, creature);
             creature.getAttributes().setPossessionManaCost(reader.readShort());
             creature.getAttributes().setOwnLandHealthIncrease(reader.readShort());
             creature.setMeleeRange(reader.readIntegerAsFloat());

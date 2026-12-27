@@ -231,8 +231,8 @@ public class Variable {
             RUN_SPEED_TILES_PER_SECOND(22),
             UNKNOWN_23(23), // FIXME
             TORTURE_TIME_TO_CONVERT_SECONDS(24),
-            UNKNOWN_25(25), // FIXME
-            UNKNOWN_26(26), // FIXME
+            ABILITY_JUMP_HEIGHT_TILES(25),
+            ABILITY_CREEP_PERCENTAGE(26),
             POSSESSION_MANA_COST_PER_SECOND(27),
             OWN_LAND_HEALTH_INCREASE_PER_SECOND(28),
             UNKNOWN_29(29), // FIXME
