@@ -77,6 +77,7 @@ class GeneratedEffectLifetimeTest {
         EffectElement element = new EffectElement();
         element.setName("Carpet");
         ArtResource art = new ArtResource();
+        art.setData(ArtResource.KEY_WIDTH, 1f);
         art.setName("Carpet");
         art.setType(ArtResource.ArtResourceType.ALPHA);
         art.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
