@@ -258,6 +258,10 @@ public final class CreatureController extends EntityController implements ICreat
      * Where the melee hit effects appear on the attacker's model, the first point of its attack trail (0x498E30)
      */
     private static final int STRIKE_POINT = ControlPointType.ATTACK_TRAIL.getFirstId();
+    /**
+     * The "Reaper Blood Drip Effect" that falls from the tip of the Horned Reaper's scythe after a hit
+     */
+    private static final int BLOOD_DRIP_EFFECT_ID = 280;
 
     /**
      * Every creature's work modifier, which the attack recharges are divided
@@ -699,11 +703,13 @@ public final class CreatureController extends EntityController implements ICreat
         Task assignedTask = getAssignedTask();
         if (assignedTask != null) {
             assignedTask.unassign(this);
-            entityData.removeComponent(entityId, TaskComponent.class);
 
             // The blow at a Training Dummy belongs to the task, so the next Train task can swing again
             entityData.removeComponent(entityId, TrainingBlow.class);
         }
+
+        // Also when the task manager doesn't know the task, a worker would keep hold of what it hauls
+        entityData.removeComponent(entityId, TaskComponent.class);
     }
 
     @Override
@@ -864,7 +870,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public IPartyController getParty() {
         Party party = entityData.getComponent(entityId, Party.class);
-        if (party != null) {
+        if (party != null && party.activeMember) {
             return creaturesController.getPartyById(party.partyId);
         }
         return null;
@@ -1020,9 +1026,15 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
-        // Then it watches a fight in the Combat Pit. The Casino comes after this
+        // Then it watches a fight in the Combat Pit
         if (taskManager.isTaskAvailable(this, Creature.JobType.COMBAT_PIT_SPECTATE)
                 && taskManager.assignTask(this, Creature.JobType.COMBAT_PIT_SPECTATE)) {
+            workResult.accept(true);
+            return;
+        }
+
+        // Then it gambles in the Casino (job 9)
+        if (taskManager.isTaskAvailable(this, Creature.JobType.DRINK) && taskManager.assignTask(this, Creature.JobType.DRINK)) {
             workResult.accept(true);
             return;
         }
@@ -2220,7 +2232,9 @@ public final class CreatureController extends EntityController implements ICreat
     /**
      * Shows the effects of our melee hit at our strike point, or on the target when our model has no strike point
      * (0x498E30). Every blade, blunt, body and scythe hit makes the physical hit effect, and a blade or scythe on
-     * metal also makes sparks (0x4998A0, with its table at 0x69DA38). The other attack types show nothing.
+     * metal also makes sparks (0x4998A0, with its table at 0x69DA38). The other attack types show nothing. Blood
+     * drips from the Horned Reaper's scythe tip after each hit on a creature: DK II has the point and the effect in
+     * its data but never starts it.
      *
      * @param attackTarget the target we hit
      */
@@ -2238,6 +2252,11 @@ public final class CreatureController extends EntityController implements ICreat
         Material material = getMaterial(attackTarget);
         if (blade && (material == Material.METAL1 || material == Material.METAL2)) {
             gameEventService.emitEffect(SPARK_SHOWER_EFFECT_ID, entityId, STRIKE_POINT, targetPosition, yaw);
+        }
+        if (creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                && entityData.getComponent(attackTarget, CreatureComponent.class) != null) {
+            gameEventService.emitEffect(BLOOD_DRIP_EFFECT_ID, entityId, ControlPointType.SCYTHE_TIP.getFirstId(),
+                    targetPosition, yaw);
         }
     }
 
@@ -4524,8 +4543,12 @@ public final class CreatureController extends EntityController implements ICreat
         // Set new owner
         changeOwner(entityId, playerId);
 
-        // Remove good player stuff
+        // Remove good player stuff. It leaves its hero party too (DKII.EXE 0x48D050)
         entityData.removeComponent(entityId, Objective.class);
+        Party party = entityData.getComponent(entityId, Party.class);
+        if (party != null) {
+            entityData.setComponent(entityId, new Party(party.partyId, false));
+        }
 
         // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);
