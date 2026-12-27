@@ -42,6 +42,7 @@ class TrapViewControlTest {
             new ArtResource(IDLE, ArtResource.ArtResourceType.ANIMATING_MESH));
     private final Node root = new Node("trap");
     private TrapViewControl control;
+    private String frameFactorFunction = "WRAP";
 
     private void start(boolean blueprint) {
         var data = new DefaultEntityData();
@@ -51,7 +52,7 @@ class TrapViewControlTest {
                     if (method.getName().equals("loadModel")) {
                         Node container = new Node("model-root");
                         Node model = new Node("model");
-                        model.setUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION, "WRAP");
+                        model.setUserData(KmfModelLoader.FRAME_FACTOR_FUNCTION, frameFactorFunction);
                         AnimClip clip = new AnimClip(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
                         clip.setTracks(new TransformTrack[]{new TransformTrack(model, new float[]{0, 1},
                             new Vector3f[]{new Vector3f(), new Vector3f(0.25f, 0, 0)}, null, null)});
@@ -97,6 +98,22 @@ class TrapViewControlTest {
         assertNotNull(root.getChild(IDLE));
         assertTrue(composer(IDLE).isEnabled());
         assertFalse(control.isStopAnimation());
+    }
+
+    @Test
+    void clampedAnimationStartsAgainFromItsFirstFrame() {
+        // Loaded models are cached by their name
+        String idle = "synthetic-clamped-idle";
+        TrapFiringFixtures.withIdleAnimation(trap, new ArtResource(idle, ArtResource.ArtResourceType.ANIMATING_MESH));
+        frameFactorFunction = "CLAMP";
+        start(false);
+        for (int round = 0; round < 3; round++) {
+            advance(0.5f);
+            double before = composer(idle).getTime();
+            advance(0.2f);
+            assertEquals(before + 0.2, composer(idle).getTime(), 0.001, "Played backwards in round " + round);
+            advance(0.3f);
+        }
     }
 
     @Test
