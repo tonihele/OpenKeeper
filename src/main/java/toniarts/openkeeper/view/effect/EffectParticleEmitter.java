@@ -21,6 +21,7 @@ import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -57,6 +58,9 @@ public class EffectParticleEmitter extends ParticleEmitter {
         this.elasticity = elasticity;
         this.directionalFriction = directionalFriction;
         this.whirlpoolRate = whirlpoolRate;
+
+        // After the ambient occlusion, like the torch flames. It would draw the edges of the wall behind onto the mist
+        setQueueBucket(RenderQueue.Bucket.Translucent);
     }
 
     void setColorFade(ParticleColorFade colorFade) {
