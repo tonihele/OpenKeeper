@@ -16,12 +16,17 @@
  */
 package toniarts.openkeeper.gui.nifty.jme;
 
+import com.jme3.niftygui.NiftyJmeDisplay;
+import com.jme3.system.NullRenderer;
+import com.jme3.texture.Image;
+import com.jme3.texture.Texture;
 import de.lessvoid.nifty.render.batch.BatchRenderConfiguration;
 import de.lessvoid.nifty.render.batch.BatchRenderImage;
 import de.lessvoid.nifty.render.batch.spi.BatchRenderBackend;
 import de.lessvoid.nifty.spi.render.RenderImage;
 import de.lessvoid.nifty.tools.Color;
 import java.lang.reflect.Proxy;
+import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -47,6 +52,38 @@ class HdImageNiftyJmeDisplayTest {
         config.atlasHeight = ATLAS;
         config.disposeImagesBetweenScreens = false;
         renderDevice = new HdImageRenderDevice(recordingBackend(), config, Set.of(HD.toLowerCase()));
+    }
+
+    @Test
+    void contextRestartsReplayOnlyLiveAtlasUploads() {
+        record Upload(Texture atlas, Image image, int x, int y) {}
+        List<Upload> uploads = new ArrayList<>();
+        NiftyJmeDisplay display = new NiftyJmeDisplay() {
+            {
+                renderer = new NullRenderer() {
+                    @Override
+                    public void modifyTexture(Texture atlas, Image image, int x, int y) {
+                        uploads.add(new Upload(atlas, image, x, y));
+                    }
+                };
+            }
+        };
+        var backend = new HdImageNiftyJmeDisplay.AtlasBackend(display);
+        int first = backend.createTextureAtlas(16, 16);
+        int second = backend.createTextureAtlas(16, 16);
+        var image = backend.loadImage(ByteBuffer.allocateDirect(4), 1, 1);
+        backend.addImageToAtlas(image, 2, 3, first);
+        backend.addImageToAtlas(image, 5, 6, second);
+        backend.addImageToAtlas(image, 2, 3, second);
+        Upload remaining = uploads.getLast();
+        backend.clearTextureAtlas(first);
+        backend.removeImageFromAtlas(image, 5, 6, 1, 1, second);
+        uploads.clear();
+
+        backend.restoreTextureAtlases();
+        backend.restoreTextureAtlases();
+
+        assertEquals(List.of(remaining, remaining), uploads);
     }
 
     @Test
