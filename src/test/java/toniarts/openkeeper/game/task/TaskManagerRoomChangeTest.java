@@ -34,6 +34,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -157,6 +158,29 @@ class TaskManagerRoomChangeTest {
     }
 
     @Test
+    void deadCreaturesAreNotSentBackToChoose() {
+        EntityId dead = createDeadIdleCreature(false, true);
+
+        playerActions.onBuild(Player.KEEPER1_ID, List.of(new Point(1, 1)));
+        playerActions.onRoomSelectionComplete(Player.KEEPER1_ID, List.of(new Point(1, 1)));
+        entityData.setComponents(entityData.createEntity(), new DoorComponent((short) 1, false, true),
+                new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new Position(0, new Vector3f(3, 1, 3)));
+        taskManager.processTick(0.25f);
+
+        assertFalse(sentToIdle.contains(dead));
+    }
+
+    @Test
+    void creaturesInTheHandAreNotSentBackToChoose() {
+        entityData.removeComponent(walking, Position.class);
+
+        playerActions.onBuild(Player.KEEPER1_ID, List.of(new Point(1, 1)));
+        playerActions.onRoomSelectionComplete(Player.KEEPER1_ID, List.of(new Point(1, 1)));
+
+        assertEquals(List.of(), sentToIdle);
+    }
+
+    @Test
     void creaturesOnTheirWayToMakeTheirLairKeepGoing() {
         playerActions.onBuild(Player.KEEPER1_ID, List.of(new Point(1, 1)));
         playerActions.onRoomSelectionComplete(Player.KEEPER1_ID, List.of(new Point(1, 1)));
@@ -233,7 +257,8 @@ class TaskManagerRoomChangeTest {
 
     private EntityId createCreature(short ownerId, boolean atTarget, TaskType taskType, Point tile) {
         EntityId entityId = entityData.createEntity();
-        entityData.setComponents(entityId, new Owner(ownerId, ownerId), new CreatureComponent(),
+        entityData.setComponents(entityId, new Owner(ownerId, ownerId), new CreatureComponent(), new Health(100, 100),
+                new Position(0, new Vector3f(tile.x, 1, tile.y)),
                 new TaskComponent(entityId.getId(), null, new Point(5, 5), taskType, 0, false));
         atTaskTarget.put(entityId, atTarget);
         coordinates.put(entityId, tile);
@@ -244,8 +269,19 @@ class TaskManagerRoomChangeTest {
     }
 
     private EntityId createIdleCreature(boolean worker, boolean standing) {
+        EntityId entityId = createDeadIdleCreature(worker, standing);
+        entityData.setComponent(entityId, new Health(100, 100));
+        return entityId;
+    }
+
+    /**
+     * A dead body: it keeps its owner, but has no health. Its controller can
+     * still say it was idle when it died
+     */
+    private EntityId createDeadIdleCreature(boolean worker, boolean standing) {
         EntityId entityId = entityData.createEntity();
-        entityData.setComponents(entityId, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new CreatureComponent());
+        entityData.setComponents(entityId, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new CreatureComponent(),
+                new Position(0, new Vector3f(1, 1, 1)));
         states.put(entityId, CreatureState.IDLE);
         workers.put(entityId, worker);
         stopped.put(entityId, standing);
