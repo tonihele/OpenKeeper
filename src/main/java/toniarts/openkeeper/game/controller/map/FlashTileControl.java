@@ -50,12 +50,24 @@ public final class FlashTileControl extends Control {
     @Override
     protected void updateControl(float tpf) {
         if (time < 0) {
+
+            // This removes us too
             ((IMapController) parent).unFlashTiles(points, playerId);
-            parent.removeControl(this);
 
             return;
         }
         time -= tpf;
+    }
+
+    /**
+     * Is this the flash of the given tiles
+     *
+     * @param points the tiles
+     * @param playerId the player who sees the flash
+     * @return true if this control flashes the tiles for the player
+     */
+    public boolean isFlashing(List<Point> points, short playerId) {
+        return this.playerId == playerId && this.points.equals(points);
     }
 
     @Override

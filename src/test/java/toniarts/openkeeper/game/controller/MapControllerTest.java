@@ -36,6 +36,8 @@ import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MapControllerTest {
 
@@ -98,6 +100,33 @@ class MapControllerTest {
         controller.healTile(location, KEEPER, null);
         controller.healTile(location, KEEPER, null);
         assertEquals(1, events.size(), "Repair and further work on the finished wall do not repeat completion");
+    }
+
+    @Test
+    void aNewFlashReplacesTheOldOneAndItsTime() {
+        MapController mapController = mapController(TerrainFixtures.map(new short[][]{{ROCK, ROCK}}, new short[][]{{NEUTRAL, NEUTRAL}}));
+        List<Point> points = List.of(new Point(0, 0));
+        List<Point> otherPoints = List.of(new Point(1, 0));
+
+        // A permanent flash after a timed one stays, the flash of the other tile ends on its own
+        mapController.flashTiles(points, KEEPER, 4);
+        mapController.flashTiles(otherPoints, KEEPER, 4);
+        mapController.flashTiles(points, KEEPER, 0);
+        mapController.update(5);
+        mapController.update(5);
+        assertTrue(mapController.getMapData().getTile(points.getFirst()).isFlashed(KEEPER));
+        assertFalse(mapController.getMapData().getTile(otherPoints.getFirst()).isFlashed(KEEPER));
+
+        // A flash switched off early doesn't shorten the next one
+        mapController.flashTiles(points, KEEPER, 4);
+        mapController.unFlashTiles(points, KEEPER);
+        mapController.flashTiles(points, KEEPER, 20);
+        mapController.update(5);
+        mapController.update(5);
+        assertTrue(mapController.getMapData().getTile(points.getFirst()).isFlashed(KEEPER));
+        mapController.update(11);
+        mapController.update(1);
+        assertFalse(mapController.getMapData().getTile(points.getFirst()).isFlashed(KEEPER));
     }
 
     private static void assertWall(MapController mapController, int x, int y, short terrainId, short ownerId) {

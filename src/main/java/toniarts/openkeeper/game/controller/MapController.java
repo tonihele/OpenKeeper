@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
+import toniarts.openkeeper.game.control.IControl;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.map.FlashTileControl;
@@ -975,6 +976,9 @@ public final class MapController extends Container implements IMapController {
             }
         }
 
+        // The new flash replaces the old one and its time
+        removeFlashTileControl(points, playerId);
+
         // Set a control that will turn them off at some point if they are timed
         if (time > 0) {
             addControl(new FlashTileControl(points, playerId, time));
@@ -992,9 +996,9 @@ public final class MapController extends Container implements IMapController {
     public void unFlashTiles(List<Point> points, short playerId) {
         List<Point> tilesToUpdate = new ArrayList<>(points.size());
 
+        removeFlashTileControl(points, playerId);
+
         // Mark the tiles as being unflashed
-        // Hmm, we don't really keep track, so it is entirely possible that we still have a flash control for given tile
-        // But technically it shouldn't matter, as it will just eventually set the flashing false and die out
         for (Point point : points) {
             if (getMapData().getTile(point).isFlashed(playerId)) {
                 getMapData().getTile(point).setFlashed(false, playerId);
@@ -1006,6 +1010,14 @@ public final class MapController extends Container implements IMapController {
         if (!tilesToUpdate.isEmpty()) {
             for (MapListener mapListener : mapListeners.getArray()) {
                 mapListener.onTileFlash(tilesToUpdate, false, playerId);
+            }
+        }
+    }
+
+    private void removeFlashTileControl(List<Point> points, short playerId) {
+        for (IControl control : controls.getArray()) {
+            if (control instanceof FlashTileControl flashTileControl && flashTileControl.isFlashing(points, playerId)) {
+                removeControl(control);
             }
         }
     }
