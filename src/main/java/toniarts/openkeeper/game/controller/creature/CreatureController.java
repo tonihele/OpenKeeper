@@ -864,7 +864,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public IPartyController getParty() {
         Party party = entityData.getComponent(entityId, Party.class);
-        if (party != null) {
+        if (party != null && party.activeMember) {
             return creaturesController.getPartyById(party.partyId);
         }
         return null;
@@ -1020,9 +1020,15 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
-        // Then it watches a fight in the Combat Pit. The Casino comes after this
+        // Then it watches a fight in the Combat Pit
         if (taskManager.isTaskAvailable(this, Creature.JobType.COMBAT_PIT_SPECTATE)
                 && taskManager.assignTask(this, Creature.JobType.COMBAT_PIT_SPECTATE)) {
+            workResult.accept(true);
+            return;
+        }
+
+        // Then it gambles in the Casino (job 9)
+        if (taskManager.isTaskAvailable(this, Creature.JobType.DRINK) && taskManager.assignTask(this, Creature.JobType.DRINK)) {
             workResult.accept(true);
             return;
         }
@@ -4524,8 +4530,12 @@ public final class CreatureController extends EntityController implements ICreat
         // Set new owner
         changeOwner(entityId, playerId);
 
-        // Remove good player stuff
+        // Remove good player stuff. It leaves its hero party too (DKII.EXE 0x48D050)
         entityData.removeComponent(entityId, Objective.class);
+        Party party = entityData.getComponent(entityId, Party.class);
+        if (party != null) {
+            entityData.setComponent(entityId, new Party(party.partyId, false));
+        }
 
         // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);
