@@ -599,6 +599,15 @@ class CreatureControllerTest {
     }
 
     @Test
+    void creatureGivesUpATaskTheTaskManagerDoesNotKnow() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new TaskComponent(-3, null, null, TaskType.CARRY_CREATURE_TO_LAIR, 0, false));
+            f.controller.unassingCurrentTask();
+            assertNull(f.data.getComponent(f.entity, TaskComponent.class));
+        }
+    }
+
+    @Test
     void needsClockPausesDuringEatingCaptivityAndActiveLairClaiming() {
         try (Fixture f = new Fixture(9)) {
             f.time = 50;
