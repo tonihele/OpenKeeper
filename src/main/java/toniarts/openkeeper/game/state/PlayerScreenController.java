@@ -130,14 +130,24 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
+    private Element battleButton;
+    private final BattleAlarm battleAlarm = new BattleAlarm();
     private int battleIndex = -1;
     private CreatureCardManager creatureCardManager;
     private EntitySet payDayClocks;
     private ResearchEffectControl payDayRing;
     private float payDayTimeLeft;
     private int payDayCost;
+    private PayDayClock payDayClock;
+    private boolean payDayWarned;
+    private boolean payDayCostShown;
+    private float payDayBlinkTime;
+    private Color goldColor;
+    private int gold;
     private EntitySet callToArmsBanners;
     private WatchedEntity possessedCreature;
+    private boolean possessedCreatureHealthShown;
+    private int possessedCreatureLevelShown;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
@@ -166,6 +176,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         updateCinematicTextScroll(tpf);
         updateSpellRecharge(tpf);
+        updatePayDayWarning(tpf);
         lastUpdate += tpf;
 
         if (lastUpdate >= SCREEN_UPDATE_INTERVAL) {
@@ -187,13 +198,15 @@ public final class PlayerScreenController implements IPlayerScreenController {
             if (battles != null && battles.applyChanges()) {
                 showBattleButton();
             }
-            updatePossessionHealth();
+            updatePossessedCreature();
             updateCallToArms();
             if (state != null && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId())) {
                 updateWorkshopAvailability();
             }
             lastUpdate = 0;
         }
+        battleAlarm.update(tpf, battleButton != null && battleButton.isVisible()
+                && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId()) && !state.isPaused());
     }
 
     /**
@@ -220,12 +233,49 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private void updatePayDay() {
         for (Entity entity : payDayClocks) {
-            PayDayClock payDayClock = entity.get(PayDayClock.class);
+            payDayClock = entity.get(PayDayClock.class);
             payDayTimeLeft = payDayClock.getTimeLeftFraction();
             payDayCost = payDayClock.cost;
         }
         if (payDayRing != null) {
             payDayRing.setResearch(payDayTimeLeft);
+        }
+    }
+
+    /**
+     * The gold figure warns about the pay day (DKII.EXE 0x414BC0). While the
+     * pay day is near, and for 10 seconds after it, the figure shows minus
+     * the cost of the pay day every other half second: red when the gold
+     * doesn't cover it, blue when it does.
+     */
+    private void updatePayDayWarning(float tpf) {
+        if (payDayClock == null || state == null) {
+            return;
+        }
+        payDayBlinkTime = (payDayBlinkTime + tpf) % 1f;
+
+        // The level's cut off time, in ticks. DK II takes 100 when the level has none
+        float cutOff = state.getKwdFile().getVariables().get(Variable.MiscVariable.MiscType.PAY_DAY_CUT_OFF_TIME_SECONDS).getValue();
+        boolean warning = payDayClock.isWarning((cutOff == 0 ? 100 : cutOff) / state.getKwdFile().getGameLevel().getTicksPerSec(),
+                payDayWarned);
+        payDayWarned |= warning;
+        if (payDayCostShown != (warning && payDayBlinkTime >= 0.5f)) {
+            payDayCostShown = !payDayCostShown;
+            showGold();
+        }
+    }
+
+    private void showGold() {
+        Label label = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("gold", Label.class);
+        if (goldColor == null) {
+            goldColor = label.getColor();
+        }
+        if (payDayCostShown) {
+            label.setText(Integer.toString(-payDayCost));
+            label.setColor(new Color(gold < payDayCost ? "#FF4B4B" : "#00B2EB"));
+        } else {
+            label.setText(Integer.toString(gold));
+            label.setColor(goldColor);
         }
     }
 
@@ -255,31 +305,47 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * Sizes the possession HUD health bar by the possessed creature's health.
-     * The creature is watched for its health while the possession screen is
-     * up, and released when the possession ends. Called from the render
-     * thread, like the rest of the screen update.
+     * Watches the possessed creature while the possession screen is up, the
+     * client can't look its components up. Released when the possession ends.
+     *
+     * @return the possessed creature, or {@code null} if nothing is possessed
      */
-    private void updatePossessionHealth() {
+    private WatchedEntity watchPossessedCreature() {
         EntityId target = screen != null && SCREEN_POSSESSION_ID.equals(screen.getScreenId())
                 ? state.stateManager.getState(PossessionInteractionState.class).getTarget() : null;
         if (possessedCreature != null && !possessedCreature.getId().equals(target)) {
             possessedCreature.release();
             possessedCreature = null;
         }
-        if (target == null) {
+        if (target != null && possessedCreature == null) {
+            possessedCreature = entityData.watchEntity(target, Health.class, CreatureExperience.class);
+            possessedCreatureHealthShown = false;
+        }
+        return possessedCreature;
+    }
+
+    /**
+     * Sizes the possession HUD health bar by the possessed creature's health,
+     * and shows the spells of its level. The creature is watched while the
+     * possession screen is up, and released when the possession ends. Called
+     * from the render thread, like the rest of the screen update.
+     */
+    private void updatePossessedCreature() {
+        WatchedEntity target = watchPossessedCreature();
+        if (target == null || !target.applyChanges() && possessedCreatureHealthShown) {
             return;
         }
+        possessedCreatureHealthShown = true;
 
-        boolean watchStarted = possessedCreature == null;
-        if (watchStarted) {
-            possessedCreature = entityData.watchEntity(target, Health.class);
-        }
-        if (!possessedCreature.applyChanges() && !watchStarted) {
-            return;
+        // The creature may have gained a level, and with it a spell
+        CreatureExperience experience = target.get(CreatureExperience.class);
+        Creature creature = state.getPossessionCreature();
+        if (experience != null && creature != null && experience.level != possessedCreatureLevelShown) {
+            initPossessionAttacks(creature);
+            updatePossessionSelectedItem(possessionAction);
         }
 
-        Health health = possessedCreature.get(Health.class);
+        Health health = target.get(Health.class);
         Element bar = screen.findElementById("creature-health");
         if (health == null || bar == null || health.maxHealth <= 0) {
             return;
@@ -306,6 +372,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             payDayClocks = null;
         }
         payDayRing = null;
+        battleAlarm.stop();
+        battleButton = null;
         if (battles != null) {
             battles.release();
             battles = null;
@@ -474,10 +542,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onPaused(boolean paused) {
-
         // Set the menuButton
         Element menuButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("menuButton");
         if (paused) {
+            battleAlarm.stop();
             menuButton.startEffect(EffectEventId.onCustom, null, "select");
         } else {
             menuButton.stopEffect(EffectEventId.onCustom);
@@ -809,7 +877,6 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * our creatures joins a battle, we just play the sounds.
      */
     private void showBattleButton() {
-        Element battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         boolean visible = !getPlayerBattles().isEmpty();
         if (battleButton != null && battleButton.isVisible() != visible) {
             battleButton.setVisible(visible);
@@ -938,6 +1005,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         switch (screen.getScreenId()) {
             case SCREEN_HUD_ID: {
 
+                // Leaving a possessed creature asks for the HUD, and the end of the level takes it down before it shows
+                if (state == null) {
+                    break;
+                }
+
                 if (initHud) {
 
                     // Init the HUD items
@@ -979,6 +1051,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         Element contentPanel = screen.findElementById("creature-icon");
         if (contentPanel != null) {
+
+            // The previous possession's icon
+            for (Element element : contentPanel.getChildren()) {
+                element.markForRemoval();
+            }
             createCreatureIcon(creature.getIcon1Resource().getName()).build(contentPanel);
         }
 
@@ -1055,15 +1132,18 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         for (Element element : contentPanel.getChildren()) {
-            element.markForRemoval();
+
+            // The new icon has the same id, it is only found when the old one is gone
+            element.markForRemoval(() -> updatePossessionSelectedItem(possessionAction));
         }
 
         createCreatureMeleeIcon(creature.getFirstPersonMeleeResource().getName()).build(contentPanel);
 
         // The spells the creature has at its level, the keys pick them in the creature's order
-        EntityId target = state.stateManager.getState(PossessionInteractionState.class).getTarget();
-        CreatureExperience experience = target != null ? entityData.getComponent(target, CreatureExperience.class) : null;
+        WatchedEntity target = watchPossessedCreature();
+        CreatureExperience experience = target != null ? target.get(CreatureExperience.class) : null;
         int level = experience != null ? experience.level : 1;
+        possessedCreatureLevelShown = level;
         int index = 1;
         for (Creature.Spell spell : creature.getSpells()) {
             if (spell.getLevelAvailable() <= level) {
@@ -1075,6 +1155,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onEndScreen() {
+        battleAlarm.stop();
     }
 
     @NiftyEventSubscriber(id = "tabs-hud")
@@ -1104,8 +1185,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
         }
 
-        // Load the HUD
+        // Load the HUD, the screen stays in memory from level to level but each level starts on the first tab
         initHud = true;
+        hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class).resetSelectedTab();
         this.entityData = entityData;
 
         nifty.gotoScreen(IPlayerScreenController.SCREEN_HUD_ID);
@@ -1226,8 +1308,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     /**
-     * FIXME not applied when enter possession twice Focus active Action element
-     * on GUI
+     * Focus active Action element on GUI
      *
      * @param action
      */
@@ -1292,6 +1373,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         payDayClocks = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
                 PayDayClock.class, Owner.class);
+        battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         battles = entityData.getEntities(Battle.class);
         showBattleButton();
         callToArmsBanners = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
@@ -1345,9 +1427,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public void setGold(int gold) {
-        Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-        hud.findNiftyControl("gold", Label.class).setText(Integer.toString(gold));
         updateRoomAffordability(gold);
+        showGold();
         if (state != null) {
             updateWorkshopAvailability();
         }
@@ -1360,6 +1441,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * @param gold the gold the player has
      */
     private void updateRoomAffordability(int gold) {
+        this.gold = gold;
         if (state == null) {
             // The HUD has been taken down, the level has ended
             return;
@@ -2063,9 +2145,17 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         private void processAddedPlayerCreatureEntities(Set<Entity> entities) {
+            Set<Entity> added = new LinkedHashSet<>();
             for (Entity entity : entities) {
-                creatureEntities.put(entity.getId(), entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
-                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class}));
+                WatchedEntity watchedEntity = entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
+                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class});
+                creatureEntities.put(entity.getId(), watchedEntity);
+                added.add(watchedEntity);
+            }
+
+            // Count them right away, a creature that stands still does not change
+            if (!added.isEmpty()) {
+                processChangedPlayerCreatureEntities(added);
             }
         }
 
