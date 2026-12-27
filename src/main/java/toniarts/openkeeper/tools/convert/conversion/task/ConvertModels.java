@@ -83,6 +83,10 @@ public final class ConvertModels extends ConversionTask {
                 executorService.awaitTermination(Long.MAX_VALUE, TimeUnit.DAYS);
             } catch (InterruptedException ex) {
                 logger.log(Level.ERROR, "Failed to wait model saving complete!", ex);
+
+                // Another step failed, our threads have to stop too
+                executorService.shutdownNow();
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -146,8 +150,8 @@ public final class ConvertModels extends ConversionTask {
                     kmfs.put(entry, kmfFile);
                 }
 
-                // See if model conversion already failed
-                if (isInError()) {
+                // See if the conversion already failed, here or in another step
+                if (isInError() || Thread.currentThread().isInterrupted()) {
                     return;
                 }
             } catch (Exception ex) {
@@ -160,8 +164,8 @@ public final class ConvertModels extends ConversionTask {
         for (Map.Entry<String, KmfFile> entry : kmfs.entrySet()) {
             convertModel(assetManager, entry.getKey(), entry.getValue(), destination, total, progress);
 
-            // See if model conversion already failed
-            if (isInError()) {
+            // See if the conversion already failed, here or in another step
+            if (isInError() || Thread.currentThread().isInterrupted()) {
                 return;
             }
         }

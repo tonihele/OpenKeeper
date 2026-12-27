@@ -77,6 +77,10 @@ public final class ConvertTextures extends ConversionTask {
                 executorService.awaitTermination(Long.MAX_VALUE, TimeUnit.DAYS);
             } catch (InterruptedException ex) {
                 logger.log(Level.ERROR, "Failed to wait textures conversion complete!", ex);
+
+                // Another step failed, our threads have to stop too
+                executorService.shutdownNow();
+                Thread.currentThread().interrupt();
             }
         }
     }
@@ -136,6 +140,9 @@ public final class ConvertTextures extends ConversionTask {
     private void extractEngineTextureContainer(AtomicInteger progress, int total, EngineTexturesFile etFile, String destination) throws NumberFormatException {
         Pattern pattern = Pattern.compile("(?<name>\\w+)MM(?<mipmaplevel>\\d{1})");
         for (String textureFile : etFile) {
+            if (Thread.currentThread().isInterrupted()) {
+                return;
+            }
 
             // All are PNG files, and MipMap levels are present, we need only the
             // highest quality one, so don't bother extracting the other mipmap levels
@@ -192,6 +199,9 @@ public final class ConvertTextures extends ConversionTask {
     private void extractTextureContainer(AtomicInteger progress, int total, WadFile wad, String destination) {
         ImageIO.setUseCache(false);
         for (final String entry : wad.getWadFileEntries()) {
+            if (Thread.currentThread().isInterrupted()) {
+                return;
+            }
 
             // Some of these archives contain .444 files, convert these to PNGs
             if (entry.endsWith(".444")) {
