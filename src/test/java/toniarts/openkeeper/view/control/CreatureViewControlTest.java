@@ -16,12 +16,20 @@
  */
 package toniarts.openkeeper.view.control;
 
+import com.jme3.anim.AnimComposer;
+import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.sound.FootstepSounds;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
@@ -29,6 +37,7 @@ import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.view.text.CreatureTextParser;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 class CreatureViewControlTest {
 
@@ -136,6 +145,62 @@ class CreatureViewControlTest {
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
     }
 
+    @Test
+    void footstepWarningsIgnoreTransitionAnimations() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        Creature data = CreatureFixtures.walkingCreatureWithFootsteps();
+
+        CreatureViewControl control = new CreatureViewControl(
+                creature, entityData, data, null, null, null, null);
+
+        Node root = new Node("Creature");
+        root.addControl(control);
+
+        Node main = new Node("Test-Walk");
+        main.setCullHint(Spatial.CullHint.Always);
+        root.attachChild(main);
+
+        Node start = new Node("Start");
+        start.addControl(new AnimComposer());
+        root.attachChild(start);
+
+        control.currentState = Creature.AnimationType.WALK;
+
+        assertNotNull(FootstepSounds.getMarks(data, Creature.AnimationType.WALK));
+
+        Logger logger = Logger.getLogger(CreatureViewControl.class.getName());
+        FootstepWarningHandler handler = new FootstepWarningHandler();
+        logger.addHandler(handler);
+
+        try {
+            // The start animation has no footstep marks.
+            control.update(1f / 60f);
+            assertEquals(0, handler.warnings);
+
+
+            start.setCullHint(Spatial.CullHint.Always);
+            Node end = new Node("End");
+            end.addControl(new AnimComposer());
+            root.attachChild(end);
+
+            control.update(1f / 60f);
+            assertEquals(0, handler.warnings);
+
+            end.setCullHint(Spatial.CullHint.Always);
+
+            // No animation is visible anymore.
+            control.update(1f / 60f);
+            assertEquals(1, handler.warnings);
+
+            // A missing animation only warns once per creature.
+            control.update(1f / 60f);
+            assertEquals(1, handler.warnings);
+        } finally {
+            logger.removeHandler(handler);
+        }
+    }
+
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
@@ -143,4 +208,24 @@ class CreatureViewControlTest {
         return new CreatureViewControl(creature, entityData, data, animation, null, null, null);
     }
 
+    private static final class FootstepWarningHandler extends Handler {
+
+        private int warnings;
+
+        @Override
+        public void publish(LogRecord record) {
+            if (record.getLevel() == Level.WARNING
+                    && record.getMessage().contains("No animation to follow for the footsteps")) {
+                warnings++;
+            }
+        }
+
+        @Override
+        public void flush() {
+        }
+
+        @Override
+        public void close() {
+        }
+    }
 }

@@ -365,7 +365,6 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         if (uniqueCreatureBed) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
-        isAnimationPlaying = true;
     }
 
     @Override

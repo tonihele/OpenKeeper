@@ -255,11 +255,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     private void playAnimation(Creature.AnimationType animation) {
-        AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
-        if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
+        ArtResource resource = getAnimationData(animation);
+        AnimationLoader.playAnimation(getSpatial(), resource, assetManager);
+
+        if (resource == getDataObject().getAnimation(animation)
+                && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
-        isAnimationPlaying = true;
+
         currentState = animation;
         previousStepTime = -1;
     }
@@ -314,14 +317,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
         float speed = getWalkSpeed(position.x - walkedFrom.x, position.z - walkedFrom.z, tpf);
         walkedFrom.set(position);
-        for (Spatial child : ((Node) spatial).getChildren()) {
-            AnimComposer animComposer = child.getControl(AnimComposer.class);
-
-            // A cycling animation keeps the direction it plays in
-            if (animComposer != null && Math.abs(animComposer.getGlobalSpeed()) != speed) {
-                animComposer.setGlobalSpeed(Math.copySign(speed, animComposer.getGlobalSpeed()));
-            }
-        }
+        AnimationLoader.setPlaybackSpeed((Node) spatial, speed);
     }
 
     /**
@@ -567,21 +563,36 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private void playFootsteps() {
         int[] marks = FootstepSounds.getMarks(getDataObject(), currentState);
-        if (marks == null || spatial == null || spatial.getCullHint() == Spatial.CullHint.Always) {
+        if (marks == null || drawnAsChicken || spatial == null || spatial.getCullHint() == Spatial.CullHint.Always) {
             previousStepTime = -1;
             return;
         }
 
-        AnimComposer animComposer = getAnimComposer();
-        Action action = animComposer != null ? animComposer.getCurrentAction() : null;
-        if (action == null) {
-            if (!stepWarningLogged) {
-                stepWarningLogged = true;
-                LOGGER.log(Logger.Level.WARNING, "No animation to follow for the footsteps of {0}", getDataObject().getName());
+        AnimationLoader.AnimationPlayback playback =
+            spatial instanceof Node node ? AnimationLoader.getPlayback(node) : null;
+
+        if (playback == null) {
+            warnMissingFootstepAnimation();
+            previousStepTime = -1;
+            return;
+        }
+
+        // Footstep marks belong to the creature's main animation.
+        if (playback.phase() != AnimationLoader.AnimationPhase.MAIN) {
+            previousStepTime = -1;
+            return;
+        }
+
+        AnimComposer animComposer = playback.composer();
+        if (!playback.isActive()) {
+            if (animComposer != null && animComposer.isEnabled()) {
+                warnMissingFootstepAnimation();
             }
             previousStepTime = -1;
             return;
         }
+
+        Action action = animComposer.getCurrentAction();
 
         float time = (float) animComposer.getTime(AnimComposer.DEFAULT_LAYER);
         if (previousStepTime >= 0) {
@@ -594,6 +605,15 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             }
         }
         previousStepTime = time;
+    }
+
+    private void warnMissingFootstepAnimation() {
+        if (!stepWarningLogged) {
+            stepWarningLogged = true;
+            LOGGER.log(Logger.Level.WARNING,
+                    "No animation to follow for the footsteps of {0}",
+                    getDataObject().getName());
+        }
     }
 
     /**
@@ -609,15 +629,6 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     public void setTicksPerSecond(int ticksPerSecond) {
         this.ticksPerSecond = ticksPerSecond;
-    }
-
-    private AnimComposer getAnimComposer() {
-        ArtResource animation = getDataObject().getAnimation(currentState);
-        if (animation == null || !(spatial instanceof Node node)) {
-            return null;
-        }
-        Spatial animNode = node.getChild(animation.getName());
-        return animNode != null ? animNode.getControl(AnimComposer.class) : null;
     }
 
     /**

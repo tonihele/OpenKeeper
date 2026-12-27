@@ -86,8 +86,7 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
     private void playAnimation() {
         ArtResource resource = getAnimationData(currentState);
         AnimationLoader.playAnimation(spatial, resource, assetManager);
-        isAnimationPlaying = resource != null && resource.getType() == ArtResource.ArtResourceType.ANIMATING_MESH;
-        if (isAnimationPlaying) {
+        if (resource != null && resource.getType() == ArtResource.ArtResourceType.ANIMATING_MESH) {
             Number fps = resource.getData(ArtResource.KEY_FPS);
             Number frames = resource.getData(ArtResource.KEY_FRAMES);
             if (fps != null && fps.floatValue() > 0 && frames != null && frames.floatValue() > 0) {
@@ -112,7 +111,6 @@ public final class TrapViewControl extends EntityViewControl<Trap, TrapViewState
                     composer.setEnabled(false);
                 }
             });
-            isAnimationPlaying = false;
             AssetUtils.setBlueprint(assetManager, spatial);
         }
     }

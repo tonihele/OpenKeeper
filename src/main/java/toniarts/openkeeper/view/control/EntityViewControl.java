@@ -60,7 +60,6 @@ public abstract class EntityViewControl<T, S> extends AbstractControl implements
     protected S targetState;
     protected final AssetManager assetManager;
     protected final EntityTextParser<T> textParser;
-    protected boolean isAnimationPlaying = false;
 
     /**
      * The owner of an entity that has lost its owner, never a player's id
@@ -248,7 +247,6 @@ public abstract class EntityViewControl<T, S> extends AbstractControl implements
 
     @Override
     public void onAnimationStop() {
-        isAnimationPlaying = false;
     }
 
     @Override

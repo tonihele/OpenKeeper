@@ -51,6 +51,55 @@ public final class AnimationLoader {
         // No!
     }
 
+    public enum AnimationPhase {
+        START,
+        MAIN,
+        END
+    }
+
+    public record AnimationPlayback(Spatial spatial, AnimationPhase phase) {
+
+        public AnimComposer composer() {
+            return spatial.getControl(AnimComposer.class);
+        }
+
+        public boolean isActive() {
+            AnimComposer composer = composer();
+            return composer != null
+                    && composer.isEnabled()
+                    && composer.getCurrentAction() != null;
+        }
+    }
+
+    private static boolean isVisibleAnimation(Spatial child) {
+        return !Boolean.FALSE.equals(child.getUserData(AssetUtils.USER_DATA_KEY_REMOVABLE))
+                && child.getCullHint() != Spatial.CullHint.Always;
+    }
+
+    /**
+     * Gets the currently visible animation, including static and held poses.
+     *
+     * @param root the animated object's root
+     * @return the visible animation, or null if none is visible
+     */
+    public static AnimationPlayback getPlayback(Node root) {
+        for (Spatial child : root.getChildren()) {
+            if (!isVisibleAnimation(child)) {
+                continue;
+            }
+
+            AnimationPhase phase = switch (child.getName() != null ? child.getName() : "") {
+                case START_ANIM_NODE_NAME -> AnimationPhase.START;
+                case END_ANIM_NODE_NAME -> AnimationPhase.END;
+                default -> AnimationPhase.MAIN;
+            };
+
+            return new AnimationPlayback(child, phase);
+        }
+
+        return null;
+    }
+
     private static void attachResource(final Node root, final AnimationControl animationControl, final ArtResource resource, AssetManager assetManager) {
         if (resource != null && (resource.getType() == ArtResource.ArtResourceType.ANIMATING_MESH
                 || resource.getType() == ArtResource.ArtResourceType.MESH
@@ -240,8 +289,12 @@ public final class AnimationLoader {
 
     private static Vector3f getAnimationPoint(Node root, String key, Vector3f store) {
         for (Spatial child : root.getChildren()) {
+            if (!isVisibleAnimation(child) || !(child instanceof Node animNode)) {
+                continue;
+            }
+
             String point = child.getUserData(key);
-            if (point == null || child.getCullHint() == Spatial.CullHint.Always || !(child instanceof Node animNode)) {
+            if (point == null) {
                 continue;
             }
 
@@ -301,6 +354,23 @@ public final class AnimationLoader {
             var animComposer = child.getControl(AnimComposer.class);
             if (animComposer != null) {
                 animComposer.setGlobalSpeed(speed);
+            }
+        }
+    }
+
+    /**
+     * Sets the playback speed of all animation phases while preserving
+     * the direction of cycling animations.
+     *
+     * @param root the animated object's root
+     * @param speed the playback speed magnitude
+     */
+    public static void setPlaybackSpeed(Node root, float speed) {
+        for (Spatial child : root.getChildren()) {
+            AnimComposer composer = child.getControl(AnimComposer.class);
+
+            if (composer != null && Math.abs(composer.getGlobalSpeed()) != speed) {
+                composer.setGlobalSpeed(Math.copySign(speed, composer.getGlobalSpeed()));
             }
         }
     }
