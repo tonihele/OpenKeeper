@@ -416,6 +416,11 @@ public final class CreatureController extends EntityController implements ICreat
             return true;
         }
 
+        // A worker that isn't fighting or withdrawing steps aside too, whatever its job (0x488930)
+        if (!fighter && attackTarget == null && !stateMachine.isInState(CreatureState.FLEE) && sidestepFromTrap()) {
+            return true;
+        }
+
         // With nobody to fight, a dead body is worth a spell
         return castCorpseSpell();
     }
@@ -535,11 +540,13 @@ public final class CreatureController extends EntityController implements ICreat
     /**
      * Outside a fight, a creature scared by a thing that is not a creature, a
      * trap, takes one random step away from it when it is near, and doesn't
-     * flee or withdraw (DK II 0x488930)
+     * flee or withdraw (DK II 0x488930). A worker leaves its task for others to
+     * take and looks for work again after the step
      *
      * @return true if we are on the step
      */
     private boolean sidestepFromTrap() {
+        boolean worker = creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER;
         if (entityData.getComponent(entityId, Sidestep.class) != null) {
             if (!isStopped()) {
                 return true;
@@ -547,7 +554,7 @@ public final class CreatureController extends EntityController implements ICreat
             entityData.removeComponent(entityId, Sidestep.class);
         }
         if (isFearless() || isCombatPitFighter()
-                || stateMachine.isInState(CreatureState.FIGHT) || getAttackTarget() != null || !isThreatTooHigh()) {
+                || stateMachine.isInState(CreatureState.FIGHT) || (!worker && getAttackTarget() != null) || !isThreatTooHigh()) {
             return false;
         }
 
@@ -567,6 +574,9 @@ public final class CreatureController extends EntityController implements ICreat
         Optional<Point> destination = createFleeDestinationFinder(ourLocation).findRunningFrom(ourLocation, tile.getLocation(), 5);
         if (destination.isEmpty()) {
             return false;
+        }
+        if (worker) {
+            unassingCurrentTask();
         }
         createNavigation(ourLocation, destination.get(), null);
         entityData.setComponent(entityId, new Sidestep(destination.get()));
