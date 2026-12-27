@@ -58,8 +58,14 @@ public final class MapSelector {
         try (DirectoryStream<Path> stream = Files.newDirectoryStream(Paths.get(Main.getDkIIFolder(),
                 PathUtils.DKII_MAPS_FOLDER), PathUtils.getFilterForFilesEndingWith(".kwd"))) {
             for (Path file : stream) {
-                // Read the map
-                IKwdMap kwd = KwdFile.loadInfo(file);
+                // Read the map, a damaged or incomplete one must not take the others with it
+                IKwdMap kwd;
+                try {
+                    kwd = KwdFile.loadInfo(file);
+                } catch (RuntimeException ex) {
+                    logger.log(Level.WARNING, "Skipping the map " + file + ", failed to read it!", ex);
+                    continue;
+                }
 
                 if (kwd.getGameLevel().getLvlFlags().contains(LevFlag.IS_SKIRMISH_LEVEL)) {
                     skirmishMaps.add(kwd);
