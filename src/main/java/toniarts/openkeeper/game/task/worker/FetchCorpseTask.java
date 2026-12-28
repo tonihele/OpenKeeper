@@ -119,7 +119,18 @@ public final class FetchCorpseTask extends AbstractTileTask {
     public void executeTask(ICreatureController creature, float executionDuration) {
         if (taskManager.assignClosestRoomTask(creature, ObjectType.CORPSE, corpse)) {
             entityData.setComponent(corpse, new HauledBy(creature.getEntityId()));
+        } else {
+            creature.unassingCurrentTask();
         }
+    }
+
+    /**
+     * Without a way to a Graveyard that has room the worker doesn't set off, like
+     * in DK II (DKII.EXE 0x46D810)
+     */
+    @Override
+    public boolean isReachable(ICreatureController creature) {
+        return super.isReachable(creature) && taskManager.assignClosestRoomTask(creature, ObjectType.CORPSE, corpse, false);
     }
 
     @Override
