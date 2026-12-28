@@ -24,7 +24,6 @@ import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
-import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Position;
@@ -36,6 +35,8 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PortalGemEffectFixtures;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
+
+import java.lang.reflect.Proxy;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
@@ -67,8 +68,9 @@ class TempleCandleViewTest {
             }
         };
         AppStateManager stateManager = new AppStateManager(app);
-        stateManager.attach(new EffectManagerState(PortalGemEffectFixtures.level(), PortalGemEffectFixtures.assets()));
-        PlayerEntityViewState view = new PlayerEntityViewState(kwdFile, null, entityData, (short) 3, null, rootNode, null, fogOfWar);
+        var effects = new EffectManagerState(PortalGemEffectFixtures.level(), PortalGemEffectFixtures.assets());
+        stateManager.attach(effects);
+        PlayerEntityViewState view = new PlayerEntityViewState(kwdFile, null, entityData, (short) 3, null, rootNode, null, fogOfWar, effects);
         view.initialize(stateManager, app);
         try {
             addObject(TempleController.OBJECT_TEMPLE_HAND_ID, new Vector3f(3, 1, 3));

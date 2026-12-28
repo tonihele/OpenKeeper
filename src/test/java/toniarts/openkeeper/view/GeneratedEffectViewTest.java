@@ -25,20 +25,24 @@ import com.jme3.scene.Node;
 import com.jme3.scene.VertexBuffer;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.Effect;
-import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
-import toniarts.openkeeper.view.effect.EffectManagerState;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.view.control.IEntityViewControl;
+import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
-import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class GeneratedEffectViewTest {
     @Test
@@ -68,7 +72,7 @@ class GeneratedEffectViewTest {
         states.attach(effects);
         var entities = new DefaultEntityData();
         try {
-            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog);
+            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog, effects);
             view.initialize(states, app);
             try {
                 var show = PlayerEntityViewState.class.getDeclaredMethod("showGeneratedEffect", GeneratedEffect.class);
@@ -111,7 +115,7 @@ class GeneratedEffectViewTest {
         states.attach(effects);
         var entities = new DefaultEntityData();
         try {
-            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog);
+            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog, effects);
             view.initialize(states, app);
             try {
                 var show = PlayerEntityViewState.class.getDeclaredMethod("showGeneratedEffect", GeneratedEffect.class);
@@ -170,7 +174,7 @@ class GeneratedEffectViewTest {
         var entities = new DefaultEntityData();
         var attacker = entities.createEntity();
         try {
-            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog);
+            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog, effects);
             view.initialize(states, app);
             try {
                 var controls = PlayerEntityViewState.class.getDeclaredField("entityViewControls");

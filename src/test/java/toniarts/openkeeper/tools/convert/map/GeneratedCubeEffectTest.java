@@ -9,17 +9,21 @@ import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.base.DefaultEntityData;
-import java.lang.reflect.Proxy;
-import java.util.EnumSet;
-import java.util.List;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
-import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.Proxy;
+import java.util.EnumSet;
+import java.util.List;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 
 class GeneratedCubeEffectTest {
     @Test
@@ -65,7 +69,7 @@ class GeneratedCubeEffectTest {
         states.attach(effects);
         var entities = new DefaultEntityData();
         var root = new Node();
-        var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, root, null, fog);
+        var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, root, null, fog, effects);
         view.initialize(states, app);
         try {
             var show = PlayerEntityViewState.class.getDeclaredMethod("showGeneratedEffect", GeneratedEffect.class);
