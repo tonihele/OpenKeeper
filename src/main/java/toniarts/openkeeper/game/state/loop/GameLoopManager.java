@@ -156,7 +156,7 @@ public final class GameLoopManager {
                 new CreatureTorturingSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), gameEventService, gameSettings,
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
-                new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings),
+                new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings, gameEventService),
                 new KeeperDefeatSystem(entityData, levelInfo, gameController, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), players != null && !players.isEmpty()),
                 new DeathSystem(entityData, gameSettings, positionSystem),
