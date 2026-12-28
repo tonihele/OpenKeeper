@@ -1,0 +1,188 @@
+// The MCP server that drives the headless synthetic game world (see docs/mcp-world.md).
+//
+// It lives in its own source sets so the game and its dependencies stay as they are:
+//   mcp      the server, on top of the main classes and the world harness of the test classes
+//   mcpTest  its tests, run by the mcpTest task (part of check, not of test)
+
+sourceSets {
+    mcp {
+        java.srcDir 'src/mcp/java'
+        compileClasspath += sourceSets.main.output + sourceSets.test.output
+        runtimeClasspath += sourceSets.main.output + sourceSets.test.output
+    }
+    mcpTest {
+        java.srcDir 'src/mcpTest/java'
+        compileClasspath += sourceSets.mcp.output + sourceSets.main.output + sourceSets.test.output
+        runtimeClasspath += sourceSets.mcp.output + sourceSets.main.output + sourceSets.test.output
+    }
+}
+
+configurations {
+    mcpImplementation.extendsFrom implementation
+    mcpTestImplementation.extendsFrom mcpImplementation, testImplementation
+    mcpRuntimeOnly.extendsFrom runtimeOnly
+    mcpTestRuntimeOnly.extendsFrom testRuntimeOnly
+}
+
+dependencies {
+    mcpImplementation "io.modelcontextprotocol.sdk:mcp:2.2.0"
+}
+
+def mcpTestTask = tasks.register('mcpTest', Test) {
+    group = 'verification'
+    description = 'Runs the tests of the MCP world server'
+    testClassesDirs = sourceSets.mcpTest.output.classesDirs
+    classpath = sourceSets.mcpTest.runtimeClasspath
+    useJUnitPlatform()
+    systemProperty 'java.awt.headless', 'true'
+    dependsOn tasks.named('mcpWorldJar')
+    systemProperty 'mcpWorld.jar', layout.buildDirectory.file('mcp-world/openkeeper-mcp-world.jar').get().asFile.absolutePath
+    // The tests with a real level run only when the DK2 files are configured. Where they are is an input of the
+    // task, so that setting or changing them runs the tests again instead of reusing an up-to-date (skipped) result.
+    // The environment reaches the test JVM by itself, the system properties are handed on here
+    ['OPENKEEPER_DK2', 'OPENKEEPER_ASSETS'].each { name ->
+        inputs.property(name, providers.environmentVariable(name).orElse(''))
+    }
+    ['mcpWorld.dk2', 'mcpWorld.assets'].each { name ->
+        inputs.property(name, providers.systemProperty(name).orElse(''))
+        def value = providers.systemProperty(name)
+        if (value.present) {
+            systemProperty name, value.get()
+        }
+    }
+}
+
+tasks.named('check') {
+    dependsOn mcpTestTask
+}
+
+// A runnable jar next to its libraries: java -jar build/mcp-world/openkeeper-mcp-world.jar
+def mcpLibs = tasks.register('mcpWorldLibs', Sync) {
+    from sourceSets.mcp.runtimeClasspath.filter { it.isFile() }
+    into layout.buildDirectory.dir('mcp-world/lib')
+}
+
+def mcpClasses = tasks.register('mcpWorldClasses', Jar) {
+    archiveFileName = 'openkeeper-mcp-world-classes.jar'
+    destinationDirectory = layout.buildDirectory.dir('mcp-world/lib')
+    from sourceSets.mcp.output
+    from sourceSets.main.output
+    from sourceSets.test.output
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    mustRunAfter mcpLibs
+}
+
+// The build a jar was made from, so that a playtest can name it: openkeeper-build.txt in the jar,
+// "commit=<hash> branch=<name> dirty=<yes|no>". Without git or a checkout every value is "unknown".
+// A ValueSource, so that a missing git does not fail the configuration cache
+abstract class BuildStamp implements ValueSource<String, BuildStamp.Params> {
+    interface Params extends ValueSourceParameters {
+        Property<String> getDir()
+    }
+
+    private String git(String... arguments) {
+        try {
+            def process = new ProcessBuilder(['git', '-C', parameters.dir.get()] + arguments.toList())
+                    .redirectError(ProcessBuilder.Redirect.DISCARD).start()
+            def output = process.inputStream.getText('UTF-8').trim()
+            return process.waitFor() == 0 ? output : null
+        } catch (IOException e) {
+            return null
+        }
+    }
+
+    @Override
+    String obtain() {
+        def commit = new File(parameters.dir.get(), '.git').exists() ? git('rev-parse', '--short=9', 'HEAD') : null
+        if (!commit) {
+            return 'commit=unknown branch=unknown dirty=unknown'
+        }
+        def branch = git('symbolic-ref', '--short', '-q', 'HEAD')
+        if (!branch) {
+            // Detached: a remote branch that holds the commit, a master first
+            def remotes = (git('for-each-ref', '--contains', 'HEAD', '--format=%(refname)', 'refs/remotes') ?: '')
+                    .readLines().findAll { !it.endsWith('/HEAD') }.collect { it - 'refs/remotes/' }
+            branch = remotes.find { it.endsWith('/master') } ?: (remotes ? remotes.first() : 'detached')
+        }
+        def changed = git('status', '--porcelain', '--untracked-files=no')
+        def dirty = changed == null ? 'unknown' : changed ? 'yes' : 'no'
+        return "commit=$commit branch=$branch dirty=$dirty"
+    }
+}
+
+tasks.register('mcpWorldJar', Jar) {
+    group = 'build'
+    description = 'Builds the MCP world server: build/mcp-world/openkeeper-mcp-world.jar'
+    dependsOn mcpLibs, mcpClasses
+    archiveFileName = 'openkeeper-mcp-world.jar'
+    destinationDirectory = layout.buildDirectory.dir('mcp-world')
+    def libNames = sourceSets.mcp.runtimeClasspath.filter { it.isFile() }
+    def rootDirPath = rootDir.absolutePath
+    def stamp = providers.of(BuildStamp) { parameters.dir = rootDirPath }.get()
+    from(resources.text.fromString(stamp + '\n')) {
+        rename { 'openkeeper-build.txt' }
+    }
+    manifest {
+        attributes('Main-Class': 'toniarts.openkeeper.mcp.McpWorldServer')
+    }
+    doFirst {
+        manifest.attributes('Class-Path': (['lib/openkeeper-mcp-world-classes.jar'] + libNames.collect { 'lib/' + it.name }).join(' '))
+    }
+}
+
+// Runs the server over stdin/stdout. Use with -q so Gradle prints nothing on stdout
+tasks.register('runMcpWorld', JavaExec) {
+    group = 'application'
+    description = 'Runs the MCP world server over stdio (use gradlew -q)'
+    classpath = sourceSets.mcp.runtimeClasspath
+    mainClass = 'toniarts.openkeeper.mcp.McpWorldServer'
+    standardInput = System.in
+}
+
+// Runs the game with the MCP bridge on the class path and -mcp <port>, so that an agent can read and play the running game
+// (see docs/mcp-world.md): gradlew runWithMcp [-PmcpPort=7345] [-PmcpFog]. Without this task or the flag the game is as it was
+tasks.register('runWithMcp', JavaExec) {
+    group = 'application'
+    description = 'Runs the game with the MCP bridge (-mcp <port>, default 7345, -PmcpPort=...)'
+    classpath = sourceSets.mcp.runtimeClasspath
+    mainClass = application.mainClass
+    jvmArgs = application.applicationDefaultJvmArgs
+    if (System.getProperty('os.name').toLowerCase().contains('mac')) {
+        jvmArgs('-XstartOnFirstThread', '-Djava.awt.headless=true')
+    }
+    args '-mcp', (project.findProperty('mcpPort') ?: '7345').toString()
+    // The loosening switches of level_possess (-PmcpPossessionFree, -PmcpPossessionMany), strict without them
+    ['Free', 'Many'].each { name ->
+        if (project.hasProperty("mcpPossession$name")) {
+            systemProperty "mcpWorld.possession$name", 'true'
+        }
+    }
+    // The fog of war of level_map, off without it
+    if (project.hasProperty('mcpFog')) {
+        systemProperty 'mcpWorld.fog', project.property('mcpFog').toString()
+    }
+    // The game's own arguments, e.g. -PgameArgs="-level level1"
+    if (project.hasProperty('gameArgs')) {
+        args project.property('gameArgs').toString().split(' ').findAll { !it.isEmpty() }
+    }
+}
+
+tasks.named('compileMcpJava') {
+    options.compilerArgs += ['-Xlint:deprecation']
+}
+
+// The coverage of the server, when JaCoCo is applied (e.g. by an init script): gradlew mcpTest jacocoMcpTestReport
+plugins.withId('jacoco') {
+    tasks.register('jacocoMcpTestReport', JacocoReport) {
+        group = 'verification'
+        description = 'The line coverage of the MCP world server by its tests'
+        dependsOn mcpTestTask
+        executionData mcpTestTask.get()
+        sourceSets sourceSets.mcp
+        reports {
+            xml.required = true
+            csv.required = true
+            html.required = false
+        }
+    }
+}
