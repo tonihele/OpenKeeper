@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.PossessionInteractionState;
@@ -90,9 +91,12 @@ class PlayerStateLevelEndTest {
                     }
                     return null;
                 });
+        var gameLevel = new GameLevel();
+        set(GameLevel.class, gameLevel, "textTableId", GameLevel.TextTable.LEVEL_1);
         IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     case "getPlayer" -> new Player();
+                    case "getGameLevel" -> gameLevel;
                     default -> null;
                 });
         GameClientState client = new GameClientState(kwd, Player.KEEPER1_ID, List.of(player), service, app, null);
