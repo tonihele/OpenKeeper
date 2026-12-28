@@ -339,6 +339,7 @@ public final class ShotsController implements IShotsController {
         for (EntityId entity : gameController.getEntityLookupService().getEntitiesInLocation(WorldUtils.vectorToPoint(targetPosition))) {
             if (entityData.getComponent(entity, Death.class) != null && entityData.getComponent(entity, CreatureComponent.class) != null) {
                 gameEventService.emitEffect(RAISE_DEAD_EFFECT_ID, EntityController.getPosition(entityData, entity), 0);
+                gameEventService.emit(GameEventType.CORPSE_REMOVED, entity);
                 creaturesController.turnCreatureIntoAnother(entity, request.playerId(), (short) request.shotData1());
             }
         }

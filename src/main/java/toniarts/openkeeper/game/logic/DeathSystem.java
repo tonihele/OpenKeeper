@@ -24,8 +24,11 @@ import com.simsilica.es.EntitySet;
 import java.util.Collections;
 import java.util.Map;
 import java.util.Set;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.HauledBy;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 
@@ -43,9 +46,11 @@ public final class DeathSystem extends GameTimeCounter {
     private final EntityData entityData;
     private final SafeArrayList<EntityId> entityIds;
     private final int timeToDecay;
+    private final GameEventService gameEventService;
 
     public DeathSystem(EntityData entityData, Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
-            IEntityPositionLookup entityPositionLookup) {
+            IEntityPositionLookup entityPositionLookup, GameEventService gameEventService) {
+        this.gameEventService = gameEventService;
         this.entityPositionLookup = entityPositionLookup;
         this.entityData = entityData;
         entityIds = new SafeArrayList<>(EntityId.class);
@@ -75,6 +80,9 @@ public final class DeathSystem extends GameTimeCounter {
                 continue;
             }
             if (timeElapsed - death.startTime >= timeToDecay) {
+                if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
+                    gameEventService.emit(GameEventType.CORPSE_REMOVED, entityId);
+                }
                 entityData.removeEntity(entityId);
             }
         }
