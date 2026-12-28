@@ -151,4 +151,15 @@ public interface ITaskManager {
      */
     void addTask(short playerId, Task task);
 
+    /**
+     * The tasks in the queue of a player, to read only (the MCP tool level_tasks). It changes nothing in the
+     * assignment, and it asks no task if it can be done
+     *
+     * @param playerId the player
+     * @return a copy of the queue, by task id. Empty if the player has no queue
+     */
+    default java.util.List<Task> getTasks(short playerId) {
+        return java.util.List.of();
+    }
+
 }

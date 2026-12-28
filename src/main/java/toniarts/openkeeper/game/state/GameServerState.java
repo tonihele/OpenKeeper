@@ -126,6 +126,16 @@ public final class GameServerState extends AbstractAppState {
         loader.start();
     }
 
+    /**
+     * The game loops, to read the game state through
+     * {@link GameLoopManager#readConsistent(java.util.function.Supplier)}
+     *
+     * @return the game loops, {@code null} until the game has loaded
+     */
+    public GameLoopManager getGameLoop() {
+        return gameLoaded ? game : null;
+    }
+
     @Override
     public void initialize(final AppStateManager stateManager, final Application app) {
         this.app = (Main) app;

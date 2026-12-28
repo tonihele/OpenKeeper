@@ -90,6 +90,15 @@ public final class PlayerCamera {
     }
 
     /**
+     * Gets the camera mode (F1 - F3) the camera is in
+     *
+     * @return the camera mode
+     */
+    public Thing.Camera.CameraMode getMode() {
+        return presets.getId();
+    }
+
+    /**
      * Switch to another camera mode (F1 - F3). Keeps the look at point and the
      * rotation, and keeps the thing you look at the same size on the screen by
      * scaling the zoom with the change of the lens.
@@ -219,6 +228,38 @@ public final class PlayerCamera {
         cam.setLocation(new Vector3f(0, height, 0));
         focusHeight = focusHeightOf(presets);
         setLens(presets.getLensValue());
+    }
+
+    /**
+     * Zooms by whole steps, each one the same DK II step as one turn of the mouse wheel, and clamped to the zoom
+     * range of the camera mode
+     *
+     * @param steps positive zooms in, negative zooms out, zero does nothing
+     */
+    public void zoomSteps(int steps) {
+        for (int i = 0; i < Math.abs(steps); i++) {
+            zoom(steps > 0 ? 1f : -1f);
+        }
+    }
+
+    /**
+     * Zooms to a fixed height of the camera, clamped to the zoom range of the camera mode. The look at point stays
+     *
+     * @param height the wanted height of the camera above the floor
+     */
+    public void zoomToHeight(float height) {
+        if (presets.getFlags().contains(Thing.Camera.CameraFlag.DISABLE_ZOOM)) {
+            return;
+        }
+        float cosTilt = Math.max(FastMath.cos(tiltOf(presets)), 1e-3f);
+        float minDistance = Math.max(0f, (presets.getZoomValueMin() - focusHeight) / cosTilt);
+        float maxDistance = Math.max(minDistance, (presets.getZoomValueMax() - focusHeight) / cosTilt);
+        float target = FastMath.clamp((height - focusHeight) / cosTilt, minDistance, maxDistance);
+        Vector3f pos = cam.getLocation().clone();
+        float distance = getLookAt().subtract(pos).length();
+        Vector3f dir = new Vector3f();
+        cam.getDirection(dir);
+        cam.setLocation(pos.addLocal(dir.multLocal(distance - target)));
     }
 
     /**

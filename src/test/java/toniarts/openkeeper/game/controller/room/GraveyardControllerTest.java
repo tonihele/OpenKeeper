@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.room;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Random;
 import org.junit.jupiter.api.Test;
@@ -47,6 +48,23 @@ class GraveyardControllerTest {
 
         // A 5x5 graveyard has nine inside tiles, the one in the middle with the crypt
         assertEquals(8, buildGraveyard(5).getMaxCapacity(ObjectType.CORPSE));
+    }
+
+    @Test
+    void cryptsArePlacedWithTheRandomNumbersGivenToTheRoom() {
+        List<Integer> bounds = new ArrayList<>();
+        Random own = new Random() {
+            @Override
+            public int nextInt(int bound) {
+                bounds.add(bound);
+                return 0;
+            }
+        };
+
+        buildGraveyard(5, own);
+
+        // One crypt, with the middle tile as the only candidate
+        assertEquals(List.of(1), bounds);
     }
 
     @Test
@@ -114,6 +132,10 @@ class GraveyardControllerTest {
     }
 
     private static GraveyardController buildGraveyard(int size) {
+        return buildGraveyard(size, null);
+    }
+
+    private static GraveyardController buildGraveyard(int size, Random cryptRandom) {
         EntityData entityData = new DefaultEntityData();
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(),
@@ -129,6 +151,9 @@ class GraveyardControllerTest {
         }
 
         GraveyardController room = new GraveyardController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null);
+        if (cryptRandom != null) {
+            room.setCryptRandom(cryptRandom);
+        }
         room.construct();
         return room;
     }

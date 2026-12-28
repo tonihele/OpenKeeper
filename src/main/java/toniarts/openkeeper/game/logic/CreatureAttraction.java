@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.logic;
 
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -52,29 +53,31 @@ public final class CreatureAttraction {
      * @return true if the creature can be attracted
      */
     public static boolean isSatisfied(Creature creature, IPlayerController player, IKwdFile kwdFile) {
+        return getUnmet(creature, player, kwdFile).isEmpty();
+    }
+
+    /**
+     * Get the attraction requirements the keeper does not meet, see {@link #isSatisfied}
+     *
+     * @param creature the creature
+     * @param player the keeper
+     * @param kwdFile the level data
+     * @return the unmet requirements, empty if the creature can be attracted
+     */
+    public static List<Attraction> getUnmet(Creature creature, IPlayerController player, IKwdFile kwdFile) {
+        List<Attraction> unmet = new ArrayList<>();
         for (Attraction attraction : creature.getAttractions()) {
-            switch (attraction.getType()) {
-                case ROOM -> {
-                    if (!isRoomRequirementMet(attraction, player, kwdFile)) {
-                        return false;
-                    }
-                }
-                case GOLD -> {
-                    if (player.getKeeper().getGold() < attraction.getAmount()) {
-                        return false;
-                    }
-                }
-                case MANA -> {
-                    if (player.getKeeper().getMana() < attraction.getAmount()) {
-                        return false;
-                    }
-                }
-                default -> {
-                    // No requirement
-                }
+            boolean met = switch (attraction.getType()) {
+                case ROOM -> isRoomRequirementMet(attraction, player, kwdFile);
+                case GOLD -> player.getKeeper().getGold() >= attraction.getAmount();
+                case MANA -> player.getKeeper().getMana() >= attraction.getAmount();
+                default -> true; // No requirement
+            };
+            if (!met) {
+                unmet.add(attraction);
             }
         }
-        return true;
+        return unmet;
     }
 
     private static boolean isRoomRequirementMet(Attraction attraction, IPlayerController player, IKwdFile kwdFile) {
@@ -85,7 +88,8 @@ public final class CreatureAttraction {
         return getTileCount(room, player) >= attraction.getRoomSize();
     }
 
-    private static int getTileCount(Room room, IPlayerController player) {
+    /** The tiles of all the keeper's rooms of the type together */
+    public static int getTileCount(Room room, IPlayerController player) {
         Set<IRoomController> rooms = player.getRoomControl().getRoomControllers().get(room);
         if (rooms == null) {
             return 0;

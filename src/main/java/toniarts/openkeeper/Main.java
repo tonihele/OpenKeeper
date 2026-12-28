@@ -401,6 +401,25 @@ public final class Main extends SimpleApplication {
         SoundManager.tick();
     }
 
+    /**
+     * Attaches the MCP bridge, that lets an agent read and play the running game. It
+     * lives in the optional MCP jar, the game has no dependency on it. Without
+     * the jar on the class path the game goes on as it is.
+     *
+     * @param port the port to listen on, on localhost
+     */
+    private void attachMcpBridge(String port) {
+        try {
+            AppState bridge = (AppState) Class.forName("toniarts.openkeeper.mcp.McpBridgeState")
+                    .getConstructor(int.class).newInstance(Integer.parseInt(port));
+            stateManager.attach(bridge);
+        } catch (ClassNotFoundException ex) {
+            logger.log(Level.WARNING, "-mcp is given, but the MCP bridge is not on the class path");
+        } catch (ReflectiveOperationException | RuntimeException ex) {
+            logger.log(Level.ERROR, "The MCP bridge can't be started, -mcp needs a port number", ex);
+        }
+    }
+
     @Override
     public void simpleInitApp() {
 
@@ -415,6 +434,11 @@ public final class Main extends SimpleApplication {
                 GLUtil.setupDebugMessageCallback();
                 GL43C.glDebugMessageControl(GL43.GL_DEBUG_SOURCE_APPLICATION, GL43.GL_DONT_CARE, GL43.GL_DONT_CARE, (int[]) null, false);
             }
+        }
+
+        // The optional MCP bridge, see attachMcpBridge
+        if (params.containsKey("mcp")) {
+            attachMcpBridge(params.get("mcp"));
         }
 
         // Distribution locator

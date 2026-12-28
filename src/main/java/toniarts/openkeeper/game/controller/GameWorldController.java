@@ -617,7 +617,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
      * @param tile the tile to build on
      * @return true if the tile can't be built on
      */
-    private boolean isConstructionBlocked(Point tile) {
+    boolean isConstructionBlocked(Point tile) {
         for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
             Entity entity = entityData.getEntity(entityId, ObjectComponent.class, DoorComponent.class, TrapComponent.class);
             ObjectComponent objectComponent = entity.get(ObjectComponent.class);
@@ -1865,6 +1865,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     private boolean isDropBlocked(EntityId entity, Point tile) {
+        return dropBlocker(entity, tile) != DropValidator.BlockRefusal.NONE;
+    }
+
+    DropValidator.BlockRefusal dropBlocker(EntityId entity, Point tile) {
         Set<Point> doorTiles = Set.of();
         for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile)) {
             DoorComponent doorComponent = entityData.getComponent(entityId, DoorComponent.class);
@@ -1873,7 +1877,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
         }
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
-        return DropValidator.isBlocked(kwdFile, mapController.getMapData(), doorTiles, tile,
+        return DropValidator.blockRefusal(kwdFile, mapController.getMapData(), doorTiles, tile,
                 creatureComponent != null && !creatureComponent.worker);
     }
 
@@ -1899,7 +1903,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
      * @param entityData the entity data
      * @return {@code true} if the entity is a Hero Toolbox creature
      */
-    private static boolean isTool(EntityId entityId, EntityData entityData) {
+    static boolean isTool(EntityId entityId, EntityData entityData) {
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
         return creatureComponent != null && creatureComponent.tool;
     }
@@ -1936,7 +1940,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         return !isEntityIncapacitated(entityId, entityData);
     }
 
-    private boolean canSlapCreature(EntityId entityId, short playerId) {
+    boolean canSlapCreature(EntityId entityId, short playerId) {
         Owner owner = entityData.getComponent(entityId, Owner.class);
         Interaction interaction = entityData.getComponent(entityId, Interaction.class);
         if (owner == null || interaction == null || !interaction.slappable || isEntityIncapacitated(entityId, entityData)) {
@@ -1990,26 +1994,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Validate. The workers get more expensive the more of them there are
         int manaCost = KeeperSpellCost.getManaCost(keeperSpell, playerControllers.get(playerId).getCreatureControl().getImpCount(),
                 (int) gameSettings.get(Variable.MiscVariable.MiscType.MINIMUM_IMP_THRESHOLD).getValue());
-        Creature targetCreature = null;
-        Short targetOwner = null;
-        boolean targetChicken = false;
-        boolean targetFullHealth = false;
-        if (target != null) {
-            CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
-            if (creatureComponent != null) {
-                targetCreature = kwdFile.getCreature(creatureComponent.creatureId);
-            }
-            Owner ownerComponent = entityData.getComponent(target, Owner.class);
-            if (ownerComponent != null) {
-                targetOwner = ownerComponent.controlId;
-            }
-            CreatureAi creatureAi = entityData.getComponent(target, CreatureAi.class);
-            targetChicken = creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
-            Health health = entityData.getComponent(target, Health.class);
-            targetFullHealth = health != null && health.health == health.maxHealth;
-        }
-        if (!KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetFullHealth, manaCost)
-                || !ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData)) {
+        if (!isCastValid(keeperSpell, target, mapTile, player, manaCost)) {
             return;
         }
 
@@ -2036,6 +2021,42 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         short shotTypeId = spellUpgraded && kwdFile.getShotById(keeperSpell.getBonusShotTypeId()) != null
                 ? keeperSpell.getBonusShotTypeId() : keeperSpell.getShotTypeId();
         shotsController.createShot(shotTypeId, shotData1, shotData2, playerId, WorldUtils.vector2fToVector3(position), target, null);
+    }
+
+    /**
+     * Whether the rules of a cast allow the spell on a tile, or on a target creature, now: the mana, the ground, the
+     * target and the Horned Reaper rule. The recharge is not part of it, see
+     * {@link KeeperSpellCastValidator#isRecharged}. The server checks it for every cast, and a caller can ask it to say
+     * why a cast would be dropped without a word
+     *
+     * @param keeperSpell the spell
+     * @param target the targeted entity, {@code null} if the cast has none
+     * @param mapTile the tile of the cast (the one the target stands on, if there is a target)
+     * @param player the casting keeper
+     * @param manaCost the mana the cast costs
+     * @return whether the cast is allowed
+     */
+    public boolean isCastValid(KeeperSpell keeperSpell, EntityId target, IMapTileInformation mapTile, Keeper player, int manaCost) {
+        Creature targetCreature = null;
+        Short targetOwner = null;
+        boolean targetChicken = false;
+        boolean targetFullHealth = false;
+        if (target != null) {
+            CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
+            if (creatureComponent != null) {
+                targetCreature = kwdFile.getCreature(creatureComponent.creatureId);
+            }
+            Owner ownerComponent = entityData.getComponent(target, Owner.class);
+            if (ownerComponent != null) {
+                targetOwner = ownerComponent.controlId;
+            }
+            CreatureAi creatureAi = entityData.getComponent(target, CreatureAi.class);
+            targetChicken = creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+            Health health = entityData.getComponent(target, Health.class);
+            targetFullHealth = health != null && health.health == health.maxHealth;
+        }
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapController, mapTile, player, targetCreature, targetOwner, targetChicken, targetFullHealth, manaCost)
+                && ReaperSummoner.checkReaperRule(keeperSpell, kwdFile, player, entityData);
     }
 
     @Override
@@ -2065,8 +2086,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         // Validate. Like DK II (0x4C33B0), a keeper without the gold for it is told so
-        DoorPlacementValidator.Failure failure = DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
-                playerId, door, player.getGold());
+        DoorPlacementValidator.Failure failure = doorPlacementFailure(door, tile, playerId);
         if (failure == DoorPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
             gameEventService.emitToPlayer(GameEventType.NOT_ENOUGH_GOLD, playerId);
         }
@@ -2080,6 +2100,36 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
 
         // The blueprint, the workshop manufactures the door for it
         doorsController.addDoorBlueprint(doorId, tile, playerId);
+    }
+
+    /**
+     * Why a door can't be placed on a tile by the placement rules of the game, which the server checks before it
+     * charges the gold: the terrain, an occupied tile, the walls and the gold. Not whether the keeper has the door
+     *
+     * @param door the door
+     * @param tile the tile
+     * @param playerId the placing keeper
+     * @return the reason, {@link DoorPlacementValidator.Failure#NONE} if it can be placed
+     */
+    public DoorPlacementValidator.Failure doorPlacementFailure(Door door, Point tile, short playerId) {
+        return DoorPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, door,
+                players.get(playerId).getGold());
+    }
+
+    /**
+     * Why a trap can't be placed on a tile by the placement rules of the game, which the server checks before it
+     * charges the gold: the Workshop, the terrain, an occupied tile and the gold. Not whether the keeper has the trap
+     *
+     * @param trap the trap
+     * @param tile the tile
+     * @param playerId the placing keeper
+     * @return the reason, {@link TrapPlacementValidator.Failure#NONE} if it can be placed
+     */
+    public TrapPlacementValidator.Failure trapPlacementFailure(Trap trap, Point tile, short playerId) {
+        boolean hasWorkshop = playerControllers.get(playerId).getRoomControl()
+                .getTypeCount(kwdFile.getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0;
+        return TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile, playerId, trap, hasWorkshop,
+                players.get(playerId).getGold());
     }
 
     private boolean payForDoor(Door door, short playerId) {
@@ -2119,10 +2169,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
 
         // Validate
-        boolean hasWorkshop = playerControllers.get(playerId).getRoomControl()
-                .getTypeCount(kwdFile.getRoomById(TrapPlacementValidator.WORKSHOP_ROOM_ID)) > 0;
-        TrapPlacementValidator.Failure failure = TrapPlacementValidator.validate(mapController, getTrapBlockingTiles(tile), tile,
-                playerId, trap, hasWorkshop, player.getGold());
+        TrapPlacementValidator.Failure failure = trapPlacementFailure(trap, tile, playerId);
 
         // Like DK II (0x4C3860), a keeper without the gold for it is told so
         if (failure == TrapPlacementValidator.Failure.NOT_ENOUGH_GOLD) {

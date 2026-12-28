@@ -67,6 +67,8 @@ import toniarts.openkeeper.view.control.EntityViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
 
 import javax.annotation.Nullable;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
 import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -96,6 +98,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private CameraTargetCycler cameraTargetCycler;
     private boolean paused = false;
     private boolean levelWon = false;
+    private volatile LevelEndExit levelEndExit;
 
     private final List<AbstractPauseAwareState> appStates = new ArrayList<>();
     protected PlayerInteractionState interactionState;
@@ -691,6 +694,31 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     /**
+     * Tells that an MCP bridge reads this game, so after a win in a level started with -level the game stays up
+     * until the bridge has delivered the result, see {@link LevelEndExit}
+     */
+    public synchronized void mcpBridgeAttached() {
+        if (levelEndExit == null) {
+            ScheduledExecutorService scheduler = Executors.newSingleThreadScheduledExecutor(runnable -> {
+                Thread thread = new Thread(runnable, "LevelEndExit");
+                thread.setDaemon(true);
+                return thread;
+            });
+            levelEndExit = new LevelEndExit(scheduler, this::quitToOS);
+        }
+    }
+
+    /**
+     * Tells that the MCP bridge has delivered the ended result of the level to a client
+     */
+    public void mcpResultRead() {
+        LevelEndExit exit = levelEndExit;
+        if (exit != null) {
+            exit.resultRead();
+        }
+    }
+
+    /**
      * End the game for the player
      *
      * @param win did we win or not
@@ -713,7 +741,13 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         // Started straight into a level for testing, no need for the outro and debriefing
         if (win && Main.isLevelArgumentGiven()) {
-            quitToOS();
+            LevelEndExit exit = levelEndExit;
+            if (exit == null) {
+                quitToOS();
+            } else {
+                // An MCP bridge reads this game, it stays up until the result has been delivered
+                exit.levelWon();
+            }
             return;
         }
 

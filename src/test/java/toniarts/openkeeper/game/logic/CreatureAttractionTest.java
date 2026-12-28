@@ -26,10 +26,12 @@ import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Creature.Attraction;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.Creature.AttractionType.CREATURE;
@@ -139,6 +141,17 @@ class CreatureAttractionTest {
         Creature creature = creature((short) 5, attraction(NONE), attraction(NONE));
 
         assertTrue(CreatureAttraction.isSatisfied(creature, player, level));
+    }
+
+    @Test
+    void everyUnmetRequirementIsListed() {
+        Attraction gold = amountAttraction(GOLD, 100);
+        Attraction space = roomAttraction(hatchery.getRoomId(), 25);
+        Attraction mana = amountAttraction(MANA, 100);
+        Creature creature = creature((short) 5, gold, space, mana);
+        keeper.setMana(100);
+
+        assertEquals(List.of(gold, space), CreatureAttraction.getUnmet(creature, player, level));
     }
 
     private void build(Room room, int tiles) {

@@ -434,7 +434,7 @@ public final class PortalCreatureChoice {
                 && getWeight(creature, player) > 0;
     }
 
-    private static boolean isAvailableVia(Creature creature, Room entrance) {
+    public static boolean isAvailableVia(Creature creature, Room entrance) {
         return switch (entrance.getId()) {
             case PORTAL_ROOM_ID ->
                 creature.getFlags().contains(Creature.CreatureFlag.AVAILABLE_VIA_PORTAL);
@@ -453,7 +453,7 @@ public final class PortalCreatureChoice {
      * @param player the keeper
      * @return the weight, 0 if the creature has no room to come to
      */
-    static int getWeight(Creature creature, IPlayerController player) {
+    public static int getWeight(Creature creature, IPlayerController player) {
         int roomId = getFirstAttractionRoomId(creature);
         if (roomId == LAIR_ROOM_ID) {
             return creature.getLairObjectId() == GOBLIN_BED_OBJECT_ID ? 3 : 1;
@@ -482,7 +482,7 @@ public final class PortalCreatureChoice {
      * @param room the room
      * @return the capacity
      */
-    static int getAttractionCapacity(IRoomController room) {
+    public static int getAttractionCapacity(IRoomController room) {
         int furniture = room.getFloorFurnitureCount() + room.getWallFurnitureCount();
         return switch (room.getRoom().getId()) {
             case PORTAL_ROOM_ID ->
@@ -509,7 +509,7 @@ public final class PortalCreatureChoice {
      * @param creaturesController the creatures controller
      * @return the free Lair space
      */
-    static int getFreeLairSpace(IPlayerController player, ICreaturesController creaturesController) {
+    public static int getFreeLairSpace(IPlayerController player, ICreaturesController creaturesController) {
         int space = 0;
         for (Entry<Room, Set<IRoomController>> rooms : player.getRoomControl().getRoomControllers().entrySet()) {
             if (rooms.getKey().getId() != LAIR_ROOM_ID) {
@@ -552,7 +552,7 @@ public final class PortalCreatureChoice {
         return last;
     }
 
-    private static int getFirstAttractionRoomId(Creature creature) {
+    public static int getFirstAttractionRoomId(Creature creature) {
         Creature.Attraction[] attractions = creature.getAttractions();
         if (attractions == null || attractions.length == 0) {
             return 0;

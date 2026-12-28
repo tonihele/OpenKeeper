@@ -222,6 +222,32 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     }
 
     /**
+     * Whether a camera path (a cutscene, the transition of a level script) plays. Then the camera follows the path,
+     * not the player and not the tools of the MCP bridge
+     *
+     * @return true while a camera path plays
+     */
+    public boolean isCutscene() {
+        return stateManager.getState(Cinematic.class) != null;
+    }
+
+    /**
+     * Switches to one of the camera modes at once (the same switch as F1 - F3, without the blend), for the tools of
+     * the MCP bridge. Does nothing while a camera path plays
+     *
+     * @param id the camera mode
+     * @return true if the mode was switched to
+     */
+    public boolean switchView(Thing.Camera.CameraMode id) {
+        Thing.Camera mode = getCameraPresets(id);
+        if (camera == null || mode == null || isCutscene()) {
+            return false;
+        }
+        camera.switchTo(mode, 0f);
+        return true;
+    }
+
+    /**
      * Load the initial main menu camera position
      */
     private void loadCameraStartLocation() {

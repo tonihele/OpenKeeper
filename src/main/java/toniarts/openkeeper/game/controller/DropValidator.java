@@ -48,31 +48,63 @@ public final class DropValidator {
      * @return whether the thing can be dropped there
      */
     public static boolean canDrop(Interaction interaction, boolean tool, IMapTileInformation tile, Terrain terrain, short playerId) {
+        return landRefusal(interaction, tool, tile, terrain, playerId) == LandRefusal.NONE;
+    }
+
+    /** Why the land of a tile does not take a thing from the hand, see {@link #landRefusal} */
+    public enum LandRefusal {
+        /** The land takes the thing */
+        NONE,
+        /** The thing has no interaction, or the tile no terrain */
+        UNKNOWN,
+        /** Solid terrain (rock, wall) */
+        SOLID,
+        /** Water or lava */
+        LIQUID,
+        /** Land that is owned by another keeper */
+        OTHER_OWNER,
+        /** Claimable land that nobody has claimed, only a worker is dropped there */
+        UNCLAIMED,
+        /** Ground that can't be owned (like the Dirt Path), only a worker is dropped there */
+        NOT_OWNABLE
+    }
+
+    /**
+     * Why a thing can't be dropped on the land of a tile, the rule of {@link #canDrop}
+     *
+     * @return the reason, {@link LandRefusal#NONE} if the land takes the thing
+     */
+    public static LandRefusal landRefusal(Interaction interaction, boolean tool, IMapTileInformation tile, Terrain terrain, short playerId) {
         if (interaction == null || tile == null || terrain == null) {
-            return false;
+            return LandRefusal.UNKNOWN;
         }
         Set<Terrain.TerrainFlag> flags = terrain.getFlags();
         if (flags.contains(Terrain.TerrainFlag.SOLID)) {
-            return false;
+            return LandRefusal.SOLID;
         }
         if (tool && terrain.getTerrainId() == CreaturesController.HERO_LAIR_TERRAIN_ID) {
-            return true;
+            return LandRefusal.NONE;
         }
 
         // Normal rule: own claimed land
-        if (tile.getOwnerId() == playerId && flags.contains(Terrain.TerrainFlag.OWNABLE)) {
-            return true;
+        boolean ownable = flags.contains(Terrain.TerrainFlag.OWNABLE);
+        if (tile.getOwnerId() == playerId && ownable) {
+            return LandRefusal.NONE;
         }
 
         // Workers: also unclaimed floor (Dirt Path) and neutral land, but not water/lava
-        if (interaction.canBeDroppedOnAnyLand) {
-            boolean unclaimed = !flags.contains(Terrain.TerrainFlag.OWNABLE)
-                    || tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID;
-            return unclaimed
-                    && !flags.contains(Terrain.TerrainFlag.WATER)
-                    && !flags.contains(Terrain.TerrainFlag.LAVA);
+        boolean liquid = flags.contains(Terrain.TerrainFlag.WATER) || flags.contains(Terrain.TerrainFlag.LAVA);
+        if (liquid) {
+            return LandRefusal.LIQUID;
         }
-        return false;
+        boolean neutral = !ownable || tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID;
+        if (interaction.canBeDroppedOnAnyLand && neutral) {
+            return LandRefusal.NONE;
+        }
+        if (!ownable) {
+            return LandRefusal.NOT_OWNABLE;
+        }
+        return tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID ? LandRefusal.UNCLAIMED : LandRefusal.OTHER_OWNER;
     }
 
     /**
@@ -91,20 +123,40 @@ public final class DropValidator {
      */
     public static boolean isBlocked(IKwdFile kwdFile, IMapDataInformation<? extends IMapTileInformation> mapData,
             Set<Point> doorTiles, Point p, boolean fighter) {
+        return blockRefusal(kwdFile, mapData, doorTiles, p, fighter) != BlockRefusal.NONE;
+    }
+
+    /** What stands on a tile and keeps a thing from being dropped there, see {@link #blockRefusal} */
+    public enum BlockRefusal {
+        /** Nothing blocks the drop */
+        NONE,
+        /** A door stands on the tile */
+        DOOR,
+        /** The middle 3x3 of a Dungeon Heart, a creature that is not a worker is not dropped there */
+        HEART_MIDDLE
+    }
+
+    /**
+     * What blocks a drop on a tile, the rule of {@link #isBlocked}
+     *
+     * @return the blocker, {@link BlockRefusal#NONE} if nothing blocks
+     */
+    public static BlockRefusal blockRefusal(IKwdFile kwdFile, IMapDataInformation<? extends IMapTileInformation> mapData,
+            Set<Point> doorTiles, Point p, boolean fighter) {
         if (doorTiles.contains(p)) {
-            return true;
+            return BlockRefusal.DOOR;
         }
         IMapTileInformation tile = mapData.getTile(p);
         if (!fighter || tile == null) {
-            return false;
+            return BlockRefusal.NONE;
         }
         Room room = kwdFile.getRoomByTerrain(tile.getTerrainId());
         if (room == null || room.getTileConstruction() != Room.TileConstruction._5_BY_5_ROTATED) {
-            return false;
+            return BlockRefusal.NONE;
         }
 
         // The middle tiles have the heart all around them
-        return isInsideRoom(mapData, tile);
+        return isInsideRoom(mapData, tile) ? BlockRefusal.HEART_MIDDLE : BlockRefusal.NONE;
     }
 
     /**

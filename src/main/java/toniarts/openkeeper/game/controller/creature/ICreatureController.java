@@ -679,6 +679,16 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void executePossessedAttack();
 
     /**
+     * Has a spell of the creature recharged, as a possessed creature casts it
+     *
+     * @param spell 1 to 3, the creature's spell in the order the creature has
+     * them
+     * @return true if it can be cast now, false if not or if the creature
+     * doesn't have it
+     */
+    public boolean isPossessedSpellReady(int spell);
+
+    /**
      * Converts creature to another player's bidding
      *
      * @param playerId the new player ID

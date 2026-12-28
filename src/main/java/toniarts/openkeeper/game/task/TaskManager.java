@@ -1741,6 +1741,13 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     }
 
     @Override
+    public List<Task> getTasks(short playerId) {
+        List<Task> tasks = new ArrayList<>(taskQueues.getOrDefault(playerId, Collections.emptySet()));
+        tasks.sort(Comparator.comparingLong(Task::getId));
+        return tasks;
+    }
+
+    @Override
     public Task getTaskById(long taskId) {
         Task task = tasksByIds.get(taskId);
 

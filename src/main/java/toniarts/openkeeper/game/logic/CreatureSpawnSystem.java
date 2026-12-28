@@ -184,8 +184,7 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
     /** Advances due Portal cycles even when attraction is closed or no creature qualifies. */
     private void evaluatePortalSpawn(ICreatureEntrance entrance, IPlayerController player,
             double timeSinceLastSpawn) {
-        double cooldown = entranceCooldownTime
-                + (double) entrance.getGeneratedCount() * entrance.getGeneratedCount();
+        double cooldown = getPortalCooldown(entranceCooldownTime, entrance.getGeneratedCount());
         if (timeSinceLastSpawn < cooldown) {
             preparePortalSpawn(entrance, player, cooldown);
             return;
@@ -220,6 +219,11 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
                         entrance.getRoom().getRoomId(), (Point) null);
             }
         }
+    }
+
+    /** The seconds a Portal waits between two tries, it grows with each creature it attracted */
+    public static double getPortalCooldown(int entranceCooldownTime, int generatedCount) {
+        return entranceCooldownTime + (double) generatedCount * generatedCount;
     }
 
     /** Starts the authored preparation three seconds before an eligible Portal cycle. */
@@ -325,9 +329,15 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
      * creatures the keeper got otherwise don't use the pool.
      */
     private boolean isCreatureAvailableFromPool(Creature creature, IPlayerController player, Map<Integer, CreaturePool> pool) {
+        return isCreatureAvailableFromPool(entityData, player.getKeeper().getId(), creature, pool);
+    }
+
+    /** See if the keeper's pool still has a creature of the type, see the method above */
+    public static boolean isCreatureAvailableFromPool(EntityData entityData, short playerId, Creature creature,
+            Map<Integer, CreaturePool> pool) {
         CreaturePool creaturePool = pool.get(Short.valueOf(creature.getCreatureId()).intValue());
         if (creaturePool != null) {
-            int creatures = getAttractedCreatureCount(entityData, player.getKeeper().getId(), creature.getCreatureId());
+            int creatures = getAttractedCreatureCount(entityData, playerId, creature.getCreatureId());
             return creaturePool.getValue() > creatures;
         }
         return false;

@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.game.component.Poisoned;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
@@ -205,7 +206,7 @@ public final class ShotsController implements IShotsController {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
         });
-        result.put(POSSESS_CREATURE, request -> creaturesController.createController(request.target()).setPossession(true));
+        result.put(POSSESS_CREATURE, this::possess);
         result.put(MODIFY_HEALTH, request -> {
 
             // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
@@ -904,4 +905,20 @@ public final class ShotsController implements IShotsController {
         entityData.setComponent(thing, new OnFire(gameTimer.getGameTime() + (double) ON_FIRE_TICKS / ticksPerSecond));
     }
 
+    /**
+     * Possesses the target. Remote possessions give way to the player's own
+     * cast and may be several (the MCP keeps its own limit)
+     *
+     * @param request the shot
+     */
+    private void possess(ShotRequest request) {
+        if (entityData.getComponent(request.target(), RemotePossession.class) == null) {
+            for (EntityId held = creaturesController.getPossessedCreature(request.playerId());
+                    held != null && entityData.getComponent(held, RemotePossession.class) != null;
+                    held = creaturesController.getPossessedCreature(request.playerId())) {
+                creaturesController.createController(held).setPossession(false);
+            }
+        }
+        creaturesController.createController(request.target()).setPossession(true);
+    }
 }

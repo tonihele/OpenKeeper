@@ -41,6 +41,8 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Poisoned;
+import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
 import toniarts.openkeeper.game.component.ShotViewState;
@@ -112,6 +114,7 @@ class ShotsControllerTest {
     private static final short ALARM_ID = 13;
     private static final short REAPER_FIREBALL_ID = 52;
     private static final short FEAR_ID = 25;
+    private static final short POSSESS_ID = 30;
     private static final short POISON_SPIT_ID = 62;
     private static final short REAPER_ID = 2;
     private static final short PLAYER_ID = 3;
@@ -149,6 +152,7 @@ class ShotsControllerTest {
         shotsById.put(ShotFixtures.HAIL_STORM_CLOUD_ID, TrapFiringFixtures.shot(ShotFixtures.HAIL_STORM_CLOUD_ID, Shot.ProcessType.NONE, Shot.DamageType.RANGE_FROM_ORIGIN));
         shotsById.put(ShotFixtures.GUIDED_BOLT_ID, ShotFixtures.guidedBolt());
         addShot(HEAL_ID, Shot.ProcessType.MODIFY_HEALTH);
+        addShot(POSSESS_ID, Shot.ProcessType.POSSESS_CREATURE);
         shotsById.put(HEAL_INSTANT_ID, ShotFixtures.healInstantShot(HEAL_INSTANT_ID, HEAL_ID));
         addShot(ARMOUR_ID, Shot.ProcessType.MODIFY_ARMOUR);
         addShot(INVULNERABLE_ID, Shot.ProcessType.INVUNERABLE);
@@ -256,10 +260,20 @@ class ShotsControllerTest {
                                     if (controllerMethod.getName().equals("knockDown")) {
                                         knockedDown.add(creature);
                                     }
+                                    if (controllerMethod.getName().equals("setPossession")) {
+                                        if ((boolean) controllerArgs[0]) {
+                                            entityData.setComponent(creature, new Possessed(0, 0));
+                                        } else {
+                                            entityData.removeComponents(creature, Possessed.class, RemotePossession.class);
+                                        }
+                                    }
                                     return null;
                                 });
                     }
                     switch (method.getName()) {
+                        case "getPossessedCreature" -> {
+                            return entityData.findEntities(null, Possessed.class).stream().findFirst().orElse(null);
+                        }
                         case "turnCreatureIntoAnother" ->
                             raised.add(args);
                         case "spawnCreature" -> {
@@ -279,6 +293,21 @@ class ShotsControllerTest {
                         return gasReactionRoll;
                     }
                 });
+    }
+
+    @Test
+    void thePlayersPossessionEndsTheRemoteOnes() {
+        EntityId first = entityData.createEntity();
+        entityData.setComponents(first, new Possessed(0, 0), new RemotePossession());
+        EntityId second = entityData.createEntity();
+        entityData.setComponents(second, new Possessed(0, 0), new RemotePossession());
+        EntityId target = entityData.createEntity();
+
+        shotsController.createShot(POSSESS_ID, 0, 0, PLAYER_ID, new Vector3f(), target, null);
+
+        assertNull(entityData.getComponent(first, Possessed.class));
+        assertNull(entityData.getComponent(second, Possessed.class));
+        assertTrue(entityData.getComponent(target, Possessed.class) != null);
     }
 
     @Test

@@ -286,10 +286,7 @@ public final class ObjectsController implements IObjectsController {
 
         // Add some interaction properties
         if (obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_SLAPPED) || obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_PICKED_UP)) {
-            entityData.setComponent(entity, new Interaction(obj.getFlags().contains(GameObject.ObjectFlag.HIGHLIGHTABLE),
-                    obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_SLAPPED), obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_PICKED_UP),
-                    obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_DROPPED_ON_ANY_LAND),
-                    obj.getFlags().contains(GameObject.ObjectFlag.DIE_WHEN_SLAPPED)));
+            entityData.setComponent(entity, interactionOf(obj));
         }
 
         // The visual state
@@ -303,6 +300,14 @@ public final class ObjectsController implements IObjectsController {
         EntityId entity = loadObject(OBJECT_GOLD_PILE_ID, ownerId, x, y, rotation, money, null, null, null, maxMoney);
         StoredGoldVisuals.update(entityData, entity, new Gold(money, maxMoney), kwdFile.getObject(OBJECT_GOLD_PILE_ID));
         return entity;
+    }
+
+    /** How the keeper's hand treats an object of this kind, also before one is made */
+    static Interaction interactionOf(GameObject obj) {
+        return new Interaction(obj.getFlags().contains(GameObject.ObjectFlag.HIGHLIGHTABLE),
+                obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_SLAPPED), obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_PICKED_UP),
+                obj.getFlags().contains(GameObject.ObjectFlag.CAN_BE_DROPPED_ON_ANY_LAND),
+                obj.getFlags().contains(GameObject.ObjectFlag.DIE_WHEN_SLAPPED));
     }
 
     @Override
