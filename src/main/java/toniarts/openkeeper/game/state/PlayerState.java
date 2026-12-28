@@ -145,11 +145,19 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
                 ObjectComponent.class, Owner.class, Health.class);
     }
 
+    @Override
+    public boolean isInitialized() {
+        return super.isInitialized() && appStates.stream().allMatch(AppState::isInitialized);
+    }
+
     private void initializeStates() {
         cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
 
         // Get the game state
         final GameClientState gameState = stateManager.getState(GameClientState.class);
+
+        screen.setLevelResource(gameState.getLevelData().getGameLevel().getTextTableId().getLevelDictFile());
+        screen.setState(this);
 
         appStates.add(new ConsoleState());
 
@@ -203,15 +211,19 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         appStates.add(possessionState);
 
         cameraState = new PlayerCameraState(player);
+        cameraState.setEnabled(false);
         interactionState = new PlayerInteractionState(player, kwdFile, entityData, gameState.getMapClientService(), gameState.getTextParser()) {
             @Override
             protected void onInteractionStateChange(InteractionState interactionState) {
                 PlayerState.this.screen.updateSelectedItem(interactionState);
             }
         };
+        interactionState.setEnabled(false);
         appStates.add(cameraState);
         appStates.add(interactionState);
         appStates.add(new SystemMessageState(screen.getMessages()));
+
+        stateManager.attachAll(appStates.stream().map(abstractPauseAwareState -> (AppState) abstractPauseAwareState).toList());
     }
 
     @Override
@@ -263,9 +275,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         if (enabled) {
 
             // Get the game state
-            final GameClientState gameState = stateManager.getState(GameClientState.class);
-            screen.setState(this);
-            screen.initHud(gameState.getLevelData().getGameLevel().getTextTableId().getLevelDictFile(), entityData);
+            screen.initHud(entityData);
 
             // Cursor
             app.getInputManager().setCursorVisible(true);
@@ -274,8 +284,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             paused = false;
             screen.setPause(paused);
 
-            // Load the state
-            stateManager.attachAll(appStates.stream().map(abstractPauseAwareState -> (AppState) abstractPauseAwareState).toList());
+            cameraState.setEnabled(true);
+            interactionState.setEnabled(true);
             registerPauseKey();
         }
     }
@@ -439,9 +449,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             return;
         }
 
-        if (interactionState.isInitialized()) {
-            interactionState.setEnabled(!enable);
-        }
+        interactionState.setEnabled(!enable);
 
         if (enable) {
             screen.goToScreen(IPlayerScreenController.SCREEN_CINEMATIC_ID);

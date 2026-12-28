@@ -163,18 +163,12 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        if(!initialized) {
+           return;
+        }
 
         if (enabled) {
-            /*
-             if (storedCamera != null) {
-             Camera cam = app.getCamera();
-             cam.setLocation(storedCamera.getLocation().clone());
-             cam.setRotation(storedCamera.getRotation().clone());
-             //cam.setAxes(storedCamera.getLeft(), storedCamera.getUp(), storedCamera.getDirection());
-             //camera.setZoomValue(storedCamera.getLocation().y);
-             camera.setLookAt(cam.getLocation());
-             //cameraRestore();
-             }*/
+
             // The controls
             registerInput();
         } else {
