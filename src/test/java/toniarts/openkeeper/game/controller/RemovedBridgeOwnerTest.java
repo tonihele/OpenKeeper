@@ -22,9 +22,13 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
@@ -65,6 +69,9 @@ class RemovedBridgeOwnerTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, KEEPER_ID);
     private List<Point> bridges = List.of(SOLD, DESTROYED);
+    private Set<Point> water = Set.of();
+    private int width = 5;
+    private int height = 3;
 
     @Test
     void soldAndDestroyedBridgeTilesBecomeNeutral() throws ReflectiveOperationException {
@@ -120,32 +127,70 @@ class RemovedBridgeOwnerTest {
     }
 
     /**
+     * A sale goes over the tiles wave by wave, the floor can lie next to a tile
+     * of any of the waves
+     */
+    @ParameterizedTest
+    @CsvSource({"1, 2", "1, 3", "4, 2", "4, 3", "2, 1", "3, 1", "2, 4", "3, 4"})
+    void moneyOfASoldBridgeIsNeverLeftOnATileSoldWithIt(int floorX, int floorY) throws ReflectiveOperationException {
+        Point floor = new Point(floorX, floorY);
+        bridges = List.of(new Point(2, 2), new Point(3, 2), new Point(2, 3), new Point(3, 3));
+        width = 6;
+        height = 6;
+        water = new HashSet<>();
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
+                Point tile = new Point(x, y);
+                if (!bridges.contains(tile) && !tile.equals(floor)) {
+                    water.add(tile);
+                }
+            }
+        }
+        GameWorldController world = world();
+
+        world.sell(new Vector2f(2, 2), new Vector2f(3, 3), KEEPER_ID);
+        for (int tick = 0; tick < 4; tick++) {
+            world.processRoomActions();
+        }
+
+        int money = 0;
+        for (EntityId pile : entityData.findEntities(null, Gold.class, Position.class)) {
+            assertEquals(floor, WorldUtils.vectorToPoint(entityData.getComponent(pile, Position.class).position));
+            money += entityData.getComponent(pile, Gold.class).gold;
+        }
+        assertEquals(bridges.size() * (BridgeRoomFixtures.woodenBridge().getCost() / 2), money);
+    }
+
+    /**
      * A 5x3 map of the keeper's path with bridge tiles, by default two separate
      * one tile bridges
      */
     private GameWorldController world() throws ReflectiveOperationException {
         Room bridge = BridgeRoomFixtures.woodenBridge();
         Terrain path = TerrainFixtures.terrain(PATH_ID, flags(Terrain.TerrainFlag.OWNABLE), 0, 10, 10, PATH_ID);
-        Terrain water = TerrainFixtures.terrain(WATER_ID, flags(Terrain.TerrainFlag.WATER), 0, 10, 10, WATER_ID);
+        Terrain waterTerrain = TerrainFixtures.terrain(WATER_ID, flags(Terrain.TerrainFlag.WATER), 0, 10, 10, WATER_ID);
         Terrain bridgeTerrain = TerrainFixtures.terrain(BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID,
                 flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE), 0, 10, 10,
                 BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID);
-        GameMap map = new GameMap(5, 3);
-        setWater(map, water);
-        for (int x = 0; x < 5; x++) {
-            for (int y = 0; y < 3; y++) {
+        GameMap map = new GameMap(width, height);
+        setWater(map, waterTerrain);
+        for (int x = 0; x < width; x++) {
+            for (int y = 0; y < height; y++) {
                 Point tile = new Point(x, y);
                 map.getTiles()[x][y] = new Tile() {
 
                     @Override
                     public short getTerrainId() {
+                        if (water.contains(tile)) {
+                            return WATER_ID;
+                        }
                         return bridges.contains(tile)
                                 ? BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID : PATH_ID;
                     }
 
                     @Override
                     public short getPlayerId() {
-                        return KEEPER_ID;
+                        return water.contains(tile) ? Player.NEUTRAL_PLAYER_ID : KEEPER_ID;
                     }
                 };
             }
@@ -155,7 +200,7 @@ class RemovedBridgeOwnerTest {
             case "getMap" ->
                 map;
             case "getTerrain" ->
-                (short) args[0] == PATH_ID ? path : (short) args[0] == WATER_ID ? water : bridgeTerrain;
+                (short) args[0] == PATH_ID ? path : (short) args[0] == WATER_ID ? waterTerrain : bridgeTerrain;
             case "getRoomByTerrain", "getRoomById" ->
                 bridge;
             case "getObject" ->

@@ -732,11 +732,26 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
         List<Point> changedTiles = new ArrayList<>();
-        roomActions.add(first, last, () -> diagonal -> sellRoomTiles(diagonal, playerId, changedTiles),
-                () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
+        roomActions.add(first, last, () -> {
+            Set<Point> saleTiles = getSellableTiles(first, last, playerId);
+            return diagonal -> sellRoomTiles(diagonal, playerId, saleTiles, changedTiles);
+        }, () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
     }
 
-    private void sellRoomTiles(List<Point> tiles, short playerId, List<Point> changedTiles) {
+    private Set<Point> getSellableTiles(Point first, Point last, short playerId) {
+        Set<Point> tiles = new LinkedHashSet<>();
+        for (int x = first.x; x <= last.x; x++) {
+            for (int y = first.y; y <= last.y; y++) {
+                Point tile = new Point(x, y);
+                if (mapController.isSellable(tile, playerId)) {
+                    tiles.add(tile);
+                }
+            }
+        }
+        return tiles;
+    }
+
+    private void sellRoomTiles(List<Point> tiles, short playerId, Set<Point> saleTiles, List<Point> changedTiles) {
         Sale sale = sellTiles(tiles, playerId);
         if (sale.soldTiles.isEmpty()) {
             return;
@@ -746,7 +761,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         mapController.updateRooms(sale.updatableTiles.toArray(Point[]::new));
         reattachLairs(detachedLairs);
         restoreGoldCapacity(sale.roomCoordinates);
-        returnSaleRevenue(playerId, sale.moneyToReturnByPoint);
+        returnSaleRevenue(playerId, sale.moneyToReturnByPoint, saleTiles);
         changedTiles.addAll(sale.soldTiles);
         notifyOnSold(playerId, sale.soldTiles);
     }
@@ -769,7 +784,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             int saleValue = TrapSellRules.getSellValue(trap.getGoldCost(),
                     gameSettings.get(Variable.MiscVariable.MiscType.TRAP_SELL_VALUE_PERCENTAGE_OF_COST).getValue());
             trapsController.createController(entityId).remove();
-            returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue)));
+            returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue)), Set.of());
             return true;
         }
         return false;
@@ -786,7 +801,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
 
-        returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue.getAsInt())));
+        returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue.getAsInt())), Set.of());
         return true;
     }
 
@@ -869,27 +884,34 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     /**
      * Where the gold of a sold tile that fits in no store is left. A keeper
      * only gets hold of gold on own land and a sold bridge tile is nobody's, so
-     * it goes on the keeper's floor next to the sale
+     * it goes on the keeper's floor next to the sale. Bridge tiles of the same
+     * sale do not count, they are given back to the water or the lava as well
      *
      * @param sold the sold tile
      * @param playerId the selling keeper
-     * @param sales all the sold tiles with their revenue
+     * @param sales the tiles sold just now with their revenue
+     * @param saleTiles all the tiles of the whole sale, sold or still to be sold
      * @return the tile for the gold, the sold one if there is no other
      */
-    private Point getRevenueTile(Point sold, short playerId, List<Map.Entry<Point, Integer>> sales) {
+    private Point getRevenueTile(Point sold, short playerId, List<Map.Entry<Point, Integer>> sales,
+            Set<Point> saleTiles) {
         if (mapController.getMapData().getTile(sold).getOwnerId() == playerId) {
             return sold;
         }
         Set<Point> checked = new HashSet<>();
-        for (Map.Entry<Point, Integer> sale : sales) {
-            for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), sale.getKey(), false)) {
+        Set<Point> soldAlong = new LinkedHashSet<>();
+        sales.forEach(sale -> soldAlong.add(sale.getKey()));
+        soldAlong.addAll(saleTiles);
+        for (Point neighbour : soldAlong) {
+            for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), neighbour, false)) {
                 if (!checked.add(p)) {
                     continue;
                 }
                 IMapTileController tile = mapController.getMapData().getTile(p);
                 Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
                 if (tile.getOwnerId() == playerId && terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE)
-                        && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+                        && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                        && !(saleTiles.contains(p) && isBridge(terrain))) {
                     return p;
                 }
             }
@@ -897,7 +919,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         return sold;
     }
 
-    private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint) {
+    private boolean isBridge(Terrain terrain) {
+        return terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) && !kwdFile.getRoomByTerrain(terrain.getTerrainId())
+                .getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND);
+    }
+
+    private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint,
+            Set<Point> saleTiles) {
         // Finally we have all the rooms and such, return the revenue to the player
         // Do it this point to avoid placing the profit to the actual room we were selling
         for (Map.Entry<Point, Integer> moneyToReturn : moneyToReturnByPoint) {
@@ -905,7 +933,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             if (goldLeft > 0) {
 
                 // Add loose gold to this tile
-                Point drop = getRevenueTile(moneyToReturn.getKey(), playerId, moneyToReturnByPoint);
+                Point drop = getRevenueTile(moneyToReturn.getKey(), playerId, moneyToReturnByPoint, saleTiles);
                 objectsController.addLooseGold(drop.x, drop.y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
             }
         }
