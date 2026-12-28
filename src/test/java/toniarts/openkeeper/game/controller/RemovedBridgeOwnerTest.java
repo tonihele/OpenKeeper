@@ -64,6 +64,7 @@ class RemovedBridgeOwnerTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Keeper keeper = new Keeper(false, KEEPER_ID);
+    private List<Point> bridges = List.of(SOLD, DESTROYED);
 
     @Test
     void soldAndDestroyedBridgeTilesBecomeNeutral() throws ReflectiveOperationException {
@@ -98,8 +99,29 @@ class RemovedBridgeOwnerTest {
         assertEquals(BridgeRoomFixtures.woodenBridge().getCost() / 2, money);
     }
 
+    @Test
+    void moneyOfNeighbouringSoldBridgeTilesIsLeftOnTheKeepersFloorInFull() throws ReflectiveOperationException {
+        bridges = List.of(SOLD, new Point(2, 1), DESTROYED);
+        GameWorldController world = world();
+
+        // The sale sweeps one tile of the row per tick
+        world.sell(new Vector2f(SOLD.x, SOLD.y), new Vector2f(DESTROYED.x, DESTROYED.y), KEEPER_ID);
+        for (int tick = 0; tick < 4; tick++) {
+            world.processRoomActions();
+        }
+
+        int money = 0;
+        for (EntityId pile : entityData.findEntities(null, Gold.class, Position.class)) {
+            Point point = WorldUtils.vectorToPoint(entityData.getComponent(pile, Position.class).position);
+            assertEquals(KEEPER_ID, world.getMapController().getMapData().getTile(point).getOwnerId());
+            money += entityData.getComponent(pile, Gold.class).gold;
+        }
+        assertEquals(bridges.size() * (BridgeRoomFixtures.woodenBridge().getCost() / 2), money);
+    }
+
     /**
-     * A 5x3 map of the keeper's path with two separate one tile bridges
+     * A 5x3 map of the keeper's path with bridge tiles, by default two separate
+     * one tile bridges
      */
     private GameWorldController world() throws ReflectiveOperationException {
         Room bridge = BridgeRoomFixtures.woodenBridge();
@@ -117,7 +139,7 @@ class RemovedBridgeOwnerTest {
 
                     @Override
                     public short getTerrainId() {
-                        return tile.equals(SOLD) || tile.equals(DESTROYED)
+                        return bridges.contains(tile)
                                 ? BridgeRoomFixtures.WOODEN_BRIDGE_TERRAIN_ID : PATH_ID;
                     }
 

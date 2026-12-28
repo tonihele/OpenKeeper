@@ -880,8 +880,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (mapController.getMapData().getTile(sold).getOwnerId() == playerId) {
             return sold;
         }
+        Set<Point> checked = new HashSet<>();
         for (Map.Entry<Point, Integer> sale : sales) {
             for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), sale.getKey(), false)) {
+                if (!checked.add(p)) {
+                    continue;
+                }
                 IMapTileController tile = mapController.getMapData().getTile(p);
                 Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
                 if (tile.getOwnerId() == playerId && terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE)
