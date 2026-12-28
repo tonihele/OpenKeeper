@@ -78,8 +78,14 @@ public final class PossessedSystem extends GameTimeCounter {
 
         for (Entity entity : possessedEntities) {
 
+            var controller = creaturesController.createController(entity.getId());
+            controller.checkPossessionFear();
+            Possessed possessed = entityData.getComponent(entity.getId(), Possessed.class);
+            if (possessed == null) {
+                continue;
+            }
+
             // See if the player is running out of mana
-            Possessed possessed = entity.get(Possessed.class);
             Owner owner = entity.get(Owner.class);
             if (timeElapsed - possessed.manaCheckTime < 1) {
                 continue;
@@ -87,7 +93,7 @@ public final class PossessedSystem extends GameTimeCounter {
 
             PlayerManaControl manaControl = manaControls.get(owner.ownerId);
             if (manaControl == null || !manaControl.hasEnoughMana(possessed.manaDrain)) {
-                creaturesController.createController(entity.getId()).setPossession(false);
+                controller.setPossession(false);
             } else {
 
                 // Keep the attack that the session thread may have written meanwhile

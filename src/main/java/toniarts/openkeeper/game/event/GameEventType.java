@@ -249,5 +249,8 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    /** A Fear Trap forced the keeper out of the creature. */
+    POSSESSION_BROKEN_BY_FEAR
 }
