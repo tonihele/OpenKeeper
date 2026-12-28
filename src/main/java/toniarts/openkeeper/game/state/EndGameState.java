@@ -32,10 +32,13 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntitySet;
+import java.util.concurrent.ThreadLocalRandom;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.SummonedReaper;
+import toniarts.openkeeper.game.sound.SoundManager;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * A state that handles ended game actions, such as cinematics and stuff
@@ -64,6 +67,7 @@ public final class EndGameState extends AbstractAppState implements RawInputList
     private AppStateManager stateManager;
     private final PlayerState playerState;
     private EntitySet reapers;
+    private ReaperVictorySounds victorySounds;
 
     /**
      * The level end goes on: the text is shown and space takes the player to
@@ -92,6 +96,9 @@ public final class EndGameState extends AbstractAppState implements RawInputList
         // Add the texts
         playerState.setWideScreen(true);
 
+        if (playerState.isLevelWon()) {
+            victorySounds = new ReaperVictorySounds(playerState.getEntityData(), playerState.getKwdFile(), playerState.getPlayerId());
+        }
         reapers = playerState.getEntityData().getEntities(SummonedReaper.class, Position.class, CreatureComponent.class);
     }
 
@@ -112,6 +119,9 @@ public final class EndGameState extends AbstractAppState implements RawInputList
                 followReaper(reaper.get(Position.class).position, reaper.get(CreatureComponent.class).height, tpf);
                 break;
             }
+        }
+        if (victorySounds != null) {
+            victorySounds.update(tpf, reapers, ThreadLocalRandom.current());
         }
         if (!held && !levelEndShown) {
             levelEndShown = true;
@@ -140,12 +150,23 @@ public final class EndGameState extends AbstractAppState implements RawInputList
         float amount = Math.min(1f, FOLLOW_SPEED * tpf);
         lookAt.interpolateLocal(chest, amount);
         distance += (framingDistance - distance) * amount;
-        camera.setLocation(lookAt.subtractLocal(direction.mult(distance)));
+        camera.setLocation(lookAt.subtract(direction.mult(distance)));
+
+        // The player camera no longer updates the listener during the end sequence.
+        Vector3f listener = new Vector3f(lookAt.x, camera.getLocation().y, lookAt.z);
+        app.getListener().setLocation(listener);
+        app.getListener().setRotation(camera.getRotation());
+        SoundManager.setListener(WorldUtils.vectorToPoint(listener));
     }
 
     @Override
     public void cleanup() {
         app.getInputManager().removeRawInputListener(this);
+
+        if (victorySounds != null) {
+            victorySounds.close();
+            victorySounds = null;
+        }
 
         // Stops watching the Reapers
         if (reapers != null) {
