@@ -323,9 +323,6 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
 
     private void makeObjective(TriggerActionData trigger) {
         short targetId = trigger.getUserData("targetId", short.class);
-        if (targetId == 0) {
-            super.makeObjectiveOff(trigger);
-        }
 
         //0 = Off, 1 = Kill, 2 = Imprison, 3 = Convert;
         switch (targetId) {
