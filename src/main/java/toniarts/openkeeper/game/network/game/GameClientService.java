@@ -179,8 +179,8 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity) {
-        getDelegate().drop(entity, tile, coordinates, dropOnEntity);
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity) {
+        getDelegate().drop(entity, tile, coordinates, rotation, dropOnEntity);
     }
 
     @Override

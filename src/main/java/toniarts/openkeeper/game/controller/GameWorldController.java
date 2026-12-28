@@ -1559,7 +1559,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     @Override
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity, short playerId) {
         PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
         // A queued drop may arrive after the item was already dropped or the hand changed.
         EntityId heldEntity = playerHandControl.peek();
@@ -1577,7 +1577,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             // Stuff drop differently
             IRoomController roomController = mapController.getRoomControllerByCoordinates(tile);
             if (entityData.getComponent(entity, CreatureComponent.class) != null) {
-                dropCreature(roomController, entity, tile, coordinates, playerId);
+                dropCreature(roomController, entity, tile, coordinates, rotation, playerId);
             } else {
 
                 // See if it is gold given to a creature or added to a room
@@ -1628,7 +1628,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         }
     }
 
-    private void dropCreature(IRoomController roomController, EntityId entity, Point tile, Vector2f coordinates, short playerId) {
+    private void dropCreature(IRoomController roomController, EntityId entity, Point tile, Vector2f coordinates, float rotation, short playerId) {
         boolean tortureOrImprisonment = false;
         boolean torture = false;
         boolean imprison = false;
@@ -1709,7 +1709,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             entityData.setComponent(entity, new Position(devicePosition.rotation,
                     new Vector3f(devicePosition.position.x, WorldUtils.FLOOR_HEIGHT, devicePosition.position.z)));
         } else {
-            entityData.setComponent(entity, new Position(0, pos));
+            entityData.setComponent(entity, new Position(Float.isFinite(rotation) ? rotation : 0f, pos));
         }
 
         restoreDroppedCreatureAi(entity, creatureState, targetState);

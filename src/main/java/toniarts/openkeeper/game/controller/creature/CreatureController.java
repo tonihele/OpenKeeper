@@ -380,6 +380,30 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void completeGetUp() {
+        Position position = entityData.getComponent(entityId, Position.class);
+        var offset = creature.getAnimationOffsets(Creature.OffsetType.FALL_BACK_GET_UP);
+        if (position == null || offset == null || offset.y == 0f) {
+            return;
+        }
+
+        // DK II 0x48123b..0x481332 moves backwards along the facing by slot 2's Y.
+        Vector3f destination = position.position.add(-FastMath.sin(position.rotation) * offset.y, 0,
+                -FastMath.cos(position.rotation) * offset.y);
+        Point from = WorldUtils.vectorToPoint(position.position);
+        Point to = WorldUtils.vectorToPoint(destination);
+        if (!from.equals(to) && (!isWalkable(to) || isRoomInterior(from) != isRoomInterior(to))) {
+            return;
+        }
+        entityData.setComponent(entityId, new Position(position.rotation, destination));
+    }
+
+    private boolean isRoomInterior(Point tile) {
+        IRoomController room = mapController.getRoomControllerByCoordinates(tile);
+        return room != null && !room.isTileAccessible(null, tile);
+    }
+
+    @Override
     public boolean shouldFleeOrAttack() {
         checkSurroundings();
 

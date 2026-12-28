@@ -38,6 +38,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PlayerCameraTest {
 
+    @Test
+    void dropYawFollowsTheMapDirectionEvenWhenLookingStraightDown() {
+        Camera camera = new Camera(800, 600);
+        camera.lookAtDirection(new Vector3f(1, -1, -1).normalizeLocal(), Vector3f.UNIT_Y);
+        assertEquals(3 * FastMath.QUARTER_PI, PlayerCamera.dropYaw(camera), 1e-6f);
+        camera.lookAtDirection(Vector3f.UNIT_Y.negate(), Vector3f.UNIT_X.negate());
+        assertEquals(-FastMath.HALF_PI, PlayerCamera.dropYaw(camera), 1e-6f);
+    }
+
     private static void set(Thing.Camera presets, String field, Object value) throws ReflectiveOperationException {
         Field f = Thing.Camera.class.getDeclaredField(field);
         f.setAccessible(true);
