@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -61,7 +62,7 @@ class GraveyardControllerBodyTakeoverTest {
         EntityId e = body(ed, 1, new Point(5, 5));
         ed.setComponent(e, new HauledBy(ed.createEntity()));
 
-        assertEquals(List.of(a), GraveyardController.claimBodies(ed, tiles, OWNER));
+        assertEquals(List.of(a), GraveyardController.claimBodies(ed, lookup(ed), tiles, OWNER));
 
         assertEquals(OWNER, ed.getComponent(a, Owner.class).ownerId);
         assertEquals(OWNER, ed.getComponent(b, Owner.class).ownerId);
@@ -92,7 +93,7 @@ class GraveyardControllerBodyTakeoverTest {
         };
         EntityId first = body(ed, 1, new Point(5, 5));
         EntityId second = body(ed, 1, new Point(5, 5));
-        List<EntityId> bodies = GraveyardController.claimBodies(ed, List.of(new Point(5, 5)), OWNER);
+        List<EntityId> bodies = GraveyardController.claimBodies(ed, lookup(ed), List.of(new Point(5, 5)), OWNER);
 
         GraveyardController.storeBodies(ed, control, bodies);
 
@@ -117,7 +118,7 @@ class GraveyardControllerBodyTakeoverTest {
         roomInstance.addCoordinate(new Point(4, 4));
         IObjectsController objects = (IObjectsController) Proxy.newProxyInstance(IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> ed.createEntity());
-        GraveyardController graveyard = new GraveyardController(ed.createEntity(), ed, null, roomInstance, objects, () -> 0);
+        GraveyardController graveyard = new GraveyardController(ed.createEntity(), ed, null, roomInstance, objects, () -> 0, lookup(ed));
         graveyard.construct();
         EntityId body = body(ed, 1, new Point(5, 5));
 
@@ -168,7 +169,17 @@ class GraveyardControllerBodyTakeoverTest {
                 roomInstance.addCoordinate(new Point(x, y));
             }
         }
-        return new GraveyardController(ed.createEntity(), ed, null, roomInstance, objects, () -> 0);
+        return new GraveyardController(ed.createEntity(), ed, null, roomInstance, objects, () -> 0, lookup(ed));
+    }
+
+    /**
+     * Finds the entities by their position at the moment it is asked
+     */
+    private static IEntityPositionLookup lookup(EntityData ed) {
+        return (IEntityPositionLookup) Proxy.newProxyInstance(IEntityPositionLookup.class.getClassLoader(),
+                new Class<?>[]{IEntityPositionLookup.class}, (proxy, method, args) -> ed.findEntities(null, Position.class).stream()
+                        .filter(id -> WorldUtils.vectorToPoint(ed.getComponent(id, Position.class).position).equals(args[0]))
+                        .toList());
     }
 
     private static EntityId body(EntityData ed, int owner, Point tile) {

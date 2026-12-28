@@ -128,7 +128,7 @@ class GraveyardControllerTest {
             }
         }
 
-        GraveyardController room = new GraveyardController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null);
+        GraveyardController room = new GraveyardController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null, null);
         room.construct();
         return room;
     }

@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -55,13 +56,16 @@ public final class GraveyardController extends NormalRoomController {
     private static final Random RANDOM = new Random();
 
     private final IGameTimer gameTimer;
+    private final IEntityPositionLookup entityPositionLookup;
     private final Set<Point> cryptTiles = new HashSet<>();
 
     public GraveyardController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
-            RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
+            RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer,
+            IEntityPositionLookup entityPositionLookup) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.CORPSE);
 
         this.gameTimer = gameTimer;
+        this.entityPositionLookup = entityPositionLookup;
     }
 
     @Override
@@ -92,30 +96,37 @@ public final class GraveyardController extends NormalRoomController {
      * carried are laid to rest here as far as there is room.
      */
     private void takeOverBodies(RoomCorpseControl corpseControl) {
+        if (entityPositionLookup == null) {
+            // The lookup isn't there yet while the map's rooms are loaded
+            return;
+        }
         storeBodies(entityData, corpseControl,
-                claimBodies(entityData, roomInstance.getCoordinates(), roomInstance.getOwnerId()));
+                claimBodies(entityData, entityPositionLookup, roomInstance.getCoordinates(), roomInstance.getOwnerId()));
     }
 
     /**
      * Gives the dead bodies on the given tiles to the owner
      *
      * @param ed the entity data
+     * @param lookup tells what is on a tile
      * @param roomTiles the room tiles
      * @param ownerId the new owner
      * @return the claimed bodies that are free to be stored, i.e. not stored
      * anywhere and not carried
      */
-    static List<EntityId> claimBodies(EntityData ed, Collection<Point> roomTiles, short ownerId) {
+    static List<EntityId> claimBodies(EntityData ed, IEntityPositionLookup lookup, Collection<Point> roomTiles, short ownerId) {
         List<EntityId> free = new ArrayList<>();
-        for (EntityId body : ed.findEntities(null, CreatureComponent.class, Death.class, Position.class, Owner.class)) {
-            Owner owner = ed.getComponent(body, Owner.class);
-            if (owner.ownerId == ownerId
-                    || !roomTiles.contains(WorldUtils.vectorToPoint(ed.getComponent(body, Position.class).position))) {
-                continue;
-            }
-            ed.setComponent(body, new Owner(ownerId, ownerId));
-            if (ed.getComponent(body, Stored.class) == null && ed.getComponent(body, HauledBy.class) == null) {
-                free.add(body);
+        for (Point tile : roomTiles) {
+            for (EntityId body : lookup.getEntitiesInLocation(tile)) {
+                Owner owner = ed.getComponent(body, Owner.class);
+                if (owner == null || owner.ownerId == ownerId || ed.getComponent(body, CreatureComponent.class) == null
+                        || ed.getComponent(body, Death.class) == null) {
+                    continue;
+                }
+                ed.setComponent(body, new Owner(ownerId, ownerId));
+                if (ed.getComponent(body, Stored.class) == null && ed.getComponent(body, HauledBy.class) == null) {
+                    free.add(body);
+                }
             }
         }
         return free;
