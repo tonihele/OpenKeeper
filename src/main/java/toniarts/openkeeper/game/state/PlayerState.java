@@ -65,6 +65,7 @@ import toniarts.openkeeper.view.PossessionInteractionState;
 import toniarts.openkeeper.view.SystemMessageState;
 import toniarts.openkeeper.view.control.EntityViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
+import toniarts.openkeeper.view.effect.EffectManagerState;
 
 import javax.annotation.Nullable;
 import java.io.ByteArrayInputStream;
@@ -91,6 +92,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final EntityData entityData;
     @Nullable
     private final CampaignLevel campaignLevel;
+    private final EffectManagerState effectManagerState;
 
     private EntitySet heartEntities;
     private CameraTargetCycler cameraTargetCycler;
@@ -116,12 +118,14 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private static final String ZOOM_TO_NEXT_FIGHT_KEY_MAPPING = Settings.Setting.ZOOM_TO_NEXT_FIGHT.name();
     private final ActionListener zoomToNextFightKeyListener = this::onZoomToNextFightKey;
 
-    public PlayerState(int playerId, IKwdFile kwdFile, EntityData entityData, boolean enabled, Main app, @Nullable CampaignLevel campaignLevel) {
+    public PlayerState(int playerId, IKwdFile kwdFile, EntityData entityData, boolean enabled, Main app,
+                       @Nullable CampaignLevel campaignLevel, EffectManagerState effectManagerState) {
         this.playerId = (short) playerId;
         this.kwdFile = kwdFile;
         this.entityData = entityData;
         this.app = app;
         this.campaignLevel = campaignLevel;
+        this.effectManagerState = effectManagerState;
 
         screen = new PlayerScreenController(this, app.getNifty());
         app.getNifty().registerScreenController(screen);
@@ -262,7 +266,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             appStates.add(possessionState);
 
             cameraState = new PlayerCameraState(player);
-            interactionState = new PlayerInteractionState(player, kwdFile, entityData, gameState.getMapClientService(), gameState.getTextParser()) {
+            interactionState = new PlayerInteractionState(player, kwdFile, entityData, gameState.getMapClientService(), gameState.getTextParser(), effectManagerState) {
                 @Override
                 protected void onInteractionStateChange(InteractionState interactionState) {
                     PlayerState.this.screen.updateSelectedItem(interactionState);

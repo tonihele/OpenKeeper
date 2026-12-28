@@ -21,24 +21,26 @@ import com.jme3.asset.DesktopAssetManager;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.simsilica.es.base.DefaultEntityData;
-import java.lang.reflect.Proxy;
-import java.util.EnumSet;
-import java.util.List;
-import org.junit.jupiter.api.Test;
 import com.simsilica.event.EventBus;
-import toniarts.openkeeper.game.event.ClientEvents;
-import toniarts.openkeeper.game.event.GameEvent;
-import toniarts.openkeeper.game.event.GameEventType;
+import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.event.ClientEvents;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
-import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.Proxy;
+import java.util.EnumSet;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class PortalEntranceClientTest {
     @Test
@@ -87,7 +89,7 @@ class PortalEntranceClientTest {
         var fog = (toniarts.openkeeper.view.fogofwar.IFogOfWarInformation) Proxy.newProxyInstance(
                 getClass().getClassLoader(), new Class<?>[]{toniarts.openkeeper.view.fogofwar.IFogOfWarInformation.class},
                 (proxy, method, args) -> visible[0]);
-        var view = new PortalEffectState(level, client, root, fog);
+        var view = new PortalEffectState(level, client, root, fog, effects);
         try {
             view.initialize(states, null);
             assertEquals(4, owner[0]);
@@ -147,7 +149,7 @@ class PortalEntranceClientTest {
                 });
         var states = new AppStateManager(null);
         int[] plays = {0};
-        states.attach(new EffectManagerState(level, null) {
+        var effects = new EffectManagerState(level, null) {
             @Override
             public VisualEffect load(Node node, Vector3f location, int effectId, boolean infinite, short ownerId) {
                 assertEquals(77, effectId);
@@ -155,10 +157,11 @@ class PortalEntranceClientTest {
                 plays[0]++;
                 return super.load(node, location, effectId, infinite, ownerId);
             }
-        });
+        };
+        states.attach(effects);
         var root = new Node();
         var view = new PortalEffectState(level, new ClientEntityData(server), root,
-                toniarts.openkeeper.view.fogofwar.IFogOfWarInformation.ALWAYS_VISIBLE);
+                toniarts.openkeeper.view.fogofwar.IFogOfWarInformation.ALWAYS_VISIBLE, effects);
         try {
             view.initialize(states, null);
             assertEquals(0, plays[0]);

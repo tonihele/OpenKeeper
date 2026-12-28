@@ -12,10 +12,6 @@ import com.jme3.scene.Spatial;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.event.EventBus;
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.EnumSet;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.event.ClientEvents;
@@ -27,7 +23,16 @@ import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
-import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.EnumSet;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PossessionEffectViewTest {
 
@@ -68,7 +73,7 @@ class PossessionEffectViewTest {
         assertThrows(UnsupportedOperationException.class, () -> client.getComponent(id, Position.class));
         Node[] model = {new Node()};
         model[0].setLocalTranslation(4, 1, 6);
-        var view = new PlayerEntityViewState(level, null, client, (short) 3, null, new Node(), null, fog) {
+        var view = new PlayerEntityViewState(level, null, client, (short) 3, null, new Node(), null, fog, effects) {
             @Override
             public Spatial getEntitySpatial(EntityId entity) {
                 assertEquals(id, entity);

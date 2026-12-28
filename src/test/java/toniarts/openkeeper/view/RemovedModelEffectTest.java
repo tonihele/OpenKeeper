@@ -22,13 +22,14 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.simsilica.es.Entity;
 import com.simsilica.es.base.DefaultEntityData;
-import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PortalGemEffectFixtures;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
+
+import java.lang.reflect.Proxy;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -64,7 +65,7 @@ class RemovedModelEffectTest {
 
         DefaultEntityData entityData = new DefaultEntityData();
         try {
-            PlayerEntityViewState view = new PlayerEntityViewState(kwdFile, null, entityData, (short) 3, null, scene);
+            PlayerEntityViewState view = new PlayerEntityViewState(kwdFile, null, entityData, (short) 3, null, scene, effects);
             view.initialize(stateManager, app);
             var removeModel = PlayerEntityViewState.class.getDeclaredMethod("removeModel", Spatial.class, Entity.class);
             removeModel.setAccessible(true);

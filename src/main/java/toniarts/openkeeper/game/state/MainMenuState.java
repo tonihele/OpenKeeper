@@ -219,8 +219,6 @@ public final class MainMenuState extends AbstractAppState {
         if (loadingScreen != null) {
             loadingScreen.setProgress(1.0f);
         }
-        mainMenuEntityViewState = new MainMenuEntityViewState(frontEndKwd, assetManager, mainMenuEntityData, Player.KEEPER1_ID, new TextParserService(gameController.getGameWorldController().getMapController(), null), menuNode);
-        mainMenuEntityViewState.setEnabled(false);
 
         // Effects (currently just the hero gate's gem holder swirl, spawned
         // by PlayerEntityViewState/MainMenuEntityViewState's RoomEffectContainer
@@ -231,6 +229,9 @@ public final class MainMenuState extends AbstractAppState {
             MapViewController controller = mapViewController;
             return controller != null ? controller.getLightRules() : null;
         });
+
+        mainMenuEntityViewState = new MainMenuEntityViewState(frontEndKwd, assetManager, mainMenuEntityData, Player.KEEPER1_ID, new TextParserService(gameController.getGameWorldController().getMapController(), null), menuNode, effectManagerState);
+        mainMenuEntityViewState.setEnabled(false);
 
         app.getStateManager().attachAll(mainMenuEntityViewState, effectManagerState);
 
@@ -388,6 +389,10 @@ public final class MainMenuState extends AbstractAppState {
             return;
         }
 
+        if (effectManagerState != null) {
+            effectManagerState.setEnabled(enabled);
+        }
+
         stateManager.getState(SoundState.class).changeBackground(SoundState.Background.AMBIENCE);
         stateManager.getState(SoundState.class).setEnabled(true);
 
@@ -424,7 +429,7 @@ public final class MainMenuState extends AbstractAppState {
             // Save the camera position so that we can restore it (e.g. for the debriefing screen) when re-enabling the menu
             storedCamera = app.getCamera().clone();
 
-            stateManager.getState(MainMenuEntityViewState.class).setEnabled(false);
+            mainMenuEntityViewState.setEnabled(false);
             if (menuNode != null && rootNode != null) {
 
                 // Detach our start menu
@@ -855,8 +860,9 @@ public final class MainMenuState extends AbstractAppState {
 
         private final FrontEndGemHolderSoundState gemHolderSounds;
 
-        public MainMenuEntityViewState(IKwdFile kwdFile, AssetManager assetManager, EntityData entityData, short playerId, TextParser textParser, Node rootNode) {
-            super(kwdFile, assetManager, entityData, playerId, textParser, rootNode);
+        public MainMenuEntityViewState(IKwdFile kwdFile, AssetManager assetManager, EntityData entityData,
+                                       short playerId, TextParser textParser, Node rootNode, EffectManagerState effectManagerState) {
+            super(kwdFile, assetManager, entityData, playerId, textParser, rootNode, effectManagerState);
 
             gemHolderSounds = new FrontEndGemHolderSoundState(kwdFile, entityData);
             setId(MainMenuState.getMainMenuStateId(getClass()));

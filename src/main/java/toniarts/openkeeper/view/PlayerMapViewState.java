@@ -19,27 +19,25 @@ package toniarts.openkeeper.view;
 import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
 import com.jme3.app.state.AppState;
-import com.jme3.math.ColorRGBA;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.math.ColorRGBA;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.event.EventBus;
 import com.simsilica.event.EventListener;
 import com.simsilica.event.EventType;
-import toniarts.openkeeper.game.event.ClientEvents;
-import toniarts.openkeeper.game.event.GameEvent;
-import toniarts.openkeeper.view.effect.RoomActionEffects;
-import com.simsilica.es.EntityData;
-import com.simsilica.es.EntityId;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.event.ClientEvents;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.PlayerActionListener;
 import toniarts.openkeeper.game.map.IMapInformation;
-import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.map.MapInformation;
 import toniarts.openkeeper.game.sound.GameEventSoundPlayer;
@@ -50,6 +48,7 @@ import toniarts.openkeeper.tools.modelviewer.Debug;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.effect.EffectManagerState;
+import toniarts.openkeeper.view.effect.RoomActionEffects;
 import toniarts.openkeeper.view.fogofwar.FogOfWarController;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.map.FlashTileViewState;
@@ -118,10 +117,20 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     };
 
-    protected PlayerMapViewState(Main app, final IKwdFile kwdFile, final AssetManager assetManager, Collection<Keeper> players, EntityData entityData, short playerId, boolean ceilingEnabled, ILoadCompleteNotifier loadCompleteNotifier, Consumer<EntityId> enemySightedNotifier) {
+    protected PlayerMapViewState(Main app,
+                                 final IKwdFile kwdFile,
+                                 final AssetManager assetManager,
+                                 Collection<Keeper> players,
+                                 EntityData entityData,
+                                 short playerId,
+                                 boolean ceilingEnabled,
+                                 EffectManagerState effectManager,
+                                 ILoadCompleteNotifier loadCompleteNotifier,
+                                 Consumer<EntityId> enemySightedNotifier) {
         this.app = app;
         this.kwdFile = kwdFile;
         this.assetManager = assetManager;
+        this.effectManager = effectManager;
 
         // We don't update anything until the map has loaded, we enable ourselves then
         setEnabled(false);
@@ -186,9 +195,6 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         fogOfWarController = new FogOfWarController(entityData, kwdFile, mapTileContainer, playerId,
                 this::updateTiles, enemySightedNotifier, centre -> ThingSounds.play(
                         ThingSounds.getSightOfEvilCategory(kwdFile), ThingSounds.SIGHT_OF_EVIL_CLOSE, centre));
-
-        // Effect manager
-        effectManager = new EffectManagerState(kwdFile, assetManager);
 
         // Create the actual map
         mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController,

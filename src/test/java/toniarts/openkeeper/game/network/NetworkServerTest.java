@@ -26,18 +26,6 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.net.EntitySerializers;
 import com.simsilica.es.net.GetEntitySetMessage;
-import java.nio.ByteBuffer;
-import java.nio.file.Files;
-import java.nio.file.Path;
-import java.nio.file.Paths;
-import java.lang.reflect.Method;
-import java.lang.reflect.Modifier;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.Set;
-import java.util.TreeSet;
-import java.util.stream.Collectors;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.state.session.GameSession;
@@ -46,6 +34,19 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PortalEffectState;
 import toniarts.openkeeper.view.text.GuardPostCounter;
+
+import java.lang.reflect.Method;
+import java.lang.reflect.Modifier;
+import java.nio.ByteBuffer;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Set;
+import java.util.TreeSet;
+import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -100,7 +101,7 @@ class NetworkServerTest {
                 return super.getEntities(filter, types);
             }
         };
-        PortalEffectState portalEffects = new PortalEffectState(null, entityData, new Node(), null);
+        PortalEffectState portalEffects = new PortalEffectState(null, entityData, new Node(), null, null);
         portalEffects.initialize(null, null);
         portalEffects.cleanup();
         new GuardPostCounter(entityData, Player.KEEPER2_ID, trapId -> true);

@@ -127,6 +127,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private AppStateManager stateManager;
     private InputManager inputManager;
 
+    private final EffectManagerState effectManagerState;
+
     private final Player player;
     private final IKwdFile kwdFile;
     private final EntityData entityData;
@@ -172,10 +174,11 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private PlayerEntityViewState playerEntityViewState;
 
     public PlayerInteractionState(Player player, IKwdFile kwdFile, EntityData entityData,
-            IMapInformation mapInformation, TextParser textParser) {
+            IMapInformation mapInformation, TextParser textParser, EffectManagerState effectManagerState) {
         this.player = player;
         this.kwdFile = kwdFile;
         this.entityData = entityData;
+        this.effectManagerState = effectManagerState;
         constructionBlockingObjects = entityData.getEntities(ObjectComponent.class, Position.class);
         constructionBlockingDoors = entityData.getEntities(DoorComponent.class, Position.class, Owner.class);
         constructionBlockingTraps = entityData.getEntities(TrapComponent.class, Position.class, Owner.class);
@@ -904,7 +907,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 //                    getWorldHandler().playSoundAtTile(p, GlobalCategory.HAND, GlobalType.HAND_SLAP);
                     gameClientState.getGameClientService().interact(interactiveControl.getEntityId());
                     interactiveControl.slap(player.getPlayerId());
-                    stateManager.getState(EffectManagerState.class).load(
+                    effectManagerState.load(
                             (Node) interactiveControl.getSpatial().getParent(),
                             interactiveControl.getSpatial().getWorldTranslation(),
                             interactiveControl.getSlapEffectId(player.getPlayerId()), false, interactiveControl.getOwnerId());

@@ -25,9 +25,6 @@ import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import com.jme3.scene.VertexBuffer;
 import com.simsilica.es.base.DefaultEntityData;
-import java.lang.reflect.Proxy;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
@@ -35,7 +32,13 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.view.control.IEntityViewControl;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
-import static org.junit.jupiter.api.Assertions.*;
+
+import java.lang.reflect.Proxy;
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 
 /**
  * A dying creature's blood pool goes on the floor under its head, like DK II
@@ -113,7 +116,7 @@ class DeathEffectViewTest {
         states.attach(effectManager);
         var entities = new DefaultEntityData();
         try {
-            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null);
+            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), effectManager);
             var show = PlayerEntityViewState.class.getDeclaredMethod("showDeathEffects", Spatial.class, IEntityViewControl.class);
             show.setAccessible(true);
             view.initialize(states, app);

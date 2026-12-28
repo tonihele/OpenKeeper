@@ -30,9 +30,6 @@ import com.simsilica.es.WatchedEntity;
 import com.simsilica.es.filter.FieldFilter;
 import com.simsilica.event.EventBus;
 import com.simsilica.event.EventListener;
-import java.util.ArrayList;
-import java.util.List;
-import java.util.concurrent.ConcurrentLinkedQueue;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -48,13 +45,20 @@ import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.ConcurrentLinkedQueue;
+
 /** Portal presentation, driven by game events and replicated creature entrance state. */
 public final class PortalEffectState extends AbstractAppState {
+
     private final IKwdFile kwdFile;
     private final Node rootNode;
     private final Node effectsRoot = new Node("Portal effects");
     private final IFogOfWarInformation fog;
     private final EntityData entityData;
+    private final EffectManagerState effectManagerState;
+
     private final ConcurrentLinkedQueue<GameEvent> preparationEvents = new ConcurrentLinkedQueue<>();
     private final List<PendingPreparation> pendingPreparations = new ArrayList<>();
     private final EventListener<GameEvent> eventListener = (type, event) -> {
@@ -81,11 +85,12 @@ public final class PortalEffectState extends AbstractAppState {
         }
     }
 
-    public PortalEffectState(IKwdFile kwdFile, EntityData entityData, Node rootNode, IFogOfWarInformation fog) {
+    public PortalEffectState(IKwdFile kwdFile, EntityData entityData, Node rootNode, IFogOfWarInformation fog, EffectManagerState effectManagerState) {
         this.kwdFile = kwdFile;
         this.rootNode = rootNode;
         this.fog = fog;
         this.entityData = entityData;
+        this.effectManagerState = effectManagerState;
         arrivals = new CreatureEntranceContainer(entityData);
     }
 
@@ -176,7 +181,7 @@ public final class PortalEffectState extends AbstractAppState {
         effectsRoot.attachChild(anchor);
         Point tile = WorldUtils.vectorToPoint(location);
         applyFogVisibility(anchor, tile);
-        VisualEffect visualEffect = stateManager.getState(EffectManagerState.class).load(anchor, null, effectId, false, ownerId);
+        VisualEffect visualEffect = effectManagerState.load(anchor, null, effectId, false, ownerId);
         if (continuousGeneration) {
             visualEffect.generateThroughoutLifetime();
         }
