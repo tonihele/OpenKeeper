@@ -254,6 +254,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public void clearGuardCall();
 
+    /** Whether a hostile fighter targeting us is close enough to strike. */
+    public boolean isInMeleeDanger();
+
     /**
      * After a withdraw, a creature other than an Imp walks back to where it
      * withdrew from once it has over three quarters of its health, if that was

@@ -855,10 +855,39 @@ class CreatureControllerTest {
             f.controller.stopCreature();
             f.controller.getStateMachine().update();
             assertEquals(List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+            assertEquals(CreatureState.BLOWING_HORN, f.state());
             assertNull(f.data.getComponent(f.entity, GuardCall.class));
             assertNull(f.data.getComponent(hurt, Navigation.class));
             assertEquals(List.of(new Point(4, 4)), fit.stream().map(id -> f.data.getComponent(id, Navigation.class))
                     .filter(java.util.Objects::nonNull).map(n -> n.target).toList());
+        }
+    }
+
+    @Test
+    void impPlaysTheWholeHornSequenceOnceUnlessInterrupted() {
+        for (boolean interrupted : List.of(false, true)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                f.controller.shouldFleeOrAttack();
+                f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
+                f.controller.stopCreature();
+                f.time = 8;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.BLOWING_HORN, f.state());
+                EntityId attacker = f.sensed.iterator().next();
+                f.data.setComponent(attacker, new CreatureMeleeAttack(0, 30, 1, 1.2f));
+                f.time = interrupted ? 10 : 19.75;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.BLOWING_HORN, f.state());
+                if (interrupted) {
+                    f.data.setComponent(attacker, new Position(0, new Vector3f(7, 0, 4)));
+                }
+                f.time += .25;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.FLEE, f.state());
+                assertEquals(List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+                assertNull(f.data.getComponent(f.entity, GuardCall.class));
+            }
         }
     }
 

@@ -613,12 +613,27 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
+    @Override
+    public boolean isInMeleeDanger() {
+        return targetingEnemyFighter(true) != null;
+    }
+
     private EntityId targetingEnemyFighter() {
+        return targetingEnemyFighter(false);
+    }
+
+    private EntityId targetingEnemyFighter(boolean inMeleeRange) {
 
         // Whoever is after us counts, an archer shoots from farther than a worker senses
         for (EntityId entity : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class)) {
             if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER) {
-                return entity;
+                if (!inMeleeRange) {
+                    return entity;
+                }
+                CreatureMeleeAttack attack = entityData.getComponent(entity, CreatureMeleeAttack.class);
+                if (attack != null && isThreat(entity) && getPosition(entityData, entity) != null && isInRange(attack.range, entity)) {
+                    return entity;
+                }
             }
         }
 
@@ -2708,6 +2723,10 @@ public final class CreatureController extends EntityController implements ICreat
                 dispatchGuards(call);
                 // DK II plays 762 here even when there were no guards to send (0x475927).
                 fireEvent(GameEventType.CREATURE_REPORTED_THREAT, getCreatureCoordinates());
+                if (creature.getCreatureId() == levelInfo.getLevelData().getImp().getCreatureId()) {
+                    stateMachine.changeState(CreatureState.BLOWING_HORN);
+                    return;
+                }
             }
         }
         stateMachine.changeState(CreatureState.IDLE);
@@ -3893,6 +3912,10 @@ public final class CreatureController extends EntityController implements ICreat
             }
             case ENTERING_DUNGEON -> {
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.ENTRANCE);
+            }
+            case BLOWING_HORN -> {
+                // The three converted IMP_Horn clips run for 3, 7.3 and 1 2/3 seconds.
+                stateTargetTime = 3 + 7.3 + 5.0 / 3;
             }
             case TELLING_OFF -> {
                 stateTargetTime = getAnimationTime(creature, Creature.AnimationType.MELEE_ATTACK);
