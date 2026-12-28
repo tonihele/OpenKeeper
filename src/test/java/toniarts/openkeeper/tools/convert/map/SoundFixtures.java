@@ -21,6 +21,13 @@ public final class SoundFixtures {
         return creature;
     }
 
+    public static Creature flyer(short id, String soundCategory) {
+        Creature creature = creature(soundCategory);
+        creature.setCreatureId(id);
+        creature.setFlags(java.util.EnumSet.of(Creature.CreatureFlag.CAN_FLY));
+        return creature;
+    }
+
     public static Creature jack() {
         Creature jack = creature("JACK_BANK");
         jack.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));

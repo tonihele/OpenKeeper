@@ -70,6 +70,7 @@ public final class ThingSounds {
     public static final int CREATURE_STORE_ITEM = 0x326;
     public static final int CREATURE_REINFORCE = 0x33D; // reinforcing a wall, 0x10C is the repair
     public static final int CREATURE_ELECTROCUTED = 0x156; // on the Electric Chair
+    public static final int CREATURE_WINGS = 338;
     public static final int CREATURE_ON_FIRE = 0x340;
     public static final int CREATURE_TORTURE_FIRE = 0x31B; // upside down over the coals, on a wheel on the wall
     public static final int CREATURE_TORTURE_WATER = 0x31C; // upside down over the water, on a wheel on the wall
