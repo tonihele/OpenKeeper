@@ -61,6 +61,7 @@ import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.GuardedRoom;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
@@ -398,15 +399,16 @@ public final class CreatureController extends EntityController implements ICreat
 
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
         // its target, wherever it is (0x45EC80)
-        if (!isFearless() && !isCombatPitFighter()
-                && (fighter ? isThreatTooHigh() : isTargetedByEnemyFighter())) {
+        boolean canWithdraw = !isFearless() && !isCombatPitFighter();
+        EntityId attacker = canWithdraw && !fighter ? targetingEnemyFighter() : null;
+        if (fighter ? canWithdraw && isThreatTooHigh() : attacker != null) {
 
             // Fighters no longer flee from DHeart, our own one that still stands
             IRoomController roomController = fighter ? mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) : null;
             if (roomController == null || !roomController.isDungeonHeart()
                     || roomController.getOwnerId() != getOwnerId() || roomController.isDestroyed()) {
                 // With nowhere to withdraw to, it carries on as if nothing was after it (0x45BDF0, 0x45CB00)
-                if (stateMachine.isInState(CreatureState.FLEE) || flee()) {
+                if (stateMachine.isInState(CreatureState.FLEE) || flee(attacker)) {
                     return true;
                 }
             }
@@ -611,16 +613,16 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private boolean isTargetedByEnemyFighter() {
+    private EntityId targetingEnemyFighter() {
 
         // Whoever is after us counts, an archer shoots from farther than a worker senses
         for (EntityId entity : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class)) {
             if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER) {
-                return true;
+                return entity;
             }
         }
 
-        return false;
+        return null;
     }
 
     /**
@@ -2599,12 +2601,155 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.removeComponent(entityId, FollowTarget.class);
     }
 
+    // Before withdrawing, a scout can take word of the attack to a Guard Room (DK II 0x460975, 0x4752B0).
+    private boolean tryReportingThreat(EntityId attacker) {
+        Variable.MiscVariable range = gameSettings.get(Variable.MiscVariable.MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES);
+        if (range == null || entityData.getComponent(attacker, CreatureComponent.class) == null
+                || !isThreat(attacker) || levelInfo.getPlayer(getOwnerId()).isDestroyed()) {
+            return false;
+        }
+        Vector3f position = getPosition(entityData, attacker);
+        if (position == null) {
+            return false;
+        }
+        Point threat = WorldUtils.vectorToPoint(position);
+        IRoomController nearest = null;
+        double distance = Double.MAX_VALUE;
+        for (IRoomController room : mapController.getRoomsByFunction(AbstractRoomController.ObjectType.GUARD, getOwnerId())) {
+            if (room.isDestroyed() || room.getRoomInstance().getCoordinates().stream().noneMatch(tile ->
+                    Math.abs(tile.x - threat.x) < range.getValue() && Math.abs(tile.y - threat.y) < range.getValue())) {
+                continue;
+            }
+            double candidate = room.getRoomInstance().getReferenceTile().distance(threat);
+            if (candidate < distance) {
+                nearest = room;
+                distance = candidate;
+            }
+        }
+        if (nearest == null || nearest.getRoomInstance().hasCoordinate(getCreatureCoordinates())) {
+            return false;
+        }
+        for (EntityId other : entityData.findEntities(null, GuardCall.class, Navigation.class)) {
+            GuardCall call = entityData.getComponent(other, GuardCall.class);
+            if (call.ownerId == getOwnerId() && call.threat.distance(threat) < 5) {
+                return false;
+            }
+        }
+        int strength = reinforcementStrength(entityData.getComponent(attacker, Owner.class).ownerId);
+        return strength >= 0 && sendOnGuardCall(this, nearest.getRoomInstance().getReferenceTile(),
+                new GuardCall(getOwnerId(), threat, nearest.getEntityId(), strength));
+    }
+
+    // Count both sides within five tiles of the scout (0x4FAC40). Negative means we need no help.
+    private int reinforcementStrength(short enemy) {
+        Point center = getCreatureCoordinates();
+        int ours = 0;
+        int theirs = 0;
+        for (int dx = -4; dx <= 4; dx++) {
+            for (int dy = -4; dy <= 4; dy++) {
+                if (dx * dx + dy * dy >= 25) {
+                    continue;
+                }
+                for (EntityId id : entityPositionLookup.getEntitiesInLocation(center.x + dx, center.y + dy)) {
+                    Owner owner = entityData.getComponent(id, Owner.class);
+                    if (owner == null || entityData.getComponent(id, CreatureComponent.class) == null || !isThreat(id)) {
+                        continue;
+                    }
+                    if (owner.ownerId == enemy) {
+                        theirs += getThreat(id);
+                    } else if (owner.ownerId == getOwnerId()) {
+                        ours += getThreat(id);
+                    }
+                }
+            }
+        }
+        return theirs == 0 ? -1 : (theirs - 3 * ours / 4) * 3 / 2;
+    }
+
+    private boolean sendOnGuardCall(ICreatureController creature, Point destination, GuardCall call) {
+        GraphPath<IMapTileInformation> path = navigationService.findPath(creature.getCreatureCoordinates(), destination, creature);
+        if (path == null) {
+            return false;
+        }
+        creature.getStateMachine().changeState(CreatureState.GUARD_CALL);
+        entityData.setComponents(creature.getEntityId(), call, new Navigation(destination, null, SteeringUtils.pathToList(path)));
+        return true;
+    }
+
+    @Override
+    public void clearGuardCall() {
+        entityData.removeComponent(entityId, GuardCall.class);
+        stopCreature();
+    }
+
+    @Override
+    public void updateGuardCall() {
+        GuardCall call = entityData.getComponent(entityId, GuardCall.class);
+        if (call == null || call.ownerId != getOwnerId() || isIncapacitated()
+                || entityData.getComponent(entityId, Possessed.class) != null || levelInfo.getPlayer(call.ownerId).isDestroyed()) {
+            stateMachine.changeState(CreatureState.IDLE);
+            return;
+        }
+        if (call.room == null) {
+            // A responding guard can engage an enemy before reaching the reported tile.
+            if (!shouldFleeOrAttack() && isStopped()) {
+                stateMachine.changeState(CreatureState.IDLE);
+            }
+            return;
+        }
+
+        IRoomController room = mapController.getRoomController(call.room);
+        if (room != null && !room.isDestroyed() && room.getOwnerId() == call.ownerId
+                && room.hasObjectControl(AbstractRoomController.ObjectType.GUARD)) {
+            if (!isStopped()) {
+                return;
+            }
+            if (room.getRoomInstance().hasCoordinate(getCreatureCoordinates())) {
+                dispatchGuards(call);
+                // DK II plays 762 here even when there were no guards to send (0x475927).
+                fireEvent(GameEventType.CREATURE_REPORTED_THREAT, getCreatureCoordinates());
+            }
+        }
+        stateMachine.changeState(CreatureState.IDLE);
+    }
+
+    private void dispatchGuards(GuardCall call) {
+        int needed = call.strength;
+        for (EntityId id : entityData.findEntities(new FieldFilter<>(Stored.class, "room", call.room),
+                Stored.class, CreatureComponent.class, CreatureAi.class, Health.class, Position.class, Owner.class)) {
+            if (needed <= 0) {
+                break;
+            }
+            Health health = entityData.getComponent(id, Health.class);
+            CreatureMood mood = entityData.getComponent(id, CreatureMood.class);
+            if (entityData.getComponent(id, Stored.class).objectType != AbstractRoomController.ObjectType.GUARD
+                    || entityData.getComponent(id, Owner.class).ownerId != call.ownerId || !isThreat(id)
+                    || health.health <= health.maxHealth / 4 || (mood != null && mood.getMaximum() > 32767)
+                    || isFighting(id) || entityData.getComponent(id, Possessed.class) != null) {
+                continue;
+            }
+            ICreatureController guard = creaturesController.createController(id);
+            if (!guard.isWorker() && guard.getCreature().getFightStyle() != Creature.FightStyle.NON_FIGHTER
+                    && !guard.getCreature().getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                    && sendOnGuardCall(guard, call.threat, new GuardCall(call.ownerId, call.threat, null, 0))) {
+                needed -= getThreat(id);
+            }
+        }
+    }
+
     @Override
     public boolean flee() {
+        return flee(isWorker() && creature.getJobClass() == Creature.JobClass.SCOUT ? targetingEnemyFighter() : null);
+    }
 
+    private boolean flee(EntityId attacker) {
         // A keeper's creature withdraws from a fight to its home (DK II 0x4611D0). Finding nowhere to go, it doesn't
         // withdraw at all, and the fight or work it was in goes on, as it does when 0x4611D0 returns 0
         if (getOwnerId() >= Player.KEEPER1_ID) {
+            if (attacker != null && isWorker() && creature.getJobClass() == Creature.JobClass.SCOUT
+                    && !stateMachine.isInState(CreatureState.FLEE) && tryReportingThreat(attacker)) {
+                return true;
+            }
             Point home = findWithdrawalTile();
             if (home == null) {
                 return false;
@@ -3414,7 +3559,7 @@ public final class CreatureController extends EntityController implements ICreat
         BackOff backOff = entityData.getComponent(entityId, BackOff.class);
         int overThreatChecks = 0;
         if (!isFearless() && !isCombatPitFighter()) {
-            if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && isTargetedByEnemyFighter()) {
+            if (creature.getFightStyle() == Creature.FightStyle.NON_FIGHTER && targetingEnemyFighter() != null) {
                 overThreatChecks = SCARED_OVER_THREAT_CHECKS;
             } else if (getFightThreat() > entityData.getComponent(entityId, CreatureComponent.class).fear) {
                 overThreatChecks = Math.min(backOff != null ? backOff.overThreatChecks + 1 : 1, SCARED_OVER_THREAT_CHECKS);

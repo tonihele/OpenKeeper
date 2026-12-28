@@ -1196,5 +1196,27 @@ public enum CreatureState implements State<ICreatureController> {
         public boolean onMessage(ICreatureController entity, Telegram telegram) {
             return true;
         }
+    }, GUARD_CALL {
+
+        @Override
+        public void enter(ICreatureController entity) {
+            entity.unassingCurrentTask();
+            entity.stopCreature();
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+            entity.updateGuardCall();
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+            entity.clearGuardCall();
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
     }
 }
