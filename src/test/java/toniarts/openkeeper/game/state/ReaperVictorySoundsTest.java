@@ -80,7 +80,7 @@ class ReaperVictorySoundsTest {
     }
 
     @Test
-    void gemWalkIsSilentAndHoldingTheGemAllowsCallsUntilCompletion() {
+    void gemWalkAllowsCallsAndPickingUpTheGemSilencesThem() {
         DefaultEntityData data = new DefaultEntityData();
         EntitySet reapers = data.getEntities(SummonedReaper.class);
         try (var sounds = new ReaperVictorySounds(data, level(), WINNER)) {
@@ -91,7 +91,7 @@ class ReaperVictorySoundsTest {
             data.setComponent(id, walking);
             reapers.applyChanges();
             sounds.update(0.25f, reapers, rolls);
-            assertEquals(0, rolls.count);
+            assertEquals(1, rolls.count);
 
             SummonedReaper holding = new SummonedReaper(0, 0, 0);
             holding.gem = walking.gem;

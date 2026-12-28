@@ -88,9 +88,10 @@ final class ReaperVictorySounds implements AutoCloseable {
     }
 
     static boolean canReact(SummonedReaper reaper) {
-        // DK II skips state 0xE9 (0x488EEE), the walk to the Portal Gem (0x474F80).
+        // DK II skips state 0xE9 (0x488EEE), the Portal Gem hold (0x4744F0).
+        // The dispatcher at 0x477290 reads 0x6DA8B0 + 25 * state. The walk is 0xEA.
         return !reaper.isLeaving() && !reaper.complete
-                && (reaper.gem == null || reaper.gemTime != SummonedReaper.NOT_YET);
+                && reaper.gemTime == SummonedReaper.NOT_YET;
     }
 
     static int selectEvent(int elapsed, RandomGenerator random) {
