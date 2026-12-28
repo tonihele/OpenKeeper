@@ -1039,6 +1039,19 @@ public final class MapController extends Container implements IMapController {
     }
 
     @Override
+    public void setFogOfWar(boolean fogOfWar) {
+
+        // DK II (0x50C800) reveals the whole map when the option is off, like the Reveal Map special does (0x451EF0)
+        if (!fogOfWar) {
+            for (short playerId : levelInfo.getPlayers().keySet()) {
+                if (playerId >= Player.KEEPER1_ID) {
+                    disableFogOfWar(playerId);
+                }
+            }
+        }
+    }
+
+    @Override
     public void resetFogOfWar(short playerId) {
         for (MapListener mapListener : mapListeners.getArray()) {
             mapListener.onFogOfWarReset(playerId);
