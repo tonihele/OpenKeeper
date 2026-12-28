@@ -27,11 +27,25 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.view.control.EntityViewControl;
 
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertSame;
 
 class PlayerInteractionStateTest {
+
+    @Test
+    void hoverSoundSamplesEveryThreeSecondsWithoutCatchingUpMissedSounds() {
+        var timer = new PlayerInteractionState.HoverSoundTimer();
+        assertFalse(timer.update(2.75f));
+        assertTrue(timer.update(0.5f));
+        assertFalse(timer.update(2.5f));
+        assertTrue(timer.update(0.25f));
+        assertTrue(timer.update(7f));
+        assertFalse(timer.update(0f));
+        assertTrue(timer.update(2f));
+    }
 
     @Test
     void resolvesGoldPileControlFromNestedMeshCollision() {
