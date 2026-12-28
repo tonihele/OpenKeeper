@@ -2143,8 +2143,12 @@ public final class CreatureController extends EntityController implements ICreat
                 setDamage(castShot.target, creatureSpell.getShotData1());
             }
         }
+        emitSpellReleaseSound(creatureSpell, shotPosition);
+    }
+
+    private void emitSpellReleaseSound(toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell, Vector3f shotPosition) {
         if (creatureSpell.getSoundEvent() > 0) {
-            gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, castShot.creatureSpellId, shotPosition);
+            gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, creatureSpell.getCreatureSpellId(), shotPosition);
         }
     }
 
@@ -2392,7 +2396,10 @@ public final class CreatureController extends EntityController implements ICreat
             toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(spell.creatureSpellId);
             if (isAttackRecharged(spell) && creatureSpell.getFlags().contains(CreatureSpellFlag.IS_ATTACKING)) {
                 entityData.setComponent(creatureSpellEntity, new CreatureSpell(spell, gameTimer.getGameTime()));
-                shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), getPosition(), target, entityId);
+                Vector3f shotPosition = getPosition();
+                shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(),
+                        shotPosition, target, entityId);
+                emitSpellReleaseSound(creatureSpell, shotPosition);
                 return;
             }
         }
