@@ -151,7 +151,8 @@ final class WorldHarness {
                 toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.TAGGABLE),
                 0, 165, 660, WALL));
         terrains.put(WALL, WorldFixtures.terrain(WALL, WALL, 900, Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.OWNABLE, Terrain.TerrainFlag.TAGGABLE));
-        terrains.put(CLAIMED, WorldFixtures.terrain(CLAIMED, CLAIMED, 0, Terrain.TerrainFlag.OWNABLE));
+        terrains.put(CLAIMED, WorldFixtures.terrain(CLAIMED, CLAIMED, 0, Terrain.TerrainFlag.OWNABLE,
+                Terrain.TerrainFlag.PLAYER_COLOURED_PATH));
         terrains.put(TREASURY_TERRAIN, WorldFixtures.terrain(TREASURY_TERRAIN, CLAIMED, 0,
                 Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.OWNABLE));
         terrains.put(WATER, WorldFixtures.terrain(WATER, WATER, 0, Terrain.TerrainFlag.WATER));

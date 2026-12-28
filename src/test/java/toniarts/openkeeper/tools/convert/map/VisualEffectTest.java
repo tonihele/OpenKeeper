@@ -174,6 +174,8 @@ class VisualEffectTest {
         art.setFlags(flags.length == 0 ? EnumSet.noneOf(ArtResource.ArtResourceFlag.class) : EnumSet.of(flags[0], flags));
         if (type == ArtResourceType.MESH) {
             art.setData(ArtResource.KEY_SCALE, 1.5f);
+        } else {
+            art.setData(ArtResource.KEY_WIDTH, 1f);
         }
         return art;
     }

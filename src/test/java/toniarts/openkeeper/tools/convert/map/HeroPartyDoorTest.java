@@ -94,7 +94,7 @@ class HeroPartyDoorTest {
     private static EntityId hero(EntityData data) {
         EntityId id = data.createEntity();
         data.setComponents(id, new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID), new Health(100, 100),
-                new Party(1));
+                new Party(1, true));
         return id;
     }
 

@@ -176,12 +176,18 @@ class PossessionInteractionStateTest {
         input(new KeyInputEvent(key, '\0', false, false));
     }
 
-    /** Runs the camera flight on the creature until it is over */
-    private void fly() {
-        for (int i = 0; i < 100 && creature.getControl(PossessionCameraControl.class) != null; i++) {
-            creatureParent.updateLogicalState(0.1f);
+    /** The node that carries the camera in and out of the creature */
+    private Node transition() throws ReflectiveOperationException {
+        return (Node) HeadlessApp.get(PossessionInteractionState.class, possession, "cameraTransitionNode");
+    }
+
+    /** Runs the camera flight until it is over */
+    private void fly() throws ReflectiveOperationException {
+        Node transition = transition();
+        for (int i = 0; i < 100 && transition.getControl(PossessionCameraControl.class) != null; i++) {
+            transition.updateLogicalState(0.1f);
         }
-        assertNull(creature.getControl(PossessionCameraControl.class), "the flight is over");
+        assertNull(transition.getControl(PossessionCameraControl.class), "the flight is over");
     }
 
     private int key(Settings.Setting setting) {
@@ -196,7 +202,7 @@ class PossessionInteractionStateTest {
 
         possession.setEnabled(true);
         assertEquals(PossessionInteractionState.Action.MELEE, possession.getAction());
-        assertNotNull(creature.getControl(PossessionCameraControl.class), "flying in");
+        assertNotNull(transition().getControl(PossessionCameraControl.class), "flying in");
         fly();
         assertTrue(possessionCamera.isEnabled(), "the eyes of the creature");
         assertEquals(CREATURE, game.client.getPossessedCreature());
@@ -204,7 +210,7 @@ class PossessionInteractionStateTest {
         possession.setEnabled(false);
         assertFalse(possessionCamera.isEnabled());
         assertNull(game.client.getPossessedCreature(), "the HUD is back at once");
-        assertNotNull(creature.getControl(PossessionCameraControl.class), "flying out");
+        assertNotNull(transition().getControl(PossessionCameraControl.class), "flying out");
         fly();
         assertNull(possession.getTarget());
     }

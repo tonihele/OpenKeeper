@@ -87,8 +87,8 @@ class LightSourceTest {
     @Test
     void aLightFadesInOutAndFlashesTickByTick() {
         assertEquals(java.util.List.of(0, 50, 100, 150, 200, 200), reds(LightSource.FadeKind.IN, 4, 6));
-        assertEquals(java.util.List.of(200, 150, 100, 50, 0, 200), reds(LightSource.FadeKind.OUT, 4, 6));
-        assertEquals(java.util.List.of(0, 100, 200, 200, 100, 0, 200), reds(LightSource.FadeKind.FLASH, 4, 7));
+        assertEquals(java.util.List.of(200, 150, 100, 50, 0, 0), reds(LightSource.FadeKind.OUT, 4, 6));
+        assertEquals(java.util.List.of(0, 100, 200, 200, 100, 0, 0), reds(LightSource.FadeKind.FLASH, 4, 7));
     }
 
     private static java.util.List<Integer> reds(LightSource.FadeKind kind, int ticks, int count) {
@@ -96,8 +96,10 @@ class LightSourceTest {
         source.startFade(kind, ticks);
         java.util.List<Integer> reds = new java.util.ArrayList<>();
         for (int i = 0; i < count; i++) {
+            // The first colour shows at once, a tick doesn't move a fade on, a fade to black stays there
             source.tick();
             reds.add(source.getRed());
+            source.fadeStep();
         }
         return reds;
     }

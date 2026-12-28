@@ -22,42 +22,62 @@ import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Arrays;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
-import static org.junit.jupiter.api.Assertions.*;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
+/**
+ * Tests reading the two known formats of the hiscore file
+ */
 class HiScoresFileTest {
 
-    private static void entry(ByteBuffer bb, int score, String name, String level) {
-        bb.putInt(score);
-        bb.put(Arrays.copyOf(name.getBytes(StandardCharsets.UTF_16LE), 64));
-        bb.put(Arrays.copyOf(level.getBytes(StandardCharsets.UTF_16LE), 64));
+    @TempDir
+    private Path folder;
+
+    @ParameterizedTest
+    @CsvSource({"32, 32, 1320", "31, 5, 760"})
+    void readsTheFilesOfBothVersions(int nameLength, int levelLength, int fileSize) throws IOException {
+        ByteBuffer data = ByteBuffer.allocate(fileSize).order(ByteOrder.LITTLE_ENDIAN);
+        for (int i = 10; i > 0; i--) {
+            data.putInt(i * 1000);
+            putText(data, "Keeper " + i, nameLength);
+            putText(data, i + "a", levelLength);
+        }
+        assertEquals(0, data.remaining());
+        Path file = Files.write(folder.resolve("HiScores.dat"), data.array());
+
+        List<HiScoresEntry> entries = new HiScoresFile(file).getHiScoresEntries();
+
+        assertEquals(10, entries.size());
+        for (int i = 0; i < 10; i++) {
+            assertEquals((10 - i) * 1000, entries.get(i).getScore());
+            assertEquals("Keeper " + (10 - i), entries.get(i).getName());
+            assertEquals((10 - i) + "a", entries.get(i).getLevel());
+        }
     }
 
     @Test
-    void readsEntriesUntilTheEnd(@TempDir Path dir) throws IOException {
-        ByteBuffer bb = ByteBuffer.allocate(132 * 2).order(ByteOrder.LITTLE_ENDIAN);
-        entry(bb, 1500, "Keeper", "Eternia");
-        entry(bb, 20, "Dwarf Mine", "Lava");
-        Path file = dir.resolve("scores.dat");
-        Files.write(file, bb.array());
+    void emptyFileHasNoEntries() throws IOException {
+        Path file = Files.write(folder.resolve("HiScores.dat"), new byte[0]);
 
-        HiScoresFile scores = new HiScoresFile(file);
-        assertEquals(2, scores.getHiScoresEntries().size());
-        HiScoresEntry first = scores.getHiScoresEntries().get(0);
-        assertEquals(1500, first.getScore());
-        assertEquals("Keeper", first.getName());
-        assertEquals("Eternia", first.getLevel());
-        assertEquals("Dwarf Mine", scores.getHiScoresEntries().get(1).getName());
-    }
-
-    @Test
-    void emptyFileHasNoEntries(@TempDir Path dir) throws IOException {
-        Path file = dir.resolve("scores.dat");
-        Files.write(file, new byte[0]);
         assertTrue(new HiScoresFile(file).getHiScoresEntries().isEmpty());
-        assertThrows(RuntimeException.class, () -> new HiScoresFile(dir.resolve("none")));
+    }
+
+    @Test
+    void missingFileFails() {
+        Path file = folder.resolve("none");
+
+        assertThrows(RuntimeException.class, () -> new HiScoresFile(file));
+    }
+
+    private static void putText(ByteBuffer data, String text, int length) {
+        data.put(text.getBytes(StandardCharsets.UTF_16LE));
+        data.position(data.position() + (length - text.length()) * 2);
     }
 }
