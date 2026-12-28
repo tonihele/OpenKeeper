@@ -26,6 +26,8 @@ import java.util.Map;
 import toniarts.openkeeper.game.component.Boulder;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
@@ -33,6 +35,7 @@ import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -47,8 +50,11 @@ import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -93,7 +99,7 @@ import toniarts.openkeeper.utils.Utils;
  * <br>
  * All of it is heard, from the Boulder's own sounds: the rolling every tick
  * (0x4A0E30), a turn at what blocks it, a creature it runs over, with a
- * sound of its own when that takes all the creature's health, a door it hits
+ * different sound when it knocks the creature unconscious, the door material
  * (0x4A0930), and the water and the lava it is in (0x4A10E0).
  */
 public final class BoulderSystem implements IGameLogicUpdatable {
@@ -241,8 +247,12 @@ public final class BoulderSystem implements IGameLogicUpdatable {
                 hitCreature(thing, creature, thingHealth);
             } else if (door != null) {
                 if (!door.blueprint && isTouching(thing, 0)) {
-                    smash(thing, thingHealth, kwdFile.getDoorById(door.doorId).getHealth());
-                    gameEventService.emit(GameEventType.BOULDER_HIT_DOOR, entityId, position.position);
+                    Door doorType = kwdFile.getDoorById(door.doorId);
+                    smash(thing, thingHealth, doorType.getHealth());
+                    // DK II 0x4A0A66 selects 0x15A for materials 4 and 5, 0x14A for all others.
+                    Material material = doorType.getMaterial();
+                    gameEventService.emit(material == Material.METAL1 || material == Material.METAL2
+                            ? GameEventType.BOULDER_HIT_METAL_DOOR : GameEventType.BOULDER_HIT_DOOR, entityId, position.position);
                 }
             } else if (trap != null) {
                 Trap trapType = kwdFile.getTrapById(trap.trapId);
@@ -272,20 +282,37 @@ public final class BoulderSystem implements IGameLogicUpdatable {
         }
 
         private void hitCreature(EntityId thing, CreatureComponent creature, Health creatureHealth) {
+            Creature type = kwdFile.getCreature(creature.creatureId);
             CreatureAi creatureAi = entityData.getComponent(thing, CreatureAi.class);
             if (entityData.getComponent(thing, Unconscious.class) != null
                     || entityData.getComponent(thing, InHand.class) != null
                     || (creatureAi != null && creatureAi.getCreatureState() == CreatureState.FALLEN)
-                    || !isTouching(thing, kwdFile.getCreature(creature.creatureId).getAttributes().getWidth())) {
+                    || !isTouching(thing, type.getAttributes().getWidth())) {
                 return;
             }
 
             int damage = Math.min(creatureHealth.maxHealth / 2 * 100 / Math.max(1, creatureDamagePercentage), healthLeft - wear);
+            Damage pending = entityData.getComponent(thing, Damage.class);
             EntityController.setDamage(entityData, thing, damage);
             wear += Math.min(damage, creatureHealth.health);
+
+            // DK II 0x4A0D70 tests the dying flag after damage. HealthSystem runs later here,
+            // so check whether this hit crossed zero using the scaled, accumulated damage.
+            boolean crushed = (pending == null || pending.damage < creatureHealth.health)
+                    && entityData.getComponent(thing, Damage.class).damage >= creatureHealth.health
+                    && canBeKnockedOut(thing, creature, type);
             creaturesController.createController(thing).knockDown();
-            gameEventService.emit(damage < creatureHealth.health ? GameEventType.BOULDER_HIT_CREATURE
-                    : GameEventType.BOULDER_CRUSHED_CREATURE, entityId, position.position);
+            gameEventService.emit(crushed ? GameEventType.BOULDER_CRUSHED_CREATURE
+                    : GameEventType.BOULDER_HIT_CREATURE, entityId, position.position);
+        }
+
+        private boolean canBeKnockedOut(EntityId thing, CreatureComponent creature, Creature type) {
+            // Possession bypasses the dying state (0x4B2F37), as do creatures that die outright.
+            return type.getFlags().contains(Creature.CreatureFlag.GENERATE_DEAD_BODY)
+                    && !creature.diesInstantly
+                    && entityData.getComponent(thing, Possessed.class) == null
+                    && entityData.getComponent(thing, CreatureImprisoned.class) == null
+                    && entityData.getComponent(thing, CreatureTortured.class) == null;
         }
 
         private boolean isTouching(EntityId thing, float thingWidth) {
