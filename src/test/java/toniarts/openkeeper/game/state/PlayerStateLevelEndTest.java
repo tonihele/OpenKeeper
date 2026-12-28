@@ -24,13 +24,11 @@ import com.jme3.input.MouseInput;
 import com.jme3.niftygui.NiftyJmeDisplay;
 import com.simsilica.es.base.DefaultEntityData;
 import de.lessvoid.nifty.Nifty;
+import de.lessvoid.nifty.builder.ScreenBuilder;
 import de.lessvoid.nifty.nulldevice.NullSoundDevice;
 import de.lessvoid.nifty.spi.input.InputSystem;
 import de.lessvoid.nifty.spi.render.RenderDevice;
 import de.lessvoid.nifty.spi.time.impl.AccurateTimeProvider;
-import java.lang.reflect.Proxy;
-import java.nio.charset.StandardCharsets;
-import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -39,8 +37,13 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.PossessionInteractionState;
+
+import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -73,6 +76,8 @@ class PlayerStateLevelEndTest {
             }
         });
         set(Main.class, app, "gameUiXml", "<nifty xmlns=\"http://nifty-gui.lessvoid.com/nifty-gui\"/>".getBytes(StandardCharsets.UTF_8));
+        new ScreenBuilder("hud") {}.build(hud);
+        hud.gotoScreen("hud");
 
         stateManager = new AppStateManager(app);
         ClientInfo player = new ClientInfo(0, null, 0);
@@ -85,10 +90,15 @@ class PlayerStateLevelEndTest {
                     }
                     return null;
                 });
-        GameClientState client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), service, app, null);
+        IKwdFile kwd = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> new Player();
+                    default -> null;
+                });
+        GameClientState client = new GameClientState(kwd, Player.KEEPER1_ID, List.of(player), service, app, null);
         stateManager.attach(client);
 
-        playerState = new PlayerState(Player.KEEPER1_ID, null, entityData, true, app, null);
+        playerState = new PlayerState(Player.KEEPER1_ID, kwd, entityData, true, app, null);
         playerState.initialize(stateManager, app);
         set(GameClientState.class, client, "playerState", playerState);
     }
