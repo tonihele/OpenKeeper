@@ -303,7 +303,7 @@ public final class HealthSystem extends GameTimeCounter {
     private void processHealthDepleted(EntityId entityId, Health health) {
 
         // Death or destruction!!!!
-        // No body, just vanish from the world
+        // No corpse will enter DEATH_POSE, so play the effect before removal.
         if (!isLeaveDeadBody(entityId)) {
             ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
             if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID) {
@@ -312,7 +312,6 @@ public final class HealthSystem extends GameTimeCounter {
             if (entityData.getComponent(entityId, TrapComponent.class) != null) {
                 gameEventService.emit(GameEventType.TRAP_DESTROYED, entityId);
             }
-            shatter(entityId);
             triggerDestroyedEffect(entityId);
             entityPositionLookup.getEntityController(entityId).remove();
             return;
@@ -407,13 +406,12 @@ public final class HealthSystem extends GameTimeCounter {
     }
 
     /**
-     * A destroyed trap, door or object blows up with its death effect, like the
-     * Trap Explosion, the Wooden Door Group Explosion or the Heart Explosion
-     * Effect
+     * Play the death effect of an entity that disappears immediately.
      *
      * @param entityId the destroyed entity
      */
     private void triggerDestroyedEffect(EntityId entityId) {
+        boolean shattered = shatter(entityId);
         Position position = entityData.getComponent(entityId, Position.class);
         CreatureComponent creature = entityData.getComponent(entityId, CreatureComponent.class);
         if (creature != null && creature.creatureId == ShotsController.CREATURE_JACK_ID) {
@@ -428,9 +426,16 @@ public final class HealthSystem extends GameTimeCounter {
             }
             return;
         }
-        int effectId = getDestroyedEffectId(entityId);
-        if (position != null && effectId != 0) {
-            gameEventService.emitEffect(effectId, position.position, 0);
+
+        // DK II plays the creature's effect before checking GENERATE_DEAD_BODY (0x487ED5).
+        // Frozen creatures shatter instead. Keep the Imp's legs facing the way it died.
+        if (position == null || (creature != null && shattered)) {
+            return;
+        }
+        int effectId = creature == null ? getDestroyedEffectId(entityId)
+                : levelInfo.getLevelData().getCreature(creature.creatureId).getDeathEffectId();
+        if (effectId != 0) {
+            gameEventService.emitEffect(effectId, position.position, creature == null ? 0 : position.rotation);
         }
     }
 
