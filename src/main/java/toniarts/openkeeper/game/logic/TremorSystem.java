@@ -131,19 +131,22 @@ public final class TremorSystem implements IGameLogicUpdatable {
         }
 
         for (Entity entity : active) {
-            shake(entity.get(Tremor.class));
+            shake(entity);
         }
     }
 
-    private void shake(Tremor tremor) {
+    private void shake(Entity entity) {
+        Tremor tremor = entity.get(Tremor.class);
         Point epicentre = findEpicentre(tremor.centre, Math.min(tremor.radius, MAX_RADIUS));
         if (epicentre == null) {
             return;
         }
 
         // Rocks fall on the middle of the tile, and it rumbles
-        gameEventService.emitEffect(ROCKS_EFFECT_ID, new Vector3f(epicentre.x, WorldUtils.FLOOR_HEIGHT, epicentre.y), 0);
-        gameEventService.emit(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, TREMOR_SPELL_ID, epicentre);
+        Vector3f position = new Vector3f(epicentre.x, WorldUtils.FLOOR_HEIGHT, epicentre.y);
+        gameEventService.emitEffect(ROCKS_EFFECT_ID, position, 0);
+        gameEventService.emitAt(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, TREMOR_SPELL_ID,
+                entity.getId(), position);
 
         // The walls around take damage. In DK II the creatures on the open tiles
         // around also run away from the tremor, that is not done here yet
