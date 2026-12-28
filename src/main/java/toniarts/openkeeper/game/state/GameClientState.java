@@ -452,10 +452,11 @@ public final class GameClientState extends AbstractPauseAwareState {
                 copyPortalLimits(limits);
                 portalLimits = limits;
 
+                effectManagerState = new EffectManagerState(kwdFile, app.getAssetManager());
+
                 // Create player state
                 playerState = new PlayerState(playerId, kwdFile, gameClientService.getEntityData(), false, app, campaignLevel, effectManagerState);
 
-                effectManagerState = new EffectManagerState(kwdFile, app.getAssetManager());
                 playerMapViewState = new PlayerMapViewState(app, kwdFile, app.getAssetManager(), players, gameClientService.getEntityData(), playerId,
                         true, // Built, but hidden until the viewer possesses a creature
                         effectManagerState,
