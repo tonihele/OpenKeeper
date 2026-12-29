@@ -283,16 +283,17 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
             if (imprisoned && owner.controlId != owner.ownerId) {
                 continue;
             }
+
+            // One held in a keeper's hand is nowhere on the map, it is dealt with once it is dropped. A worker
+            // that died in the hand would leave its gold nowhere, and its removal fails on that
+            if (entityData.getComponent(entity, InHand.class) != null) {
+                continue;
+            }
             if (imprisoned || entityData.getComponent(entity, CreatureComponent.class).worker) {
                 Health health = entityData.getComponent(entity, Health.class);
                 if (health != null && health.health > 0) {
                     EntityController.setDamage(entityData, entity, health.health);
                 }
-                continue;
-            }
-
-            // One held in a keeper's hand is nowhere on the map, it is sent away once it is dropped
-            if (entityData.getComponent(entity, InHand.class) != null) {
                 continue;
             }
 
