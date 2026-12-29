@@ -3688,7 +3688,7 @@ public final class CreatureController extends EntityController implements ICreat
 
     private void movePrisonDoor(PrisonController prison, boolean open) {
         if (prison.setDoorOpen(open)) {
-            gameEventService.emit(open ? GameEventType.PRISON_DOOR_OPENED : GameEventType.PRISON_DOOR_CLOSED,
+            gameEventService.emit(open ? GameEventType.PRISON_GATE_OPENED : GameEventType.PRISON_GATE_CLOSED,
                     ThingFlag.ROOM, prison.getRoom().getId(), prison.getDoor());
         }
     }

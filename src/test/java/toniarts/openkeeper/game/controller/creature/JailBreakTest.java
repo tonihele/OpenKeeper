@@ -398,13 +398,13 @@ class JailBreakTest {
         entityData.removeComponent(entity, Navigation.class);
         CreatureState.LEAVING_PRISON.update(skeleton);
         assertEquals(DOOR, entityData.getComponent(entity, Navigation.class).target);
-        assertEquals(List.of(List.of(GameEventType.PRISON_DOOR_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
+        assertEquals(List.of(List.of(GameEventType.PRISON_GATE_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
         assertEquals(CreatureState.LEAVING_PRISON, skeleton.getStateMachine().getCurrentState());
 
         entityData.removeComponent(entity, Navigation.class);
         entityData.setComponent(entity, new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)));
         CreatureState.LEAVING_PRISON.update(skeleton);
-        assertEquals(List.of(GameEventType.PRISON_DOOR_CLOSED, ThingFlag.ROOM, 11, DOOR), events.getLast());
+        assertEquals(List.of(GameEventType.PRISON_GATE_CLOSED, ThingFlag.ROOM, 11, DOOR), events.getLast());
         assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
     }
 
