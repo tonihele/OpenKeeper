@@ -19,17 +19,24 @@ package toniarts.openkeeper.game.task.worker;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IGameWorldController;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * A creature putting gold in a Treasury makes the coins clink only when there was room for some of it, as in
- * DK II (0x466AC0)
+ * DK II (0x466AC0). At a Dungeon Heart it hands over all its gold, and what the heart can't hold lands as loose gold
+ * (0x4F3C60)
  */
 class CarryGoldToTreasuryTaskTest {
 
@@ -52,11 +59,54 @@ class CarryGoldToTreasuryTaskTest {
         assertEquals(List.of("substractGold 0"), calls);
     }
 
+    @Test
+    void fullDungeonHeartGetsTheRestAsLooseGold() {
+        task(200, 16000).executeTask(creature(300), 0);
+
+        assertEquals(List.of("addLooseGold 5 6 200 max 250", "substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
+    }
+
+    @Test
+    void dungeonHeartWithRoomForAllDropsNothing() {
+        task(0, 15000).executeTask(creature(300), 0);
+
+        assertEquals(List.of("substractGold 300", "fireEvent CREATURE_STORE_GOLD " + TILE), calls);
+    }
+
     private CarryGoldToTreasuryTask task(int goldLeft) {
+        return task(goldLeft, null);
+    }
+
+    /**
+     * @param goldLeft the gold the room has no place for
+     * @param heartGold the gold in the Dungeon Heart after the creature's visit, {@code null} for a Treasury
+     */
+    private CarryGoldToTreasuryTask task(int goldLeft, Integer heartGold) {
         IGameWorldController gameWorldController = (IGameWorldController) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IGameWorldController.class},
                 (proxy, method, args) -> method.getName().equals("addGold") ? goldLeft : null);
-        return new CarryGoldToTreasuryTask(null, null, TILE, KEEPER, null, gameWorldController);
+        IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("addLooseGold")) {
+                        calls.add("addLooseGold " + args[0] + " " + args[1] + " " + args[2] + " max " + args[3]);
+                    }
+                    return null;
+                });
+        IRoomObjectControl goldControl = (IRoomObjectControl) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IRoomObjectControl.class},
+                (proxy, method, args) -> method.getName().equals("getCurrentCapacity") ? heartGold : null);
+        IRoomController room = (IRoomController) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isDungeonHeart" ->
+                heartGold != null;
+            case "getObjectControl" ->
+                goldControl;
+            default ->
+                null;
+        });
+        return new CarryGoldToTreasuryTask(null, null, TILE, KEEPER, room, gameWorldController, objectsController, Map.of(
+                MiscType.MAX_GOLD_PER_TREASURY_TILE, VariableFixtures.miscVariable(MiscType.MAX_GOLD_PER_TREASURY_TILE, 3000),
+                MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, VariableFixtures.miscVariable(MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY, 250)));
     }
 
     private ICreatureController creature(int gold) {

@@ -87,7 +87,9 @@ public final class PrisonController extends DoubleQuadController {
 
     /**
      * The door of the Prison: the tile of the room above the first tile of
-     * the cage, as in DK II (DKII.EXE 0x4E32C0)
+     * the cage, as in DK II (DKII.EXE 0x4E32C0). When the Prison has several
+     * cages this is the door of the first one, the only one that shows a door.
+     * {@link #getDoor(Point)} gives the door of the others
      *
      * @return the door tile, or {@code null} when the Prison has no cage
      */
@@ -206,9 +208,9 @@ public final class PrisonController extends DoubleQuadController {
             Point to = new Point(toX, toY);
             if (insideCoordinates.contains(to) && insideCoordinates.contains(from)) {
                 return true; // Inside the prison == free movement
-            } else if (insideCoordinates.contains(from) && to.equals(door)) {
-                return true; // From inside also through the door
-            } else if (insideCoordinates.contains(to) && from.equals(door)) {
+            } else if (to.equals(getDoor(from))) {
+                return true; // From inside also through the door of the cage
+            } else if (from.equals(getDoor(to))) {
                 return true; // Path finding, from outside
             } else if (!insideCoordinates.contains(to) && !insideCoordinates.contains(from)) {
                 return true; // Outside the prison == free movement
