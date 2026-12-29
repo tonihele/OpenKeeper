@@ -17,7 +17,11 @@
 package toniarts.openkeeper.game.state;
 
 import com.jme3.math.Vector3f;
-import com.simsilica.es.*;
+import com.simsilica.es.Entity;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
+import com.simsilica.es.WatchedEntity;
 import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.NiftyEventSubscriber;
@@ -45,10 +49,22 @@ import de.lessvoid.nifty.tools.Color;
 import de.lessvoid.nifty.tools.SizeValue;
 import de.lessvoid.nifty.tools.SizeValueType;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.view.filter.PossessionGamma;
-import toniarts.openkeeper.view.filter.PossessionMasks;
-import toniarts.openkeeper.game.component.*;
-import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.Battle;
+import toniarts.openkeeper.game.component.CallToArms;
+import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.KeeperSpellCast;
+import toniarts.openkeeper.game.component.ObjectViewState;
+import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PayDayClock;
+import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.KeeperSpellCost;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
@@ -56,20 +72,40 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.gui.nifty.AbstractCreatureCardControl.CreatureUIState;
-import toniarts.openkeeper.gui.nifty.*;
+import toniarts.openkeeper.gui.nifty.CreatureCardControl;
+import toniarts.openkeeper.gui.nifty.CreatureCardEventListener;
+import toniarts.openkeeper.gui.nifty.CreaturePortraitScrollControl;
+import toniarts.openkeeper.gui.nifty.CustomTabControl;
+import toniarts.openkeeper.gui.nifty.CustomTabGroupControl;
+import toniarts.openkeeper.gui.nifty.FitHeightRepeatStrategy;
+import toniarts.openkeeper.gui.nifty.ListBoxScrollbarControl;
+import toniarts.openkeeper.gui.nifty.NiftyUtils;
+import toniarts.openkeeper.gui.nifty.WorkerAmountControl;
+import toniarts.openkeeper.gui.nifty.WorkerEqualControl;
 import toniarts.openkeeper.gui.nifty.effect.SimpleHintEx;
 import toniarts.openkeeper.gui.nifty.flowlayout.FlowLayoutControl;
 import toniarts.openkeeper.gui.nifty.guiicon.GuiIconBuilder;
 import toniarts.openkeeper.gui.nifty.icontext.IconTextBuilder;
 import toniarts.openkeeper.gui.nifty.jme.ResearchEffectControl;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
-import toniarts.openkeeper.tools.convert.map.*;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell;
+import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Trap;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.view.PlayerInteractionState;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
 import toniarts.openkeeper.view.PossessionInteractionState;
+import toniarts.openkeeper.view.filter.PossessionGamma;
+import toniarts.openkeeper.view.filter.PossessionMasks;
 import toniarts.openkeeper.view.minimap.MinimapPanelState;
 import toniarts.openkeeper.view.text.DoorIconTextParser;
 import toniarts.openkeeper.view.text.RoomIconTextParser;
@@ -79,8 +115,17 @@ import toniarts.openkeeper.view.text.TrapIconTextParser;
 import java.io.File;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
 
 /**
@@ -130,12 +175,20 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
+    private Element battleButton;
+    private final BattleAlarm battleAlarm = new BattleAlarm();
     private int battleIndex = -1;
     private CreatureCardManager creatureCardManager;
     private EntitySet payDayClocks;
     private ResearchEffectControl payDayRing;
     private float payDayTimeLeft;
     private int payDayCost;
+    private PayDayClock payDayClock;
+    private boolean payDayWarned;
+    private boolean payDayCostShown;
+    private float payDayBlinkTime;
+    private Color goldColor;
+    private int gold;
     private EntitySet callToArmsBanners;
     private WatchedEntity possessedCreature;
     private boolean possessedCreatureHealthShown;
@@ -168,6 +221,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         updateCinematicTextScroll(tpf);
         updateSpellRecharge(tpf);
+        updatePayDayWarning(tpf);
         lastUpdate += tpf;
 
         if (lastUpdate >= SCREEN_UPDATE_INTERVAL) {
@@ -196,6 +250,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             lastUpdate = 0;
         }
+        battleAlarm.update(tpf, battleButton != null && battleButton.isVisible()
+                && screen != null && SCREEN_HUD_ID.equals(screen.getScreenId()) && !state.isPaused());
     }
 
     /**
@@ -222,12 +278,49 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     private void updatePayDay() {
         for (Entity entity : payDayClocks) {
-            PayDayClock payDayClock = entity.get(PayDayClock.class);
+            payDayClock = entity.get(PayDayClock.class);
             payDayTimeLeft = payDayClock.getTimeLeftFraction();
             payDayCost = payDayClock.cost;
         }
         if (payDayRing != null) {
             payDayRing.setResearch(payDayTimeLeft);
+        }
+    }
+
+    /**
+     * The gold figure warns about the pay day (DKII.EXE 0x414BC0). While the
+     * pay day is near, and for 10 seconds after it, the figure shows minus
+     * the cost of the pay day every other half second: red when the gold
+     * doesn't cover it, blue when it does.
+     */
+    private void updatePayDayWarning(float tpf) {
+        if (payDayClock == null || state == null) {
+            return;
+        }
+        payDayBlinkTime = (payDayBlinkTime + tpf) % 1f;
+
+        // The level's cut off time, in ticks. DK II takes 100 when the level has none
+        float cutOff = state.getKwdFile().getVariables().get(Variable.MiscVariable.MiscType.PAY_DAY_CUT_OFF_TIME_SECONDS).getValue();
+        boolean warning = payDayClock.isWarning((cutOff == 0 ? 100 : cutOff) / state.getKwdFile().getGameLevel().getTicksPerSec(),
+                payDayWarned);
+        payDayWarned |= warning;
+        if (payDayCostShown != (warning && payDayBlinkTime >= 0.5f)) {
+            payDayCostShown = !payDayCostShown;
+            showGold();
+        }
+    }
+
+    private void showGold() {
+        Label label = nifty.getScreen(SCREEN_HUD_ID).findNiftyControl("gold", Label.class);
+        if (goldColor == null) {
+            goldColor = label.getColor();
+        }
+        if (payDayCostShown) {
+            label.setText(Integer.toString(-payDayCost));
+            label.setColor(new Color(gold < payDayCost ? "#FF4B4B" : "#00B2EB"));
+        } else {
+            label.setText(Integer.toString(gold));
+            label.setColor(goldColor);
         }
     }
 
@@ -324,6 +417,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
             payDayClocks = null;
         }
         payDayRing = null;
+        battleAlarm.stop();
+        battleButton = null;
         if (battles != null) {
             battles.release();
             battles = null;
@@ -492,10 +587,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onPaused(boolean paused) {
-
         // Set the menuButton
         Element menuButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("menuButton");
         if (paused) {
+            battleAlarm.stop();
             menuButton.startEffect(EffectEventId.onCustom, null, "select");
         } else {
             menuButton.stopEffect(EffectEventId.onCustom);
@@ -827,7 +922,6 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * our creatures joins a battle, we just play the sounds.
      */
     private void showBattleButton() {
-        Element battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         boolean visible = !getPlayerBattles().isEmpty();
         if (battleButton != null && battleButton.isVisible() != visible) {
             battleButton.setVisible(visible);
@@ -956,6 +1050,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         switch (screen.getScreenId()) {
             case SCREEN_HUD_ID: {
 
+                // Leaving a possessed creature asks for the HUD, and the end of the level takes it down before it shows
+                if (state == null) {
+                    break;
+                }
+
                 if (initHud) {
 
                     // Init the HUD items
@@ -997,6 +1096,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         Element contentPanel = screen.findElementById("creature-icon");
         if (contentPanel != null) {
+
+            // The previous possession's icon
+            for (Element element : contentPanel.getChildren()) {
+                element.markForRemoval();
+            }
             createCreatureIcon(creature.getIcon1Resource().getName()).build(contentPanel);
         }
 
@@ -1096,6 +1200,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void onEndScreen() {
+        battleAlarm.stop();
     }
 
     @NiftyEventSubscriber(id = "tabs-hud")
@@ -1112,21 +1217,21 @@ public final class PlayerScreenController implements IPlayerScreenController {
         reapplyIconEffects();
     }
 
-    protected void initHud(String resource, EntityData entityData) {
+    void setLevelResource(String resource) {
+        String levelResource = "Interface/Texts/".concat(resource);
+        try {
+            nifty.addResourceBundle("level", Main.getResourceBundle(levelResource));
+        } catch (Exception ex) {
+            logger.log(Level.WARNING, "Failed to load the level dictionary!", ex);
+        }
+    }
+
+    protected void initHud(EntityData entityData) {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
 
-        // Load the level dictionary
-        if (resource != null) {
-            String levelResource = "Interface/Texts/".concat(resource);
-            try {
-                nifty.addResourceBundle("level", Main.getResourceBundle(levelResource));
-            } catch (Exception ex) {
-                logger.log(Level.WARNING, "Failed to load the level dictionary!", ex);
-            }
-        }
-
-        // Load the HUD
+        // Load the HUD, the screen stays in memory from level to level but each level starts on the first tab
         initHud = true;
+        hud.findNiftyControl("tabs-hud", CustomTabGroupControl.class).resetSelectedTab();
         this.entityData = entityData;
 
         nifty.gotoScreen(IPlayerScreenController.SCREEN_HUD_ID);
@@ -1312,6 +1417,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         payDayClocks = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
                 PayDayClock.class, Owner.class);
+        battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         battles = entityData.getEntities(Battle.class);
         showBattleButton();
         callToArmsBanners = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
@@ -1365,9 +1471,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     }
 
     public void setGold(int gold) {
-        Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-        hud.findNiftyControl("gold", Label.class).setText(Integer.toString(gold));
         updateRoomAffordability(gold);
+        showGold();
         if (state != null) {
             updateWorkshopAvailability();
         }
@@ -1380,6 +1485,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
      * @param gold the gold the player has
      */
     private void updateRoomAffordability(int gold) {
+        this.gold = gold;
         if (state == null) {
             // The HUD has been taken down, the level has ended
             return;
@@ -2083,9 +2189,17 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
 
         private void processAddedPlayerCreatureEntities(Set<Entity> entities) {
+            Set<Entity> added = new LinkedHashSet<>();
             for (Entity entity : entities) {
-                creatureEntities.put(entity.getId(), entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
-                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class}));
+                WatchedEntity watchedEntity = entityData.watchEntity(entity.getId(), new Class[]{CreatureAi.class, CreatureComponent.class,
+                    AttackTarget.class, TaskComponent.class, Position.class, CreatureImprisoned.class, CreatureMood.class});
+                creatureEntities.put(entity.getId(), watchedEntity);
+                added.add(watchedEntity);
+            }
+
+            // Count them right away, a creature that stands still does not change
+            if (!added.isEmpty()) {
+                processChangedPlayerCreatureEntities(added);
             }
         }
 
