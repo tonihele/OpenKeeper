@@ -22,6 +22,7 @@ import com.jme3.effect.ParticleMesh;
 import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue;
 import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
 
@@ -49,6 +50,7 @@ final class ChosenCreatureEmitter extends ParticleEmitter {
         drag = Math.max(0, 1 - element.getAirFriction() * 16);
         mass = Math.round(element.getMass() * POSITION_UNITS);
         setInWorldSpace(true);
+        setQueueBucket(RenderQueue.Bucket.Translucent);
         setParticlesPerSec(0);
         setLowLife(element.getMinHp() * STEP);
         setHighLife(element.getMaxHp() * STEP);

@@ -27,7 +27,7 @@ import toniarts.openkeeper.view.lighting.LightRules;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
- * Tests the colour the particles of an effect are drawn in
+ * Tests the colour and the animation of the particles of an effect
  */
 class EffectParticleEmitterTest {
 
@@ -92,5 +92,43 @@ class EffectParticleEmitterTest {
         assertEquals(expected.r, particle.color.r, 0.001f);
         assertEquals(expected.g, particle.color.g, 0.001f);
         assertEquals(expected.b, particle.color.b, 0.001f);
+    }
+
+    @Test
+    void theAnimationGoesOnOneFrameATurnAndStaysOnTheLastOne() {
+        // The blood, 8 frames in a life of 32 to 64 turns
+        EffectParticleEmitter emitter = blood();
+        emitter.setAnimation(8, false);
+
+        assertEquals(0, imageAt(emitter, 1.96f));
+        assertEquals(1, imageAt(emitter, 1.94f));
+        assertEquals(6, imageAt(emitter, 1.69f));
+        assertEquals(7, imageAt(emitter, 1.64f));
+        assertEquals(7, imageAt(emitter, 0.5f));
+    }
+
+    @Test
+    void aLoopingAnimationStartsAgain() {
+        // 8 images over 16 turns, like the mist
+        EffectParticleEmitter emitter = blood();
+        emitter.setAnimation(16, true);
+
+        assertEquals(7, imageAt(emitter, 1.24f));
+        assertEquals(0, imageAt(emitter, 1.19f));
+        assertEquals(1, imageAt(emitter, 1.09f));
+    }
+
+    private static EffectParticleEmitter blood() {
+        EffectParticleEmitter emitter = new EffectParticleEmitter("blood", ParticleMesh.Type.Triangle, 1, 0, 0, false, 0);
+        emitter.setImagesX(8);
+        return emitter;
+    }
+
+    private static int imageAt(EffectParticleEmitter emitter, float life) {
+        Particle particle = new Particle();
+        particle.startlife = 2f;
+        particle.life = life;
+        emitter.updateParticle(particle, 0.01f, new Vector3f(), new Vector3f());
+        return particle.imageIndex;
     }
 }
