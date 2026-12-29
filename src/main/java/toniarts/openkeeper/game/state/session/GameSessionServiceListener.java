@@ -91,12 +91,12 @@ public interface GameSessionServiceListener {
      * @param entity the entity to be dropped
      * @param tile the tile 2D coordinates to drop to
      * @param coordinates the real world coordinates on the tile
+     * @param rotation camera yaw in radians at the time of the drop
      * @param dropOnEntity if there is an entity to which we drop this one to
-     * @param rotation the way the player's camera looks, around the y-axis
      * @param playerId the player who drops
      */
     @Asynchronous
-    public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId);
+    public void onDrop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity, short playerId);
 
     /**
      * Player wants to make a withdrawal of funds

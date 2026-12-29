@@ -142,7 +142,7 @@ class DyingCreaturePickUpTest {
         }
 
         // And the hand can let go of what it held before
-        world.drop(held, TILE, new Vector2f(1, 1), null, 0, KEEPER_ID);
+        world.drop(held, TILE, new Vector2f(1, 1), null, KEEPER_ID);
         assertEquals(0, hand.getCount());
         assertNotNull(entityData.getComponent(held, Position.class));
     }
@@ -162,7 +162,7 @@ class DyingCreaturePickUpTest {
         entityData.setComponent(held, new CreatureViewState(creatureId, 0, Creature.AnimationType.IDLE_1));
         world.pickUp(held, KEEPER_ID);
 
-        world.drop(held, TILE, new Vector2f(1, 1), null, FastMath.PI - camera * FastMath.TWO_PI / 2048, KEEPER_ID);
+        world.drop(held, TILE, new Vector2f(1, 1), FastMath.PI - camera * FastMath.TWO_PI / 2048, null, KEEPER_ID);
 
         float rotation = entityData.getComponent(held, Position.class).rotation;
         assertEquals(facing, Math.floorMod(Math.round((FastMath.PI - rotation) * 2048 / FastMath.TWO_PI), 2048));

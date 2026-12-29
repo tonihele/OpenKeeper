@@ -30,7 +30,6 @@ import com.jme3.input.event.KeyInputEvent;
 import com.jme3.input.event.MouseButtonEvent;
 import com.jme3.input.event.MouseMotionEvent;
 import com.jme3.input.event.TouchEvent;
-import com.jme3.math.FastMath;
 import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
@@ -152,7 +151,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private boolean isInteractable = false;
 
     /**
-     * A cursor animation the hand plays once as a reaction, a slap or a drop,
+     * A cursor animation the hand plays once as a reaction, a slap, a drop or a spell cast,
      * before the normal cursor comes back
      */
     private CursorFactory.CursorType reactionCursor;
@@ -885,8 +884,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     IMapTileInformation mapTile = gameClientState.getMapClientService().getMapData().getTile(p);
                     if (mapTile != null && !isDropBlocked(entityViewControl, p)
                             && entityViewControl.getDroppableStatus(mapTile, gameClientState.getMapClientService().getTerrain(mapTile), player.getPlayerId()) != IEntityViewControl.DroppableStatus.NOT_DROPPABLE) {
-                        gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p, selectionHandler.getActualPointedPosition(), interactiveControl != null ? interactiveControl.getEntityId() : null,
-                                FastMath.atan2(app.getCamera().getDirection().x, app.getCamera().getDirection().z));
+                        gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p,
+                                selectionHandler.getActualPointedPosition(), PlayerCamera.dropYaw(app.getCamera()),
+                                interactiveControl != null ? interactiveControl.getEntityId() : null);
 
                         // Show the hand letting go of it, the updateCursor() call below picks it up
                         CursorFactory.CursorType dropCursor = entityViewControl.getDropCursor();
@@ -1019,6 +1019,12 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             return false;
         }
         gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), object != null ? object.getEntityId() : null, tile, position);
+
+        // The hand plays its cast animation for every spell but Possession, like DK II (0x4075E0, interaction state 8)
+        if (keeperSpell.getTargetRule() != KeeperSpell.TargetRule.POSESSION) {
+            playReactionCursor(CursorFactory.CursorType.SPELL_CAST);
+            updateCursor();
+        }
 
         return true;
     }
@@ -1201,7 +1207,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             Point point = isActive()
                     ? WorldUtils.vectorToPoint(getSelectionArea().getRealStart())
                     : WorldUtils.vectorToPoint(getPointedTilePosition());
-            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null) {
+            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null
+                    && !gameClientState.getFogOfWarInformation().isHighlightable(point)) {
                 return getDropColor(point);
             }
             if (interactionState.getType() == Type.SELL) {

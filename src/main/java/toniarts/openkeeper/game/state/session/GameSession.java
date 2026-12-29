@@ -108,11 +108,11 @@ public interface GameSession {
      * @param entity the entity to drop
      * @param tile tile to drop to
      * @param coordinates real world coordinates inside
+     * @param rotation camera yaw in radians at the time of the drop
      * @param dropOnEntity if there is already an entity at the position
-     * @param rotation the way the player's camera looks, around the y-axis
      */
     @Asynchronous
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation);
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity);
 
     /**
      * Get gold... Rather instantly pick up a lump sum of gold deducted from

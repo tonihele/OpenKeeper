@@ -41,6 +41,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     /** Move to the authored end position after a completed Portal entrance animation. */
     public void completeDungeonEntrance();
 
+    /** Apply the creature's movement at the end of its get-up animation. */
+    public void completeGetUp();
+
     public boolean shouldFleeOrAttack();
 
     /**

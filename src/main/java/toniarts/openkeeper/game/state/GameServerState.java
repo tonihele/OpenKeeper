@@ -240,6 +240,11 @@ public final class GameServerState extends AbstractAppState {
 
             // Start the actual game
             game.start();
+
+            // Like DK II (0x50C800), the fog of war option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setFogOfWar(Settings.getInstance().getBoolean(Settings.Setting.FOG_OF_WAR));
+            }
         }
 
         @Override
@@ -274,10 +279,10 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
-        public void onDrop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId) {
+        public void onDrop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity, short playerId) {
             Point dropTile = copy(tile);
             Vector2f dropCoordinates = copy(coordinates);
-            game.runPlayerAction(() -> gameWorldController.drop(entity, dropTile, dropCoordinates, dropOnEntity, rotation, playerId));
+            game.runPlayerAction(() -> gameWorldController.drop(entity, dropTile, dropCoordinates, rotation, dropOnEntity, playerId));
         }
 
         @Override

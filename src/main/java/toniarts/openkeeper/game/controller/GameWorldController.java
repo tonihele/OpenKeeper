@@ -1526,6 +1526,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Doors
         DoorComponent doorComponent = entityData.getComponent(entity, DoorComponent.class);
         if (doorComponent != null && !doorComponent.blueprint) {
+
+            // A Barricade has no lock
+            if (kwdFile.getDoorById(doorComponent.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
+                return;
+            }
+
             entityData.setComponent(entity, new DoorComponent(doorComponent.doorId, !doorComponent.locked, doorComponent.blueprint));
             DoorViewState doorViewState = entityData.getComponent(entity, DoorViewState.class);
             if (doorViewState != null) {
@@ -1554,7 +1560,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     @Override
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, float rotation, short playerId) {
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity, short playerId) {
         PlayerHandControl playerHandControl = playerControllers.get(playerId).getHandControl();
         // A queued drop may arrive after the item was already dropped or the hand changed.
         EntityId heldEntity = playerHandControl.peek();
@@ -1704,7 +1710,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             entityData.setComponent(entity, new Position(devicePosition.rotation,
                     new Vector3f(devicePosition.position.x, WorldUtils.FLOOR_HEIGHT, devicePosition.position.z)));
         } else {
-            entityData.setComponent(entity, new Position(getDroppedRotation(entity, rotation), pos));
+            entityData.setComponent(entity, new Position(Float.isFinite(rotation) ? getDroppedRotation(entity, rotation) : 0f, pos));
         }
 
         restoreDroppedCreatureAi(entity, creatureState, targetState);
@@ -1770,11 +1776,10 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * Like in DK II, a dropped creature gets the direction of the camera of
-     * the player (0x4C0EE0, 0x4BC710). On the same tick every creature but
-     * the Imp turns once towards map north, by its turning rate at most
-     * (0x488930, 0x4B2AE0). A rotation is the angle from +z towards +x, so
-     * map north (-z) is pi
+     * On the tick a creature is dropped, every creature but the Imp turns once
+     * from the direction of the camera towards map north, by its turning rate
+     * at most, like in DK II (0x488930, 0x4B2AE0). A rotation is the angle from
+     * +z towards +x, so map north (-z) is pi
      */
     private float getDroppedRotation(EntityId entity, float rotation) {
         Creature creature = kwdFile.getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId);
