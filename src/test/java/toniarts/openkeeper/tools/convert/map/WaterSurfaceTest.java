@@ -56,6 +56,7 @@ class WaterSurfaceTest {
     private Path assets;
     private DesktopAssetManager assetManager;
     private Terrain waterTerrain;
+    private Terrain lavaTerrain;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -77,11 +78,13 @@ class WaterSurfaceTest {
 
         waterTerrain = TerrainFixtures.terrain((short) 4, TerrainFixtures.flags(Terrain.TerrainFlag.WATER), 0, 0, 0, (short) 0);
         waterTerrain.setTopResource(resource(name));
+        lavaTerrain = TerrainFixtures.terrain((short) 5, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA), 0, 0, 0, (short) 0);
+        lavaTerrain.setTopResource(resource(name + "0"));
     }
 
     @Test
     void waterIsAsOpaqueAsInDk2() {
-        Geometry water = waterOnTheMap();
+        Geometry water = onTheMap(waterTerrain);
 
         Texture texture = (Texture) water.getMaterial().getParamValue("DiffuseMap");
         ColorRGBA colour = ImageRaster.create(texture.getImage()).getPixel(0, 0);
@@ -90,7 +93,12 @@ class WaterSurfaceTest {
 
     @Test
     void waterOnTheMapLiesATenthOfATileBelowTheFloor() {
-        assertEquals(0.9f, height(waterOnTheMap()), 0.0001f);
+        assertEquals(0.9f, height(onTheMap(waterTerrain)), 0.0001f);
+    }
+
+    @Test
+    void lavaLiesDeeperThanWater() {
+        assertEquals(0.85f, height(onTheMap(lavaTerrain)), 0.0001f);
     }
 
     @Test
@@ -116,8 +124,8 @@ class WaterSurfaceTest {
         assertEquals(0.85f, height(room.getChild("Water")), 0.0001f);
     }
 
-    private Geometry waterOnTheMap() {
-        EntityInstance<Terrain> lake = new EntityInstance<>(waterTerrain);
+    private Geometry onTheMap(Terrain terrain) {
+        EntityInstance<Terrain> lake = new EntityInstance<>(terrain);
         lake.addCoordinate(new Point(0, 0));
         return (Geometry) Water.construct(assetManager, List.of(lake));
     }
