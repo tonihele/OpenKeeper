@@ -1206,7 +1206,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             Point point = isActive()
                     ? WorldUtils.vectorToPoint(getSelectionArea().getRealStart())
                     : WorldUtils.vectorToPoint(getPointedTilePosition());
-            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null) {
+            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null
+                    && !gameClientState.getFogOfWarInformation().isHighlightable(point)) {
                 return getDropColor(point);
             }
             if (interactionState.getType() == Type.SELL) {
