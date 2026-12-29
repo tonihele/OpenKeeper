@@ -60,6 +60,7 @@ import toniarts.openkeeper.gui.nifty.*;
 import toniarts.openkeeper.gui.nifty.effect.SimpleHintEx;
 import toniarts.openkeeper.gui.nifty.flowlayout.FlowLayoutControl;
 import toniarts.openkeeper.gui.nifty.guiicon.GuiIconBuilder;
+import toniarts.openkeeper.gui.nifty.guiicon.GuiIconControl;
 import toniarts.openkeeper.gui.nifty.icontext.IconTextBuilder;
 import toniarts.openkeeper.gui.nifty.jme.ResearchEffectControl;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
@@ -183,13 +184,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
             if (creatureCardManager != null) {
                 creatureCardManager.update(tpf);
 
-                // Create Imp costs more the more imps we have. The price is baked
-                // into the icon tooltips, so rebuild the tab, which also updates
-                // the affordability
+                // Create Imp costs more the more imps we have
                 int impCount = creatureCardManager.getImpCount();
                 if (impCount != lastImpCount) {
                     lastImpCount = impCount;
-                    populateSpellTab();
+                    updateSpellPrices();
                 }
             }
             if (payDayClocks != null && payDayClocks.applyChanges()) {
@@ -1506,6 +1505,30 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 (int) state.getKwdFile().getVariables().get(Variable.MiscVariable.MiscType.MINIMUM_IMP_THRESHOLD).getValue());
     }
 
+    /**
+     * Shows the current prices in the texts of the spell icons. The icons stay,
+     * building them again would restart the effects on all of them.
+     */
+    private void updateSpellPrices() {
+        Screen hud = nifty.getScreen(SCREEN_HUD_ID);
+        for (ResearchableEntity spell : state.getAvailableKeeperSpells()) {
+            Element icon = hud.findElementById("spell_" + spell.getId());
+            if (icon != null && spell.isDiscovered()) {
+                KeeperSpell keeperSpell = state.getKwdFile().getKeeperSpellById(spell.getId());
+                icon.getControl(GuiIconControl.class).setTexts(getSpellHint(keeperSpell, spell), getSpellTooltip(keeperSpell, spell));
+            }
+        }
+        updateSpellAffordability(state.getPlayer().getMana() - state.getPlayer().getManaLoose());
+    }
+
+    private String getSpellHint(KeeperSpell keeperSpell, ResearchableEntity spell) {
+        return spellIconTextParser.parseText(Utils.getMainTextResourceBundle().getString("1785"), keeperSpell, spell);
+    }
+
+    private String getSpellTooltip(KeeperSpell keeperSpell, ResearchableEntity spell) {
+        return spellIconTextParser.parseText(Utils.getMainTextResourceBundle().getString(Integer.toString(keeperSpell.getGeneralDescriptionStringId())), keeperSpell, spell);
+    }
+
     private void updateSpellAffordability(int availableMana) {
         if (state == null) {
             // The HUD has been taken down, the level has ended
@@ -1985,10 +2008,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private ControlBuilder createSpellIcon(final ResearchableEntity spell) {
         KeeperSpell keeperSpell = state.getKwdFile().getKeeperSpellById(spell.getId());
         if (spell.isDiscovered()) {
-            String tip = spellIconTextParser.parseText(Utils.getMainTextResourceBundle().getString(Integer.toString(keeperSpell.getGeneralDescriptionStringId())), keeperSpell, spell);
-            String hint = spellIconTextParser.parseText(Utils.getMainTextResourceBundle().getString("1785"), keeperSpell, spell);
-
-            return createIcon(keeperSpell.getKeeperSpellId(), "spell", spell.isUpgraded() ? keeperSpell.getGuiIcon().getName() + "-2" : keeperSpell.getGuiIcon().getName(), tip, hint, true, spell.isUpgraded());
+            return createIcon(keeperSpell.getKeeperSpellId(), "spell", spell.isUpgraded() ? keeperSpell.getGuiIcon().getName() + "-2" : keeperSpell.getGuiIcon().getName(), getSpellTooltip(keeperSpell, spell), getSpellHint(keeperSpell, spell), true, spell.isUpgraded());
         }
         return createIcon(keeperSpell.getKeeperSpellId(),
                 "spell", "gui\\spells\\s-tba", null, null, false, false);

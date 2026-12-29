@@ -20,9 +20,12 @@ import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.NiftyIdCreator;
 import de.lessvoid.nifty.controls.AbstractController;
 import de.lessvoid.nifty.controls.Parameters;
+import de.lessvoid.nifty.effects.EffectEventId;
+import de.lessvoid.nifty.effects.impl.Hint;
 import de.lessvoid.nifty.elements.Element;
 import de.lessvoid.nifty.input.NiftyInputEvent;
 import de.lessvoid.nifty.screen.Screen;
+import toniarts.openkeeper.gui.nifty.effect.SimpleHintEx;
 
 /**
  * A clickable GUI icon with on hover effect and active states
@@ -51,6 +54,20 @@ public final class GuiIconControl extends AbstractController {
         if (!parameters.getAsBoolean("enabled", true)) {
             element.setVisibleToMouseEvents(false);
         }
+    }
+
+    /**
+     * Changes the texts of the icon, they show the next time the mouse comes
+     * over it
+     *
+     * @param hint the text of the hint next to the icon
+     * @param tooltip the text of the info line
+     */
+    public void setTexts(String hint, String tooltip) {
+        element.getEffects(EffectEventId.onHover, Hint.class)
+                .forEach(effect -> effect.getParameters().setProperty("hintText", hint));
+        element.getEffects(EffectEventId.onHover, SimpleHintEx.class)
+                .forEach(effect -> effect.getParameters().setProperty("hintText", tooltip));
     }
 
     @Override
