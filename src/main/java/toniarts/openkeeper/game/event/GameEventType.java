@@ -96,6 +96,10 @@ public enum GameEventType {
      */
     SHOT_HIT,
     /**
+     * A shot bounced off the floor, the subject is the shot type
+     */
+    SHOT_BOUNCE,
+    /**
      * A trap or a Magic Door fired its shot, the subject is the trap type
      */
     TRAP_FIRED,
@@ -114,6 +118,10 @@ public enum GameEventType {
      * keeper gets this
      */
     ALARM_RAISED,
+    /**
+     * A tremor shook a tile, the subject is the Tremor spell
+     */
+    TREMOR_SHAKE,
     /**
      * The keeper tried to place a trap or a door without the gold for it, only
      * that keeper gets this
@@ -223,9 +231,28 @@ public enum GameEventType {
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
     PORTAL_UNIQUE_ARRIVED,
 
+    /** A trainee's blow landed on a training dummy; the subject and entity are the dummy. */
+    TRAINING_DUMMY_HIT,
+
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,
 
+    // Alliances
+    /**
+     * A keeper offered an alliance, only the keeper it was offered to gets
+     * this. The subject id is the offering keeper
+     */
+    ALLIANCE_OFFERED,
+    /**
+     * Two keepers became allies, every keeper gets this. The subject id is the
+     * keeper who accepted and the target id the keeper who offered
+     */
+    ALLIANCE_FORMED,
+    /**
+     * An alliance ended, only its two keepers get this. The subject id is the
+     * keeper who broke it and the target id the other keeper
+     */
+    ALLIANCE_BROKEN,
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
     RAISE_DEAD_HIT,
 
@@ -239,5 +266,8 @@ public enum GameEventType {
     MANA_VAULT_CLAIMED,
 
     /** Sent to the keeper who lost a Mana Vault. */
-    MANA_VAULT_LOST
+    MANA_VAULT_LOST,
+
+    /** Sent to the keeper whose pay day it is. */
+    PAY_DAY
 }
