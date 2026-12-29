@@ -79,6 +79,7 @@ class MapTileUpdateTest {
     private final short[][] terrainIds = new short[MAP_SIZE][MAP_SIZE];
     private final Set<Point> tagged = new HashSet<>();
     private final Set<Point> hidden = new HashSet<>();
+    private final Set<Point> burnt = new HashSet<>();
     private int health = 100;
 
     private Terrain roomTerrain;
@@ -389,6 +390,30 @@ class MapTileUpdateTest {
         assertNotSame(rooms.getFirst(), rooms().getFirst());
     }
 
+    @Test
+    void aBridgeIsBuiltAgainWhenItsTilesTurnBlack() {
+        List<Spatial> rooms = buildRoom();
+        Point[] tiles = {new Point(TILE.x + 1, TILE.y), new Point(TILE.x + 2, TILE.y)};
+
+        burnt.addAll(List.of(tiles));
+        assertEquals(Set.of(), rebuilt(() -> view.updateTiles(tiles)), "The planks are in the room, not in the tiles");
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
+    void aBridgeStaysOnTheMapWhenAHiddenTileTurnsBlack() {
+        Point tile = new Point(TILE.x + 1, TILE.y);
+        hidden.add(tile);
+        List<Spatial> rooms = buildRoom();
+
+        burnt.add(tile);
+        view.updateTiles(tile);
+
+        assertEquals(rooms, rooms());
+    }
+
     /**
      * A 3x3 room to the right of the tile, which becomes Dirt Path
      */
@@ -492,6 +517,8 @@ class MapTileUpdateTest {
                         health;
                     case "isSelected" ->
                         tagged.contains(location);
+                    case "isBurnt" ->
+                        burnt.contains(location);
                     case "getBridgeTerrainType" ->
                         null;
                     default ->

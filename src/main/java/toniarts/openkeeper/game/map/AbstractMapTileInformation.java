@@ -25,6 +25,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.tools.convert.map.Tile.BridgeTerrainType;
 
 /**
@@ -140,6 +141,12 @@ public abstract class AbstractMapTileInformation implements IMapTileInformation 
     public boolean isAtFullHealth() {
         Health health = getEntityComponent(Health.class);
         return (health.health == health.maxHealth);
+    }
+
+    @Override
+    public boolean isBurnt() {
+        WoodenBridgeDecay decay = getEntityComponent(WoodenBridgeDecay.class);
+        return decay != null && decay.stage >= WoodenBridgeDecay.BURNT_STAGE;
     }
 
     @Override
