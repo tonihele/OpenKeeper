@@ -4024,14 +4024,36 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
         int pointsPerTick = creatureComponent.researchPerTick;
 
-        // A slapped creature researches faster, DK II adds the bonus on the
-        // first tick of every second (DKII.EXE 0x4C2DC0)
+        // A slapped creature researches faster, and so does one whose type its keeper is torturing. DK II adds the
+        // bonuses on the first tick of every second (DKII.EXE 0x4C2DC0)
         int ticksPerSecond = levelInfo.getLevelData().getGameLevel().getTicksPerSec();
-        if (isSlapped() && Math.round(gameTimer.getGameTime() * ticksPerSecond) % ticksPerSecond == 0) {
-            int bonusPercentage = (int) gameSettings.get(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_PECENTAGE_FROM_SLAPPING).getValue();
-            pointsPerTick += ticksPerSecond * ticksPerSecond * bonusPercentage * pointsPerTick / 100;
+        if (Math.round(gameTimer.getGameTime() * ticksPerSecond) % ticksPerSecond == 0) {
+            if (isSlapped()) {
+                int bonusPercentage = (int) gameSettings.get(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_PECENTAGE_FROM_SLAPPING).getValue();
+                pointsPerTick += ticksPerSecond * ticksPerSecond * bonusPercentage * creatureComponent.researchPerTick / 100;
+            }
+            if (isTypeTortured()) {
+                int bonusPercentage = (int) gameSettings.get(Variable.MiscVariable.MiscType.INCREASED_WORK_RATE_PERCENTAGE_OF_PLAYERS_TORTURED_CREATURE_TYPES).getValue();
+                pointsPerTick += (ticksPerSecond + bonusPercentage) * ticksPerSecond * creatureComponent.researchPerTick / 100;
+            }
         }
         return pointsPerTick;
+    }
+
+    /**
+     * Is the keeper torturing one of its own creatures of this creature's type
+     * (DKII.EXE 0x4F2300)
+     */
+    private boolean isTypeTortured() {
+        short ownerId = getOwnerId();
+        for (EntityId victim : entityData.findEntities(null, CreatureTortured.class, CreatureComponent.class, Owner.class)) {
+            Owner owner = entityData.getComponent(victim, Owner.class);
+            if (owner.ownerId == ownerId && owner.controlId == ownerId
+                    && entityData.getComponent(victim, CreatureComponent.class).creatureId == creature.getCreatureId()) {
+                return true;
+            }
+        }
+        return false;
     }
 
     @Override
