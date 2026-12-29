@@ -768,7 +768,7 @@ public final class CreatureController extends EntityController implements ICreat
 
             // Waiting in the pit is no work, DK II adds the no work anger each time too (0x478B80)
             addNoWorkAnger();
-            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(), null);
+            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(getCreatureCoordinates()), null);
         }
     }
 
@@ -823,7 +823,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private void huntFoodInPrison(IRoomController prison, Point tile) {
+    private void huntFoodInPrison(PrisonController prison, Point tile) {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         EntityId food = getFood(tile);
         if (food != null) {
@@ -844,6 +844,12 @@ public final class CreatureController extends EntityController implements ICreat
                 nearest = p;
                 nearestDistance = distance;
             }
+        }
+
+        // Like in DK II, it doesn't go over the edge of its cage. It gives up then, also with other food in the cage (0x4C8BD0)
+        if (nearest != null && (prison.isCageTile(nearest) != prison.isCageTile(tile) || !prison.isSameInside(tile, nearest))) {
+            entityData.removeComponent(entityId, FoodHunt.class);
+            return;
         }
         if (nearest != null && !createNavigation(tile, nearest, null)) {
             return;
@@ -1535,7 +1541,19 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isCombatPitOpponent(EntityId entity, EntityId pit) {
         CombatPitFighter pitFighter = entityData.getComponent(entity, CombatPitFighter.class);
         return !entity.equals(entityId) && pitFighter != null && pit.equals(pitFighter.pit)
-                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity);
+                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity) && isInSameCombatPit(entity, pit);
+    }
+
+    /**
+     * A Combat Pit room can have several pits in it, the fighters of one don't
+     * get to those of another
+     */
+    private boolean isInSameCombatPit(EntityId entity, EntityId pit) {
+        Vector3f ourPosition = getPosition();
+        Vector3f theirPosition = getPosition(entityData, entity);
+        return ourPosition != null && theirPosition != null
+                && mapController.getRoomController(pit) instanceof CombatPitController pitController
+                && pitController.isSameInside(WorldUtils.vectorToPoint(ourPosition), WorldUtils.vectorToPoint(theirPosition));
     }
 
     /**
@@ -3312,6 +3330,34 @@ public final class CreatureController extends EntityController implements ICreat
                 entityData.getComponent(entityId, CreatureAi.class).getTargetState()));
     }
 
+    @Override
+    public void leaveCaptivity() {
+        if (!isImprisoned() && !isTortured()) {
+            return;
+        }
+
+        // Its captor keeps its hold on it until it is idle again
+        removeFromRoomStrorage();
+        entityData.removeComponent(entityId, CreatureImprisoned.class);
+        entityData.removeComponent(entityId, PrisonEscape.class);
+        entityData.removeComponent(entityId, FoodHunt.class);
+        entityData.removeComponent(entityId, CreatureTortured.class);
+
+        // Written here and not at the end of the tick. The Torture Chamber lets a victim that is still in the tortured
+        // state without a device go idle, and a frozen one would be up before it thaws
+        CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
+        entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), stateMachine.getCurrentState(), creature.getId(),
+                creatureAi != null ? creatureAi.getTargetState() : null));
+    }
+
+    @Override
+    public void returnToOwner() {
+        Owner owner = entityData.getComponent(entityId, Owner.class);
+        if (owner != null && owner.controlId != owner.ownerId && !isCaptive(entityId)) {
+            entityData.setComponent(entityId, new Owner(owner.ownerId, owner.ownerId));
+        }
+    }
+
     private boolean isAlly(EntityId entity) {
         Owner otherOwner = entityData.getComponent(entity, Owner.class);
         if (otherOwner != null) {
@@ -3659,13 +3705,14 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
 
-        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0)
+        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0).
+        // Each cage of a Prison has a door of its own
         Point tile = getCreatureCoordinates();
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
             return false;
         }
-        Point door = prison.getDoor();
-        if (door == null || tile.equals(door)) {
+        Point door = prison.getDoor(tile);
+        if (door == null) {
             prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).free(entityId);
             stateMachine.changeState(CreatureState.IDLE);
         } else if (isStopped()) {
@@ -3673,6 +3720,11 @@ public final class CreatureController extends EntityController implements ICreat
             createNavigation(tile, tile.equals(belowDoor) ? door : belowDoor, null);
         }
         return true;
+    }
+
+    @Override
+    public boolean isEscapingPrison() {
+        return entityData.getComponent(entityId, PrisonEscape.class) != null;
     }
 
     private boolean isFleeing(EntityId entity) {
@@ -4205,7 +4257,10 @@ public final class CreatureController extends EntityController implements ICreat
         } else {
             return;
         }
-        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
+
+        // The dig is an action of its own, with its own sound (0x514830)
+        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(),
+                target != null ? Creature.AnimationType.MELEE_ATTACK : Creature.AnimationType.DIG));
     }
 
     /**

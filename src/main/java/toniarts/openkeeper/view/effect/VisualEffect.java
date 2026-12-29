@@ -17,6 +17,7 @@
 package toniarts.openkeeper.view.effect;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.ModelKey;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.material.Material;
@@ -26,6 +27,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.*;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
@@ -39,6 +41,7 @@ import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
 import toniarts.openkeeper.view.lighting.LightSource;
 
+import java.io.File;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;
@@ -89,8 +92,8 @@ public class VisualEffect {
     private final EffectManagerState effectManagerState;
     private final short ownerId;
     private boolean infinite;
-    private int generationStepsRemaining;
     private boolean generatingThroughoutLifetime;
+    private int generationStepsRemaining;
     private double generationStepRemainder;
     private Spatial lightTarget;
     // Populated only for a MESH_COLLECTION effect:
@@ -228,7 +231,7 @@ public class VisualEffect {
                 g.setMaterial(material);
                 if (resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
                     java.awt.Color color = getPlayerColor(ownerId, System.nanoTime() / 1_000_000);
-                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA(color.getRed() / 255f,
+                    ((EffectMesh) g.getMesh()).setColor(new ColorRGBA().setAsSrgb(color.getRed() / 255f,
                             color.getGreen() / 255f, color.getBlue() / 255f, 1f));
                 }
                 if (!resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)) {
@@ -350,11 +353,11 @@ public class VisualEffect {
         }
 
         VisualEffect visualEffect = new VisualEffect(effectManagerState, effectNode, location, kwdFile.getEffect(id), false, ownerId);
+        effects.add(visualEffect);
+        effectNode.attachChild(visualEffect.effectNode);
         if (generatingThroughoutLifetime) {
             visualEffect.generateThroughoutLifetime();
         }
-        effects.add(visualEffect);
-        effectNode.attachChild(visualEffect.effectNode);
     }
 
     private void addEffectElement(Integer id, Vector3f location) {
@@ -443,6 +446,10 @@ public class VisualEffect {
         emitter.setImagesX(AssetUtils.getAnimationFrameCount(resource, assetManager));
         emitter.setImagesY(1);
         emitter.setSelectRandomImage(resource.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_START_FRAME));
+        if (resource.getFlags().contains(ArtResource.ArtResourceFlag.ANIMATING_TEXTURE) && !emitter.isSelectRandomImage()) {
+            emitter.setAnimation(resource.getData(ArtResource.KEY_FRAMES).intValue(),
+                    !resource.getFlags().contains(ArtResource.ArtResourceFlag.DOESNT_LOOP));
+        }
         emitter.setInWorldSpace(false);
 
         applyParticleColor(emitter, element);
@@ -453,7 +460,7 @@ public class VisualEffect {
         // only lightly varying it (see EffectParticleInfluencer).
         emitter.setParticleInfluencer(new EffectParticleInfluencer(element));
         //
-        applyParticleScale(emitter, element);
+        emitter.setScale(element);
         //
         boolean flat = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT);
         if (flat) {
@@ -492,8 +499,14 @@ public class VisualEffect {
 
     private void applyParticleColor(ParticleEmitter emitter, EffectElement element) {
         ColorRGBA rgb = getElementColor(element);
-        emitter.setStartColor(rgb);
-        emitter.setEndColor(rgb);
+        boolean lit = isLit(element.getArtResource());
+        ColorRGBA color = lit ? rgb : new ColorRGBA().setAsSrgb(rgb.r, rgb.g, rgb.b, rgb.a);
+        emitter.setStartColor(color);
+        emitter.setEndColor(color);
+        if (lit) {
+            // Until the light around it is known, see lightElements()
+            ((EffectParticleEmitter) emitter).setLight(ColorRGBA.White);
+        }
         if (!element.getFlags().contains(EffectElement.EffectElementFlag.FADE)) {
             return;
         }
@@ -501,16 +514,7 @@ public class VisualEffect {
         // DK II fades the colour channels to black at the end of the life
         // (0x4364dd..0x436566), and the alpha only by the fade percentage
         EffectParticleEmitter effectEmitter = (EffectParticleEmitter) emitter;
-        Color color = element.getColor();
-        int brightest = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA
-                || element.getArtResource().getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED)) {
-            effectEmitter.setColorFade(new ParticleColorFade(rgb, true));
-        } else if (brightest > 0) {
-            // Drawn with the brightest channel at full brightness, see getElementColor()
-            effectEmitter.setColorFade(new ParticleColorFade(color.getRed(), color.getGreen(), color.getBlue(),
-                    brightest, true));
-        }
+        effectEmitter.setColorFade(new ParticleColorFade(rgb, true, !lit));
         effectEmitter.setAlphaFade(element.getFadePercentage());
     }
 
@@ -548,37 +552,23 @@ public class VisualEffect {
                     playerColor.getBlue() / 255f, playerColor.getAlpha() / 255f);
         }
 
-        Color color = element.getColor();
-        if (element.getArtResource().getType() == ArtResourceType.ADDITIVE_ALPHA) {
-            // Native initialization copies the authored bytes, without normalizing
-            // the largest channel to white (0x43639b..0x4363b4).
-            return new ColorRGBA(color.getRed() / 255f, color.getGreen() / 255f,
-                    color.getBlue() / 255f, 1f);
-        }
-        int maxComponent = Math.max(color.getRed(), Math.max(color.getGreen(), color.getBlue()));
-        if (maxComponent == 0) {
+        // Native initialization copies the authored bytes, without normalizing
+        // the largest channel to white (0x43639b..0x4363b4). A sprite is always white.
+        if (element.getArtResource().getType() == ArtResourceType.SPRITE) {
             return new ColorRGBA(1f, 1f, 1f, 1f);
         }
-        return new ColorRGBA(color.getRed() / (float) maxComponent, color.getGreen() / (float) maxComponent,
-                color.getBlue() / (float) maxComponent, 1f);
+        Color color = element.getColor();
+        return new ColorRGBA(color.getRed() / 255f, color.getGreen() / 255f, color.getBlue() / 255f, 1f);
     }
 
-    private void applyParticleScale(ParticleEmitter emitter, EffectElement element) {
-        // jME3's particle "size" is a half-extent - ParticleTriMesh builds
-        // each quad from position +/- size, i.e. a full width/height of
-        // 2*size - so the element's scale (a full-size multiplier, same as
-        // the mesh path's Spatial.setLocalScale) has to be halved here or
-        // every particle renders twice as big as authored.
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            emitter.setStartSize(element.getMaxScale());
-            emitter.setEndSize(element.getMinScale());
-        } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMaxScale());
-        } else {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMinScale());
-        }
+    /**
+     * Most of the alpha elements have a dark colour of their own, like rock chips
+     * and feathers, and get their brightness from the light around them. The
+     * additive ones glow by themselves.
+     */
+    static boolean isLit(ArtResource resource) {
+        return resource.getType() == ArtResourceType.ALPHA
+                && !resource.getFlags().contains(ArtResource.ArtResourceFlag.PLAYER_COLOURED);
     }
 
     private EffectEmitter createMeshElement(EffectElement element, ArtResource resource) {
@@ -619,18 +609,18 @@ public class VisualEffect {
      * The group's own art is never rendered; only these parts are.
      */
     private List<MeshCollectionPart> loadMeshCollectionParts(ArtResource resource) {
-        Spatial group = AssetUtils.loadModel(assetManager, resource.getName(), resource);
-        if (!(group instanceof Node groupNode)) {
-            return Collections.emptyList();
-        }
+        // Not through AssetUtils.loadModel(), it sets every part back to the middle
+        Spatial group = assetManager.loadModel(new ModelKey(AssetUtils.getCanonicalAssetKey(
+                AssetsConverter.MODELS_FOLDER + File.separator + resource.getName() + ".j3o")));
+        List<MeshCollectionPart> parts = new ArrayList<>();
 
-        List<MeshCollectionPart> parts = new ArrayList<>(groupNode.getQuantity());
-        for (Spatial child : groupNode.getChildren()) {
+        // The parts are not right below the model's root, the converted group has a node of its own there
+        group.depthFirstTraversal(child -> {
             String partName = child.getUserData(KmfModelLoader.GROUP_PART_NAME);
             if (partName != null) {
-                parts.add(new MeshCollectionPart(partName, child.getLocalTranslation()));
+                parts.add(new MeshCollectionPart(partName, child.getLocalTranslation().clone()));
             }
-        }
+        });
         return parts;
     }
 
@@ -736,25 +726,19 @@ public class VisualEffect {
      * Emit the elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
      * The effects this one generates, chains to or dies into do the same, each
-     * for its own lifetime: DK II runs every effect's generator on each of its
-     * turns while its hp lasts (0x434E80).
+     * for its own lifetime, and the death effect comes when that is over. DK II
+     * runs every effect's generator on each of its turns while its hp lasts
+     * (0x434E80).
      */
     public void generateThroughoutLifetime() {
         generatingThroughoutLifetime = true;
-        if (isEffectGenerator()) {
-            // Its effects come over the turns, only the next one of the chain is there from the start
-            effects.forEach(VisualEffect::removeEffect);
-            effects.clear();
-            addEffect(effect.getNextEffectId(), null);
-        } else {
-            effects.forEach(VisualEffect::generateThroughoutLifetime);
-        }
         generationStepsRemaining = FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp());
         generationStepRemainder = 0;
         for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
             if (entry.getKey() instanceof ParticleEmitter emitter) {
                 int perTick = effect.getElementsPerTurn();
-                emitter.setNumParticles(Math.max(perTick, perTick * (entry.getValue().getMaxHp() + 1)));
+                int liveTicks = Math.min(effect.getMaxHp(), entry.getValue().getMaxHp()) + 1;
+                emitter.setNumParticles(Math.max(perTick, perTick * liveTicks));
                 emitter.setParticlesPerSec(0);
             } else if (entry.getKey() instanceof EffectEmitter emitter && !isOneTick(entry.getValue())) {
                 emitter.killAllParticles();
@@ -763,6 +747,17 @@ public class VisualEffect {
         // The meshes start at once, the particles on the first tick
         if (!isTurnSkipped()) {
             emitElements(false, true);
+        }
+        // A mesh of one tick is there on every tick, the intact plug of the dungeon heart is one. The same one
+        // stays, a new one would be drawn without light in its first frame
+        oneTickMeshes().forEach(emitter -> prolong(emitter, generationStepsRemaining * EFFECT_TICK));
+        if (isEffectGenerator()) {
+            // Its effects come over the turns, only the next one of the chain is there from the start
+            effects.forEach(VisualEffect::removeEffect);
+            effects.clear();
+            addEffect(effect.getNextEffectId(), null);
+        } else {
+            effects.forEach(VisualEffect::generateThroughoutLifetime);
         }
     }
 
@@ -836,6 +831,25 @@ public class VisualEffect {
                 && FastMath.nextRandomInt(0, effect.getGenerateRandomness()) != 0;
     }
 
+    private List<EffectEmitter> oneTickMeshes() {
+        List<EffectEmitter> emitters = new ArrayList<>();
+        for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
+            if (entry.getKey() instanceof EffectEmitter emitter && isOneTick(entry.getValue())) {
+                emitters.add(emitter);
+            }
+        }
+        return emitters;
+    }
+
+    private static void prolong(Node node, float seconds) {
+        node.depthFirstTraversal(spatial -> {
+            EffectElementControl control = spatial.getControl(EffectElementControl.class);
+            if (control != null) {
+                control.prolong(seconds);
+            }
+        });
+    }
+
     /**
      * Regular style update, but also signals whether this effect has come to an
      * end
@@ -862,6 +876,10 @@ public class VisualEffect {
                         emitEffects();
                     }
                 }
+                if (generationStepsRemaining <= 0) {
+                    // Gone in the frame the next effect shows up
+                    oneTickMeshes().forEach(EffectEmitter::killAllParticles);
+                }
             }
         }
         updateCircularPath(tpf);
@@ -872,7 +890,7 @@ public class VisualEffect {
         if (lightRules != null && lightTarget != null && lightRules.getThingLight(this) != null) {
             AssetUtils.applyVertexLight(assetManager, lightTarget, lightRules, false);
         }
-        lightMeshElements(lightRules);
+        lightElements(lightRules);
 
         // Update the child effects
         effects.removeIf(visualEffect -> !visualEffect.update(tpf));
@@ -883,7 +901,8 @@ public class VisualEffect {
         spawnDeathElements(updateElements());
 
         // If the whole effect has died, create the death effect
-        if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS) && effectElements.isEmpty()
+        boolean dead = generatingThroughoutLifetime ? generationStepsRemaining <= 0 : effectElements.isEmpty();
+        if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS) && dead
                 && effect.getDeathEffectId() != 0 && !deathEffectSpawned) {
             deathEffectSpawned = true;
             if (kwdFile.getEffect(effect.getDeathEffectId()) == effect) {
@@ -892,6 +911,14 @@ public class VisualEffect {
                 infinite = true;
             } else {
                 addEffect(effect.getDeathEffectId(), null);
+                if (generatingThroughoutLifetime) {
+                    // It starts at the end of this one's life, not at the start of a frame that may be a slow
+                    // one, like the first of a level. Its meshes get the time of the whole frame after this
+                    VisualEffect deathEffect = effects.getLast();
+                    float left = (float) (generationStepRemainder - generationStepsRemaining * 0.05);
+                    deathEffect.update(left);
+                    prolong(deathEffect.effectNode, tpf - left);
+                }
             }
         }
 
@@ -901,13 +928,17 @@ public class VisualEffect {
     /**
      * Lights the spawned mesh elements (dig rock / gold debris...). They move
      * on their own, so each one is vertex lit; they need no thing light of their own to be lit.
+     * Each particle of an emitter is lit at its own place too.
      */
-    private void lightMeshElements(LightRules lightRules) {
+    private void lightElements(LightRules lightRules) {
         if (lightRules == null) {
             return;
         }
-        for (Spatial element : effectElements.keySet()) {
-            if (element instanceof EffectEmitter emitter) {
+        for (Entry<Spatial, EffectElement> entry : effectElements.entrySet()) {
+            Spatial element = entry.getKey();
+            if (element instanceof EffectParticleEmitter emitter && isLit(entry.getValue().getArtResource())) {
+                emitter.updateLights(lightRules);
+            } else if (element instanceof EffectEmitter emitter) {
                 for (Spatial instance : emitter.getChildren()) {
                     AssetUtils.applyVertexLight(assetManager, instance, lightRules, false);
                 }
@@ -1003,6 +1034,9 @@ public class VisualEffect {
                     lightRules.removeThingLight(this);
                 }
                 load();
+                if (generatingThroughoutLifetime) {
+                    generateThroughoutLifetime();
+                }
             } else {
                 if (lightRules != null) {
                     lightRules.removeThingLight(this);
