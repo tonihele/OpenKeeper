@@ -171,7 +171,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
                 entityViewState.setHiddenEntity(target);
             }
             watchedTarget = stateManager.getState(GameClientState.class).getGameClientService().getEntityData()
-                    .watchEntity(target, CreatureViewState.class);
+                    .watchEntity(target, CreatureViewState.class, PossessedAbility.class);
 
             resetMovement();
             registerInput();
@@ -389,8 +389,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      * the 20.12 fixed point zoom counts.
      */
     private void updateZoom(float tpf) {
-        PossessedAbility possessedAbility = stateManager.getState(GameClientState.class).getGameClientService().getEntityData()
-                .getComponent(target, PossessedAbility.class);
+        PossessedAbility possessedAbility = watchedTarget != null ? watchedTarget.get(PossessedAbility.class) : null;
         camera.zoom(FIELD_OF_VIEW, possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.SNIPER_MODE
                 ? creature.getUnk6() >> 12 : 1, tpf);
     }
