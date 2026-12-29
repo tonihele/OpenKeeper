@@ -80,12 +80,13 @@ public final class PrisonOvercrowdingSystem implements IGameLogicUpdatable {
     // all escapees and independent of the intake bar (DK II 0x473D96, 0x4E35C0).
     // TODO (#1381 S44) Compare opening and closing times with DK II, sync the cues
     // with the gate animation when available, and listen to both in game.
+    // A door that a creature opened has made its sound, and it stays open after the jail break (0x514420).
     private void updateGates() {
         Map<EntityId, Point> active = new HashMap<>();
         for (Entity prisoner : escaping) {
             EntityId room = prisoner.get(Stored.class).room;
             if (!active.containsKey(room) && mapController.getRoomController(room) instanceof PrisonController prison
-                    && prison.getDoor() != null) {
+                    && prison.getDoor() != null && !prison.isDoorOpen()) {
                 active.put(room, prison.getDoor());
                 if (!prison.getDoor().equals(openGates.get(room))) {
                     gameEventService.emit(GameEventType.PRISON_GATE_OPENED, ThingFlag.ROOM, prison.getRoom().getRoomId(), prison.getDoor());
@@ -95,7 +96,7 @@ public final class PrisonOvercrowdingSystem implements IGameLogicUpdatable {
         // A sold or rebuilt Prison may no longer have the gate that opened.
         openGates.forEach((room, door) -> {
             if (!active.containsKey(room) && mapController.getRoomController(room) instanceof PrisonController prison
-                    && door.equals(prison.getDoor())) {
+                    && door.equals(prison.getDoor()) && !prison.isDoorOpen()) {
                 gameEventService.emit(GameEventType.PRISON_GATE_CLOSED, ThingFlag.ROOM, prison.getRoom().getRoomId(), door);
             }
         });

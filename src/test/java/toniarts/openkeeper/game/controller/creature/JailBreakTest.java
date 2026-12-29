@@ -270,6 +270,26 @@ class JailBreakTest {
     }
 
     @Test
+    void theDoorAPossessedCreatureOpensSoundsOnceAndStaysOpen() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 0);
+        EntityId prisoner = imprison(GOOD, BELOW_DOOR);
+        system.processTick(0.1f);
+
+        createCreature(KEEPER, KEEPER, new Point(5, 5), CreatureState.SLAPPED).breakPrisonOpen();
+        system.processTick(0.1f);
+        entityData.setComponent(prisoner, new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)));
+        assertTrue(controllers.get(prisoner).escapePrison());
+        system.processTick(0.1f);
+
+        // The creature's own event is the only one
+        assertEquals(1, events.stream().filter(event -> event.contains(GameEventType.PRISON_GATE_OPENED)).count());
+        assertTrue(sounds.isEmpty());
+        assertTrue(prison.isDoorOpen());
+        system.stop();
+    }
+
+    @Test
     void possessedCreatureInItsOwnEmptyPrisonOnlyOpensTheDoor() {
         CreatureController possessed = createCreature(KEEPER, KEEPER, new Point(1, 1), CreatureState.SLAPPED);
 

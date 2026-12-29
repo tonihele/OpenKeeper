@@ -197,6 +197,21 @@ public final class PrisonController extends DoubleQuadController {
     }
 
     /**
+     * Has somebody opened the door of the cage and not closed it again
+     *
+     * @return true if the door stands open
+     */
+    public boolean isDoorOpen() {
+        for (EntityId furniture : getFloorFurniture()) {
+            ObjectViewState viewState = entityData.getComponent(furniture, ObjectViewState.class);
+            if (viewState != null && viewState.state == GameObject.State.PRISON_DOOR_OPEN) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
      * Shows the Prison Door Bar down across the door of a closed Prison and up
      * on an open one, like in DK II (DKII.EXE 0x4E3680, 0x4E32C0)
      *
