@@ -37,6 +37,11 @@ public final class ShotFlightRules {
      */
     private static final int FIXED_POINT_SHIFT = 12;
 
+    /**
+     * A shot slower than 1/512 tile a turn over the floor stops (0x4B2030)
+     */
+    private static final float STOP_SPEED = 1 / 512f;
+
     private ShotFlightRules() {
         // Nope
     }
@@ -94,6 +99,20 @@ public final class ShotFlightRules {
      */
     public static int getSteps(Vector3f velocity) {
         return Math.min(MAX_STEPS, (int) (velocity.length() / MAX_STEP) + 1);
+    }
+
+    /**
+     * Whether a moving shot has slowed down so much that it stops, like a
+     * shot that bounced off the walls. Its speed over the floor is the x and
+     * z speeds added up (0x4B2030).
+     *
+     * @param velocity the shot's velocity
+     * @return does the shot stop
+     */
+    public static boolean isStopped(Vector3f velocity) {
+        float speed = Math.abs(velocity.x) + Math.abs(velocity.z);
+
+        return speed > 0 && speed < STOP_SPEED;
     }
 
     /**

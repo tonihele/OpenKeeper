@@ -76,7 +76,7 @@ public final class Settings {
         BORDERLESS(Boolean.class, false, SettingCategory.GRAPHICS),
         ANISOTROPY(Integer.class, 0, SettingCategory.GRAPHICS),
         SSAO(Boolean.class, false, SettingCategory.GRAPHICS),
-        SSAO_SAMPLE_RADIUS(Float.class, 5.94f, SettingCategory.GRAPHICS),
+        SSAO_SAMPLE_RADIUS(Float.class, 0.5f, SettingCategory.GRAPHICS), // In tiles
         SSAO_INTENSITY(Float.class, 3.92f, SettingCategory.GRAPHICS),
         SSAO_SCALE(Float.class, 0.33f, SettingCategory.GRAPHICS),
         SSAO_BIAS(Float.class, 0.1f, SettingCategory.GRAPHICS),
@@ -175,6 +175,7 @@ public final class Settings {
         // Multiplayer settings
         PLAYER_NAME(String.class, System.getProperty("user.name"), SettingCategory.MISCELLANEOUS),
         GAME_NAME(String.class, "My OpenKeeper game", SettingCategory.MISCELLANEOUS),
+        FOG_OF_WAR(Boolean.class, true, SettingCategory.MISCELLANEOUS), // Skirmish and multiplayer games only
         MULTIPLAYER_LAST_IP(String.class, "127.0.0.1", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_PORT(Integer.class, 7575, SettingCategory.MISCELLANEOUS),
         // Computer players
@@ -531,6 +532,19 @@ public final class Settings {
             default:
                 return isCampaignVariationCompleted(levelNumber, null);
         }
+    }
+
+    /**
+     * Checks whether winning the other branch of a forking level (6, 11, 15)
+     * closed this level, like in DKII.EXE (CPlayer_4BE630)
+     *
+     * @param level the level
+     * @return true if the level can no longer be played in the campaign
+     */
+    public boolean isLevelClosed(CampaignLevel level) {
+        return level.getType() == CampaignLevel.LevelType.Level && !level.getVariation().isEmpty()
+                && isCampaignLevelCompleted(level.getLevel())
+                && !LevelStatus.COMPLETED.equals(getLevelStatus(level));
     }
 
     private boolean isCampaignVariationCompleted(int levelNumber, String variation) {

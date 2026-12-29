@@ -16,10 +16,12 @@
  */
 package toniarts.openkeeper.game.controller.room;
 
+import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
@@ -30,9 +32,12 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.RoomFixtures.room;
 
 class WorkshopControllerTest {
+
+    private final List<Vector2f> pillars = new ArrayList<>();
 
     @Test
     void roomWithOneWorkBenchTakesTwoWorkers() {
@@ -50,20 +55,66 @@ class WorkshopControllerTest {
         assertEquals(0, room.getMaxCapacity(ObjectType.MANUFACTURER));
     }
 
-    private static WorkshopController buildWorkshop(int size) {
+    @Test
+    void pillarsStandInTheOuterCornersOfTheRoom() {
+        buildWorkshop(2);
+
+        // DK II units, 4096 to a tile: 1531 and 1422 from the middle of the tile, so clear of the crate in the middle
+        assertEquals(4, pillars.size());
+        assertPillar(1, 1, -1422, -1531);
+        assertPillar(1, 2, -1531, 1422);
+        assertPillar(2, 1, 1531, -1422);
+        assertPillar(2, 2, 1422, 1531);
+    }
+
+    @Test
+    void noPillarWhereTheRoomGoesOnDiagonally() {
+        buildWorkshop(List.of(new Point(1, 1), new Point(2, 2)));
+
+        // Three corners each, not the ones where the two tiles touch
+        assertEquals(6, pillars.size());
+        assertPillar(1, 1, -1422, -1531);
+        assertPillar(1, 1, 1531, -1422);
+        assertPillar(1, 1, -1531, 1422);
+        assertPillar(2, 2, 1422, 1531);
+        assertPillar(2, 2, 1531, -1422);
+        assertPillar(2, 2, -1531, 1422);
+    }
+
+    private void assertPillar(int x, int y, int offsetX, int offsetY) {
+        Vector2f expected = WorldUtils.pointToVector2f(x, y).addLocal(offsetX / 4096f, offsetY / 4096f);
+        assertTrue(pillars.stream().anyMatch(pillar -> pillar.distance(expected) < 0.001f), expected + " not in " + pillars);
+    }
+
+    private WorkshopController buildWorkshop(int size) {
+        List<Point> tiles = new ArrayList<>();
+        for (int x = 1; x <= size; x++) {
+            for (int y = 1; y <= size; y++) {
+                tiles.add(new Point(x, y));
+            }
+        }
+        return buildWorkshop(tiles);
+    }
+
+    private WorkshopController buildWorkshop(List<Point> tiles) {
         EntityData entityData = new DefaultEntityData();
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class},
-                (proxy, method, args) -> method.getName().equals("loadObject") ? furniture(entityData, (int) args[2], (int) args[3]) : null);
+                (proxy, method, args) -> {
+                    if (!method.getName().equals("loadObject")) {
+                        return null;
+                    }
+                    if (args[2] instanceof Vector2f pillar) {
+                        pillars.add(pillar);
+                        return entityData.createEntity();
+                    }
+                    return furniture(entityData, (int) args[2], (int) args[3]);
+                });
 
         // Workshop objects in DK II: Steel Bucket, Anvil, Work Bench, Anvil, Steel Bucket
         RoomInstance roomInstance = new RoomInstance(room((short) 10, List.of((short) 16, (short) 15, (short) 46, (short) 15, (short) 16, (short) 0)));
-        for (int x = 1; x <= size; x++) {
-            for (int y = 1; y <= size; y++) {
-                roomInstance.addCoordinate(new Point(x, y));
-            }
-        }
+        tiles.forEach(roomInstance::addCoordinate);
 
         WorkshopController room = new WorkshopController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null);
         room.construct();
