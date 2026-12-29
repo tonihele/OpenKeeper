@@ -55,6 +55,11 @@ public final class SystemMessageControl extends AbstractController {
 
     @Override
     public void onStartScreen() {
+
+        // Nifty starts the blinking of all the messages each time the screen starts
+        if (!unread) {
+            element.stopEffect(EffectEventId.onActive);
+        }
     }
 
     @Override

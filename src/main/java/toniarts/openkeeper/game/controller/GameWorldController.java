@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.CreatureRecuperating;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.FollowTarget;
@@ -64,6 +65,7 @@ import toniarts.openkeeper.game.component.Turncoat;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
@@ -765,11 +767,26 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return;
         }
         List<Point> changedTiles = new ArrayList<>();
-        roomActions.add(first, last, () -> diagonal -> sellRoomTiles(diagonal, playerId, changedTiles),
-                () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
+        roomActions.add(first, last, () -> {
+            Set<Point> saleTiles = getSellableTiles(first, last, playerId);
+            return diagonal -> sellRoomTiles(diagonal, playerId, saleTiles, changedTiles);
+        }, () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
     }
 
-    private void sellRoomTiles(List<Point> tiles, short playerId, List<Point> changedTiles) {
+    private Set<Point> getSellableTiles(Point first, Point last, short playerId) {
+        Set<Point> tiles = new LinkedHashSet<>();
+        for (int x = first.x; x <= last.x; x++) {
+            for (int y = first.y; y <= last.y; y++) {
+                Point tile = new Point(x, y);
+                if (mapController.isSellable(tile, playerId)) {
+                    tiles.add(tile);
+                }
+            }
+        }
+        return tiles;
+    }
+
+    private void sellRoomTiles(List<Point> tiles, short playerId, Set<Point> saleTiles, List<Point> changedTiles) {
         Sale sale = sellTiles(tiles, playerId);
         if (sale.soldTiles.isEmpty()) {
             return;
@@ -781,7 +798,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         reattachLairs(detachedLairs);
         reattachPrisoners(prisoners);
         restoreGoldCapacity(sale.roomCoordinates);
-        returnSaleRevenue(playerId, sale.moneyToReturnByPoint);
+        returnSaleRevenue(playerId, sale.moneyToReturnByPoint, saleTiles);
         changedTiles.addAll(sale.soldTiles);
         notifyOnSold(playerId, sale.soldTiles);
     }
@@ -804,7 +821,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             int saleValue = TrapSellRules.getSellValue(trap.getGoldCost(),
                     gameSettings.get(Variable.MiscVariable.MiscType.TRAP_SELL_VALUE_PERCENTAGE_OF_COST).getValue());
             trapsController.createController(entityId).remove();
-            returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue)));
+            returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue)), Set.of());
             return true;
         }
         return false;
@@ -821,7 +838,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
 
-        returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue.getAsInt())));
+        returnSaleRevenue(playerId, List.of(new AbstractMap.SimpleImmutableEntry<>(tile, saleValue.getAsInt())), Set.of());
         return true;
     }
 
@@ -903,7 +920,51 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         storeLooseGold(roomCoordinates);
     }
 
-    private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint) {
+    /**
+     * Where the gold of a sold tile that fits in no store is left. A keeper
+     * only gets hold of gold on own land and a sold bridge tile is nobody's, so
+     * it goes on the keeper's floor next to the sale. Bridge tiles of the same
+     * sale do not count, they are given back to the water or the lava as well
+     *
+     * @param sold the sold tile
+     * @param playerId the selling keeper
+     * @param sales the tiles sold just now with their revenue
+     * @param saleTiles all the tiles of the whole sale, sold or still to be sold
+     * @return the tile for the gold, the sold one if there is no other
+     */
+    private Point getRevenueTile(Point sold, short playerId, List<Map.Entry<Point, Integer>> sales,
+            Set<Point> saleTiles) {
+        if (mapController.getMapData().getTile(sold).getOwnerId() == playerId) {
+            return sold;
+        }
+        Set<Point> checked = new HashSet<>();
+        Set<Point> soldAlong = new LinkedHashSet<>();
+        sales.forEach(sale -> soldAlong.add(sale.getKey()));
+        soldAlong.addAll(saleTiles);
+        for (Point neighbour : soldAlong) {
+            for (Point p : WorldUtils.getSurroundingTiles(mapController.getMapData(), neighbour, false)) {
+                if (!checked.add(p)) {
+                    continue;
+                }
+                IMapTileController tile = mapController.getMapData().getTile(p);
+                Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
+                if (tile.getOwnerId() == playerId && terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE)
+                        && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                        && !(saleTiles.contains(p) && isBridge(terrain))) {
+                    return p;
+                }
+            }
+        }
+        return sold;
+    }
+
+    private boolean isBridge(Terrain terrain) {
+        return terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) && !kwdFile.getRoomByTerrain(terrain.getTerrainId())
+                .getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAND);
+    }
+
+    private void returnSaleRevenue(short playerId, List<Map.Entry<Point, Integer>> moneyToReturnByPoint,
+            Set<Point> saleTiles) {
         // Finally we have all the rooms and such, return the revenue to the player
         // Do it this point to avoid placing the profit to the actual room we were selling
         for (Map.Entry<Point, Integer> moneyToReturn : moneyToReturnByPoint) {
@@ -911,7 +972,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             if (goldLeft > 0) {
 
                 // Add loose gold to this tile
-                objectsController.addLooseGold(moneyToReturn.getKey().x, moneyToReturn.getKey().y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
+                Point drop = getRevenueTile(moneyToReturn.getKey(), playerId, moneyToReturnByPoint, saleTiles);
+                objectsController.addLooseGold(drop.x, drop.y, goldLeft, (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY).getValue());
             }
         }
     }
@@ -997,8 +1059,8 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
     }
 
     /**
-     * Gives a bridge tile back to the water or the lava under it, which gives
-     * its owner no mana anymore
+     * Gives a bridge tile back to the water or the lava under it, which belongs
+     * to nobody
      *
      * @param tile the bridge tile
      */
@@ -1006,6 +1068,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         Terrain liquid = tile.getBridgeTerrainType() == Tile.BridgeTerrainType.LAVA
                 ? kwdFile.getMap().getLava() : kwdFile.getMap().getWater();
         tile.setTerrainId(liquid.getTerrainId());
+        tile.setOwnerId(Player.NEUTRAL_PLAYER_ID);
         entityData.setComponent(tile.getEntityId(), new Mana(liquid.getManaGain()));
     }
 
@@ -1540,8 +1603,13 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         entityData.removeComponent(entity, Position.class);
         entityData.removeComponent(entity, CreatureAi.class);
 
-        // The task component stays, the AI system gives the task up when it sees the AI go. Without that the
-        // task (a lair or guard post, a bench) stays reserved for a creature that is no longer there
+        // It stops what it was doing right here. The AI system does the same when it sees the AI gone for a tick,
+        // but a creature that is dropped again in the same tick, like the computer player does, has its AI back by then
+        if (entityData.getComponent(entity, CreatureComponent.class) != null) {
+            var creatureController = creaturesController.createController(entity);
+            creatureController.unassingCurrentTask();
+            creatureController.getStateMachine().changeState(null);
+        }
         entityData.removeComponent(entity, CreatureRecuperating.class);
         entityData.removeComponent(entity, CreatureTortured.class);
         entityData.removeComponent(entity, CreatureImprisoned.class);
@@ -1597,6 +1665,16 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             return false;
         }
 
+        // Damage lands a tick later here. DK II deals it at once (0x4B2CE0), and a creature that is dying
+        // can't be picked up (0x48E6A0), so one whose killing blow is on its way can't be saved by the hand
+        Damage damage = entityData.getComponent(entityId, Damage.class);
+        if (damage != null && damage.damage >= entityData.getComponent(entityId, Health.class).health) {
+            return false;
+        }
+        if (interaction.dieWhenSlapped && entityData.getComponent(entityId, Slapped.class) != null) {
+            return false;
+        }
+
         return EntityPickupValidator.isValidLocation(
                 objectComponent,
                 owner,
@@ -1613,6 +1691,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         if (entityData.getComponent(entity, CreatureComponent.class) != null) {
             if (canSlapCreature(entity, playerId)) {
                 entityData.setComponent(entity, new Slapped(gameTimer.getGameTime()));
+
+                // Dealt here and not in the Slap System, so that a pick up in the same tick knows about it
+                int damage = kwdFile.getCreature(entityData.getComponent(entity, CreatureComponent.class).creatureId).getAttributes().getSlapDamage();
+                if (damage != 0) {
+                    EntityController.setDamage(entityData, entity, damage);
+                }
                 notifySlap(entity, playerId);
             }
             return;
@@ -1625,6 +1709,12 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         // Doors
         DoorComponent doorComponent = entityData.getComponent(entity, DoorComponent.class);
         if (doorComponent != null && !doorComponent.blueprint) {
+
+            // A Barricade has no lock
+            if (kwdFile.getDoorById(doorComponent.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
+                return;
+            }
+
             entityData.setComponent(entity, new DoorComponent(doorComponent.doorId, !doorComponent.locked, doorComponent.blueprint));
             DoorViewState doorViewState = entityData.getComponent(entity, DoorViewState.class);
             if (doorViewState != null) {

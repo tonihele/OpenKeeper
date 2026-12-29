@@ -34,7 +34,7 @@ public final class ChatBoxViewConverter implements ListBoxViewConverter<ChatEntr
 
     private static final Logger logger = System.getLogger(ChatBoxViewConverter.class.getName());
     
-    private static final String CHAT_LINE_TEXT = "#chat-line-text";
+    static final String CHAT_LINE_TEXT = "#chat-line-text";
 
     /**
      * Default constructor.
