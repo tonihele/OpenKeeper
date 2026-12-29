@@ -134,7 +134,8 @@ public final class GameLoopManager {
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS)),
                 new VerminSystem(entityData, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), playerControllers.values()),
-                new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings),
+                new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings,
+                        gameEventService),
                 new CreatureExperienceSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getCreaturesController()),
                 new CreatureSleepSystem(entityData, levelInfo.getLevelData(),
@@ -194,7 +195,7 @@ public final class GameLoopManager {
                 new SpinSystem(entityData, gameController.getGameTimer()),
                 // After CreatureViewSystem: it sees the swing on the turn it starts, so that the dummy moves when it is hit
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
-                        gameController.getGameTimer()),
+                        gameController.getGameTimer(), gameEventService),
                 new LooseObjectSystem(entityData, gameWorldController.getMapController(), playerControllers, positionSystem),
                 new HaulingSystem(entityData),
                 new SpecialIdleEffectSystem(entityData, gameController.getGameTimer(),

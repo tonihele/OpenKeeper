@@ -116,6 +116,13 @@ public final class ShotsController implements IShotsController {
     private static final int RAISE_DEAD_EFFECT_ID = 324;
 
     /**
+     * The earth that bursts open where a shot creates a Skeleton, "Rising Earth
+     * Effect". DKII.EXE names both by number (0x4AD7A0, 0x4AFE50)
+     */
+    private static final int RISING_EARTH_EFFECT_ID = 147;
+    private static final short SKELETON_CREATURE_ID = 9;
+
+    /**
      * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
      * (0x4B02E0)
      */
@@ -181,14 +188,12 @@ public final class ShotsController implements IShotsController {
 
             // The shot's second value is how many creatures to create, each at level 1 (0x4AD7A0)
             for (int i = 0; i < request.shotData2(); i++) {
-                creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), 1,
-                        WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+                createCreature(request, 1);
             }
         });
 
         // One creature of type data 1 at level data 2 (0x4AFE50), the upgraded Create Imp's Imp at level 4
-        result.put(CREATE_SINGLE_CREATURE, request -> creaturesController.spawnCreature((short) request.shotData1(), request.playerId(),
-                request.shotData2(), WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE));
+        result.put(CREATE_SINGLE_CREATURE, request -> createCreature(request, request.shotData2()));
         result.put(CREATE_OBJECT, request -> {
             GameObject object = kwdFile.getObject(request.shotData1());
             if (object != null && object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_GOLD)) {
@@ -307,6 +312,14 @@ public final class ShotsController implements IShotsController {
                     }
                 }
             }
+        }
+    }
+
+    private void createCreature(ShotRequest request, int level) {
+        EntityId creature = creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), level,
+                WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+        if (creature != null && request.shotData1() == SKELETON_CREATURE_ID) {
+            gameEventService.emitEffect(RISING_EARTH_EFFECT_ID, request.position(), 0);
         }
     }
 
