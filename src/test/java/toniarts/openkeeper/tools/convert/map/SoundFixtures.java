@@ -21,6 +21,12 @@ public final class SoundFixtures {
         return creature;
     }
 
+    public static Creature imp() {
+        Creature imp = CreatureSleepFixtures.worker();
+        imp.setDeathEffectId(226);
+        return imp;
+    }
+
     public static Creature jack() {
         Creature jack = creature("JACK_BANK");
         jack.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));

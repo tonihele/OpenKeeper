@@ -73,6 +73,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
+import toniarts.openkeeper.utils.Utils;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -92,6 +93,9 @@ public final class HealthSystem extends GameTimeCounter {
      * it by number where a frozen creature is removed (0x487C70)
      */
     private static final int FROZEN_BODY_EXPLODE_EFFECT_ID = 260;
+    private static final int IMP_LEGS_EFFECT_ID = 226;
+    private static final int IMP_ARMS_EFFECT_ID = 227;
+    private static final int IMP_BLOOD_EFFECT_ID = 229;
     private static final short JACK_EXPLOSION_SHOT_ID = 65;
 
     /**
@@ -303,7 +307,7 @@ public final class HealthSystem extends GameTimeCounter {
     private void processHealthDepleted(EntityId entityId, Health health) {
 
         // Death or destruction!!!!
-        // No body, just vanish from the world
+        // No corpse will enter DEATH_POSE, so play the effect before removal.
         if (!isLeaveDeadBody(entityId)) {
             ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
             if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID) {
@@ -312,7 +316,6 @@ public final class HealthSystem extends GameTimeCounter {
             if (entityData.getComponent(entityId, TrapComponent.class) != null) {
                 gameEventService.emit(GameEventType.TRAP_DESTROYED, entityId);
             }
-            shatter(entityId);
             triggerDestroyedEffect(entityId);
             entityPositionLookup.getEntityController(entityId).remove();
             return;
@@ -407,13 +410,12 @@ public final class HealthSystem extends GameTimeCounter {
     }
 
     /**
-     * A destroyed trap, door or object blows up with its death effect, like the
-     * Trap Explosion, the Wooden Door Group Explosion or the Heart Explosion
-     * Effect
+     * Play the death effect of an entity that disappears immediately.
      *
      * @param entityId the destroyed entity
      */
     private void triggerDestroyedEffect(EntityId entityId) {
+        boolean shattered = shatter(entityId);
         Position position = entityData.getComponent(entityId, Position.class);
         CreatureComponent creature = entityData.getComponent(entityId, CreatureComponent.class);
         if (creature != null && creature.creatureId == ShotsController.CREATURE_JACK_ID) {
@@ -428,9 +430,23 @@ public final class HealthSystem extends GameTimeCounter {
             }
             return;
         }
-        int effectId = getDestroyedEffectId(entityId);
-        if (position != null && effectId != 0) {
-            gameEventService.emitEffect(effectId, position.position, 0);
+
+        // DK II plays the creature's effect before checking GENERATE_DEAD_BODY (0x487ED5).
+        // Frozen creatures shatter instead.
+        if (position == null || (creature != null && shattered)) {
+            return;
+        }
+        int effectId = creature == null ? getDestroyedEffectId(entityId)
+                : levelInfo.getLevelData().getCreature(creature.creatureId).getDeathEffectId();
+        if (creature != null && effectId == IMP_LEGS_EFFECT_ID
+                && creature.creatureId == levelInfo.getLevelData().getImp().getCreatureId()) {
+            // DK II assigns only the legs. OpenKeeper also uses the arms and blood (#2107).
+            // Roll once on the server. Both limb effects already chain the mana burst (228).
+            int limbs = Utils.getRandom().nextBoolean() ? IMP_ARMS_EFFECT_ID : IMP_LEGS_EFFECT_ID;
+            gameEventService.emitEffect(limbs, position.position, position.rotation);
+            gameEventService.emitEffect(IMP_BLOOD_EFFECT_ID, position.position, position.rotation);
+        } else if (effectId != 0) {
+            gameEventService.emitEffect(effectId, position.position, creature == null ? 0 : position.rotation);
         }
     }
 
