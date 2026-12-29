@@ -19,14 +19,13 @@ package toniarts.openkeeper.game.state;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppState;
 import com.jme3.app.state.AppStateManager;
-import com.jme3.cinematic.events.CinematicEvent;
-import com.jme3.cinematic.events.CinematicEventListener;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.cinematics.Cinematic;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -37,9 +36,9 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.ClientEvents;
-import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.state.loading.IPlayerLoadingProgress;
@@ -55,7 +54,6 @@ import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.SystemMessageState;
@@ -229,9 +227,21 @@ public final class GameClientState extends AbstractPauseAwareState {
      */
     public void detach() {
 
+        // A camera path would play on over the main menu. cleanup() comes here again, by then the menu may play its own
+        Cinematic cameraPath = stateManager.getState(Cinematic.class);
+        if (cameraPath != null && playerState != null) {
+            cameraPath.stop();
+        }
+
         // If we are stuck loading
         synchronized (loadingObject) {
             loadingObject.notifyAll();
+        }
+
+        // The lines still waiting belong to this level
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.clearSpeechQueue();
         }
 
         stateManager.detach(this);
@@ -275,6 +285,12 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         // Signal our exit & close all the connections
         gameClientService.exitGame();
+
+        // If we host the game, it ends with us
+        GameServerState gameServerState = stateManager.getState(GameServerState.class);
+        if (gameServerState != null) {
+            stateManager.detach(gameServerState);
+        }
         ConnectionState cs = stateManager.getState(ConnectionState.class);
         if (cs != null) {
             cs.disconnect();
@@ -305,7 +321,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
     private IPlayerLoadingProgress createLoadingState(Main app) {
 
-        // Create the appropriate loaging screen
+        // Create the appropriate loading screen
         IPlayerLoadingProgress loader;
         if (isMultiplayer()) {
             loader = new MultiplayerLoadingState(app, "Multiplayer") {
@@ -525,15 +541,13 @@ public final class GameClientState extends AbstractPauseAwareState {
                 }
 
                 // Wait until all states are attached
-                boolean allStatesInitialized = states.stream().allMatch(AppState::isInitialized);
-                while(!allStatesInitialized) {
+                while(!states.stream().allMatch(AppState::isInitialized)) {
                     try {
                         Thread.sleep(50);
                     } catch (InterruptedException ex) {
                         logger.log(Level.ERROR, "Waiting for states init interrupted!", ex);
                         break;
                     }
-                    allStatesInitialized = states.stream().allMatch(AppState::isInitialized);
                 }
 
                 // Loaded up, send our ready signal on the next frame to ensure all the states are attached
@@ -702,10 +716,12 @@ public final class GameClientState extends AbstractPauseAwareState {
         public void onGameEnded(boolean win) {
             app.enqueue(() -> {
                 if (playerState != null) {
+                    boolean possessing = possessedCreature != null;
+                    playerState.endPossession();
                     if (win && victoryFireworksState == null) {
                         victoryFireworksState = VictoryFireworksState.start(stateManager, GameClientState.this,
                                 gameClientService, playerMapViewState, effectManagerState, campaignLevel,
-                                possessedCreature != null);
+                                possessing);
                     }
                     playerState.endGame(win);
                 }
@@ -731,7 +747,7 @@ public final class GameClientState extends AbstractPauseAwareState {
             // TODO: Refactor these, we don't maybe want this logic here, borderline visuals
             stateManager.getState(SoundState.class).attachLevelSpeech(speechId, () -> {
                 SystemMessageState.addMessageIfAttached(stateManager, SystemMessageState.MessageType.INFO, String.format("${level.%d}", speechId - 1));
-                if (showText) {
+                if (showText && playerState != null) {
                     playerState.setText(speechId, introduction, pathId);
                 }
             });
@@ -742,37 +758,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
             // Called from the game logic thread, the camera and the scene belong to the render thread
             Vector3f startPoint = start.clone();
-            app.enqueue(() -> startTransition(pathId, startPoint));
-        }
-
-        /**
-         * Starts the camera transition on the render thread. If the camera
-         * state is not initialized yet, tries again on the next frame.
-         */
-        private void startTransition(short pathId, Vector3f start) {
-            PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
-            if (cameraState == null || !cameraState.isInitialized()) {
-                app.enqueue(() -> startTransition(pathId, start));
-                return;
-            }
-
-            // TODO: Refactor
-            cameraState.doTransition(pathId, start, new CinematicEventListener() {
-                @Override
-                public void onPlay(CinematicEvent cinematic) {
-
-                }
-
-                @Override
-                public void onPause(CinematicEvent cinematic) {
-
-                }
-
-                @Override
-                public void onStop(CinematicEvent cinematic) {
-                    gameClientService.transitionEnd();
-                }
-            });
+            app.enqueue(() -> playerState.startTransition(pathId, startPoint, gameClientService::transitionEnd));
         }
 
         @Override
@@ -782,7 +768,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onRotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-            app.enqueue(() -> playerState.rotateViewAroundPoint(point, relative, angle, time));
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f center = point.clone();
+            app.enqueue(() -> playerState.rotateViewAroundPoint(center, relative, angle, time));
         }
 
         @Override
@@ -797,7 +786,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onZoomViewToPoint(Vector3f point) {
-            app.enqueue(() -> playerState.zoomToPoint(point));
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f target = point.clone();
+            app.enqueue(() -> playerState.zoomToPoint(target));
         }
 
         @Override

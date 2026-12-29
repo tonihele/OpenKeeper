@@ -31,14 +31,19 @@ public final class Battle implements EntityComponent {
 
     public Vector3f position;
     public Set<Short> playerIds;
+    /**
+     * How many game ticks the battle has lasted
+     */
+    public int age;
 
     public Battle() {
         // For serialization
     }
 
-    public Battle(Vector3f position, Set<Short> playerIds) {
+    public Battle(Vector3f position, Set<Short> playerIds, int age) {
         this.position = position;
         this.playerIds = new HashSet<>(playerIds);
+        this.age = age;
     }
 
 }
