@@ -257,6 +257,11 @@ public final class GameServerState extends AbstractAppState {
 
             // Start the actual game
             game.start();
+
+            // Like DK II (0x50C800), the fog of war option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setFogOfWar(Settings.getInstance().getBoolean(Settings.Setting.FOG_OF_WAR));
+            }
         }
 
         @Override
@@ -336,8 +341,7 @@ public final class GameServerState extends AbstractAppState {
 
         @Override
         public void onExitGame(short playerId) {
-            // TODO: Close the server and game only when everybody has left
-            stateManager.detach(GameServerState.this);
+            // The others play on, the game ends when the host's own client leaves it
         }
 
         @Override
