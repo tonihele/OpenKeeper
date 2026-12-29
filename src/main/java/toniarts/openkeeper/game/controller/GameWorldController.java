@@ -1171,6 +1171,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
      * @param tiles the tiles of the changed rooms
      */
     private void storeLooseGold(Collection<Point> tiles) {
+
+        // Not with the entity lookup, it is refreshed once a tick and doesn't know the piles
+        // the removed Treasury has just dropped
         for (EntityId pile : entityData.findEntities(new FieldFilter<>(ObjectComponent.class, "objectId", ObjectsController.OBJECT_GOLD_ID),
                 ObjectComponent.class, Gold.class, Position.class)) {
             Point tile = WorldUtils.vectorToPoint(entityData.getComponent(pile, Position.class).position);
