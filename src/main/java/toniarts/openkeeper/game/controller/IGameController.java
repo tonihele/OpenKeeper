@@ -49,6 +49,33 @@ public interface IGameController {
      */
     void createAlliance(short playerOneId, short playerTwoId);
 
+    /**
+     * A keeper offers an alliance to another keeper, or takes its offer back
+     *
+     * @param playerId the keeper making the offer
+     * @param otherPlayerId the keeper it is offered to
+     * @param offer {@code false} takes the offer back
+     */
+    void offerAlliance(short playerId, short otherPlayerId, boolean offer);
+
+    /**
+     * A keeper accepts the alliance another keeper has offered to it. The two
+     * become allies of each other
+     *
+     * @param playerId the keeper accepting
+     * @param otherPlayerId the keeper who made the offer
+     */
+    void acceptAlliance(short playerId, short otherPlayerId);
+
+    /**
+     * A keeper leaves its alliance with another keeper. It ends both ways and
+     * the two are told
+     *
+     * @param playerId the keeper leaving the alliance
+     * @param otherPlayerId the keeper it was allied with
+     */
+    void leaveAlliance(short playerId, short otherPlayerId);
+
     /** Delivers a tile-work breach on the simulation thread, before terrain replacement. */
     void onEnemyBreached(short playerId);
 
