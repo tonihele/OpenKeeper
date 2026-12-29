@@ -24,11 +24,14 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.component.ChickenAi;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.chicken.ChickenState;
 import toniarts.openkeeper.game.controller.chicken.IChickenController;
@@ -42,6 +45,8 @@ import toniarts.openkeeper.game.controller.chicken.IChickenController;
  */
 public final class ChickenAiSystem implements IGameLogicUpdatable {
 
+    private final EntitySet reapers;
+    private final Set<EntityId> pecking = new HashSet<>();
     private final EntitySet chickenEntities;
     private final EntitySet chickenViewEntities;
 
@@ -51,6 +56,8 @@ public final class ChickenAiSystem implements IGameLogicUpdatable {
 
     public ChickenAiSystem(EntityData entityData, IObjectsController objectsController) {
         this.objectsController = objectsController;
+        reapers = entityData.getEntities(ReaperStamp.class, CreatureAi.class, Position.class);
+        updatePeckingChickens();
 
         chickenEntities = entityData.getEntities(ChickenAi.class, Position.class);
         chickenViewEntities = entityData.getEntities(ChickenAi.class, ObjectViewState.class);
@@ -67,15 +74,29 @@ public final class ChickenAiSystem implements IGameLogicUpdatable {
             processAddedEntities(chickenEntities.getAddedEntities());
         }
 
-        // Process ticks
-        for (IChickenController creatureController : chickenControllers.getArray()) {
-            creatureController.processTick(tpf);
+        if (reapers.applyChanges()) {
+            updatePeckingChickens();
+        }
+        for (IChickenController chicken : chickenControllers.getArray()) {
+            if (!pecking.contains(chicken.getEntityId())) {
+                chicken.processTick(tpf);
+            }
         }
 
         // This is shorthand for managing also the view state.... Not sure if smart or not
         if (chickenViewEntities.applyChanges()) {
             processViewEntities(chickenViewEntities.getAddedEntities());
             processViewEntities(chickenViewEntities.getChangedEntities());
+        }
+    }
+
+    private void updatePeckingChickens() {
+        pecking.clear();
+        for (Entity reaper : reapers) {
+            ReaperStamp stamp = reaper.get(ReaperStamp.class);
+            if (!stamp.isStamping()) {
+                pecking.add(stamp.chicken);
+            }
         }
     }
 
@@ -136,6 +157,7 @@ public final class ChickenAiSystem implements IGameLogicUpdatable {
 
     @Override
     public void stop() {
+        reapers.release();
         chickenEntities.release();
         chickenControllers.clear();
         chickenControllersByEntityId.clear();

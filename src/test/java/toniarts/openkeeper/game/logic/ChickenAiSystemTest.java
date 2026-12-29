@@ -26,12 +26,16 @@ import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.ChickenAi;
+import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.chicken.ChickenState;
 import toniarts.openkeeper.game.controller.chicken.IChickenController;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
+import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -50,6 +54,21 @@ class ChickenAiSystemTest {
     void close() {
         system.stop();
         entityData.close();
+    }
+
+    @Test
+    void chickenResumesWhenTheReaperDisappears() {
+        EntityId chicken = egg();
+        entityData.setComponent(chicken, new ChickenAi(0, ChickenState.PECKING));
+        EntityId reaper = entityData.createEntity();
+        entityData.setComponents(reaper, new ReaperStamp(chicken, new Point(1, 1), 0),
+                new CreatureAi(0, CreatureState.WANDER, (short) 27), new Position(0, new Vector3f()));
+        system.processTick(0.25f);
+        assertEquals(List.of(), ticked);
+
+        entityData.removeEntity(reaper);
+        system.processTick(0.25f);
+        assertEquals(List.of(chicken), ticked);
     }
 
     @Test

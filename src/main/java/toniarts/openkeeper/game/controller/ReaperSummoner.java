@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.data.Keeper;
@@ -159,6 +160,7 @@ public final class ReaperSummoner {
                     : new SummonedReaper(gameTimer.getGameTime(), 0, 0);
             entityData.removeComponent(reaper, AttackTarget.class);
             entityData.removeComponent(reaper, Navigation.class);
+            entityData.removeComponent(reaper, ReaperStamp.class);
         }
         summonedReaper.gem = gem;
         summonedReaper.sentTime = gameTimer.getGameTime();

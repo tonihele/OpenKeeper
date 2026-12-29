@@ -86,6 +86,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         NULL_2, // always null
         NULL_3, // always null
         NULL_4, // always null
+        STAMP_ON_CHICKEN, // Horny
     }
 
     public static enum OffsetType {

@@ -1311,7 +1311,8 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setAnimation(AnimationType.MANUFACTURING, readArtResource(reader));
             creature.setAnimation(AnimationType.PRAYING, readArtResource(reader));
             creature.setAnimation(AnimationType.FALLBACK, readArtResource(reader));
-            creature.setAnimation(AnimationType.TORTURED_CHAIR, readArtResource(reader));
+            // Horny reuses the chair slot for REA3_StampOnChicken. The flags follow the animations.
+            ArtResource chairOrStamp = readArtResource(reader);
             creature.setAnimation(AnimationType.TORTURED_CHAIR_SKELETON, readArtResource(reader));
             creature.setAnimation(AnimationType.GET_UP, readArtResource(reader));
             creature.setAnimation(AnimationType.DANCE, readArtResource(reader));
@@ -1455,6 +1456,8 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setMeleeRecharge(reader.readIntegerAsFloat());
             // The flags is actually very big, pushing the boundaries, a true uint32, need to -> long
             creature.setFlags(reader.readIntegerAsFlag(Creature.CreatureFlag.class));
+            creature.setAnimation(creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                    ? AnimationType.STAMP_ON_CHICKEN : AnimationType.TORTURED_CHAIR, chairOrStamp);
             creature.getAttributes().setExpForNextLevel(reader.readUnsignedShort());
             creature.setJobClass(reader.readByteAsEnum(Creature.JobClass.class));
             creature.setFightStyle(reader.readByteAsEnum(Creature.FightStyle.class));
