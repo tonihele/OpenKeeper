@@ -39,6 +39,7 @@ import toniarts.openkeeper.view.effect.procedural.ProceduralMeshFactory;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
+import toniarts.openkeeper.view.lighting.LightSource;
 
 import java.io.File;
 import java.lang.System.Logger;
@@ -195,8 +196,7 @@ public class VisualEffect {
             generateMeshCollectionParts();
         }
 
-        // The next effect is chaining the effects, they'll start immediately
-        // TODO: probably start this after the effect is through!
+        // The next effect is chaining the effects, they'll start immediately, as in DK II (0x440350)
         if (effect.getNextEffectId() != 0) {
             addEffect(effect.getNextEffectId(), null);
         }
@@ -325,8 +325,13 @@ public class VisualEffect {
                 addEffectElement(id, cubeGen ? null : randomGenerationOffset());
             }
         } else if (effect.getFlags().contains(Effect.EffectFlag.GENERATE_EFFECTS)) {
+            float floorHeight = WorldUtils.FLOOR_HEIGHT - effectNode.getWorldTranslation().y;
             for (Integer id : effect.getGenerateIds()) {
-                addEffect(id, randomGenerationOffset());
+                Vector3f offset = randomGenerationOffset();
+                if (id != 0) {
+                    offset.y = EffectControl.getStartHeight(offset.y, floorHeight, kwdFile.getEffect(id).getElasticity());
+                }
+                addEffect(id, offset);
             }
         }
     }
@@ -421,7 +426,7 @@ public class VisualEffect {
         }
         // Over the lifetime, the pool has to hold everything emitted while the first one is still alive
         int poolSize = emitOverLifetime ? effect.getElementsPerTurn() * (element.getMaxHp() + 1) : effect.getElementsPerTurn();
-        ParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
+        EffectParticleEmitter emitter = new EffectParticleEmitter(element.getName(),
                 ParticleMesh.Type.Triangle,
                 poolSize,
                 element.getAirFriction(),
@@ -433,6 +438,7 @@ public class VisualEffect {
             // height band instead of jME3's default emission point
             emitter.setShape(new EmitterCubeGenShape(effect));
         }
+        emitter.setDieWhenHitSolid(element.getFlags().contains(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
         configureParticleEmissionRate(emitter, element);
 
         Material material = AssetUtils.createParticleMaterial(resource, assetManager);
@@ -440,6 +446,10 @@ public class VisualEffect {
         emitter.setImagesX(AssetUtils.getAnimationFrameCount(resource, assetManager));
         emitter.setImagesY(1);
         emitter.setSelectRandomImage(resource.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_START_FRAME));
+        if (resource.getFlags().contains(ArtResource.ArtResourceFlag.ANIMATING_TEXTURE) && !emitter.isSelectRandomImage()) {
+            emitter.setAnimation(resource.getData(ArtResource.KEY_FRAMES).intValue(),
+                    !resource.getFlags().contains(ArtResource.ArtResourceFlag.DOESNT_LOOP));
+        }
         emitter.setInWorldSpace(false);
 
         applyParticleColor(emitter, element);
@@ -450,7 +460,7 @@ public class VisualEffect {
         // only lightly varying it (see EffectParticleInfluencer).
         emitter.setParticleInfluencer(new EffectParticleInfluencer(element));
         //
-        applyParticleScale(emitter, element);
+        emitter.setScale(element);
         //
         boolean flat = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT);
         if (flat) {
@@ -558,24 +568,6 @@ public class VisualEffect {
         }
         return new ColorRGBA(color.getRed() / (float) maxComponent, color.getGreen() / (float) maxComponent,
                 color.getBlue() / (float) maxComponent, 1f);
-    }
-
-    private void applyParticleScale(ParticleEmitter emitter, EffectElement element) {
-        // jME3's particle "size" is a half-extent - ParticleTriMesh builds
-        // each quad from position +/- size, i.e. a full width/height of
-        // 2*size - so the element's scale (a full-size multiplier, same as
-        // the mesh path's Spatial.setLocalScale) has to be halved here or
-        // every particle renders twice as big as authored.
-        if (element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)) {
-            emitter.setStartSize(element.getMaxScale());
-            emitter.setEndSize(element.getMinScale());
-        } else if (element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND)) {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMaxScale());
-        } else {
-            emitter.setStartSize(element.getMinScale());
-            emitter.setEndSize(element.getMinScale());
-        }
     }
 
     private EffectEmitter createMeshElement(EffectElement element, ArtResource resource) {
@@ -697,8 +689,8 @@ public class VisualEffect {
 
     /**
      * The thing-light formula, applied to this effect
-     * (owner = the effect itself). Fade modulators are left to
-     * the effect system to trigger via {@code LightSource.startFade}.
+     * (owner = the effect itself). It fades as the effect's flags say (0x4347E0),
+     * which a light that pulses does not (0x43A2E0).
      * {@code PLAYER_COLOURED} lights take the colour of the effect's owner.
      */
     private void applyEffectLight(Light effectLight) {
@@ -710,8 +702,19 @@ public class VisualEffect {
             lightRules.removeThingLight(this);
             return;
         }
-        lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
+        LightSource light = lightRules.addThingLight(this, effectNode.getWorldTranslation(), effectLight, ownerId,
                 LightConstants.EFFECT_LIGHT_INTENSITY, LightConstants.OBJECT_LIGHTS_PULSE);
+        light.setEffectLight(true);
+        if (effect.getFadeDuration() <= 0 || effectLight.getFlags().contains(Light.LightFlag.PULSE)) {
+            return;
+        }
+        if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN)) {
+            light.startFade(LightSource.FadeKind.IN, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_OUT)) {
+            light.startFade(LightSource.FadeKind.OUT, effect.getFadeDuration());
+        } else if (effect.getFlags().contains(Effect.EffectFlag.FADE_IN_OUT)) {
+            light.startFade(LightSource.FadeKind.FLASH, effect.getFadeDuration());
+        }
     }
 
     private LightRules getLightRules() {
@@ -722,7 +725,9 @@ public class VisualEffect {
      * Emit particle elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
      * The effects this one generates, chains to or dies into do the same, each
-     * for its own lifetime, and the death effect comes when that is over.
+     * for its own lifetime, and the death effect comes when that is over. DK II
+     * runs every effect's generator on each of its turns while its hp lasts
+     * (0x434E80).
      */
     public void generateThroughoutLifetime() {
         generatingThroughoutLifetime = true;

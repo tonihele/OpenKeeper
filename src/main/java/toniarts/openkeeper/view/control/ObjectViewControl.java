@@ -17,6 +17,7 @@
 package toniarts.openkeeper.view.control;
 
 import com.jme3.asset.AssetManager;
+import com.jme3.asset.TextureKey;
 import com.jme3.material.MatParamOverride;
 import com.jme3.material.RenderState;
 import com.jme3.math.FastMath;
@@ -29,9 +30,11 @@ import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Collection;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -47,6 +50,7 @@ import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.gui.CursorFactory;
+import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.utils.Utils;
@@ -87,6 +91,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
     private MatParamOverride opacity;
     private Vector3f normalScale;
     private boolean storedSpecial;
+    private int heartHealth = 100;
 
     public ObjectViewControl(EntityId entityId, EntityData entityData, GameObject data, ObjectViewState state,
             AssetManager assetManager, EntityTextParser<GameObject> textParser) {
@@ -130,6 +135,9 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         components.add(Position.class);
         components.add(LevelIndicator.class);
         components.add(Stored.class);
+        if (getDataObject().getObjectId() == FiveByFiveRotatedController.OBJECT_HEART_ID) {
+            components.add(Health.class);
+        }
         return components;
     }
 
@@ -309,6 +317,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
             spatial.setLocalScale(normalScale.mult(special ? 75f / 128 : 1));
             storedSpecial = special;
         }
+        showHeartHealth();
 
         if (opacity != null) {
             fadeIn(tpf);
@@ -403,6 +412,30 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         if (levelIndicator != null) {
             LevelIndicatorTextures.apply(getSpatial(), levelIndicator.level, assetManager);
         }
+    }
+
+    /**
+     * The Dungeon Heart decays as it loses health. DKII.EXE sets how far it is
+     * through its textures from the whole percents it has lost (0x4DA200)
+     */
+    private void showHeartHealth() {
+        Health health = getEntity().get(Health.class);
+        if (health == null || getDataObject().getObjectId() != FiveByFiveRotatedController.OBJECT_HEART_ID) {
+            return;
+        }
+        int percent = (int) Math.clamp(health.health * 100L / health.maxHealth, 0, 100);
+        if (percent == heartHealth) {
+            return;
+        }
+        heartHealth = percent;
+        int lost = Math.min((100 - percent) * 4096 / 100, 4095);
+        spatial.depthFirstTraversal(child -> {
+            List<String> textures = child.getUserData(KmfModelLoader.MATERIAL_ALTERNATIVE_TEXTURES);
+            if (child instanceof Geometry geometry && textures != null) {
+                String texture = textures.get(lost * textures.size() / 4096);
+                geometry.getMaterial().setTexture("DiffuseMap", assetManager.loadTexture(new TextureKey(texture, false)));
+            }
+        });
     }
 
     private void playAnimation(ObjectViewState viewState) {
