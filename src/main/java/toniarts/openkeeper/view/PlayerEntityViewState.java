@@ -139,6 +139,12 @@ public class PlayerEntityViewState extends AbstractAppState {
     private static final int CALL_TO_ARMS_EFFECT_ID = 330;
 
     /**
+     * "Reaper Blood Drip Effect", the drip from the Horned Reaper's scythe.
+     * DK II has it in its data but never starts it
+     */
+    private static final int BLOOD_DRIP_EFFECT_ID = 280;
+
+    /**
      * Used where no fog of war applies: everything is simply always visible.
      */
     private static final IFogOfWarInformation ALWAYS_VISIBLE = new IFogOfWarInformation() {
@@ -705,6 +711,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                         kwdFile.getObject(ObjectsController.OBJECT_CHICKEN_ID), assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
                 control.setFloorHeight(this::getFloorHeight);
+                control.setFirstPersonCheck(model -> model == hiddenSpatial);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
@@ -836,7 +843,11 @@ public class PlayerEntityViewState extends AbstractAppState {
             return;
         }
 
-        effectManagerState.load(nodeShots, position.clone(), shot.getCreationEffectId(), false);
+        // The effect generates its elements every turn it lives, an Inferno burns on that way
+        VisualEffect creation = effectManagerState.load(nodeShots, position.clone(), shot.getCreationEffectId(), false);
+        if (creation != null) {
+            creation.generateThroughoutLifetime();
+        }
 
         // A shot processed at its start hits there, a lightning strike for example
         if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_START)) {
@@ -1003,7 +1014,8 @@ public class PlayerEntityViewState extends AbstractAppState {
     }
 
     private void showGeneratedEffect(GeneratedEffect effect) {
-        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null) {
+        if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
+                || effect.effectId() == BLOOD_DRIP_EFFECT_ID && !unfinishedExtras) {
             return;
         }
         Vector3f position = getEffectPosition(effect);
@@ -1054,6 +1066,9 @@ public class PlayerEntityViewState extends AbstractAppState {
 
             // The events come from the game loop's thread
             stateManager.getApplication().enqueue(() -> showLevelUpEffect(event.entity));
+        } else if (event.type == GameEventType.SLAPPED && event.subjectKind == GameEvent.ThingFlag.CREATURE
+                && event.entity != null && getEntityViewControl(event.entity) instanceof CreatureViewControl creature) {
+            creature.playSlapRecoil();
         } else if (event.type == GameEventType.SACRIFICE_REWARD && event.position != null) {
             stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
