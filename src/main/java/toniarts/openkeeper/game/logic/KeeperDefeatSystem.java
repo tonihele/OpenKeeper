@@ -92,6 +92,8 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     private final IMapController mapController;
     private final IObjectsController objectsController;
     private final boolean lastKeeperWins;
+    private final boolean campaign;
+    private DungeonCollapseSounds collapse;
     private final EntitySet hearts;
     private final EntitySet defeats;
     private final Map<EntityId, Short> heartOwners = new HashMap<>();
@@ -105,17 +107,19 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
      * @param gameController ends the game for the keepers
      * @param mapController the map, for the heart rooms
      * @param objectsController creates the Portal Gem
+     * @param campaign whether the local campaign keeper can get the delayed storm
      * @param lastKeeperWins whether the last keeper standing wins the game,
      * as in a skirmish or multiplayer game
      */
     public KeeperDefeatSystem(EntityData entityData, ILevelInfo levelInfo, IGameController gameController,
-            IMapController mapController, IObjectsController objectsController, boolean lastKeeperWins) {
+            IMapController mapController, IObjectsController objectsController, boolean lastKeeperWins, boolean campaign) {
         this.entityData = entityData;
         this.levelInfo = levelInfo;
         this.gameController = gameController;
         this.mapController = mapController;
         this.objectsController = objectsController;
         this.lastKeeperWins = lastKeeperWins;
+        this.campaign = campaign;
 
         hearts = entityData.getEntities(new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
                 ObjectComponent.class, Owner.class, Health.class);
@@ -139,6 +143,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         defeats.applyChanges();
         double delay = (TURNS_BEFORE_CREATURES_GO - 0.5) / levelInfo.getLevelData().getGameLevel().getTicksPerSec();
         double now = gameController.getGameTimer().getGameTime();
+        if (collapse != null && !collapse.update(now)) {
+            collapse = null;
+        }
         for (Entity defeat : defeats) {
             KeeperDefeated keeperDefeated = defeat.get(KeeperDefeated.class);
             if (now - keeperDefeated.time < delay) {
@@ -184,8 +191,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         }
 
         keeper.setDestroyed(getKiller(heart, keeper.getId()));
-        entityData.setComponent(entityData.createEntity(), new KeeperDefeated(keeper.getId(), gameController.getGameTimer().getGameTime(), false));
-        ruinHeartRoom(keeper, wasAlive);
+        double now = gameController.getGameTimer().getGameTime();
+        entityData.setComponent(entityData.createEntity(), new KeeperDefeated(keeper.getId(), now, false));
+        ruinHeartRoom(keeper, wasAlive, now);
         abandonLand(keeper.getId());
         if (!isAi(keeper)) {
             gameController.endGame(keeper.getId(), false);
@@ -215,7 +223,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         return 0;
     }
 
-    private void ruinHeartRoom(Keeper keeper, boolean wasAlive) {
+    private void ruinHeartRoom(Keeper keeper, boolean wasAlive, double now) {
         if (keeper.getDungeonHeartLocation() == null) {
             return;
         }
@@ -223,9 +231,13 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         IRoomController room = mapController.getRoomControllerByCoordinates(keeper.getDungeonHeartLocation());
         if (room != null && room.isDungeonHeart()) {
 
-            // DK II plays room event 218 at defeat (0x4DA5A6). The later collapse uses 244.
+            // DK II requests 218 at Heart death (0x4DA5A6), before the player update.
             if (wasAlive) {
                 gameController.getGameEventService().emit(GameEventType.DUNGEON_HEART_DEFEATED, keeper.getDungeonHeartLocation());
+                // Only the local campaign player takes the delayed path (0x4BB368).
+                if (campaign && keeper.getId() == Player.KEEPER1_ID && !isAi(keeper)) {
+                    collapse = new DungeonCollapseSounds(now, levelInfo.getLevelData(), gameController, mapController);
+                }
             }
 
             // The ruined heart no longer stores gold, what it held is no longer the keeper's
@@ -251,6 +263,9 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
             }
 
             IRoomController room = mapController.getRoomControllerByCoordinates(tile.getLocation());
+            if (collapse != null && keeperId == Player.KEEPER1_ID) {
+                collapse.remember(tile.getLocation(), room);
+            }
             if (room != null) {
                 if (!room.isDungeonHeart()) {
                     rooms.add(room);
@@ -396,6 +411,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         defeatedKeepersCreatures.values().forEach(EntitySet::release);
         defeatedKeepersCreatures.clear();
         heartOwners.clear();
+        collapse = null;
     }
 
 }

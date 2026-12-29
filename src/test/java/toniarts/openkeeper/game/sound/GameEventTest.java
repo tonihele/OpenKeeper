@@ -199,7 +199,7 @@ class GameEventTest {
     }
 
     @Test
-    void heartDefeatPlaysTheImmediateRoomCueAtTheHeartForAllListeners() {
+    void heartDefeatAndStormUseTheHeartBankAtTheirOwnPositions() {
         Point centre = new Point(3, 4);
         service.emit(GameEventType.DUNGEON_HEART_DEFEATED, centre);
         Object[] args = sent.getFirst();
@@ -209,8 +209,13 @@ class GameEventTest {
         IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getDungeonHeart")
                         ? SoundFixtures.room("HEART_ROOM_BANK") : null);
-        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 218, centre)),
-                GameEventSounds.getSounds(event, level));
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 218, centre),
+                new GameEventSounds.Sound("HEART_ROOM_BANK", 244, centre)), GameEventSounds.getSounds(event, level));
+
+        Point source = new Point(9, 7);
+        GameEvent storm = new GameEvent(GameEventType.DUNGEON_HEART_STORM, null, 0, null, 0, null, source);
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 761, source)),
+                GameEventSounds.getSounds(storm, level));
     }
 
     @Test

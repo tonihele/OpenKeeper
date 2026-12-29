@@ -252,5 +252,8 @@ public enum GameEventType {
     PAY_DAY,
 
     /** A live Dungeon Heart has fallen, at the centre of its room. */
-    DUNGEON_HEART_DEFEATED
+    DUNGEON_HEART_DEFEATED,
+
+    /** A deconstructor sends a bolt to another tile of the defeated dungeon. */
+    DUNGEON_HEART_STORM
 }
