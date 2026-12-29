@@ -139,6 +139,8 @@ public abstract class RoomConstructor {
 
     /**
      * Swaps every geometry under {@code node} to a Vertex material.
+     * A geometry that has one already, a water surface, keeps it and
+     * stays out of the batch.
      * Must run before {@code node.batch()},
      * see the class-level note on {@link #ambient}. {@code outMaterials}
      * is a separate list per call site (not always {@link
@@ -151,6 +153,14 @@ public abstract class RoomConstructor {
             @Override
             public void visit(Spatial spatial) {
                 if (!(spatial instanceof Geometry geometry) || geometry.isBatched()) {
+                    return;
+                }
+                if (AssetUtils.isVertexMaterial(geometry.getMaterial())) {
+
+                    // A water surface, lit and animated already. Swapping its material would stop
+                    // the animation and the blending, and so would the batch
+                    geometry.setBatchHint(Spatial.BatchHint.Never);
+                    outMaterials.add(geometry.getMaterial());
                     return;
                 }
                 Material vertex = AssetUtils.createVertexMaterial(assetManager, geometry.getMaterial(), ambient);

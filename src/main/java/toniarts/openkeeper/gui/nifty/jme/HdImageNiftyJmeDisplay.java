@@ -65,6 +65,9 @@ public class HdImageNiftyJmeDisplay extends NiftyJmeDisplay {
 
     private static final Logger logger = System.getLogger(HdImageNiftyJmeDisplay.class.getName());
 
+    private static final int ATLAS_SIZE = 2048;
+    private static final int HD_ATLAS_SIZE = 4096;
+
     /**
      * Creates the Nifty display, like
      * {@link NiftyJmeDisplay#newNiftyJmeDisplay(AssetManager, InputManager, AudioRenderer, ViewPort, BatchRenderConfiguration)}
@@ -93,6 +96,22 @@ public class HdImageNiftyJmeDisplay extends NiftyJmeDisplay {
         };
         nifty.getResourceLoader().removeAllResourceLocations();
         nifty.getResourceLoader().addResourceLocation(resourceLocation);
+    }
+
+    /**
+     * The width and height for Nifty's texture atlases. The interface images
+     * of a level fit in one standard atlas, but their HD copies need several,
+     * and each switch between atlases while drawing is one more draw call. So
+     * with HD interface images the atlas is bigger.
+     *
+     * @param assetManager the asset manager
+     * @param maxTextureSize the biggest texture the graphics card takes
+     * @return the size in pixels
+     */
+    public static int getAtlasSize(AssetManager assetManager, int maxTextureSize) {
+        String interfaceImages = (AssetsConverter.TEXTURES_FOLDER + "/GUI/").toLowerCase(Locale.ROOT);
+        boolean hd = readHdImages(assetManager).stream().anyMatch(image -> image.startsWith(interfaceImages));
+        return hd ? Math.min(HD_ATLAS_SIZE, maxTextureSize) : ATLAS_SIZE;
     }
 
     /**
