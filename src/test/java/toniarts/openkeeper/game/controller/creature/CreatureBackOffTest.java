@@ -34,11 +34,14 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Fearless;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mobile;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
@@ -80,6 +83,7 @@ class CreatureBackOffTest {
     private final AtomicReference<Boolean> cornered = new AtomicReference<>(false);
     private final AtomicReference<Boolean> enemyAtGuardRoom = new AtomicReference<>(false);
     private final List<IRoomController> guardRooms = new ArrayList<>();
+    private final AtomicReference<Boolean> reportsThreat = new AtomicReference<>(false);
     private final AtomicReference<Boolean> withdraws = new AtomicReference<>(false);
     private final AtomicReference<Boolean> findsSomewhereToWithdrawTo = new AtomicReference<>(true);
     private final Set<Point> walkable = new HashSet<>();
@@ -353,6 +357,42 @@ class CreatureBackOffTest {
         canBackOff.set(false);
         CreatureState.BACK_OFF.update(creature);
         assertEquals(CreatureState.IDLE, state.get());
+
+        // A scout that takes word of the enemy to the Guard Room doesn't drop out
+        state.set(CreatureState.BACK_OFF);
+        reportsThreat.set(true);
+        CreatureState.BACK_OFF.update(creature);
+        assertEquals(CreatureState.GUARD_CALL, state.get());
+    }
+
+    @Test
+    void scoutThatFightsRunsToTheGuardRoomUnlessTheCallToArmsIsUp() {
+        settings.put(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, CreatureSleepFixtures.variable(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, 10));
+        EntityId firefly = creature(Player.KEEPER1_ID, 10, 5, 2, 1.84f);
+        EntityId giant = creature(Player.GOOD_PLAYER_ID, 11, 400, GIANT_THREAT, 0.9f);
+        data.setComponents(firefly, new CreatureAi(0, CreatureState.BACK_OFF, (short) 6), new Mobile(false, false, false, 1.84f, false));
+        fight(firefly, giant);
+        fight(giant, firefly);
+        guardRoom(new Point(20, 10));
+        walkable.add(new Point(20, 10));
+        assertFalse(controller(firefly).reportThreat(), "Not a scout");
+
+        CreatureController controller = controller(firefly, CreatureSleepFixtures.scout(CreatureSleepFixtures.sleeper(1)));
+        EntityId banner = data.createEntity();
+        data.setComponents(banner, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new CallToArms());
+        assertFalse(controller.reportThreat(), "The Call to Arms is up");
+        data.removeEntity(banner);
+
+        assertTrue(controller.reportThreat());
+        assertEquals(CreatureState.GUARD_CALL, controller.getStateMachine().getCurrentState());
+        assertNull(data.getComponent(firefly, AttackTarget.class));
+        assertEquals(new Point(20, 10), data.getComponent(firefly, Navigation.class).target);
+        assertEquals(new Point(11, 10), data.getComponent(firefly, GuardCall.class).threat);
+        assertTrue(data.getComponent(firefly, Mobile.class).running);
+
+        // Back to a walk once it is over
+        CreatureState.GUARD_CALL.exit(controller);
+        assertFalse(data.getComponent(firefly, Mobile.class).running);
     }
 
     @Test
@@ -542,6 +582,8 @@ class CreatureBackOffTest {
         roomInstance.addCoordinates(List.of(corners));
         guardRooms.add(proxy(IRoomController.class, (method, args) -> switch (method) {
             case "getRoomInstance" -> roomInstance;
+            case "isDestroyed" -> false;
+            case "getEntityId" -> null;
             default -> throw new UnsupportedOperationException(method);
         }));
     }
@@ -558,7 +600,8 @@ class CreatureBackOffTest {
                 yield sensed;
             }
             case "getEntitiesInLocation" -> creatures.stream()
-                    .filter(creature -> WorldUtils.vectorToPoint(data.getComponent(creature, Position.class).position).equals(args[0])).toList();
+                    .filter(creature -> WorldUtils.vectorToPoint(data.getComponent(creature, Position.class).position)
+                            .equals(args.length == 2 ? new Point((int) args[0], (int) args[1]) : args[0])).toList();
             default -> throw new UnsupportedOperationException(method);
         });
         INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
@@ -615,6 +658,12 @@ class CreatureBackOffTest {
             case "dropOutOfFight" -> {
                 state.set(CreatureState.IDLE);
                 yield null;
+            }
+            case "reportThreat" -> {
+                if (reportsThreat.get()) {
+                    state.set(CreatureState.GUARD_CALL);
+                }
+                yield reportsThreat.get();
             }
             case "isBackOffOver" -> over.get();
             case "backOff" -> canBackOff.get();

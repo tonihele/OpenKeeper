@@ -22,10 +22,10 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.Map;
-import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Navigation;
@@ -39,7 +39,6 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
-import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
@@ -59,7 +58,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * creatures on guard in the keeper's nearest Guard Room to the enemy, one
  * after another until their threat makes up the difference. It sends nobody
  * while a creature that was called is already on its way to a spot within 5
- * tiles of the enemy, and a keeper without a Guard Room has nobody to send
+ * tiles of the enemy, or a scout to a Guard Room with the news of one there,
+ * and a keeper without a Guard Room has nobody to send
  * (DKII.EXE 0x4A84E0, 0x4C61C0, 0x4FAC40, 0x4754D0).
  */
 public final class GuardPostSystem implements IGameLogicUpdatable {
@@ -211,12 +211,9 @@ public final class GuardPostSystem implements IGameLogicUpdatable {
     }
 
     private boolean isSomebodyOnTheWay(short ownerId, Point enemyTile) {
-        for (EntityId entityId : entityData.findEntities(null, CreatureAi.class, Navigation.class, Owner.class)) {
-            Point target = entityData.getComponent(entityId, Navigation.class).target;
-            if (entityData.getComponent(entityId, Owner.class).ownerId == ownerId
-                    && entityData.getComponent(entityId, CreatureAi.class).getCreatureState() == CreatureState.HEART_CALL
-                    && target != null && (target.x - enemyTile.x) * (target.x - enemyTile.x)
-                    + (target.y - enemyTile.y) * (target.y - enemyTile.y) < STRENGTH_DISTANCE * STRENGTH_DISTANCE) {
+        for (EntityId entityId : entityData.findEntities(null, GuardCall.class, Navigation.class)) {
+            GuardCall call = entityData.getComponent(entityId, GuardCall.class);
+            if (call.ownerId == ownerId && call.threat.distance(enemyTile) < STRENGTH_DISTANCE) {
                 return true;
             }
         }

@@ -266,6 +266,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public boolean flee();
 
+    /**
+     * Takes word of the enemy we fight to a Guard Room. Only a scout does, when
+     * its side is no match for the enemy's (DK II 0x4752B0)
+     *
+     * @return true if we are on our way there
+     */
+    public boolean reportThreat();
+
     /** Deliver a scout's report on arrival or finish a guard's response. */
     public void updateGuardCall();
 

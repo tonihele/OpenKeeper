@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -361,6 +362,17 @@ class DungeonHeartAttackTest {
 
         assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
         assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
+
+        // One that takes word of the attack to a Guard Room runs away too, a guard on its way to the enemy doesn't
+        entityData.setComponents(worker, new CreatureAi(5, CreatureState.GUARD_CALL, IMP), new GuardCall(KEEPER, new Point(10, 20), entityData.createEntity(), 100));
+        entityData.removeComponent(hero, AttackTarget.class);
+        assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
+        assertEquals(10.0, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
+
+        entityData.setComponent(worker, new GuardCall(KEEPER, new Point(10, 20), null, 0));
+        entityData.removeComponent(hero, AttackTarget.class);
+        assertEquals(worker, createController(hero).getAttackTarget().getEntityId());
+        assertEquals(Double.NaN, entityData.getComponent(hero, AttackTarget.class).chaseStartTime);
     }
 
     @Test

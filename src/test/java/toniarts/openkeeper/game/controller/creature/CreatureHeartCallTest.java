@@ -27,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
@@ -64,6 +65,7 @@ class CreatureHeartCallTest {
 
         assertEquals(CreatureState.HEART_CALL, controller.getStateMachine().getCurrentState());
         assertEquals(ENEMY_TILE, entityData.getComponent(entity, Navigation.class).target);
+        assertEquals(ENEMY_TILE, entityData.getComponent(entity, GuardCall.class).threat);
     }
 
     @Test

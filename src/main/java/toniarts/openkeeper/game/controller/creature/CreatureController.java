@@ -2951,7 +2951,8 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         stateMachine.changeState(CreatureState.HEART_CALL);
-        entityData.setComponent(entityId, new Navigation(enemyTile, null, SteeringUtils.pathToList(path)));
+        entityData.setComponents(entityId, new Navigation(enemyTile, null, SteeringUtils.pathToList(path)),
+                new GuardCall(getOwnerId(), enemyTile, null, 0));
         return true;
     }
 
@@ -3075,10 +3076,18 @@ public final class CreatureController extends EntityController implements ICreat
         entityData.removeComponent(entityId, FollowTarget.class);
     }
 
+    @Override
+    public boolean reportThreat() {
+        AttackTarget attackTarget = entityData.getComponent(entityId, AttackTarget.class);
+        return attackTarget != null && tryReportingThreat(attackTarget.entityId);
+    }
+
     // Before withdrawing, a scout can take word of the attack to a Guard Room (DK II 0x460975, 0x4752B0).
     private boolean tryReportingThreat(EntityId attacker) {
         Variable.MiscVariable range = gameSettings.get(Variable.MiscVariable.MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES);
-        if (range == null || entityData.getComponent(attacker, CreatureComponent.class) == null
+        if (range == null || creature.getJobClass() != Creature.JobClass.SCOUT
+                || CreatureMoodSystem.isHeldByCallToArms(entityData, entityId)
+                || entityData.getComponent(attacker, CreatureComponent.class) == null
                 || !isThreat(attacker) || levelInfo.getPlayer(getOwnerId()).isDestroyed()) {
             return false;
         }
@@ -3146,6 +3155,7 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
         creature.getStateMachine().changeState(CreatureState.GUARD_CALL);
+        creature.setMovementSpeed(true);
         entityData.setComponents(creature.getEntityId(), call, new Navigation(destination, null, SteeringUtils.pathToList(path)));
         return true;
     }
@@ -3154,6 +3164,7 @@ public final class CreatureController extends EntityController implements ICreat
     public void clearGuardCall() {
         entityData.removeComponent(entityId, GuardCall.class);
         stopCreature();
+        setMovementSpeed(false);
     }
 
     @Override
@@ -3217,15 +3228,14 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean flee() {
-        return flee(isWorker() && creature.getJobClass() == Creature.JobClass.SCOUT ? targetingEnemyFighter() : null);
+        return flee(isWorker() ? targetingEnemyFighter() : null);
     }
 
     private boolean flee(EntityId attacker) {
         // A keeper's creature withdraws from a fight to its home (DK II 0x4611D0). Finding nowhere to go, it doesn't
         // withdraw at all, and the fight or work it was in goes on, as it does when 0x4611D0 returns 0
         if (getOwnerId() >= Player.KEEPER1_ID) {
-            if (attacker != null && isWorker() && creature.getJobClass() == Creature.JobClass.SCOUT
-                    && !stateMachine.isInState(CreatureState.FLEE) && tryReportingThreat(attacker)) {
+            if (attacker != null && !stateMachine.isInState(CreatureState.FLEE) && tryReportingThreat(attacker)) {
                 return true;
             }
             Point home = findWithdrawalTile();
@@ -4395,6 +4405,12 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     private boolean isFleeing(EntityId entity) {
+
+        // A scout on its way to a Guard Room runs away too (DK II 0x45F000)
+        GuardCall guardCall = entityData.getComponent(entity, GuardCall.class);
+        if (guardCall != null && guardCall.room != null) {
+            return true;
+        }
         CreatureAi creatureAi = entityData.getComponent(entity, CreatureAi.class);
         if (creatureAi != null) {
             return creatureAi.getCreatureState() == CreatureState.FLEE;
