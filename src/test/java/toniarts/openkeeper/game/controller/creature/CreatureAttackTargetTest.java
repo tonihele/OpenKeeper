@@ -59,7 +59,9 @@ class CreatureAttackTargetTest {
 
         @Override
         public Set<EntityId> findEntities(ComponentFilter filter, Class... types) {
-            attackerCounts.incrementAndGet();
+            if (types[0] == AttackTarget.class) {
+                attackerCounts.incrementAndGet();
+            }
             return super.findEntities(filter, types);
         }
     };

@@ -46,6 +46,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -73,6 +74,15 @@ class CreatureCallToArmsFightTest {
         banner(KEEPER, FIGHT_DISTANCE_TILES + 2, CallToArms.UP);
 
         assertFalse(controller.shouldFleeOrAttack());
+    }
+
+    @Test
+    void dropsItsTargetOnceTheFightTakesItFarFromItsKeepersBanner() {
+        assertTrue(controller.shouldFleeOrAttack());
+        banner(KEEPER, FIGHT_DISTANCE_TILES + 2, CallToArms.UP);
+
+        assertFalse(controller.shouldFleeOrAttack());
+        assertNull(entityData.getComponent(creature, AttackTarget.class));
     }
 
     @Test
