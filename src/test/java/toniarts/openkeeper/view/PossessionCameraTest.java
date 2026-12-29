@@ -73,4 +73,41 @@ class PossessionCameraTest {
         assertTrue(before.distance(cam.getDirection()) > 1e-3f);
         assertEquals(FastMath.QUARTER_PI, elevation(), 1e-3f);
     }
+
+    /** The half angle the view shows upwards, as its tangent */
+    private float halfViewTangent() {
+        return cam.getFrustumTop() / cam.getFrustumNear();
+    }
+
+    @Test
+    void sniperZoomDividesTheViewOverThreeHundredMilliseconds() {
+        float normal = FastMath.tan(22.5f * FastMath.DEG_TO_RAD);
+
+        // Halfway there the lens is 2.5, DK II moves the lens and not the angle
+        possession.zoom(45f, 4f, 0.15f);
+        assertEquals(normal / 2.5f, halfViewTangent(), 1e-4f);
+
+        possession.zoom(45f, 4f, 0.15f);
+        assertEquals(normal / 4, halfViewTangent(), 1e-4f);
+        assertEquals(11.83f, 2 * FastMath.atan(halfViewTangent()) * FastMath.RAD_TO_DEG, 0.01f);
+
+        // And back out again
+        possession.zoom(45f, 1f, 0.1f);
+        assertEquals(normal / 3, halfViewTangent(), 1e-4f);
+        possession.zoom(45f, 1f, 1f);
+        assertEquals(normal, halfViewTangent(), 1e-4f);
+    }
+
+    @Test
+    void sniperZoomSeesTenTilesFurtherAtOnce() {
+        cam.setFrustumPerspective(45f, 4f / 3, 0.01f, 12f);
+
+        possession.zoom(45f, 4f, 0.01f);
+        assertEquals(22f, cam.getFrustumFar(), 1e-4f);
+        possession.zoom(45f, 4f, 1f);
+        assertEquals(22f, cam.getFrustumFar(), 1e-4f);
+
+        possession.zoom(45f, 1f, 0.01f);
+        assertEquals(12f, cam.getFrustumFar(), 1e-4f);
+    }
 }
