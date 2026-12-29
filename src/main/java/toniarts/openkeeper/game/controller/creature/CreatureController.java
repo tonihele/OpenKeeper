@@ -1950,9 +1950,7 @@ public final class CreatureController extends EntityController implements ICreat
             if (isAttackRecharged(creatureMeleeAttack)) {
                 // Half of the swings play the second melee animation, if the first one is flagged for it (0x4B37D0)
                 CreatureMeleeAttack swing = new CreatureMeleeAttack(creatureMeleeAttack, gameTimer.getGameTime());
-                ArtResource melee = creature.getAnimation(Creature.AnimationType.MELEE_ATTACK);
-                swing.swipe = melee != null && melee.getFlags().contains(ArtResource.ArtResourceFlag.RANDOM_SWIPE)
-                        && creature.getAnimation(Creature.AnimationType.SWIPE) != null && FastMath.rand.nextBoolean();
+                swing.swipe = creature.hasFirstAlternative(Creature.AnimationType.MELEE_ATTACK) && FastMath.rand.nextBoolean();
                 entityData.setComponent(entityId, swing);
                 stateMachine.changeState(CreatureState.MELEE_ATTACK);
 
