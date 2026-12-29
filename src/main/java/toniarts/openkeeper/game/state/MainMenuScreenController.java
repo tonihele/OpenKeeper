@@ -118,6 +118,12 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      */
     private Element popupElement;
 
+    /**
+     * Whether the error message is about the connection, then closing it leaves
+     * the multiplayer game
+     */
+    private boolean connectionError;
+
     static {
         CUTSCENES.add(new Cutscene( 0,"Intro", "INTRO", "${menu.77}", ""));
         CUTSCENES.add(new Cutscene( 1,"000", "CutSceneLevel1", "${speech.1417}", "149"));
@@ -240,8 +246,21 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         nifty.showPopup(nifty.getCurrentScreen(), popupElement.getId(), null);
     }
 
+    /**
+     * Shows a connection error. The multiplayer game is over once the player
+     * closes the message.
+     *
+     * @param title the title
+     * @param message the error
+     */
+    protected void showConnectionError(String title, String message) {
+        showError(title, message);
+        connectionError = true;
+    }
+
     protected void showError(String title, String message) {
         closePopup();
+        connectionError = false;
 
         // Open message
         popupElement = nifty.createPopup("errorMessage");
@@ -1082,8 +1101,9 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     public void closeErrorMessage() {
         closePopup();
 
-        // This is really now just used for MP error messages
-        cancelMultiplayer();
+        if (connectionError) {
+            cancelMultiplayer();
+        }
     }
 
     @Override
