@@ -176,6 +176,8 @@ public final class GameEventSounds {
             }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
+            case SHOT_BOUNCE -> // From the shot's own bank (0x4B5020)
+                add(sounds, subject, GlobalType.SPELL_GRENADE_BOUNCE.getId(), event.position);
             case RAISE_DEAD_HIT ->
                 add(sounds, subject, GlobalType.SPELL_HIT_CORPSE.getId(), event.position);
             case TRAP_FIRED -> // From the trap's own bank, the Magic Door's trap's too (0x4A80E0, 0x4A55F0)
@@ -186,6 +188,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC054.getId(), null);
             case ALARM_RAISED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null);
+            case TREMOR_SHAKE ->
+                add(sounds, subject, GlobalType.KEEPER_SPELL_RUBBLE.getId(), event.position);
             case WORKSHOP_ITEM_MADE -> {
                 // The crate plays the sound from the trap's or the door's own bank (0x4F5240)
                 if (event.subjectKind == ThingFlag.DOOR) {
@@ -209,6 +213,8 @@ public final class GameEventSounds {
             }
             case TORTURE_WHEEL ->
                 add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
+            case TRAINING_DUMMY_HIT -> // From the dummy's own bank, at every blow (0x4A13F0)
+                add(sounds, subject, ThingSounds.TRAINING_DUMMY_HIT, event.position);
             case TORTURE_CONVERTED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.TORTC004.getId(), null);
             case TORTURE_CONVERTED_BY_ENEMY ->

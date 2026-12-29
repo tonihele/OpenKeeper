@@ -52,7 +52,6 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.elements.Element;
-import toniarts.openkeeper.utils.Point;
 import java.nio.FloatBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -97,9 +96,9 @@ import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.AssetUtils;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
@@ -107,10 +106,11 @@ import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
-import toniarts.openkeeper.view.selection.SelectionArea;
 import toniarts.openkeeper.view.map.TerrainDeformer;
+import toniarts.openkeeper.view.selection.SelectionArea;
 import toniarts.openkeeper.view.selection.SelectionHandler;
 import toniarts.openkeeper.view.text.TextParser;
+
 
 /**
  * State for managing player interactions in the world. Heavily drawn from
@@ -169,7 +169,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private boolean isInteractable = false;
 
     /**
-     * A cursor animation the hand plays once as a reaction, a slap or a drop,
+     * A cursor animation the hand plays once as a reaction, a slap, a drop or a spell cast,
      * before the normal cursor comes back
      */
     private CursorFactory.CursorType reactionCursor;
@@ -244,6 +244,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        if(!initialized) {
+            return;
+        }
+
         if (!enabled && fogHint != null) {
             fogHint.clear();
         }
@@ -375,7 +379,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      * far)
      */
     public SelectionArea getActiveSelectionArea() {
-        return selectionHandler.isActive() ? selectionHandler.getSelectionArea() : null;
+        return selectionHandler != null && selectionHandler.isActive() ? selectionHandler.getSelectionArea() : null;
     }
 
     private boolean isCursorOnGUI() {
@@ -1206,6 +1210,12 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), getSpellTarget(keeperSpell, object), tile, position);
 
+        // The hand plays its cast animation for every spell but Possession, like DK II (0x4075E0, interaction state 8)
+        if (keeperSpell.getTargetRule() != KeeperSpell.TargetRule.POSESSION) {
+            playReactionCursor(CursorFactory.CursorType.SPELL_CAST);
+            updateCursor();
+        }
+
         return true;
     }
 
@@ -1403,7 +1413,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             Point point = isActive()
                     ? WorldUtils.vectorToPoint(getSelectionArea().getRealStart())
                     : WorldUtils.vectorToPoint(getPointedTilePosition());
-            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null) {
+            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null
+                    && !gameClientState.getFogOfWarInformation().isHighlightable(point)) {
                 return getDropColor(point);
             }
             if (interactionState.getType() == Type.SELL) {
