@@ -418,7 +418,33 @@ class SoundEngineTest {
     }
 
     @Test
-    void pausedEnginePlaysNothing() {
+    void speechPreviewLoopsAtLiveVoiceVolumeInThePauseMenu() {
+        int id = GlobalType.OPTIONS_SPEECH.getId();
+        SoundEvent event = new SoundEvent(id, 1000, EnumSet.of(SoundEventFlag.REPEATING,
+                SoundEventFlag.HEAD_RELATIVE, SoundEventFlag.PROPERTY_LINKS), List.of(group(20), group(40)));
+        SoundCategory speech = new SoundCategory(GlobalCategory.OPTIONS_SPEECH, 0b101, Map.of(id, event));
+        engine.setPaused(true);
+        int handle = engine.play(speech, id);
+        engine.tick();
+        SoundVoice voice = voiceOf(handle);
+        assertFalse(backends.getFirst().spec.positional());
+        engine.setChannelVolume(SoundManager.CHANNEL_SPEECH, 35);
+        assertEquals(0.35f, engine.effectiveGain(voice), 0.001f);
+        for (int expected : new int[]{1, 0}) {
+            backends.getLast().stop();
+            voice.setChainNextAt(0);
+            engine.tick();
+            assertEquals(expected, voice.getChainGroupIndex());
+        }
+        assertEquals(3, backends.size());
+        engine.stop(handle);
+        engine.tick();
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(AudioBackend.Status.STOPPED, backends.getLast().getStatus());
+    }
+
+    @Test
+    void pausedEngineRejectsGameplaySounds() {
         engine.setPaused(true);
 
         assertEquals(SoundEngine.NO_HANDLE, engine.play(category, EVENT));
