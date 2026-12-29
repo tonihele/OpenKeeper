@@ -65,7 +65,6 @@ public final class PossessionFixtures {
         creatureSpell.setRechargeTime(rechargeTime);
         creatureSpell.setRange(range);
         creatureSpell.setFlags(flags);
-        creatureSpell.setSoundEvent(1);
         return creatureSpell;
     }
 
