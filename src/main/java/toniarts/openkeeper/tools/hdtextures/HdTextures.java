@@ -392,7 +392,10 @@ public class HdTextures {
             System.out.println("Writing");
             AtomicInteger written = new AtomicInteger(upscaled);
             forEachTexture(todo.size(), i -> {
-                progress.accept(written.getAndIncrement(), total);
+                // One thread at a time, or the progress could go back
+                synchronized (written) {
+                    progress.accept(written.getAndIncrement(), total);
+                }
                 String rel = todo.get(i);
                 double weight = weights.get(rel);
                 try {
