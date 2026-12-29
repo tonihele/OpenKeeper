@@ -163,6 +163,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 
 /**
  * Controls an entity with {@link CreatureAi} component. Basically supports the
@@ -452,9 +453,11 @@ public final class CreatureController extends EntityController implements ICreat
         }
 
         // Check fleeing, TODO: Always flee? A non-fighter withdraws as soon as an enemy fighter picks it as
-        // its target, wherever it is (0x45EC80). A fighter doesn't withdraw from one at our Guard Rooms (0x460B50)
+        // its target, wherever it is (0x45EC80). A fighter doesn't withdraw from one at our Guard Rooms (0x460B50),
+        // and a non-fighter works on there when its side is a match for the enemy (0x45BDF0)
         boolean canWithdraw = !isFearless() && !isCombatPitFighter();
-        EntityId attacker = canWithdraw && !fighter ? targetingEnemyFighter() : null;
+        EntityId attacker = canWithdraw && !fighter ? targetingEnemyFighter(enemy -> !isAtOurGuardRoom(enemy)
+                || reinforcementStrength(entityData.getComponent(enemy, Owner.class).ownerId) >= 0) : null;
         if (fighter ? canWithdraw && isThreatTooHigh() && (getAttackTarget() == null || !isEnemyAtOurGuardRoom()) : attacker != null) {
 
             // Fighters no longer flee from DHeart, our own one that still stands
@@ -669,25 +672,22 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean isInMeleeDanger() {
-        return targetingEnemyFighter(true) != null;
+        return targetingEnemyFighter(enemy -> {
+            CreatureMeleeAttack attack = entityData.getComponent(enemy, CreatureMeleeAttack.class);
+            return attack != null && isThreat(enemy) && getPosition(entityData, enemy) != null && isInRange(attack.range, enemy);
+        }) != null;
     }
 
     private EntityId targetingEnemyFighter() {
-        return targetingEnemyFighter(false);
+        return targetingEnemyFighter(enemy -> true);
     }
 
-    private EntityId targetingEnemyFighter(boolean inMeleeRange) {
+    private EntityId targetingEnemyFighter(Predicate<EntityId> filter) {
 
         // Whoever is after us counts, an archer shoots from farther than a worker senses
         for (EntityId entity : entityData.findEntities(new FieldFilter<>(AttackTarget.class, "entityId", entityId), AttackTarget.class)) {
-            if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER) {
-                if (!inMeleeRange) {
-                    return entity;
-                }
-                CreatureMeleeAttack attack = entityData.getComponent(entity, CreatureMeleeAttack.class);
-                if (attack != null && isThreat(entity) && getPosition(entityData, entity) != null && isInRange(attack.range, entity)) {
-                    return entity;
-                }
+            if (isEnemy(entity) && getEntityFightingStyle(entity) != Creature.FightStyle.NON_FIGHTER && filter.test(entity)) {
+                return entity;
             }
         }
 

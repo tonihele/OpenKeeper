@@ -911,7 +911,7 @@ class CreatureControllerTest {
     }
 
     @Test
-    void scoutReportsAtThreeQuartersOfFriendlyStrengthButNotBelowIt() {
+    void scoutReportsAtThreeQuartersOfFriendlyStrengthAndWorksOnBelowIt() {
         for (int enemyStrength : List.of(74, 75)) {
             try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
                 threatenScout(f);
@@ -920,8 +920,9 @@ class CreatureControllerTest {
                 EntityId ally = postGuard(f, 100);
                 f.data.setComponents(ally, new Threat(100), new Position(0, new Vector3f(5, 0, 4)));
                 f.sensed = Set.of(attacker, ally);
-                f.controller.shouldFleeOrAttack();
-                assertEquals(enemyStrength == 75 ? CreatureState.GUARD_CALL : CreatureState.FLEE, f.state());
+                CreatureState before = f.state();
+                assertEquals(enemyStrength == 75, f.controller.shouldFleeOrAttack());
+                assertEquals(enemyStrength == 75 ? CreatureState.GUARD_CALL : before, f.state());
             }
         }
     }
