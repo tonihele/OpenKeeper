@@ -30,6 +30,7 @@ import com.jme3.niftygui.NiftyJmeDisplay;
 import com.jme3.renderer.Camera;
 import com.simsilica.es.base.DefaultEntityData;
 import de.lessvoid.nifty.Nifty;
+import de.lessvoid.nifty.builder.ScreenBuilder;
 import de.lessvoid.nifty.nulldevice.NullSoundDevice;
 import de.lessvoid.nifty.spi.input.InputSystem;
 import de.lessvoid.nifty.spi.render.RenderDevice;
@@ -48,10 +49,13 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerInteractionState;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -91,7 +95,19 @@ class CameraPathLevelEndTest {
             }
         });
         set(Main.class, app, "gameUiXml", "<nifty xmlns=\"http://nifty-gui.lessvoid.com/nifty-gui\"/>".getBytes(StandardCharsets.UTF_8));
+        new ScreenBuilder("hud") {
+        }.build(hud);
+        hud.gotoScreen("hud");
         stateManager = app.getStateManager();
+
+        var gameLevel = new GameLevel();
+        set(GameLevel.class, gameLevel, "textTableId", GameLevel.TextTable.LEVEL_1);
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getPlayer" -> new Player();
+                    case "getGameLevel" -> gameLevel;
+                    default -> null;
+                });
 
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
@@ -102,11 +118,11 @@ class CameraPathLevelEndTest {
                     }
                     return null;
                 });
-        client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), service, app, null);
+        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null);
         stateManager.attach(client);
         client.initialize(stateManager, app);
 
-        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, entityData, true, app, null);
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, entityData, true, app, null);
         stateManager.attach(playerState);
         playerState.initialize(stateManager, app);
         playerState.interactionState = new PlayerInteractionState(null, null, entityData, null, null) {
@@ -127,18 +143,15 @@ class CameraPathLevelEndTest {
         };
         set(GameClientState.class, client, "playerState", playerState);
 
-        PlayerCameraState cameraState = new PlayerCameraState(null);
+        PlayerCameraState cameraState = playerState.cameraState;
         set(AbstractAppState.class, cameraState, "initialized", true);
         set(PlayerCameraState.class, cameraState, "app", app);
         set(PlayerCameraState.class, cameraState, "stateManager", stateManager);
         set(PlayerCameraState.class, cameraState, "inputManager", app.getInputManager());
-        stateManager.attach(cameraState);
 
         server.onDoTransition((short) 231, new Vector3f(5, 0, 5));
         server.onGameEnded(false);
-        var runQueuedTasks = LegacyApplication.class.getDeclaredMethod("runQueuedTasks");
-        runQueuedTasks.setAccessible(true);
-        runQueuedTasks.invoke(app);
+        runQueuedTasks();
         assertNotNull(stateManager.getState(Cinematic.class));
     }
 
@@ -159,6 +172,26 @@ class CameraPathLevelEndTest {
         stateManager.getState(Cinematic.class).stop();
 
         assertEquals(0, keeperViewsShown);
+    }
+
+    /**
+     * A second path started while the first one plays is still there when the
+     * level has been left
+     */
+    @Test
+    void aPathStillThereAfterTheLevelEndsQuietly() throws Exception {
+        server.onDoTransition((short) 231, new Vector3f(5, 0, 5));
+        runQueuedTasks();
+        client.detach();
+
+        assertDoesNotThrow(() -> stateManager.getState(Cinematic.class).stop());
+        assertNull(stateManager.getState(Cinematic.class));
+    }
+
+    private void runQueuedTasks() throws Exception {
+        var runQueuedTasks = LegacyApplication.class.getDeclaredMethod("runQueuedTasks");
+        runQueuedTasks.setAccessible(true);
+        runQueuedTasks.invoke(app);
     }
 
     private static void set(Class<?> type, Object object, String name, Object value) throws Exception {
