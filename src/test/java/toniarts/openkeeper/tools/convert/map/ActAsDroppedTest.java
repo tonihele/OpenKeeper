@@ -103,7 +103,7 @@ class ActAsDroppedTest {
         EntityId entityId = creaturesController(entityData).spawnCreature(DWARF, Player.GOOD_PLAYER_ID, 1, new Vector2f(8, 8),
                 EnumSet.of(actAsDropped ? Thing.Creature.CreatureFlag.ACT_AS_DROPPED : Thing.Creature.CreatureFlag.WILL_FIGHT), false);
         new CreatureFallSystem(entityData).processTick(0.25f);
-        new CreatureLandingSystem(entityData, () -> 0, stub(GameEventService.class, (method, args) -> null), null).processTick(0.25f);
+        new CreatureLandingSystem(entityData, null, 0, () -> 0, stub(GameEventService.class, (method, args) -> null), null).processTick(0.25f);
 
         assertEquals(state, entityData.getComponent(entityId, CreatureAi.class).getCreatureState());
     }
