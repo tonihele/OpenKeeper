@@ -433,6 +433,17 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void knockDown();
 
     /**
+     * Takes a prisoner or a torture victim out of the room that holds it, as it
+     * is knocked down or frozen. Does nothing to a creature that isn't held
+     */
+    public void leaveCaptivity();
+
+    /**
+     * Gives a creature that is no longer held in a room back to its owner
+     */
+    public void returnToOwner();
+
+    /**
      * Set a target for us to follow
      *
      * @param target target to follow
