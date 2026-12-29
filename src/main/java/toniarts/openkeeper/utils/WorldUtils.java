@@ -38,8 +38,10 @@ public final class WorldUtils {
     public static final float FLOOR_HEIGHT = 1 * TILE_HEIGHT;
     /** The deck of a bridge, the floor there in DK II (0x1199 of 0x1000 a tile, 0x4545C0) */
     public static final float BRIDGE_HEIGHT = 1.1f * TILE_HEIGHT;
-    /** Where the water on the map lies, DKII.EXE 0x5A2570. Here the lava too */
+    /** Where the water on the map lies, DKII.EXE 0x5A2570 */
     public static final float WATER_LEVEL = FLOOR_HEIGHT - 0.1F;
+    /** Where the lava lies, DKII.EXE 0x5A2BE0 */
+    public static final float LAVA_LEVEL = FLOOR_HEIGHT - 0.15F;
     public static final float TOP_HEIGHT = 2 * TILE_HEIGHT;
     public static final float DROP_HEIGHT = FLOOR_HEIGHT + 0.5f * TILE_HEIGHT;
     /** Where a creature let go of by the hand starts to fall, two tiles above the floor */
