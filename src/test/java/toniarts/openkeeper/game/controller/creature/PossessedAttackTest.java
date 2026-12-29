@@ -297,6 +297,7 @@ class PossessedAttackTest {
 
         assertEquals(List.of(new Point(6, 5)), dugTiles);
         assertEquals(gameTime, entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(us, CreatureViewState.class).state);
     }
 
     @Test
@@ -519,7 +520,7 @@ class PossessedAttackTest {
             }
             return null;
         });
-        Creature definition = new Creature();
+        Creature definition = PossessionFixtures.creature((short) 1, creatureMaterial);
         CreatureSleepFixtures.setMelee(definition, entityData.getComponent(us, CreatureMeleeAttack.class).getAttackType(), creatureMaterial);
         return new CreatureController(us, entityData, definition, null, null, gameTimer, gameSettings, creaturesController,
                 positionLookup, mapController, levelInfo, null, null, events);

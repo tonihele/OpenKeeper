@@ -580,6 +580,7 @@ class CreatureBackOffTest {
         });
         IMapController mapController = proxy(IMapController.class, (method, args) -> switch (method) {
             case "getRoomsByFunction" -> (Short) args[1] == Player.KEEPER1_ID ? guardRooms : List.of();
+            case "getRoomControllers" -> List.of();
             default -> throw new UnsupportedOperationException(method);
         });
         ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> switch (method) {

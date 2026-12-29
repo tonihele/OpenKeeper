@@ -88,6 +88,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public void idleInPrison();
 
+    /**
+     * @return the party, {@code null} if it never was in one or has left it
+     */
     public IPartyController getParty();
 
     public StateMachine<ICreatureController, CreatureState> getStateMachine();
@@ -262,6 +265,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if we withdrew
      */
     public boolean flee();
+
+    /** Deliver a scout's report on arrival or finish a guard's response. */
+    public void updateGuardCall();
+
+    public void clearGuardCall();
+
+    /** Whether a hostile fighter targeting us is close enough to strike. */
+    public boolean isInMeleeDanger();
 
     /**
      * After a withdraw, a creature other than an Imp walks back to where it

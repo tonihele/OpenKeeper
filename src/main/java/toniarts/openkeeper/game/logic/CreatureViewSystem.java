@@ -213,9 +213,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
      */
     private Creature.AnimationType getPossessedAnimation(EntityId entityId, CreatureViewState state) {
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        if (state.state == Creature.AnimationType.MELEE_ATTACK && meleeAttack != null
+        if ((state.state == Creature.AnimationType.MELEE_ATTACK || state.state == Creature.AnimationType.DIG) && meleeAttack != null
                 && timeElapsed < state.stateStartTime + meleeAttack.rechargeTime / 2) {
-            return Creature.AnimationType.MELEE_ATTACK;
+            return state.state;
         }
 
         PossessedMovement movement = entityData.getComponent(entityId, PossessedMovement.class);
@@ -322,6 +322,8 @@ public final class CreatureViewSystem extends GameTimeCounter {
             case MELEE_ATTACK:
             case TELLING_OFF:
                 return Creature.AnimationType.MELEE_ATTACK;
+            case BLOWING_HORN:
+                return Creature.AnimationType.IMP_HORN;
             case CAST_SPELL:
                 return Creature.AnimationType.CAST_SPELL;
             case DANCING:

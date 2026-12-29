@@ -86,6 +86,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         NULL_2, // always null
         NULL_3, // always null
         NULL_4, // always null
+        IMP_HORN, // Runtime animation, not assigned in the creature data
     }
 
     public static enum OffsetType {

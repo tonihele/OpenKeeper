@@ -82,6 +82,12 @@ public final class CreatureSleepFixtures {
         return creature;
     }
 
+    public static Creature scout() {
+        Creature creature = worker();
+        creature.setJobClass(Creature.JobClass.SCOUT);
+        return creature;
+    }
+
     public static Creature worker() {
         Creature creature = sleeper(0);
         creature.setCreatureId((short) 1);

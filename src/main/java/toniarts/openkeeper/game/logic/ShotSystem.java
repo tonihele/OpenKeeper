@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
@@ -36,11 +37,13 @@ import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.shot.ShotFlightRules;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
@@ -381,7 +384,8 @@ public final class ShotSystem implements IGameLogicUpdatable {
             Health health = entityData.getComponent(entityId, Health.class);
             Owner owner = entityData.getComponent(entityId, Owner.class);
             return health != null && health.health > 0 && owner != null
-                    && isTrapHit(shot, flight, position, entityId, owner, thingPosition);
+                    && (isBoulderHit(shot, position, entityId, thingPosition)
+                    || isTrapHit(shot, flight, position, entityId, owner, thingPosition));
         }
         if (!collidesWith(shot.getCollideType(), flight.ownerId, entityId)) {
             return false;
@@ -415,6 +419,22 @@ public final class ShotSystem implements IGameLogicUpdatable {
             default ->
                 false;
         };
+    }
+
+    /**
+     * A Boulder is hit by the shots that hit creatures, whoever it belongs to
+     * (0x4B5800, 0x4B58E0)
+     */
+    private boolean isBoulderHit(Shot shot, Vector3f position, EntityId entityId, Position boulderPosition) {
+        ObjectComponent objectComponent = entityData.getComponent(entityId, ObjectComponent.class);
+        if (objectComponent == null || objectComponent.objectId != ObjectsController.OBJECT_BOULDER_ID
+                || shot.getCollideType() == Shot.CollideType.DEAD_BODIES) {
+            return false;
+        }
+
+        GameObject boulder = kwdFile.getObject(objectComponent.objectId);
+
+        return ShotFlightRules.touches(position, shot.getRadius(), boulderPosition.position, boulder.getWidth(), boulder.getHeight());
     }
 
     /**
