@@ -57,7 +57,7 @@ class LavaSpitSystemTest {
     });
 
     @Test
-    void lavaTileSpitsAFireballFromATileAboveItsMiddle() {
+    void lavaTileSpitsAFireballFromItsMiddleAtTheHeightOfTheGround() {
         lava = new Point(8, 6);
         rolls.addAll(List.of(7, 5, 4, 512));
 
@@ -66,7 +66,7 @@ class LavaSpitSystemTest {
         // A tile inside the edge of the map, then the firework roll and the direction
         assertEquals(List.of(WIDTH - 2, HEIGHT - 2, 1000, 2048), bounds);
         assertEquals(1, effects.size());
-        assertArrayEquals(new Object[]{302, new Vector3f(8, WorldUtils.FLOOR_HEIGHT + WorldUtils.TILE_HEIGHT, 6), FastMath.HALF_PI},
+        assertArrayEquals(new Object[]{302, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 6), FastMath.HALF_PI},
                 effects.get(0));
     }
 
