@@ -94,6 +94,17 @@ class GameEventTest {
                 GameEventSounds.getSounds(event, level));
     }
 
+    @Test
+    void aBounceOfAShotPlaysTheBounceFromTheShotsOwnBank() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
+                        ? ShotFixtures.withSoundCategory(ShotFixtures.grenade(), "SPELL_GRENADE") : null);
+        GameEvent event = new GameEvent(GameEventType.SHOT_BOUNCE, ThingFlag.SHOT, ShotFixtures.GRENADE_ID,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SPELL_GRENADE", 340, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+    }
+
     @BeforeEach
     void setUp() {
         entityData = new DefaultEntityData();
@@ -338,6 +349,16 @@ class GameEventTest {
 
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null)),
                 GameEventSounds.getSounds(event, null));
+    }
+
+    @Test
+    void shakenTileRumblesFromTheTremorSpellsBank() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getKeeperSpellById") ? SoundFixtures.keeperSpell("KEEPER_SPELL_TREMOR") : null);
+        GameEvent event = new GameEvent(GameEventType.TREMOR_SHAKE, ThingFlag.KEEPER_SPELL, 8, null, 0, null, new Point(3, 4));
+
+        // DK II (0x510440) plays sound 0x2EC from the spell's bank
+        assertEquals(List.of(new GameEventSounds.Sound("KEEPER_SPELL_TREMOR", 0x2EC, new Point(3, 4))), GameEventSounds.getSounds(event, kwdFile));
     }
 
     @Test

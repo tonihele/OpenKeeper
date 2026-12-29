@@ -96,6 +96,10 @@ public enum GameEventType {
      */
     SHOT_HIT,
     /**
+     * A shot bounced off the floor, the subject is the shot type
+     */
+    SHOT_BOUNCE,
+    /**
      * A trap or a Magic Door fired its shot, the subject is the trap type
      */
     TRAP_FIRED,
@@ -114,6 +118,10 @@ public enum GameEventType {
      * keeper gets this
      */
     ALARM_RAISED,
+    /**
+     * A tremor shook a tile, the subject is the Tremor spell
+     */
+    TREMOR_SHAKE,
     /**
      * The keeper tried to place a trap or a door without the gold for it, only
      * that keeper gets this
@@ -222,6 +230,9 @@ public enum GameEventType {
 
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
     PORTAL_UNIQUE_ARRIVED,
+
+    /** A trainee's blow landed on a training dummy; the subject and entity are the dummy. */
+    TRAINING_DUMMY_HIT,
 
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,

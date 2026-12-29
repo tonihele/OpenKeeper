@@ -225,6 +225,23 @@ public final class SoundState extends AbstractPauseAwareState {
         }
     }
 
+    /**
+     * Continues the level music after the audio device was opened again. The device has lost the music, but the node
+     * still thinks that it plays.
+     */
+    public void restartMusic() {
+        if (musicNode == null) {
+            return;
+        }
+        musicNode.setStatus(AudioSource.Status.Stopped);
+        musicNode.setChannel(-1);
+        // The buffers of the stream are gone too, this makes jME create new ones
+        musicNode.getAudioData().resetObject();
+        if (isEnabled()) {
+            musicNode.play();
+        }
+    }
+
     private static float getMusicGain() {
         SoundEngine engine = SoundManager.getEngine();
         if (engine == null) {
@@ -307,6 +324,14 @@ public final class SoundState extends AbstractPauseAwareState {
                 speechHandle = SoundEngine.NO_HANDLE;
             }
         });
+    }
+
+    /**
+     * Drops the lines that wait their turn, for when the level they belong to
+     * is left
+     */
+    public void clearSpeechQueue() {
+        speechQueue.clear();
     }
 
     private void playBackground() {
