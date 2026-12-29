@@ -128,7 +128,7 @@ class TrainingDummySystemTest {
     void strawFliesFromTheDummyWhenTheBlowLands() {
         trainee(AnimationType.MELEE_ATTACK);
 
-        tick(1.5f);
+        tick(0.75f);
         assertEquals(List.of(), effects);
         tick(TICK);
         assertEquals(List.of(80, new Vector3f(DUMMY_TILE.x, 0, DUMMY_TILE.y)), effects);
@@ -142,7 +142,7 @@ class TrainingDummySystemTest {
         trainee(AnimationType.MELEE_ATTACK);
 
         tick(3);
-        assertEquals(List.of("TRAINING_DUMMY_HIT true 1.75"), sounds);
+        assertEquals(List.of("TRAINING_DUMMY_HIT true 1.0"), sounds);
     }
 
     @Test
