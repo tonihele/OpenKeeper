@@ -39,6 +39,7 @@ public final class PortalGemEffectFixtures {
         art.setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
         art.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
         art.setData(ArtResource.KEY_FRAMES, 16);
+        art.setData(ArtResource.KEY_WIDTH, 1);
         EffectElement element = new EffectElement();
         EffectElement rising = new EffectElement();
         rising.setMinSpeedYz(1);
@@ -52,6 +53,7 @@ public final class PortalGemEffectFixtures {
             each.setMaxHp(40);
             each.setMinScale(0.1f);
             each.setMaxScale(0.15f);
+            each.setScaleRatio(0.5f);
         }
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {

@@ -21,6 +21,11 @@ import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
+import com.jme3.renderer.queue.RenderQueue;
+import java.util.IdentityHashMap;
+import java.util.Map;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -44,6 +49,16 @@ public class EffectParticleEmitter extends ParticleEmitter {
     private ParticleColorFade colorFade;
     // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
     private int alphaFadePercentage = 100;
+    // How far the animation goes on in a turn, 4096 is all of it. 0 = it takes the whole life
+    private int animationStep;
+    private boolean animationLoops;
+    private boolean dieWhenHitSolid;
+
+    // A particle's size at its start is random between the limits, and at its end that times the ratio
+    private float minStartSize;
+    private float maxStartSize;
+    private float sizeRatio = 1;
+    private final Map<Particle, Float> startSizes = new IdentityHashMap<>();
 
     private final float airFriction;
     private final float elasticity;
@@ -57,6 +72,9 @@ public class EffectParticleEmitter extends ParticleEmitter {
         this.elasticity = elasticity;
         this.directionalFriction = directionalFriction;
         this.whirlpoolRate = whirlpoolRate;
+
+        // After the ambient occlusion, like the torch flames. It would draw the edges of the wall behind onto the mist
+        setQueueBucket(RenderQueue.Bucket.Translucent);
     }
 
     void setColorFade(ParticleColorFade colorFade) {
@@ -76,23 +94,68 @@ public class EffectParticleEmitter extends ParticleEmitter {
         alphaFadePercentage = fadePercentage;
     }
 
+    /**
+     * Like DK II, the animation goes on by one frame every 50 ms turn, however
+     * long the particle lives. At its end it starts again or stays on the last
+     * image (0x4B37D0, 0x4B3AD0)
+     *
+     * @param frames the turns the animation takes
+     * @param loops whether it starts again
+     */
+    void setAnimation(int frames, boolean loops) {
+        animationStep = 4096 / Math.max(1, frames);
+        animationLoops = loops;
+    }
+
+    void setDieWhenHitSolid(boolean dieWhenHitSolid) {
+        this.dieWhenHitSolid = dieWhenHitSolid;
+    }
+
+    /**
+     * Like DK II, every particle draws its own scale between the limits of the
+     * element. One that shrinks or expands ends its life at that times the
+     * scale ratio (0x435F20). A sprite is as wide as its scale times the width
+     * of its art (0x57F3D0), but for one that lies flat the scale is half its
+     * width (0x57FB80)
+     *
+     * @param element the element the particles are
+     * @param factor makes them larger or smaller than in the data, 1 for the
+     * size in the data
+     */
+    final void setScale(EffectElement element, float factor) {
+        ArtResource resource = element.getArtResource();
+
+        // The size of a particle is half its width
+        float halfWidth = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)
+                ? 1 : resource.getData(ArtResource.KEY_WIDTH).floatValue() / 2;
+        minStartSize = element.getMinScale() * halfWidth * factor;
+        maxStartSize = element.getMaxScale() * halfWidth * factor;
+        sizeRatio = element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
+                || element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND) ? element.getScaleRatio() : 1;
+
+        // The bounds are made with these
+        setStartSize(maxStartSize);
+        setEndSize(maxStartSize * sizeRatio);
+    }
+
     @Override
     protected void updateParticle(Particle p, float tpf, Vector3f min, Vector3f max) {
         if (airFriction != 0) {
             p.velocity.multLocal(FastMath.pow(1f - 16f * airFriction, tpf * 20f));
         }
 
-        // The parent emitter's world Y offset - particles are stored in
-        // the emitter's local space (see VisualEffect.createParticleElement's
-        // setInWorldSpace(false)), same convention as EffectElementControl.
-        float floorHeightLocal = WorldUtils.FLOOR_HEIGHT
-                - (getWorldTranslation().y - getLocalTranslation().y);
+        // Particles are stored in the emitter's local space (see
+        // VisualEffect.createParticleElement's setInWorldSpace(false))
+        float floorHeightLocal = WorldUtils.FLOOR_HEIGHT - getWorldTranslation().y;
 
         // A particle's first-ever update call always has life == startlife -
         // tpf (jME3 decrements life by tpf before calling updateParticle, in
         // every emission path), so this is the "just spawned" check - not
         // whirled on the spawn tick, same as EffectElementControl.
         boolean justSpawned = (p.startlife - p.life) <= tpf + 1e-4f;
+        if (justSpawned) {
+            p.position.y = EffectControl.getStartHeight(p.position.y, floorHeightLocal, elasticity);
+        }
         // Unlike EffectElementControl's persistent `landed` flag, a stuck
         // DIRECTIONAL_FRICTION particle re-derives floor contact every tick
         // from its position alone - checked pre-tick here so a landed
@@ -105,6 +168,15 @@ public class EffectParticleEmitter extends ParticleEmitter {
         // upkeep are all private to the base class, so they still have to
         // run through here rather than being reimplemented.
         super.updateParticle(p, tpf, min, max);
+        if (animationStep != 0) {
+            int position = (int) Math.floor((p.startlife - p.life) * 20f + 0.0001f) * animationStep;
+            position = animationLoops ? position % 4096 : Math.min(position, 4095);
+            p.imageIndex = position * getImagesX() / 4096;
+        }
+        if (justSpawned || !startSizes.containsKey(p)) {
+            startSizes.put(p, minStartSize + FastMath.nextRandomFloat() * (maxStartSize - minStartSize));
+        }
+        p.size = startSizes.get(p) * (1 + (sizeRatio - 1) * (1 - p.life / p.startlife));
         if (colorFade != null) {
             colorFade.update(p, justSpawned);
         }
@@ -146,6 +218,25 @@ public class EffectParticleEmitter extends ParticleEmitter {
                 p.position.x += sway * FastMath.cos(direction);
                 p.position.z += sway * FastMath.sin(direction);
             }
+        } else if (p.position.y < floorHeightLocal - 0.001f && EffectControl.isOverFloor(floorHeightLocal)) {
+            hitFloor(p, floorHeightLocal);
         }
+    }
+
+    /**
+     * Ends the particle or lets it bounce, like
+     * {@link EffectElementControl} does with a mesh. One with no elasticity
+     * stays on the floor for the rest of its life (0x446C70).
+     */
+    private void hitFloor(Particle p, float floorHeight) {
+        if (dieWhenHitSolid) {
+            // The base class frees it on the next update
+            p.life = Float.MIN_VALUE;
+            p.size = 0;
+            return;
+        }
+        p.position.y = floorHeight + (floorHeight - p.position.y) * elasticity;
+        p.velocity.multLocal(elasticity, -elasticity, elasticity);
+        p.rotateSpeed = 0;
     }
 }
