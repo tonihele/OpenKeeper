@@ -43,6 +43,9 @@ public interface IObjectsController extends IEntityWrapper<IObjectController> {
 
     public EntityId addRoomGold(short ownerId, int x, int y, int money, int maxMoney);
 
+    /** Changes ownership on the simulation thread, delivering any Neutral claim event first. */
+    void setOwner(EntityId entityId, short playerId);
+
     /**
      * Drops the Portal Gem a creature carries where the creature is
      *
