@@ -33,6 +33,9 @@ import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.FakeMapData;
 import toniarts.openkeeper.game.map.FakeMapTile;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -66,8 +69,10 @@ class TremorSystemTest {
     private final Map<Short, Terrain> terrains = new HashMap<>();
     private final Map<Point, Integer> damageDone = new HashMap<>();
     private final ScriptedRandom random = new ScriptedRandom();
+    private final List<String> effects = new ArrayList<>();
     private final List<Point> creatures = new ArrayList<>();
     private final List<String> runs = new ArrayList<>();
+    private final List<List<Object>> events = new ArrayList<>();
     private double gameTime = 10;
     private TremorSystem tremorSystem;
 
@@ -81,7 +86,7 @@ class TremorSystemTest {
         }
 
         IGameTimer gameTimer = () -> gameTime;
-        tremorSystem = new TremorSystem(entityData, gameTimer, mapController(), gameSettings(DAMAGE_PER_TILE), entityPositionLookup(), random);
+        tremorSystem = new TremorSystem(entityData, gameTimer, mapController(), gameSettings(DAMAGE_PER_TILE), gameEventService(), entityPositionLookup(), random);
         tremorSystem.start();
     }
 
@@ -122,6 +127,36 @@ class TremorSystemTest {
         assertEquals(9, random.bounds.get(0));
     }
 
+    /**
+     * Every tick DK II creates effect 43, Tremor Rocks, on the middle of the
+     * tile each tremor shakes (0x510440)
+     */
+    @Test
+    void rocksFallOnTheRumblingEpicentreEveryTickWhileTheTremorLasts() {
+        setTile(new Point(4, 3), FLOOR, Player.KEEPER1_ID);
+        addTremor(CENTRE, 1, 5);
+        random.values.add(0);
+        random.values.add(0);
+        random.values.add(0);
+
+        tremorSystem.processTick(0.25f);
+        assertEquals(List.of("43 at (4.0, 1.0, 3.0)"), effects);
+        assertEquals(List.of(List.of(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, 8, new Point(4, 3))), events);
+
+        tremorSystem.processTick(0.25f);
+        assertEquals(2, effects.size());
+        assertEquals(2, events.size());
+
+        // Over, and none where no tile is open
+        gameTime += 10;
+        tremorSystem.processTick(0.25f);
+        setTile(new Point(4, 3), ROCK, Player.KEEPER1_ID);
+        addTremor(CENTRE, 1, 5);
+        tremorSystem.processTick(0.25f);
+        assertEquals(2, effects.size());
+        assertEquals(2, events.size());
+    }
+
     @Test
     void epicentreIsFoundFromThePickAnywhereInTheSquareAndOnlyOwnedWallsShake() {
 
@@ -159,7 +194,7 @@ class TremorSystemTest {
 
     @Test
     void tinyDamageVariableDoesNotAddRandomDamage() {
-        tremorSystem = new TremorSystem(entityData, () -> gameTime, mapController(), gameSettings(1), entityPositionLookup(), random);
+        tremorSystem = new TremorSystem(entityData, () -> gameTime, mapController(), gameSettings(1), gameEventService(), entityPositionLookup(), random);
         tremorSystem.start();
         setTile(CENTRE, FLOOR, Player.KEEPER1_ID);
         setTile(new Point(5, 4), WALL, Player.KEEPER1_ID);
@@ -279,6 +314,18 @@ class TremorSystemTest {
         FakeMapTile tile = mapData.getTile(p);
         tile.terrainId = terrainId;
         tile.ownerId = ownerId;
+    }
+
+    private GameEventService gameEventService() {
+        return (GameEventService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("emitEffect")) {
+                        effects.add(args[0] + " at " + args[1]);
+                    } else {
+                        events.add(List.of(args));
+                    }
+                    return null;
+                });
     }
 
     private IEntityPositionLookup entityPositionLookup() {
