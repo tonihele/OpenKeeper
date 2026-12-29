@@ -240,6 +240,11 @@ public final class GameServerState extends AbstractAppState {
 
             // Start the actual game
             game.start();
+
+            // Like DK II (0x50C800), the fog of war option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setFogOfWar(Settings.getInstance().getBoolean(Settings.Setting.FOG_OF_WAR));
+            }
         }
 
         @Override
