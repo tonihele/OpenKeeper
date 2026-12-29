@@ -520,7 +520,7 @@ class PossessedAttackTest {
             }
             return null;
         });
-        Creature definition = new Creature();
+        Creature definition = PossessionFixtures.creature((short) 1, creatureMaterial);
         CreatureSleepFixtures.setMelee(definition, entityData.getComponent(us, CreatureMeleeAttack.class).getAttackType(), creatureMaterial);
         return new CreatureController(us, entityData, definition, null, null, gameTimer, gameSettings, creaturesController,
                 positionLookup, mapController, levelInfo, null, null, events);
