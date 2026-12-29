@@ -50,6 +50,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.game.task.TaskType;
@@ -130,7 +131,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
 
             // A removed entity has no components left, so we remember the owners
             for (Entity heart : hearts.getRemovedEntities()) {
-                heartDestroyed(heart.getId());
+                heartDestroyed(heart.getId(), true);
             }
         }
 
@@ -160,21 +161,22 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
     private void processAddedHearts(Set<Entity> addedHearts) {
         for (Entity heart : addedHearts) {
             heartOwners.put(heart.getId(), heart.get(Owner.class).ownerId);
+            // A Heart placed in ruins by the level editor has no live defeat to hear.
+            if (heart.get(Health.class).health <= 0) {
+                heartDestroyed(heart.getId(), false);
+            }
         }
-
-        // A heart that starts with no health, as set in the level editor, is already destroyed
-        processChangedHearts(addedHearts);
     }
 
     private void processChangedHearts(Set<Entity> changedHearts) {
         for (Entity heart : changedHearts) {
             if (heart.get(Health.class).health <= 0) {
-                heartDestroyed(heart.getId());
+                heartDestroyed(heart.getId(), true);
             }
         }
     }
 
-    private void heartDestroyed(EntityId heart) {
+    private void heartDestroyed(EntityId heart, boolean wasAlive) {
         Short ownerId = heartOwners.remove(heart);
         Keeper keeper = ownerId != null ? levelInfo.getPlayer(ownerId) : null;
         if (keeper == null || keeper.isDestroyed()) {
@@ -183,7 +185,7 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
 
         keeper.setDestroyed(getKiller(heart, keeper.getId()));
         entityData.setComponent(entityData.createEntity(), new KeeperDefeated(keeper.getId(), gameController.getGameTimer().getGameTime(), false));
-        ruinHeartRoom(keeper);
+        ruinHeartRoom(keeper, wasAlive);
         abandonLand(keeper.getId());
         if (!isAi(keeper)) {
             gameController.endGame(keeper.getId(), false);
@@ -213,13 +215,18 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         return 0;
     }
 
-    private void ruinHeartRoom(Keeper keeper) {
+    private void ruinHeartRoom(Keeper keeper, boolean wasAlive) {
         if (keeper.getDungeonHeartLocation() == null) {
             return;
         }
 
         IRoomController room = mapController.getRoomControllerByCoordinates(keeper.getDungeonHeartLocation());
         if (room != null && room.isDungeonHeart()) {
+
+            // DK II plays room event 218 at defeat (0x4DA5A6). The later collapse uses 244.
+            if (wasAlive) {
+                gameController.getGameEventService().emit(GameEventType.DUNGEON_HEART_DEFEATED, keeper.getDungeonHeartLocation());
+            }
 
             // The ruined heart no longer stores gold, what it held is no longer the keeper's
             PlayerGoldControl goldControl = gameController.getPlayerControllers().get(keeper.getId()).getGoldControl();

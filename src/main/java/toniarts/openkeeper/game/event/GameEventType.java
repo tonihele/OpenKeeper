@@ -249,5 +249,8 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    /** A live Dungeon Heart has fallen, at the centre of its room. */
+    DUNGEON_HEART_DEFEATED
 }

@@ -221,10 +221,12 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_LAY_TILE, event.position);
             case ROOM_TILE_BUILT ->
                 add(sounds, subject, ThingSounds.OBJECT_CREATE, event.position);
-            case DUNGEON_HEART_OPENING -> {
+            case DUNGEON_HEART_OPENING, DUNGEON_HEART_DEFEATED -> {
                 var heart = kwdFile.getDungeonHeart();
                 if (heart != null) {
-                    add(sounds, heart.getSoundCategory(), ThingSounds.OBJECT_CREATE, event.position);
+                    int cue = event.type == GameEventType.DUNGEON_HEART_OPENING
+                            ? ThingSounds.OBJECT_CREATE : GlobalType.ROOM_DUNGEON_HEART_ATTACK.getId();
+                    add(sounds, heart.getSoundCategory(), cue, event.position);
                 }
             }
             case ROOM_SOLD ->

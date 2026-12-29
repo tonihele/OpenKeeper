@@ -53,6 +53,8 @@ import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -99,6 +101,7 @@ class KeeperDefeatSystemTest {
     private Map<Short, Keeper> players;
     private Map<Short, EntityId> hearts;
     private Map<Short, IPlayerController> playerControllers;
+    private final List<Point> defeatSounds = new ArrayList<>();
     private List<String> endings;
     private List<Point> ruinedHearts;
     private List<String> createdObjects;
@@ -358,7 +361,11 @@ class KeeperDefeatSystemTest {
     void heartAddedWithNoHealthDestroysTheKeeper() {
         KeeperDefeatSystem system = campaign(HUMAN);
         Keeper rival = new Keeper(true, RIVAL);
+        rival.setDungeonHeartLocation(heartTile(RIVAL));
+        keepers.put(RIVAL, rival);
         players.put(RIVAL, rival);
+        playerControllers.put(RIVAL, stub(IPlayerController.class, (name, args) ->
+                "getGoldControl".equals(name) ? new PlayerGoldControl(rival) : null));
 
         EntityId heart = entityData.createEntity();
         entityData.setComponents(heart,
@@ -368,6 +375,7 @@ class KeeperDefeatSystemTest {
         system.processTick(0.25f);
 
         assertTrue(rival.isDestroyed());
+        assertTrue(defeatSounds.isEmpty());
         assertFalse(keepers.get(HUMAN).isDestroyed());
     }
 
@@ -410,6 +418,7 @@ class KeeperDefeatSystemTest {
         system.processTick(0.25f);
 
         assertEquals(List.of(heartTile(RIVAL)), ruinedHearts);
+        assertEquals(List.of(heartTile(RIVAL)), defeatSounds);
     }
 
     @Test
@@ -435,6 +444,7 @@ class KeeperDefeatSystemTest {
 
         assertEquals(List.of(HUMAN + " lost"), endings);
         assertEquals(1, ruinedHearts.size());
+        assertEquals(List.of(heartTile(HUMAN)), defeatSounds);
     }
 
     @Test
@@ -589,6 +599,12 @@ class KeeperDefeatSystemTest {
                 endings.add(args[0] + ((Boolean) args[1] ? " won" : " lost"));
                 yield null;
             }
+            case "getGameEventService" -> stub(GameEventService.class, (method, values) -> {
+                assertEquals("emit", method);
+                assertEquals(GameEventType.DUNGEON_HEART_DEFEATED, values[0]);
+                defeatSounds.add((Point) values[1]);
+                return null;
+            });
             case "getPlayerControllers" -> playerControllers;
             case "getGameWorldController" -> gameWorldController;
             case "getTaskManager" -> taskManager;
