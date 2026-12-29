@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.task.worker;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import java.util.Objects;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -27,6 +28,7 @@ import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractTileTask;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -49,6 +51,16 @@ public final class FetchObjectTask extends AbstractTileTask {
     @Override
     public Vector2f getTarget(ICreatureController creature) {
         return WorldUtils.pointToVector2f(getTaskLocation()); // FIXME 0.5f not needed?
+    }
+
+    /**
+     * Where the object lies now, the worker that carried it may have
+     * dropped it on the way (DKII.EXE 0x48B500)
+     */
+    @Override
+    public Point getTaskLocation() {
+        Vector3f position = gameObject.getPosition();
+        return position != null ? WorldUtils.vectorToPoint(position) : super.getTaskLocation();
     }
 
     @Override
@@ -78,11 +90,25 @@ public final class FetchObjectTask extends AbstractTileTask {
 
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
-        if (!gameObject.creaturePicksUp(creature)) {
 
-            // Object was not consumed in the process, haul the object to its rightful place
-            taskManager.assignClosestRoomTask(creature, gameObject.getType(), gameObject.getEntityId());
+        // Gold goes with the worker. Anything else is hauled to its rightful place, and only picked up once a spot there
+        // is found (DKII.EXE 0x46E480)
+        if (gameObject.isHaulable()
+                && !taskManager.assignClosestRoomTask(creature, gameObject.getType(), gameObject.getEntityId())) {
+            creature.unassingCurrentTask();
+            return;
         }
+        gameObject.creaturePicksUp(creature);
+    }
+
+    /**
+     * Like in DK II, a worker only sets off for an object when it can also get
+     * to a room with a free spot for it (DKII.EXE 0x46B9C0)
+     */
+    @Override
+    public boolean isReachable(ICreatureController creature) {
+        return super.isReachable(creature) && (!gameObject.isHaulable()
+                || taskManager.assignClosestRoomTask(creature, gameObject.getType(), gameObject.getEntityId(), false));
     }
 
     private boolean isPlayerCapacityFull() {
@@ -112,7 +138,9 @@ public final class FetchObjectTask extends AbstractTileTask {
 
     @Override
     public boolean isRemovable() {
-        return gameObject.isRemoved() || gameObject.isStoredInRoom();
+
+        // In the keeper's hand it has no position either
+        return gameObject.getPosition() == null || gameObject.isStoredInRoom();
     }
 
     @Override
