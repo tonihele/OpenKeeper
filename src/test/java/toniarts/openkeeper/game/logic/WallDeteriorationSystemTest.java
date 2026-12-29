@@ -35,6 +35,8 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -142,7 +144,11 @@ class WallDeteriorationSystemTest {
     }
 
     private WallDeteriorationSystem system(int tilesPerTick, int healthChange) {
-        return new WallDeteriorationSystem(mapController(), players, tilesPerTick, healthChange, random);
+        return new WallDeteriorationSystem(mapController(), players, Map.of(
+                MiscType.NUMBER_OF_RANDOM_WALL_DETERIORATIONS_PER_SECOND,
+                VariableFixtures.miscVariable(MiscType.NUMBER_OF_RANDOM_WALL_DETERIORATIONS_PER_SECOND, tilesPerTick),
+                MiscType.WALL_DETERIORATION_DAMAGE,
+                VariableFixtures.miscVariable(MiscType.WALL_DETERIORATION_DAMAGE, healthChange)), random);
     }
 
     private void setTile(Point p, short terrainId, short ownerId) {

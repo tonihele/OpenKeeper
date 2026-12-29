@@ -17,12 +17,14 @@
 package toniarts.openkeeper.game.logic;
 
 import java.util.Collection;
+import java.util.Map;
 import java.util.Random;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 
 /**
@@ -49,25 +51,24 @@ public final class WallDeteriorationSystem implements IGameLogicUpdatable {
      *
      * @param mapController the map controller
      * @param players the players
-     * @param tilesPerTick the level variable
-     * {@code NUMBER_OF_RANDOM_WALL_DETERIORATIONS_PER_SECOND}, DK II picks
-     * this many tiles every tick
-     * @param healthChange the level variable
-     * {@code WALL_DETERIORATION_DAMAGE}, a change to the wall health so a
-     * negative value damages
+     * @param gameSettings the level variables
      */
     public WallDeteriorationSystem(IMapController mapController, Collection<IPlayerController> players,
-            int tilesPerTick, int healthChange) {
-        this(mapController, players, tilesPerTick, healthChange, new Random());
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings) {
+        this(mapController, players, gameSettings, new Random());
     }
 
     WallDeteriorationSystem(IMapController mapController, Collection<IPlayerController> players,
-            int tilesPerTick, int healthChange, Random random) {
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, Random random) {
         this.mapController = mapController;
         this.players = players;
-        this.tilesPerTick = tilesPerTick;
-        this.damage = -healthChange;
         this.random = random;
+
+        // Despite the name DK II picks this many tiles every tick
+        tilesPerTick = (int) gameSettings.get(Variable.MiscVariable.MiscType.NUMBER_OF_RANDOM_WALL_DETERIORATIONS_PER_SECOND).getValue();
+
+        // The variable is a change to the wall health, so a negative value damages
+        damage = -(int) gameSettings.get(Variable.MiscVariable.MiscType.WALL_DETERIORATION_DAMAGE).getValue();
     }
 
     @Override
