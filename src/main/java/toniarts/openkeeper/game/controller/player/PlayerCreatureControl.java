@@ -16,25 +16,98 @@
  */
 package toniarts.openkeeper.game.controller.player;
 
+import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
+import com.simsilica.event.EventBus;
+import com.simsilica.event.EventListener;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.tools.convert.map.Creature;
 
 import java.util.*;
 
 /**
- * Holds a list of player creatures and functionality related to them
+ * Holds a list of player creatures and functionality related to them.
+ * <p>
+ * The list is a record of what the entities say: the living creatures (
+ * {@link CreatureComponent}, {@link Health}) whose {@link Owner} is this
+ * player. It holds no game state of its own. {@link #seed(EntityData)} reads
+ * it from the entities once, at the start of a game or after one is loaded,
+ * and after that only the {@link ServerEvents#PLAYER_CREATURE_ADDED} and
+ * {@link ServerEvents#PLAYER_CREATURE_REMOVED} events change it, the moment
+ * they are published. The events are published and listened to on the game
+ * logic thread, so read the list from there
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class PlayerCreatureControl extends AbstractPlayerControl<Creature, Set<EntityId>, Short> {
 
     private final Creature imp;
+    private final Map<Short, Creature> creaturesById = new HashMap<>();
+    private final EventListener<PlayerCreature> addedListener = (type, event) -> {
+        if (event.playerId() == keeper.getId()) {
+            onCreatureAdded(event.entityId(), creaturesById.get(event.creatureId()));
+        }
+    };
+    private final EventListener<PlayerCreature> removedListener = (type, event) -> {
+        if (event.playerId() == keeper.getId()) {
+            onCreatureRemoved(event.entityId(), creaturesById.get(event.creatureId()));
+        }
+    };
     private int creatureCount = 0;
 
     public PlayerCreatureControl(Keeper keeper, Creature imp, Collection<Creature> creatures) {
         super(keeper, keeper.getAvailableCreatures(), creatures);
         this.imp = imp;
+        for (Creature creature : creatures) {
+            creaturesById.put(creature.getCreatureId(), creature);
+        }
+    }
+
+    /**
+     * Starts keeping the list: listens to the creature events and then reads
+     * the creatures that already exist from the entities. In that order and
+     * in one go on the game logic thread, so no creature is missed in
+     * between, and a creature that is both read and announced is still
+     * listed once
+     *
+     * @param entityData the entity data to read the existing creatures from
+     */
+    public void start(EntityData entityData) {
+        stop();
+        EventBus.addListener(ServerEvents.PLAYER_CREATURE_ADDED, addedListener);
+        EventBus.addListener(ServerEvents.PLAYER_CREATURE_REMOVED, removedListener);
+        seed(entityData);
+    }
+
+    /**
+     * Stops listening to the creature events
+     */
+    public void stop() {
+        EventBus.removeListener(ServerEvents.PLAYER_CREATURE_ADDED, addedListener);
+        EventBus.removeListener(ServerEvents.PLAYER_CREATURE_REMOVED, removedListener);
+    }
+
+    /**
+     * Throws the list away and reads it again from the entities. This is the
+     * only time the entities are searched for the player's creatures, at the
+     * start of a game and after a game is loaded: nothing of the list needs
+     * to be saved
+     *
+     * @param entityData the entity data
+     */
+    public void seed(EntityData entityData) {
+        types.clear();
+        creatureCount = 0;
+        for (EntityId entityId : entityData.findEntities(new FieldFilter<>(Owner.class, "ownerId", keeper.getId()),
+                CreatureComponent.class, Health.class, Owner.class)) {
+            onCreatureAdded(entityId, creaturesById.get(entityData.getComponent(entityId, CreatureComponent.class).creatureId));
+        }
     }
 
     @Override
@@ -55,10 +128,9 @@ public final class PlayerCreatureControl extends AbstractPlayerControl<Creature,
             creatureSet = new LinkedHashSet<>();
             put(creature, creatureSet);
         }
-        creatureSet.add(entityId);
 
         // Listeners
-        if (!isImp(creature)) {
+        if (creatureSet.add(entityId) && !isImp(creature)) {
             creatureCount++;
         }
     }
@@ -67,12 +139,9 @@ public final class PlayerCreatureControl extends AbstractPlayerControl<Creature,
 
         // Delete
         Set<EntityId> creatureSet = get(creature);
-        if (creatureSet != null) {
-            creatureSet.remove(entityId);
-        }
 
         // Listeners
-        if (!isImp(creature)) {
+        if (creatureSet != null && creatureSet.remove(entityId) && !isImp(creature)) {
             creatureCount--;
         }
     }

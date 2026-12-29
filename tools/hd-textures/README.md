@@ -14,12 +14,12 @@ the converted ones, so it uses the HD textures with no other change.
 The asset conversion can make them too, as an optional step after the
 textures. It is off by default. Switch it on with "Make HD textures" in the
 first run's folder window, or in Options, Graphics (it then runs at the next
-start). It needs a GPU with Vulkan and takes about 6 minutes.
+start). It needs a GPU with Vulkan and can take up to 30
+minutes, depending on the GPU.
 
-- It downloads Real-ESRGAN the same way as `setup`, then upscales the 3D
-  textures (`upscale --3d`). The interface is left out, because a game that
-  doesn't draw HD interface images at their original's size draws them 4x too
-  big.
+- It downloads Real-ESRGAN the same way as `setup`, then upscales every texture
+  (`upscale`), the interface too: the game draws HD interface images at their
+  original's size.
 - It runs again when the converted textures change.
 - Switching it off deletes the HD textures it made, like `clean`.
 - If it can't make them (no Vulkan GPU, no network, a failed download) it

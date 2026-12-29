@@ -116,6 +116,7 @@ public enum GlobalType implements IIndexable {
     SPELL_SKELETON_ARMY(298),
     SPELL_GRENADE_BOUNCE(340),
     SPELL_HIT_2(443), // ???
+    SPELL_HIT_CORPSE(794),
 
     TERRAIN_DESTROY(244), // terrain and object // Global\TerrainHD\keep70.mp2
     TERRAIN_REINFORCE(268), // Global\GuiHD\dk1reinf.mp2
