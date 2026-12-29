@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.NetworkConstants;
+import toniarts.openkeeper.game.network.chat.ChatHostedService;
 import toniarts.openkeeper.game.network.message.GameLoadProgressData;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
@@ -187,6 +188,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
             getServiceManager().getService(EntityDataHostedService.class).sendUpdates();
         }, 0, GameLoop.INTERVAL_FPS_60, TimeUnit.NANOSECONDS);
 
+        // The chat needs to know who is allied with whom
+        getServiceManager().getService(ChatHostedService.class).setKeepers(players);
+
         for (GameSessionImpl gameSession : this.players.values()) {
             gameSession.onGameDataLoaded(players);
         }
@@ -330,6 +334,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
             } else {
                 gameSession.onGameResumed();
             }
+        }
+    }
+
+    @Override
+    public void setSystemMessagesEnabled(boolean enabled) {
+        for (GameSessionImpl gameSession : players.values()) {
+            gameSession.onSetSystemMessages(enabled);
         }
     }
 
@@ -724,16 +735,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
+        public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onSetPossessedMovement(direction, rotation, speedMode, clientInfo.getKeeper().getId());
+                listener.onSetPossessedMovement(direction, rotation, pitch, speedMode, clientInfo.getKeeper().getId());
             }
         }
 
         @Override
-        public void setPossessedAttack(boolean attacking) {
+        public void setPossessedAttack(boolean attacking, int spell) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onSetPossessedAttack(attacking, clientInfo.getKeeper().getId());
+                listener.onSetPossessedAttack(attacking, spell, clientInfo.getKeeper().getId());
             }
         }
 
@@ -803,6 +814,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onSetWidescreen(boolean enable) {
             getCallback().onSetWidescreen(enable);
+        }
+
+        @Override
+        public void onSetSystemMessages(boolean enabled) {
+            getCallback().onSetSystemMessages(enabled);
         }
 
         @Override

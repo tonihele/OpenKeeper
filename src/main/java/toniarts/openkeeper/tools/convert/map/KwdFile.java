@@ -1472,7 +1472,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setUnk3cb(reader.readUnsignedShort());
             creature.getAttributes().setPay(reader.readUnsignedShort());
             creature.getAttributes().setMaxGoldHeld(reader.readUnsignedShort());
-            creature.setUnk3cc(reader.readShortAsFloat());
+            creature.setTurningRate(reader.readUnsignedShort());
             creature.getAttributes().setDecomposeValue(reader.readUnsignedShort());
             creature.setNameStringId(reader.readUnsignedShort());
             creature.setTooltipStringId(reader.readUnsignedShort());
@@ -1501,11 +1501,8 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             }
             creature.setUnkf48(unkf48);
             creature.setCreatureId(reader.readUnsignedByte());
-            short[] unk3ea = new short[2];
-            for (int x = 0; x < unk3ea.length; x++) {
-                unk3ea[x] = reader.readUnsignedByte();
-            }
-            creature.setUnk3ea(unk3ea);
+            creature.setPowerRating(reader.readUnsignedByte());
+            creature.setUnkf4d(reader.readUnsignedByte());
             creature.getAttributes().setHungerFill(reader.readUnsignedByte());
             creature.getAttributes().setUnhappyThreshold(reader.readUnsignedByte());
             creature.setMeleeAttackType(reader.readByteAsEnum(Creature.AttackType.class));
@@ -2622,11 +2619,17 @@ public final class KwdFile implements IKwdFile, IKwdMap {
 
             case PLAYER_ROOMS:
             case PLAYER_ROOM_SLABS:
-            case PLAYER_ROOM_SIZE:
                 trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
                 trigger.setUserData("roomId", reader.readUnsignedByte());
                 trigger.setUserData("flag", reader.readUnsignedByte()); // 0x1 = Value, !0x1 = Player
                 trigger.setUserData("playerId", reader.readUnsignedByte());
+                trigger.setUserData("value", reader.readUnsignedInteger());
+                break;
+
+            case PLAYER_ROOM_SIZE:
+                trigger.setTargetValueComparison(reader.readByteAsEnum(TriggerGeneric.ComparisonType.class));
+                trigger.setUserData("roomId", reader.readUnsignedByte());
+                reader.skipBytes(2); // The largest-room condition uses a fixed threshold.
                 trigger.setUserData("value", reader.readUnsignedInteger());
                 break;
 
