@@ -45,7 +45,9 @@ import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.ChickenGenerator;
+import toniarts.openkeeper.game.component.CombatPitFight;
 import toniarts.openkeeper.game.component.CombatPitFighter;
+import toniarts.openkeeper.game.component.CombatPitSpectator;
 import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -79,6 +81,7 @@ import toniarts.openkeeper.game.component.DungeonHeart;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Food;
+import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.Frozen;
@@ -178,10 +181,13 @@ import toniarts.openkeeper.game.network.message.GameLoadProgressData;
 import toniarts.openkeeper.game.network.message.StreamedMessage;
 import toniarts.openkeeper.game.network.session.AccountHostedService;
 import toniarts.openkeeper.game.network.streaming.StreamingHostedService;
+import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Tile;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
 
 import java.io.IOException;
@@ -235,6 +241,10 @@ public final class NetworkServer {
             Serializer.registerClass(ResearchableType.class, new EnumSerializer());
             Serializer.registerClass(Casino.PayOut.class, new EnumSerializer());
             Serializer.registerClass(CreatureFall.FallType.class, new EnumSerializer());
+            Serializer.registerClass(Creature.AnimationType.class, new EnumSerializer());
+            Serializer.registerClass(CheatState.CheatType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.MakeType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.ButtonType.class, new EnumSerializer());
 
             // Events
             Serializer.registerClass(GameEventType.class, new EnumSerializer());
@@ -265,7 +275,9 @@ public final class NetworkServer {
             Serializer.registerClass(CasinoDisco.class, new FieldSerializer());
             Serializer.registerClass(ChickenAi.class, new FieldSerializer());
             Serializer.registerClass(ChickenGenerator.class, new FieldSerializer());
+            Serializer.registerClass(CombatPitFight.class, new FieldSerializer());
             Serializer.registerClass(CombatPitFighter.class, new FieldSerializer());
+            Serializer.registerClass(CombatPitSpectator.class, new FieldSerializer());
             Serializer.registerClass(Crate.class, new FieldSerializer());
             Serializer.registerClass(CreatureAi.class, new FieldSerializer());
             Serializer.registerClass(CreatureComponent.class, new FieldSerializer());
@@ -293,6 +305,7 @@ public final class NetworkServer {
             Serializer.registerClass(Fearless.class, new FieldSerializer());
             Serializer.registerClass(FollowTarget.class, new FieldSerializer());
             Serializer.registerClass(Food.class, new FieldSerializer());
+            Serializer.registerClass(FoodHunt.class, new FieldSerializer());
             Serializer.registerClass(GamblingAfterPay.class, new FieldSerializer());
             Serializer.registerClass(GamblingFearless.class, new FieldSerializer());
             Serializer.registerClass(Frozen.class, new FieldSerializer());
