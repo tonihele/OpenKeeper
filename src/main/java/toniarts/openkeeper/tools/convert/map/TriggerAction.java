@@ -77,6 +77,8 @@ public final class TriggerAction extends Trigger {
         SET_FIGHT_FLAG(36),
         SET_PORTAL_STATUS(37),
         SET_WIDESCREEN_MODE(38),
+        CREATE_DOOR(39), // Not in any shipped level, the tile is 0-based
+        CREATE_TRAP(40), // Not in any shipped level, the tile is 0-based
         MAKE_OBJECTIVE(42),
         ZOOM_TO(43),
         SET_CREATURE_MOODS(44),

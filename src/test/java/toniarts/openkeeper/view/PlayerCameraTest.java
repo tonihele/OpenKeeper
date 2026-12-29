@@ -98,6 +98,19 @@ class PlayerCameraTest {
     }
 
     @Test
+    void tiltRunsFromStraightDownToAbout81Degrees() throws ReflectiveOperationException {
+        Camera camera = new Camera(800, 600);
+        PlayerCamera playerCamera = playerCamera(camera);
+        playerCamera.switchTo(mode(300, 10f, 4f, 13f, 2f, 0f), 0f);
+
+        playerCamera.pitchAround(1.5f);
+        assertEquals(0f, FastMath.acos(-camera.getDirection().y), 1e-3f);
+
+        playerCamera.pitchAround(-1.5f);
+        assertEquals(FastMath.PI * 460 / 1024, FastMath.acos(-camera.getDirection().y), 1e-3f);
+    }
+
+    @Test
     void switchingModeBlendsOverTime() throws ReflectiveOperationException {
         Thing.Camera standard = mode(220, 10f, 4f, 13f, 2f, 1f);
         Thing.Camera overhead = mode(0, 6f, 4f, 13f, 2f, 0f);

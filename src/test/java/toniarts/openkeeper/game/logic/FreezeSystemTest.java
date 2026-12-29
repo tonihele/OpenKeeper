@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Frozen;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -98,6 +99,133 @@ class FreezeSystemTest {
         tick();
 
         assertEquals(List.of(), calls);
+    }
+
+    @Test
+    void possessedCreatureThawsAfterTheFreezeDuration() {
+        EntityId creature = addPossessedCreature();
+        entityData.setComponent(creature, new Frozen(0, 20));
+        tick();
+
+        gameTime = 19.75;
+        tick();
+        assertNotNull(entityData.getComponent(creature, Frozen.class));
+
+        gameTime = 20;
+        tick();
+        tick();
+        assertNull(entityData.getComponent(creature, Frozen.class));
+        // Thawing neither ends the possession nor hands the creature back to the AI
+        assertNotNull(entityData.getComponent(creature, Possessed.class));
+        assertNull(entityData.getComponent(creature, CreatureAi.class));
+        assertEquals(List.of(), calls);
+    }
+
+    @Test
+    void possessedCreatureIsNotTouchedWhileFrozen() {
+        EntityId creature = addPossessedCreature();
+        entityData.setComponent(creature, new Frozen(0, 20));
+
+        tick();
+        gameTime = 10;
+        tick();
+
+        assertNotNull(entityData.getComponent(creature, Frozen.class));
+        assertEquals(List.of(), calls);
+    }
+
+    @Test
+    void possessingAFrozenCreatureDoesNotStopItThawing() {
+        EntityId creature = addCreature();
+        entityData.setComponent(creature, new Frozen(0, 20));
+        tick();
+        calls.clear();
+
+        startPossession(creature);
+        gameTime = 20;
+        tick();
+        tick();
+
+        assertNull(entityData.getComponent(creature, Frozen.class));
+        assertNotNull(entityData.getComponent(creature, Possessed.class));
+        assertEquals(List.of(), calls);
+    }
+
+    @Test
+    void leavingPossessionBeforeExpiryFreezesAgainAndKeepsTheDeadline() {
+        EntityId creature = addCreature();
+        entityData.setComponent(creature, new Frozen(0, 20));
+        tick();
+        startPossession(creature);
+        gameTime = 10;
+        tick();
+        calls.clear();
+
+        endPossession(creature);
+        tick();
+
+        assertEquals(List.of("unassingCurrentTask", "stopCreature", "changeState STUNNED"), calls);
+        Frozen frozen = entityData.getComponent(creature, Frozen.class);
+        assertEquals(0, frozen.startTime);
+        assertEquals(20, frozen.duration);
+
+        calls.clear();
+        gameTime = 20;
+        tick();
+        tick();
+        assertNull(entityData.getComponent(creature, Frozen.class));
+        assertEquals(List.of("changeState IDLE"), calls);
+    }
+
+    @Test
+    void leavingPossessionAfterExpiryDoesNotFreezeAgain() {
+        EntityId creature = addCreature();
+        entityData.setComponent(creature, new Frozen(0, 20));
+        tick();
+        startPossession(creature);
+        tick();
+        calls.clear();
+
+        // The freeze ran out during the possession, and the AI returns before the system has run again
+        gameTime = 25;
+        endPossession(creature);
+        tick();
+        tick();
+
+        assertNull(entityData.getComponent(creature, Frozen.class));
+        // The AI never goes through the freeze again, the stun the state machine still holds is just let go
+        assertEquals(List.of("changeState IDLE"), calls);
+    }
+
+    @Test
+    void deadPossessedCreatureIsForgotten() {
+        EntityId creature = addPossessedCreature();
+        entityData.setComponent(creature, new Frozen(0, 20));
+        tick();
+
+        entityData.removeEntity(creature);
+        gameTime = 25;
+        tick();
+        tick();
+
+        assertEquals(List.of(), calls);
+    }
+
+    private EntityId addPossessedCreature() {
+        EntityId entityId = addCreature();
+        startPossession(entityId);
+        return entityId;
+    }
+
+    // What CreatureController does, in the parts that matter here
+    private void startPossession(EntityId entityId) {
+        entityData.setComponent(entityId, new Possessed(0, gameTime));
+        entityData.removeComponent(entityId, CreatureAi.class);
+    }
+
+    private void endPossession(EntityId entityId) {
+        entityData.removeComponent(entityId, Possessed.class);
+        entityData.setComponent(entityId, new CreatureAi(gameTime, CreatureState.IDLE, (short) 1));
     }
 
     private void tick() {

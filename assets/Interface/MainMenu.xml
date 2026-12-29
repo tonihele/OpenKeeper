@@ -16,6 +16,7 @@
     <!-- custom effects -->
     <registerEffect name="textGlow" class="toniarts.openkeeper.gui.nifty.effect.TextGlowEffect" />
     <registerEffect name="engineSound" class="toniarts.openkeeper.gui.nifty.effect.EngineSoundEffect" />
+    <registerEffect name="creditsAutoScroll" class="toniarts.openkeeper.gui.nifty.effect.CreditsAutoScroll" />
 
     <style id="text">
         <attributes font="Interface/Fonts/Frontend14.fnt" color="#bbbcbb" />

@@ -5,7 +5,6 @@
                        name="creditsPanel"
                        controller="de.lessvoid.nifty.controls.DefaultController">
         <panel name="creditList" align="center" valign="center" childLayout="vertical">
-            <panel childLayout="vertical" width="100%" height="150%" />
             <panel childLayout="horizontal" width="100%">
                 <text style="menuTextSmall" text="Colin Robinson" textHAlign="left" width="50%" />
                 <text style="menuTextSmall" text="${menu.2733}" textHAlign="right" width="50%"/>
@@ -708,7 +707,7 @@
             </panel>
 
             <effect>
-                <onActive name="autoScroll" length="70000" start="0" end="-8500" inherit="true" onEndEffect="$action" />
+                <onActive name="creditsAutoScroll" infinite="true" inherit="true" />
             </effect>
         </panel>
     </controlDefinition>
