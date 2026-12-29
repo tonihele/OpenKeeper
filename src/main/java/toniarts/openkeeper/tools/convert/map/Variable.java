@@ -539,6 +539,8 @@ public class Variable {
 
         private MiscType variableId;
         private float value;
+        // DKII's scalar variable handlers read only the ID and value. These two fields can be
+        // nonzero and often repeat the previous record's last two fields. Keep them as read.
         private int unknown1;
         private int unknown2;
 
@@ -840,6 +842,7 @@ public class Variable {
 
         private int playerIdOne;
         private int playerIdTwo;
+        // DKII reads only the two player IDs here. Runtime alliance changes update the players directly.
         private int unknown1;
 
         public int getPlayerIdOne() {
