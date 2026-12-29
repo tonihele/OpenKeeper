@@ -22,6 +22,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.nulldevice.NullSoundDevice;
 import de.lessvoid.nifty.spi.input.InputSystem;
+import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.spi.render.RenderDevice;
 import de.lessvoid.nifty.spi.time.impl.AccurateTimeProvider;
 import java.lang.reflect.Constructor;
@@ -35,6 +36,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.gui.nifty.CreaturePortraitScrollControl;
 import toniarts.openkeeper.gui.nifty.WorkerAmountControl;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -79,13 +81,24 @@ public class PlayerScreenControllerTest {
             }
         }
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
-                (proxy, method, args) -> method.getName().equals("getImp") ? CreatureSleepFixtures.worker() : null);
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getImp", "getCreature" -> CreatureSleepFixtures.worker();
+                    default -> null;
+                });
+
+        // The creatures are counted right away, the counts go to the worker labels
+        WorkerAmountControl workers = new WorkerAmountControl();
+        for (String name : new String[]{"total", "idle", "busy", "fight"}) {
+            Field label = WorkerAmountControl.class.getDeclaredField(name);
+            label.setAccessible(true);
+            label.set(workers, stub(Label.class));
+        }
 
         Class<?> managerClass = Class.forName(PlayerScreenController.class.getName() + "$CreatureCardManager");
         Constructor<?> constructor = managerClass.getDeclaredConstructors()[0];
         constructor.setAccessible(true);
         Object manager = constructor.newInstance(new PlayerScreenController(null, nifty()), kwdFile, (EntityData) entityData,
-                null, null, new WorkerAmountControl(), null, Player.KEEPER1_ID);
+                null, new CreaturePortraitScrollControl(), workers, null, Player.KEEPER1_ID);
 
         Field field = managerClass.getDeclaredField("creatureEntities");
         field.setAccessible(true);
