@@ -181,10 +181,13 @@ import toniarts.openkeeper.game.network.message.GameLoadProgressData;
 import toniarts.openkeeper.game.network.message.StreamedMessage;
 import toniarts.openkeeper.game.network.session.AccountHostedService;
 import toniarts.openkeeper.game.network.streaming.StreamingHostedService;
+import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Tile;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
 
 import java.io.IOException;
@@ -238,6 +241,10 @@ public final class NetworkServer {
             Serializer.registerClass(ResearchableType.class, new EnumSerializer());
             Serializer.registerClass(Casino.PayOut.class, new EnumSerializer());
             Serializer.registerClass(CreatureFall.FallType.class, new EnumSerializer());
+            Serializer.registerClass(Creature.AnimationType.class, new EnumSerializer());
+            Serializer.registerClass(CheatState.CheatType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.MakeType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.ButtonType.class, new EnumSerializer());
 
             // Events
             Serializer.registerClass(GameEventType.class, new EnumSerializer());
