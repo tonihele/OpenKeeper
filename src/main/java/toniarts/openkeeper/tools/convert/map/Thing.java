@@ -1215,6 +1215,7 @@ public abstract class Thing {
         private short doorId;
         private short playerId;
         private DoorFlag flag;
+        // DKII skips the three bytes after the door flags, even when they are nonzero.
         private short unknown2[];  // 3
 
         public int getPosX() {
