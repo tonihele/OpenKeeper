@@ -18,19 +18,37 @@ package toniarts.openkeeper.game.network;
 
 import com.jme3.network.serializing.Serializer;
 import com.jme3.network.serializing.SerializerRegistration;
+import com.jme3.scene.Node;
+import com.simsilica.es.ComponentFilter;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
+import com.simsilica.es.base.DefaultEntityData;
+import com.simsilica.es.net.EntitySerializers;
+import com.simsilica.es.net.GetEntitySetMessage;
+import java.nio.ByteBuffer;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.Paths;
+import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.state.session.GameSession;
+import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.view.CameraTargetCycler;
+import toniarts.openkeeper.view.PortalEffectState;
+import toniarts.openkeeper.view.text.GuardPostCounter;
 
+import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
@@ -67,5 +85,48 @@ class NetworkServerTest {
         }
 
         assertTrue(missing.isEmpty(), "Components not registered in NetworkServer: " + missing);
+    }
+
+    @Test
+    void theEntityFiltersOfAGuestReachTheServer() {
+        Serializer.getExactSerializerRegistration(EntityId.class);
+        EntitySerializers.initialize();
+        NetworkServer.initialize();
+        List<GetEntitySetMessage> requests = new ArrayList<>();
+        DefaultEntityData entityData = new DefaultEntityData() {
+            @Override
+            public EntitySet getEntities(ComponentFilter filter, Class... types) {
+                requests.add(new GetEntitySetMessage(0, filter, types));
+                return super.getEntities(filter, types);
+            }
+        };
+        PortalEffectState portalEffects = new PortalEffectState(null, entityData, new Node(), null);
+        portalEffects.initialize(null, null);
+        portalEffects.cleanup();
+        new GuardPostCounter(entityData, Player.KEEPER2_ID, trapId -> true);
+        new CameraTargetCycler(entityData, Player.KEEPER2_ID);
+
+        assertFalse(requests.isEmpty());
+        for (GetEntitySetMessage request : requests) {
+            assertDoesNotThrow(() -> Serializer.writeClassAndObject(ByteBuffer.allocate(1024), request), request.toString());
+        }
+    }
+
+    @Test
+    void testEveryEnumOfTheSessionCallsIsRegistered() {
+        Serializer.getExactSerializerRegistration(EntityId.class);
+        NetworkServer.initialize();
+        Set<String> missing = new TreeSet<>();
+        for (Class<?> calls : List.of(GameSession.class, GameSessionListener.class)) {
+            for (Method method : calls.getMethods()) {
+                for (Class<?> type : method.getParameterTypes()) {
+                    if (type.isEnum() && Serializer.getExactSerializerRegistration(type) == null) {
+                        missing.add(type.getName());
+                    }
+                }
+            }
+        }
+
+        assertTrue(missing.isEmpty(), "Enums not registered in NetworkServer: " + missing);
     }
 }
