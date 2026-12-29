@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.task.worker;
 
 import com.jme3.math.Vector2f;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.util.Objects;
@@ -29,6 +30,7 @@ import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractTileTask;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -52,6 +54,16 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
     @Override
     public Vector2f getTarget(ICreatureController creature) {
         return WorldUtils.pointToVector2f(getTaskLocation()); // FIXME 0.5f not needed?
+    }
+
+    /**
+     * Where the creature lies now, the worker that carried it may have
+     * dropped it on the way (DKII.EXE 0x48B500)
+     */
+    @Override
+    public Point getTaskLocation() {
+        Vector3f position = creature.getPosition();
+        return position != null ? WorldUtils.vectorToPoint(position) : super.getTaskLocation();
     }
 
     /**
