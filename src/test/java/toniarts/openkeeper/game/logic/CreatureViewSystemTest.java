@@ -124,7 +124,7 @@ class CreatureViewSystemTest {
         EntityId worker = entityData.createEntity();
         entityData.setComponents(worker, new CreatureViewState((short) 1, 0, Creature.AnimationType.DIG),
                 new Position(0, new Vector3f()), new Possessed(), new CreatureMeleeAttack(0, 1, 4, 1));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
 
         system.processTick(1);
         assertEquals(Creature.AnimationType.DIG, entityData.getComponent(worker, CreatureViewState.class).state);
