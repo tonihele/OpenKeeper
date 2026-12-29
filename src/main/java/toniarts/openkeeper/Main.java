@@ -34,6 +34,7 @@ import com.jme3.niftygui.NiftyJmeDisplay;
 import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.filters.TranslucentBucketFilter;
 import com.jme3.post.ssao.SSAOFilter;
+import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
@@ -391,6 +392,10 @@ public final class Main extends SimpleApplication {
      */
     @Override
     public void update() {
+        if (AudioOutput.isDeviceReopened()) {
+            restartSound();
+        }
+
         super.update();
 
         // The player camera sets the listener itself, it listens from where it looks at, not from where it hovers
@@ -432,9 +437,7 @@ public final class Main extends SimpleApplication {
                     // Sound
                     getAssetManager().registerLoader(MP2Loader.class, MP2Loader.FILE_EXTENSION);
                     SoundManager.init(Main.this);
-                    AudioOutput.apply(
-                            AudioOutputMode.fromSetting(
-                                    getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
+                    applyAudioOutput();
                     applySoundSettings();
                     // Camera sweep files
                     getAssetManager().registerLoader(CameraSweepDataLoader.class, CameraSweepDataLoader.FILE_EXTENSION);
@@ -568,6 +571,22 @@ public final class Main extends SimpleApplication {
         nifty.getSoundSystem().setMusicVolume(
                 voiceEnabled ? master * music : 0);
         nifty.getSoundSystem().setSoundVolume(master);
+    }
+
+    /**
+     * Brings the sound back after jME had to open the audio device again.
+     */
+    private void restartSound() {
+        applyAudioOutput();
+        SoundManager.restart();
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.restartMusic();
+        }
+    }
+
+    private static void applyAudioOutput() {
+        AudioOutput.apply(AudioOutputMode.fromSetting(getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
     }
 
     /**
@@ -818,8 +837,8 @@ public final class Main extends SimpleApplication {
 
             // Batching
             BatchRenderConfiguration config = new BatchRenderConfiguration();
-            config.atlasHeight = 2048;
-            config.atlasWidth = 2048;
+            config.atlasWidth = HdImageNiftyJmeDisplay.getAtlasSize(assetManager, renderer.getLimits().get(Limits.TextureSize));
+            config.atlasHeight = config.atlasWidth;
             config.fillRemovedImagesInAtlas = false;
             config.disposeImagesBetweenScreens = false;
             config.useHighQualityTextures = true;
