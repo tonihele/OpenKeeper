@@ -16,9 +16,6 @@
  */
 package toniarts.openkeeper.game.trigger.object;
 
-import com.simsilica.es.EntityData;
-import com.simsilica.es.EntityId;
-import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.HashMap;
@@ -29,6 +26,7 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.object.IObjectController;
+import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Trigger;
@@ -36,22 +34,15 @@ import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
 /**
- * The tree of an object. In the original game the Object Claimed event is
- * raised when an object owned by the neutral player gets a new owner, and the
- * tree of an object is not walked at any other time.
+ * The tree of an object. In the original game it is only walked for the Object
+ * Claimed event, not at any other time.
  */
-class ObjectClaimedTriggerTest {
+class ObjectTriggerTreeTest {
 
     private static final short VALUE_EQUAL = 0x02 | 0x08; // Constant value, "="
-    private static final short KEEPER1 = Player.KEEPER1_ID;
-    private static final short KEEPER2 = Player.KEEPER2_ID;
 
     private final Map<Integer, Trigger> triggers = new HashMap<>();
     private final int[] flags = new int[128];
-    private short owner = Player.NEUTRAL_PLAYER_ID;
-    private boolean removed = false;
-    private final EntityData entityData = new DefaultEntityData();
-    private final EntityId entityId = entityData.createEntity();
 
     private ObjectTriggerControl control(int rootId) {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
@@ -76,25 +67,10 @@ class ObjectClaimedTriggerTest {
         IGameTimer gameTimer = () -> 0;
 
         ObjectTriggerControl control = new ObjectTriggerControl(gameController, levelInfo, gameTimer, null, null, rootId,
-                Player.NEUTRAL_PLAYER_ID, null, entityData);
-        control.setThing((IObjectController) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IObjectController.class},
-                (proxy, method, args) -> switch (method.getName()) {
-                    case "getOwnerId" ->
-                        owner;
-                    case "getEntityId" ->
-                        entityId;
-                    case "isRemoved" ->
-                        removed;
-                    default ->
-                        null;
-                }));
+                Player.NEUTRAL_PLAYER_ID, null);
+        invoke(AbstractThingTriggerControl.class, control, "setThing", Object.class, Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IObjectController.class},
+                (proxy, method, args) -> null));
         return control;
-    }
-
-    private void claimed(int id, int next, int child) {
-        TriggerGeneric trigger = new TriggerGeneric(null);
-        base(trigger, id, next, child, 1);
-        invoke(TriggerGeneric.class, trigger, "setType", TriggerGeneric.TargetType.class, TriggerGeneric.TargetType.OBJECT_CLAIMED);
     }
 
     private void flagIs(int id, int next, int child, int flagId, int value) {
@@ -145,63 +121,14 @@ class ObjectClaimedTriggerTest {
     }
 
     @Test
-    void claimingANeutralObjectRaisesTheEvent() {
+    void theTreeOfAnObjectIsNotWalkedOnItsOwn() {
 
-        // Object claimed -> flag 1 = 1
-        claimed(1, 0, 2);
-        setFlag(2, 0, 1, 1);
-        ObjectTriggerControl control = control(1);
-
-        control.update(0.25f);
-        assertEquals(0, flags[1]);
-
-        owner = KEEPER1;
-        control.update(0.25f);
-        assertEquals(1, flags[1]);
-    }
-
-    @Test
-    void anObjectChangingHandsBetweenKeepersIsNotClaimed() {
-        claimed(1, 0, 2);
-        setFlag(2, 0, 1, 1);
-        owner = KEEPER1;
-        ObjectTriggerControl control = control(1);
-
-        owner = KEEPER2;
-        control.update(0.25f);
-
-        assertEquals(0, flags[1]);
-    }
-
-    @Test
-    void aRemovedObjectIsNotClaimed() {
-        claimed(1, 0, 2);
-        setFlag(2, 0, 1, 1);
-        ObjectTriggerControl control = control(1);
-
-        removed = true;
-        owner = KEEPER1;
-        control.update(0.25f);
-
-        assertEquals(0, flags[1]);
-    }
-
-    @Test
-    void theTreeIsOnlyWalkedWhenTheObjectIsClaimed() {
-
-        // [Flag 0 == 0 -> flag 2 = 1], [Object claimed -> flag 1 = 1]
-        flagIs(1, 3, 2, 0, 0);
+        // Flag 0 == 0 -> flag 2 = 1
+        flagIs(1, 0, 2, 0, 0);
         setFlag(2, 0, 2, 1);
-        claimed(3, 0, 4);
-        setFlag(4, 0, 1, 1);
-        ObjectTriggerControl control = control(1);
 
-        control.update(0.25f);
-        assertEquals(0, flags[2]);
+        control(1).update(0.25f);
 
-        owner = KEEPER1;
-        control.update(0.25f);
-        assertEquals(1, flags[1]);
         assertEquals(0, flags[2]);
     }
 }
