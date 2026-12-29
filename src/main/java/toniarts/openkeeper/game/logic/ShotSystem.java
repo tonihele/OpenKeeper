@@ -39,7 +39,9 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.shot.ShotFlightRules;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
@@ -47,6 +49,7 @@ import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -63,6 +66,12 @@ public final class ShotSystem implements IGameLogicUpdatable {
      * How many game turns pass between the turns of a guided shot (0x4AF3A0)
      */
     private static final int GUIDING_INTERVAL = 8;
+
+    /**
+     * The level's gravity constant is in 1/256 tiles per turn per turn
+     * (0x4B2030)
+     */
+    private static final float GRAVITY_SCALE = 1 / 256f;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -144,15 +153,37 @@ public final class ShotSystem implements IGameLogicUpdatable {
             rotation = FastMath.atan2(flight.velocity.x, flight.velocity.z);
         }
 
-        Vector3f velocity = flight.velocity;
-        if (thing == null && findThingHit(shot, flight, halfway.set(velocity).multLocal(0.5f).addLocal(position)) != null) {
+        float part = 1;
+        if (thing == null && findThingHit(shot, flight, halfway.set(flight.velocity).multLocal(0.5f).addLocal(position)) != null) {
 
             // A thing halfway along the move, the move ends there so that the shot can't step over it (0x4ABD60)
-            velocity = velocity.mult(0.5f);
+            part = 0.5f;
         }
-        Move move = move(position, velocity);
+
+        // A shot with a mass falls while it is above the floor (0x4B2030, 0x4B7E40)
+        Vector3f velocity = flight.velocity.clone();
+        if (shot.getMass() > 0 && position.y > WorldUtils.FLOOR_HEIGHT) {
+            velocity.y -= kwdFile.getVariables().get(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT).getValue() * GRAVITY_SCALE;
+        }
+        boolean bounces = shot.getFlags().contains(Shot.ShotFlag.BOUNCE);
+        Move move = move(position, velocity, part, bounces);
+        float bounceSpeed = flight.bounceSpeed;
+        if (bounces && !move.hitWall() && move.position().y < WorldUtils.FLOOR_HEIGHT) {
+
+            // It bounces off the floor with 2/3 of the speed it came down with the first time, after that with 2/3
+            // of the speed of its last bounce (0x4B5020)
+            bounceSpeed = (bounceSpeed == 0 ? -velocity.y : bounceSpeed) * 2 / 3;
+            velocity.y = bounceSpeed;
+            move.position().y = WorldUtils.FLOOR_HEIGHT;
+            gameEventService.emit(GameEventType.SHOT_BOUNCE, GameEvent.ThingFlag.SHOT, flight.shotId, move.position());
+        }
         if (move.door() != null) {
-            flight = stopAtDoor(entity.getId(), shot, flight, move.door());
+
+            // A shot stopped by a shut door does its damage to the door, as to a thing it hits, and stays where it is
+            // (0x4B2030, 0x4AC420)
+            shotsController.dealDamage(entity.getId(), move.door());
+            velocity.x = 0;
+            velocity.z = 0;
         }
         if (move.hitWall()) {
             triggerEffect(shot.getHitSolidEffectId(), move.position());
@@ -178,8 +209,8 @@ public final class ShotSystem implements IGameLogicUpdatable {
             entityData.removeEntity(entity.getId());
             return;
         }
-        if (health != flight.health) {
-            entityData.setComponent(entity.getId(), new ShotFlight(flight, health));
+        if (health != flight.health || !velocity.equals(flight.velocity) || bounceSpeed != flight.bounceSpeed) {
+            entityData.setComponent(entity.getId(), new ShotFlight(flight, velocity, bounceSpeed, health));
         }
         if (!move.hitWall()) {
             entityData.setComponent(entity.getId(), new Position(rotation, move.position()));
@@ -231,8 +262,9 @@ public final class ShotSystem implements IGameLogicUpdatable {
      *
      * @param position the new position, the last one before the wall if the
      * shot hit one
-     * @param hitWall whether the shot hit a wall or a shut door
-     * @param door the shut door the shot hit, {@code null} if none
+     * @param hitWall whether the shot hit a wall or a shut door, or stopped
+     * like at one
+     * @param door the shut door that stopped the shot, {@code null} if none
      */
     private record Move(Vector3f position, boolean hitWall, EntityId door) {
 
@@ -241,27 +273,52 @@ public final class ShotSystem implements IGameLogicUpdatable {
     /**
      * Moves the shot in steps, so that it doesn't fly through a wall or a shut
      * door. A shot that starts its move in a door isn't stopped by that door
-     * (0x4B2030, 0x4529A0).
+     * (0x4529A0). A shot that bounces turns back off the wall or the door with
+     * half its speed across it and flies its new velocity in the steps left. A
+     * shot whose speed over the floor is down to a few thousandths of a tile a
+     * turn stops where it was, like at a wall (0x4B2030).
      *
      * @param position where the shot is
-     * @param velocity the shot's velocity
+     * @param velocity the shot's velocity, a bounce changes it
+     * @param part how much of its velocity the shot flies
+     * @param bounces does the shot bounce off the walls
      * @return where the move ends
      */
-    private Move move(Vector3f position, Vector3f velocity) {
-        int steps = ShotFlightRules.getSteps(velocity);
-        Vector3f step = velocity.divide(steps);
+    private Move move(Vector3f position, Vector3f velocity, float part, boolean bounces) {
+        int steps = ShotFlightRules.getSteps(velocity.mult(part));
+        Vector3f step = velocity.mult(part / steps);
         Vector3f result = new Vector3f(position);
         boolean inDoor = getShutDoor(position) != null;
-        for (int i = 0; i < steps; i++) {
+        int i = 0;
+        while (i < steps) {
             result.addLocal(step);
-            if (isSolid(result)) {
-                return new Move(result.subtractLocal(step), true, null);
+            i++;
+            boolean solid = isSolid(result);
+            EntityId door = solid ? null : getShutDoor(result);
+            if (!solid && (door == null || inDoor)) {
+                inDoor = door != null;
+                continue;
             }
-            EntityId door = getShutDoor(result);
-            if (door != null && !inDoor) {
-                return new Move(result.subtractLocal(step), true, door);
+            result.subtractLocal(step);
+            if (!bounces) {
+                return new Move(result, true, door);
             }
-            inDoor = door != null;
+
+            // The wall is across the way along z if the z part of the move alone runs into it, else along x
+            Vector3f ahead = new Vector3f(position.x, result.y, result.z + step.z);
+            if (isSolid(ahead) || (!inDoor && getShutDoor(ahead) != null)) {
+                velocity.z = -velocity.z / 2;
+            } else {
+                velocity.x = -velocity.x / 2;
+            }
+            steps -= i;
+            i = 0;
+            step = velocity.mult(part / Math.max(steps, 1));
+        }
+        if (ShotFlightRules.isStopped(velocity)) {
+            velocity.x = 0;
+            velocity.z = 0;
+            return new Move(new Vector3f(position), true, null);
         }
 
         return new Move(result, false, null);
@@ -276,28 +333,6 @@ public final class ShotSystem implements IGameLogicUpdatable {
         }
 
         return null;
-    }
-
-    /**
-     * A shot stopped by a shut door stays where it is, and unless it bounces
-     * it does its damage to the door, as to a thing it hits (0x4B2030,
-     * 0x4AC420)
-     *
-     * @param shotEntity the shot
-     * @param shot the shot's type
-     * @param flight the shot's flight
-     * @param door the door hit
-     * @return the flight of the stopped shot
-     */
-    private ShotFlight stopAtDoor(EntityId shotEntity, Shot shot, ShotFlight flight, EntityId door) {
-        if (!shot.getFlags().contains(Shot.ShotFlag.BOUNCE)) {
-            shotsController.dealDamage(shotEntity, door);
-        }
-        ShotFlight stopped = new ShotFlight(flight.shotId, flight.ownerId, flight.shooter, flight.target, flight.shotData1,
-                flight.shotData2, new Vector3f(0, flight.velocity.y, 0), flight.start, flight.maxRange, flight.health);
-        entityData.setComponent(shotEntity, stopped);
-
-        return stopped;
     }
 
     /**
