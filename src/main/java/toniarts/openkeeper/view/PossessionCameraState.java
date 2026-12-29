@@ -323,13 +323,14 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
 
     /**
      * Shows the swipe of the melee attack in front of the camera when the
-     * possessed creature swings. DKII.EXE (0x4100F0) takes turns between the
+     * possessed creature swings or digs. DKII.EXE (0x4100F0) takes turns between the
      * two melee swipes of the creature, if it has the second one.
      */
     private void updateSwipe(float tpf) {
         if (watchedTarget != null && watchedTarget.applyChanges()) {
             CreatureViewState viewState = watchedTarget.get(CreatureViewState.class);
-            if (viewState != null && viewState.state == Creature.AnimationType.MELEE_ATTACK) {
+            if (viewState != null && (viewState.state == Creature.AnimationType.MELEE_ATTACK
+                    || viewState.state == Creature.AnimationType.DIG)) {
                 boolean second = secondSwipe && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 secondSwipe = !second && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 showSwipe(second ? creature.getMelee2Swipe() : creature.getMelee1Swipe());
@@ -355,6 +356,8 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         }
 
         swipe = AssetUtils.loadModel(app.getAssetManager(), type.getModelName(), null);
+        // It hangs outside the lit world, and its additive texture shows nothing without light
+        AssetUtils.applyFullLight(swipe);
         swipeTimeLeft = 0;
         swipe.depthFirstTraversal(spatial -> {
             AnimComposer animComposer = spatial.getControl(AnimComposer.class);

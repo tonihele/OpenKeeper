@@ -27,6 +27,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.queue.RenderQueue;
 import com.jme3.scene.Node;
 import com.jme3.scene.control.AbstractControl;
 import java.util.ArrayList;
@@ -56,6 +57,7 @@ final class GoldValueEffect {
             var resource = element.getArtResource();
             ParticleEmitter emitter = new ParticleEmitter(name, ParticleMesh.Type.Triangle, 1);
             emitter.setMaterial(createDigitMaterial(resource, assets));
+            emitter.setQueueBucket(RenderQueue.Bucket.Translucent);
             emitter.setParticlesPerSec(0);
             emitter.setInWorldSpace(false);
             emitter.setRandomAngle(false);
