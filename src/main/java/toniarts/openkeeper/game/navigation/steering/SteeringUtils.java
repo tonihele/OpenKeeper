@@ -35,6 +35,18 @@ public final class SteeringUtils {
         // Nope...
     }
 
+    /**
+     * DKII truncates to whole angular units per simulation tick. Convert that
+     * increment to radians per second for the separate steering loop.
+     */
+    public static float angularSpeed(int turningRate, int ticksPerSecond) {
+        if (turningRate == 0) {
+            return 0;
+        }
+        int unitsPerTick = Math.max(1, turningRate / ticksPerSecond);
+        return (float) (unitsPerTick * ticksPerSecond * (2 * Math.PI / 2048));
+    }
+
     public static float calculateVectorToAngle(Vector2 vector) {
         return (float) Math.atan2(-vector.x, vector.y);
     }

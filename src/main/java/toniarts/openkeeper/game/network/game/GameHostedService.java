@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.NetworkConstants;
+import toniarts.openkeeper.game.network.chat.ChatHostedService;
 import toniarts.openkeeper.game.network.message.GameLoadProgressData;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
@@ -187,6 +188,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
             getServiceManager().getService(EntityDataHostedService.class).sendUpdates();
         }, 0, GameLoop.INTERVAL_FPS_60, TimeUnit.NANOSECONDS);
 
+        // The chat needs to know who is allied with whom
+        getServiceManager().getService(ChatHostedService.class).setKeepers(players);
+
         for (GameSessionImpl gameSession : this.players.values()) {
             gameSession.onGameDataLoaded(players);
         }
@@ -272,11 +276,31 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
     }
 
     @Override
+    public void goldGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+    }
+
+    @Override
     public void zoomViewToPoint(Vector3f point, short playerId) {
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
                 gameSession.getValue().onZoomViewToPoint(point);
                 break;
+            }
+        }
+    }
+
+    @Override
+    public void manaGiven(short giverId, short receiverId, int amount) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            short keeperId = gameSession.getKey().getKeeper().getId();
+            if (keeperId == giverId || keeperId == receiverId) {
+                gameSession.getValue().onManaGiven(giverId, receiverId, amount);
             }
         }
     }
@@ -310,6 +334,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
             } else {
                 gameSession.onGameResumed();
             }
+        }
+    }
+
+    @Override
+    public void setSystemMessagesEnabled(boolean enabled) {
+        for (GameSessionImpl gameSession : players.values()) {
+            gameSession.onSetSystemMessages(enabled);
         }
     }
 
@@ -626,6 +657,13 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void giveGold(short receiverId, int amount) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onGiveGold(receiverId, amount, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
         public void cancelCallToArms() {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
                 listener.onCancelCallToArms(clientInfo.getKeeper().getId());
@@ -690,16 +728,23 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
-        public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
+        public void giveMana(short receiverId, int amount) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onSetPossessedMovement(direction, rotation, speedMode, clientInfo.getKeeper().getId());
+                listener.onGiveMana(receiverId, amount, clientInfo.getKeeper().getId());
             }
         }
 
         @Override
-        public void setPossessedAttack(boolean attacking) {
+        public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
             for (GameSessionServiceListener listener : serverListeners.getArray()) {
-                listener.onSetPossessedAttack(attacking, clientInfo.getKeeper().getId());
+                listener.onSetPossessedMovement(direction, rotation, pitch, speedMode, clientInfo.getKeeper().getId());
+            }
+        }
+
+        @Override
+        public void setPossessedAttack(boolean attacking, int spell) {
+            for (GameSessionServiceListener listener : serverListeners.getArray()) {
+                listener.onSetPossessedAttack(attacking, spell, clientInfo.getKeeper().getId());
             }
         }
 
@@ -772,6 +817,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void onSetSystemMessages(boolean enabled) {
+            getCallback().onSetSystemMessages(enabled);
+        }
+
+        @Override
         public void onPlaySpeech(int speechId, boolean showText, boolean introduction, int pathId) {
             getCallback().onPlaySpeech(speechId, showText, introduction, pathId);
         }
@@ -798,8 +848,18 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         }
 
         @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            getCallback().onGoldGiven(giverId, receiverId, amount);
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
             getCallback().onZoomViewToPoint(point);
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            getCallback().onManaGiven(giverId, receiverId, amount);
         }
 
         @Override
