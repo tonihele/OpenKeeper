@@ -34,6 +34,7 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.effect.EffectEmitter;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 
@@ -112,6 +113,91 @@ class EffectMeshAnimationTest {
         root.updateLogicalState(0.125f);
         assertEquals(0.125, composer(replacement).getTime(), 1e-6);
         assertNull(template.getCurrentAction());
+    }
+
+    @Test
+    void generatedMeshHasTheScaleOfTheElementTimesThatOfItsModel() {
+        // The light in the cracks of the dungeon heart's plug, element 379
+        ArtResource resource = new ArtResource("test-scaled-effect", ArtResourceType.MESH);
+        resource.setData(ArtResource.KEY_SCALE, 3f);
+        Effect effect = effect(null);
+        EffectElement element = generatedElement(effect, resource);
+        element.setMinScale(0.5f);
+        element.setMaxScale(0.5f);
+
+        Node effectNode = load(effect, element, new Node("static-model"));
+
+        assertEquals(1.5f, ((EffectEmitter) effectNode.getChild(0)).getChild(0).getLocalScale().x, 1e-4);
+    }
+
+    @Test
+    void generatedMeshWithoutAScaleIsAsBigAsItsModel() {
+        // The slabs of the dungeon heart's plug, element 396
+        ArtResource resource = new ArtResource("test-slab", ArtResourceType.MESH);
+        resource.setData(ArtResource.KEY_SCALE, 1f);
+        Effect effect = effect(null);
+        EffectElement element = generatedElement(effect, resource);
+        element.setMinScale(0f);
+        element.setMaxScale(0f);
+
+        Node effectNode = load(effect, element, new Node("static-model"));
+
+        assertEquals(1f, ((EffectEmitter) effectNode.getChild(0)).getChild(0).getLocalScale().x, 1e-4);
+    }
+
+    @Test
+    void generatedMeshThatDiesWhenItHitsSolidIsGoneWhereItLands() {
+        ArtResource resource = new ArtResource("test-slab", ArtResourceType.MESH);
+        resource.setData(ArtResource.KEY_SCALE, 1f);
+        Effect effect = effect(null);
+        EffectElement element = generatedElement(effect, resource);
+        element.setFlags(EnumSet.of(EffectElement.EffectElementFlag.DIE_WHEN_HIT_SOLID));
+        element.setMinHp(100);
+        element.setMaxHp(100);
+        element.setMinSpeedYz(5f);
+        element.setMaxSpeedYz(5f);
+        element.setMass(0.4f);
+        Node effectNode = load(effect, element, new Node("static-model"));
+        effectNode.setLocalTranslation(0, WorldUtils.FLOOR_HEIGHT - 0.1f, 0);
+        effectNode.getParent().updateGeometricState();
+        EffectEmitter slabs = (EffectEmitter) effectNode.getChild(0);
+
+        // Up from just below the floor at 5 tiles a second, pulled down by 10, so it lands after a second
+        for (int frame = 0; frame < 58; frame++) {
+            effectNode.getParent().updateLogicalState(1 / 60f);
+            assertEquals(1, slabs.getQuantity());
+        }
+        for (int frame = 0; frame < 4; frame++) {
+            effectNode.getParent().updateLogicalState(1 / 60f);
+        }
+        assertEquals(0, slabs.getQuantity());
+    }
+
+    @Test
+    void partsOfAMeshCollectionBreakOff() {
+        // The nine slabs of the dungeon heart's plug, effect 215. The converted group is a node below the root
+        Node group = new Node("MeshGroup");
+        for (int i = 0; i < 9; i++) {
+            Node part = new Node("slab");
+            part.setUserData(KmfModelLoader.GROUP_PART_NAME, "slab" + i);
+            part.setLocalTranslation(i, 0, 0);
+            group.attachChild(part);
+        }
+        Node root = new Node("Root");
+        root.attachChild(group);
+        ArtResource resource = new ArtResource("test-group", ArtResourceType.MESH_COLLECTION);
+        Effect effect = effect(resource);
+        EffectElement element = generatedElement(effect, null);
+
+        Node effectNode = load(effect, element, root);
+
+        List<EffectEmitter> parts = effectNode.getChildren().stream()
+                .filter(EffectEmitter.class::isInstance).map(EffectEmitter.class::cast).toList();
+        assertEquals(9, parts.size());
+        for (int i = 0; i < 9; i++) {
+            assertEquals(1, parts.get(i).getQuantity());
+            assertEquals(new Vector3f(i, 0, 0), parts.get(i).getLocalTranslation());
+        }
     }
 
     @Test
