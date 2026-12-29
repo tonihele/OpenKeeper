@@ -250,8 +250,11 @@ class JailBreakTest {
         Navigation wander = entityData.getComponent(prisoner, Navigation.class);
         assertTrue(wander == null || !BELOW_DOOR.equals(wander.target));
         entityData.removeComponent(prisoner, Navigation.class);
+        assertFalse(controller.isEscapingPrison());
 
+        // The door of the cage lets it through now
         entityData.setComponent(prisoner, new PrisonEscape());
+        assertTrue(controller.isEscapingPrison());
         CreatureState.IMPRISONED.update(controller);
         assertEquals(BELOW_DOOR, entityData.getComponent(prisoner, Navigation.class).target);
 
@@ -262,6 +265,32 @@ class JailBreakTest {
         assertEquals(DOOR, entityData.getComponent(prisoner, Navigation.class).target);
         assertNotNull(entityData.getComponent(prisoner, CreatureImprisoned.class));
         assertEquals(CreatureState.IMPRISONED, controller.getStateMachine().getCurrentState());
+    }
+
+    /**
+     * A 3 x 3 Prison built against the 5 x 5 one makes one room with two
+     * cages, the prisoner in the second one goes out through the door of that
+     */
+    @Test
+    void prisonerOfTheSecondCageGoesOutThroughTheDoorOfItsOwn() {
+        for (int y = 5; y <= 7; y++) {
+            for (int x = 6; x <= 8; x++) {
+                prison.getRoomInstance().addCoordinate(new Point(x, y));
+            }
+        }
+        prison.construct();
+        EntityId prisoner = imprison(GOOD, new Point(7, 6));
+        CreatureController controller = controllers.get(prisoner);
+        entityData.setComponent(prisoner, new PrisonEscape());
+
+        CreatureState.IMPRISONED.update(controller);
+        assertEquals(new Point(7, 5), entityData.getComponent(prisoner, Navigation.class).target);
+
+        entityData.removeComponent(prisoner, Navigation.class);
+        entityData.setComponent(prisoner, new Position(0, new Vector3f(7, 0, 5)));
+        CreatureState.IMPRISONED.update(controller);
+        assertNull(entityData.getComponent(prisoner, CreatureImprisoned.class));
+        assertEquals(DOOR, prison.getDoor());
     }
 
     @Test
