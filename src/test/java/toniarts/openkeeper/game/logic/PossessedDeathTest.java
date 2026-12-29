@@ -95,7 +95,7 @@ class PossessedDeathTest {
                 ? TrapFiringFixtures.creature((Short) args[0], Creature.CreatureFlag.GENERATE_DEAD_BODY) : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? kwdFile : null);
 
-        healthSystem = new HealthSystem(entityData, null, Map.of(
+        healthSystem = new HealthSystem(entityData, stub(IEntityPositionLookup.class, (name, args) -> null), Map.of(
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, TrapFiringFixtures.miscVariable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 10),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, TrapFiringFixtures.miscVariable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 0),
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, TrapFiringFixtures.miscVariable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 0),

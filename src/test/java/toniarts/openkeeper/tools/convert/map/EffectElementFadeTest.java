@@ -139,6 +139,7 @@ class EffectElementFadeTest {
 
     private static EffectElement element(String name, int fadePercentage, Color color, int hp) {
         ArtResource art = new ArtResource();
+        art.setData(ArtResource.KEY_WIDTH, 1f);
         art.setName(name);
         art.setType(ArtResource.ArtResourceType.ALPHA);
         art.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
