@@ -19,10 +19,19 @@ package toniarts.openkeeper.view.effect;
 import com.jme3.effect.Particle;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.effect.ParticleMesh;
+import com.jme3.math.ColorRGBA;
 import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.queue.RenderQueue;
+import java.util.IdentityHashMap;
+import java.util.List;
+import java.util.Map;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.view.lighting.LightRules;
+import toniarts.openkeeper.view.lighting.LightSource;
+import toniarts.openkeeper.view.lighting.SceneLights;
 
 /**
  * A {@link ParticleEmitter} extended with the per-tick air friction and
@@ -42,10 +51,25 @@ public class EffectParticleEmitter extends ParticleEmitter {
      */
     private static final float DIRECTIONAL_FRICTION_DRIFT_AMPLITUDE = 0.2f;
 
+    // How far a particle may move in a frame, in tiles
+    private static final float LIGHT_MARGIN = 0.5f;
+
     private ParticleColorFade colorFade;
     // Share of the life spent at full alpha before the alpha fades out, 100 = no alpha fade
     private int alphaFadePercentage = 100;
+    // The light on the particles while the lights are not known, null = drawn in their own colour only
+    private ColorRGBA light;
+    private List<LightSource> lights;
+    // How far the animation goes on in a turn, 4096 is all of it. 0 = it takes the whole life
+    private int animationStep;
+    private boolean animationLoops;
     private boolean dieWhenHitSolid;
+
+    // A particle's size at its start is random between the limits, and at its end that times the ratio
+    private float minStartSize;
+    private float maxStartSize;
+    private float sizeRatio = 1;
+    private final Map<Particle, Float> startSizes = new IdentityHashMap<>();
 
     private final float airFriction;
     private final float elasticity;
@@ -81,8 +105,71 @@ public class EffectParticleEmitter extends ParticleEmitter {
         alphaFadePercentage = fadePercentage;
     }
 
+    /**
+     * DK II adds the light on a sprite to its own colour, except on the
+     * additive ones (0x57F7E0).
+     *
+     * @param light the light on all particles, until {@link #updateLights(LightRules)}
+     */
+    void setLight(ColorRGBA light) {
+        this.light = light;
+    }
+
+    /**
+     * Collects the lights around the particles. Each particle is lit at its own
+     * place, so those of one emitter can be bright near the floor and dark
+     * higher up.
+     */
+    void updateLights(LightRules lightRules) {
+        float distance = 0;
+        for (Particle particle : getParticles()) {
+            if (particle.life > 0) {
+                distance = Math.max(distance, particle.position.length());
+            }
+        }
+        lights = lightRules.getLightsNear(getWorldTranslation(), distance + LIGHT_MARGIN);
+    }
+
+    /**
+     * Like DK II, the animation goes on by one frame every 50 ms turn, however
+     * long the particle lives. At its end it starts again or stays on the last
+     * image (0x4B37D0, 0x4B3AD0)
+     *
+     * @param frames the turns the animation takes
+     * @param loops whether it starts again
+     */
+    void setAnimation(int frames, boolean loops) {
+        animationStep = 4096 / Math.max(1, frames);
+        animationLoops = loops;
+    }
+
     void setDieWhenHitSolid(boolean dieWhenHitSolid) {
         this.dieWhenHitSolid = dieWhenHitSolid;
+    }
+
+    /**
+     * Like DK II, every particle draws its own scale between the limits of the
+     * element. One that shrinks or expands ends its life at that times the
+     * scale ratio (0x435F20). A sprite is as wide as its scale times the width
+     * of its art (0x57F3D0), but for one that lies flat the scale is half its
+     * width (0x57FB80)
+     *
+     * @param element the element the particles are
+     */
+    final void setScale(EffectElement element) {
+        ArtResource resource = element.getArtResource();
+
+        // The size of a particle is half its width
+        float halfWidth = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)
+                ? 1 : resource.getData(ArtResource.KEY_WIDTH).floatValue() / 2;
+        minStartSize = element.getMinScale() * halfWidth;
+        maxStartSize = element.getMaxScale() * halfWidth;
+        sizeRatio = element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
+                || element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND) ? element.getScaleRatio() : 1;
+
+        // The bounds are made with these
+        setStartSize(maxStartSize);
+        setEndSize(maxStartSize * sizeRatio);
     }
 
     @Override
@@ -115,8 +202,24 @@ public class EffectParticleEmitter extends ParticleEmitter {
         // upkeep are all private to the base class, so they still have to
         // run through here rather than being reimplemented.
         super.updateParticle(p, tpf, min, max);
+        if (animationStep != 0) {
+            int position = (int) Math.floor((p.startlife - p.life) * 20f + 0.0001f) * animationStep;
+            position = animationLoops ? position % 4096 : Math.min(position, 4095);
+            p.imageIndex = position * getImagesX() / 4096;
+        }
+        if (justSpawned || !startSizes.containsKey(p)) {
+            startSizes.put(p, minStartSize + FastMath.nextRandomFloat() * (maxStartSize - minStartSize));
+        }
+        p.size = startSizes.get(p) * (1 + (sizeRatio - 1) * (1 - p.life / p.startlife));
         if (colorFade != null) {
             colorFade.update(p, justSpawned);
+        }
+        if (light != null) {
+            ColorRGBA added = lights == null ? light
+                    : SceneLights.computeSpriteLight(localToWorld(p.position, null), lights);
+            p.color.r = Math.min(1f, p.color.r + added.r);
+            p.color.g = Math.min(1f, p.color.g + added.g);
+            p.color.b = Math.min(1f, p.color.b + added.b);
         }
         if (alphaFadePercentage < 100) {
             int life = Math.round(p.startlife * 20f);

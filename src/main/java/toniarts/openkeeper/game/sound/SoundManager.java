@@ -217,6 +217,15 @@ public final class SoundManager {
         }
     }
 
+    /**
+     * Forgets what was playing after the audio device was opened again.
+     */
+    public static void restart() {
+        if (engine != null) {
+            engine.restart();
+        }
+    }
+
     public static void tick() {
         if (engine != null) {
             engine.tick();
