@@ -19,8 +19,6 @@ package toniarts.openkeeper.game.state;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppState;
 import com.jme3.app.state.AppStateManager;
-import com.jme3.cinematic.events.CinematicEvent;
-import com.jme3.cinematic.events.CinematicEventListener;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityId;
@@ -37,9 +35,9 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.ClientEvents;
-import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.game.state.loading.IPlayerLoadingProgress;
@@ -55,7 +53,6 @@ import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.SystemMessageState;
@@ -311,7 +308,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
     private IPlayerLoadingProgress createLoadingState(Main app) {
 
-        // Create the appropriate loaging screen
+        // Create the appropriate loading screen
         IPlayerLoadingProgress loader;
         if (isMultiplayer()) {
             loader = new MultiplayerLoadingState(app, "Multiplayer") {
@@ -531,15 +528,13 @@ public final class GameClientState extends AbstractPauseAwareState {
                 }
 
                 // Wait until all states are attached
-                boolean allStatesInitialized = states.stream().allMatch(AppState::isInitialized);
-                while(!allStatesInitialized) {
+                while(!states.stream().allMatch(AppState::isInitialized)) {
                     try {
                         Thread.sleep(50);
                     } catch (InterruptedException ex) {
                         logger.log(Level.ERROR, "Waiting for states init interrupted!", ex);
                         break;
                     }
-                    allStatesInitialized = states.stream().allMatch(AppState::isInitialized);
                 }
 
                 // Loaded up, send our ready signal on the next frame to ensure all the states are attached
@@ -750,37 +745,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
             // Called from the game logic thread, the camera and the scene belong to the render thread
             Vector3f startPoint = start.clone();
-            app.enqueue(() -> startTransition(pathId, startPoint));
-        }
-
-        /**
-         * Starts the camera transition on the render thread. If the camera
-         * state is not initialized yet, tries again on the next frame.
-         */
-        private void startTransition(short pathId, Vector3f start) {
-            PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
-            if (cameraState == null || !cameraState.isInitialized()) {
-                app.enqueue(() -> startTransition(pathId, start));
-                return;
-            }
-
-            // TODO: Refactor
-            cameraState.doTransition(pathId, start, new CinematicEventListener() {
-                @Override
-                public void onPlay(CinematicEvent cinematic) {
-
-                }
-
-                @Override
-                public void onPause(CinematicEvent cinematic) {
-
-                }
-
-                @Override
-                public void onStop(CinematicEvent cinematic) {
-                    gameClientService.transitionEnd();
-                }
-            });
+            app.enqueue(() -> playerState.startTransition(pathId, startPoint, gameClientService::transitionEnd));
         }
 
         @Override
@@ -790,7 +755,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onRotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-            app.enqueue(() -> playerState.rotateViewAroundPoint(point, relative, angle, time));
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f center = point.clone();
+            app.enqueue(() -> playerState.rotateViewAroundPoint(center, relative, angle, time));
         }
 
         @Override
@@ -805,7 +773,10 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onZoomViewToPoint(Vector3f point) {
-            app.enqueue(() -> playerState.zoomToPoint(point));
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f target = point.clone();
+            app.enqueue(() -> playerState.zoomToPoint(target));
         }
 
         @Override
