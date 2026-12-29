@@ -57,8 +57,8 @@ class EffectChainTest {
                 3, effect(20, 0, 13));
         Map<Integer, EffectElement> elements = Map.of(
                 11, element(11, INTACT, 1),
-                12, element(12, CRACKED, 30),
-                13, element(13, SLABS, 20));
+                12, element(12, CRACKED, 1),
+                13, element(13, SLABS, 1));
         var data = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(),
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEffect" -> effects.get((int) args[0]);
