@@ -21,6 +21,7 @@ import com.jme3.math.Matrix3f;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  *
@@ -36,6 +37,17 @@ public final class PossessionCamera {
     private static final float ROTATION_SPEED = 5f;
     /** DKII.EXE 0x44BED0 clamps the possession pitch to 0x100..0x300 of 0x800 per turn: 45 degrees about level. */
     private static final float PITCH_LIMIT = FastMath.QUARTER_PI;
+    /** The lens takes 300 ms to reach a new value, in a straight line (DKII.EXE 0x40FDF0, 0x4424A0, 0x44BED0). */
+    private static final float LENS_TIME = 0.3f;
+    /**
+     * How many tiles further the view reaches while the lens is longer. DK II
+     * adds them to the view distance when the lens is to grow and takes them
+     * off when it is to shrink, at once (DKII.EXE 0x4424A0).
+     */
+    public static final float ZOOM_VIEW_DISTANCE_TILES = 10f;
+    private float lens = 1;
+    private float lensTarget = 1;
+    private float lensTimeLeft;
 
     public PossessionCamera(Camera cam, float speed, float oscillate) {
         this.camera = cam;
@@ -107,6 +119,33 @@ public final class PossessionCamera {
         Quaternion roll = new Quaternion().fromAngleNormalAxis(delta, camera.getDirection());
         camera.setRotation(roll.mult(camera.getRotation()).normalizeLocal());
         appliedRoll = radians;
+    }
+
+    /**
+     * Zooms the view by moving the camera's lens towards the wanted one. DK
+     * II multiplies the lens of the first person view, which the engine turns
+     * into the distance to the screen (DKII.EXE 0x598880), so a lens of 4
+     * divides the tangent of half the field of view by 4.
+     *
+     * @param fieldOfView the field of view without a zoom, in degrees
+     * @param wantedLens how many times the view is zoomed in, 1 is no zoom
+     * @param tpf the time since the last frame, in seconds
+     */
+    protected void zoom(float fieldOfView, float wantedLens, float tpf) {
+        float viewDistance = camera.getFrustumFar();
+        if (wantedLens != lensTarget) {
+            viewDistance += Math.signum(wantedLens - lensTarget) * ZOOM_VIEW_DISTANCE_TILES * WorldUtils.TILE_WIDTH;
+            lensTarget = wantedLens;
+            lensTimeLeft = LENS_TIME;
+        }
+        if (lens == lensTarget && viewDistance == camera.getFrustumFar()) {
+            return;
+        }
+
+        lens = tpf < lensTimeLeft ? lens + (lensTarget - lens) * tpf / lensTimeLeft : lensTarget;
+        lensTimeLeft -= tpf;
+        camera.setFrustumPerspective(2 * FastMath.atan(FastMath.tan(fieldOfView * FastMath.DEG_TO_RAD / 2) / lens) * FastMath.RAD_TO_DEG,
+                (float) camera.getWidth() / camera.getHeight(), camera.getFrustumNear(), viewDistance);
     }
 
     public float getSpeed() {
