@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.sound;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.nio.IntBuffer;
+import org.lwjgl.openal.AL10;
 import org.lwjgl.openal.ALC10;
 import org.lwjgl.openal.SOFTHRTF;
 import org.lwjgl.openal.SOFTOutputMode;
@@ -28,6 +29,7 @@ import org.lwjgl.system.MemoryStack;
 public final class AudioOutput {
     private static final Logger logger = System.getLogger(AudioOutput.class.getName());
     private static volatile Result status = new Result(true, "Automatic audio output");
+    private static volatile boolean marked;
 
     private AudioOutput() {
     }
@@ -45,11 +47,27 @@ public final class AudioOutput {
         return status;
     }
 
+    /**
+     * jME opens an audio device again when it loses the one it plays on, for example when the headphones are
+     * unplugged. The playing sounds and the output mode are lost then.
+     *
+     * @return whether that happened since the output mode was applied
+     */
+    public static boolean isDeviceReopened() {
+        return marked && AL10.alGetFloat(AL10.AL_DOPPLER_FACTOR) != 0;
+    }
+
     /** Call after jME has initialized its OpenAL renderer, or when the user applies settings. */
     public static Result apply(AudioOutputMode mode) {
         try {
             long context = ALC10.alcGetCurrentContext();
             long device = context == 0 ? 0 : ALC10.alcGetContextsDevice(context);
+            if (context != 0) {
+                // Marks this context, a new one starts with a factor of 1 again. Its address can be the same as the
+                // old one's. The sounds have no velocity, so the factor changes nothing else.
+                AL10.alDopplerFactor(0);
+                marked = true;
+            }
             status = apply(mode, new Device() {
                 public boolean supportsHrtf() {
                     return device != 0 && ALC10.alcIsExtensionPresent(device, "ALC_SOFT_HRTF");
