@@ -44,6 +44,8 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.*;
 import java.util.concurrent.*;
+import java.util.function.Predicate;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.network.NetworkConstants;
 import static toniarts.openkeeper.game.network.lobby.LobbyHostedService.ATTRIBUTE_KEEPER_ID;
 
@@ -63,6 +65,8 @@ public final class ChatHostedService extends AbstractHostedConnectionService {
     private RmiHostedService rmiService;
 
     private final List<ChatSessionImpl> players = new CopyOnWriteArrayList<>();
+
+    private volatile Collection<Keeper> keepers = List.of();
 
     /**
      * Creates a new chat service that will use the specified channel for
@@ -148,10 +152,33 @@ public final class ChatHostedService extends AbstractHostedConnectionService {
         }
     }
 
-    protected void postMessage(ChatSessionImpl from, String message) {
+    /**
+     * Sets the keepers of the game that is played, they tell who is allied
+     * with whom
+     *
+     * @param keepers the keepers of the game
+     */
+    public void setKeepers(Collection<Keeper> keepers) {
+        this.keepers = keepers;
+    }
+
+    /**
+     * Sends a message to the players it is meant for. Like in DK II
+     * (0x409E30), where a line carries the players that get it and the others
+     * never show it, only here the others are not even sent the line
+     *
+     * @param from the sender
+     * @param message the message
+     * @param recipients tells by the keeper ID whether a player gets the
+     * message
+     */
+    protected void postMessage(ChatSessionImpl from, String message, Predicate<Short> recipients) {
         logger.log(Level.INFO, "chat> {0} said:{1}", new Object[]{from.name, message});
+        Short keeperId = from.conn.getAttribute(ATTRIBUTE_KEEPER_ID);
         for (ChatSessionImpl chatter : players) {
-            chatter.newMessage(from.conn.getId(), from.conn.getAttribute(ATTRIBUTE_KEEPER_ID), from.name, message);
+            if (recipients.test(chatter.conn.getAttribute(ATTRIBUTE_KEEPER_ID))) {
+                chatter.newMessage(from.conn.getId(), keeperId, from.name, message);
+            }
         }
     }
 
@@ -188,7 +215,24 @@ public final class ChatHostedService extends AbstractHostedConnectionService {
 
         @Override
         public void sendMessage(String message) {
-            postMessage(this, message);
+            postMessage(this, message, keeperId -> true);
+        }
+
+        @Override
+        public void sendMessageToAllies(String message) {
+
+            // The other keepers we are allied with (0x405010)
+            Short sender = conn.getAttribute(ATTRIBUTE_KEEPER_ID);
+            for (Keeper keeper : keepers) {
+                if (sender != null && keeper.getId() == sender) {
+                    postMessage(this, message, keeperId -> keeperId != null && !keeperId.equals(sender) && keeper.isAlly(keeperId));
+                }
+            }
+        }
+
+        @Override
+        public void sendMessageToPlayer(String message, short keeperId) {
+            postMessage(this, message, recipient -> recipient != null && recipient == keeperId);
         }
 
         @Override

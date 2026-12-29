@@ -64,6 +64,13 @@ public final class PlayerCameraControl extends Control {
         this.camera = camera;
     }
 
+    /**
+     * Skips the glide: like DK II (0x44A270 with 1) it ends 1 ms from now, on the next update.
+     */
+    public void finish() {
+        glideTime = Math.min(glideTime, tick + 0.001f);
+    }
+
     @Override
     public void updateControl(float tpf) {
         if (parent == null || camera == null) {

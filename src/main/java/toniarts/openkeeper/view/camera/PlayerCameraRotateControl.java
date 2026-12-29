@@ -64,6 +64,13 @@ public final class PlayerCameraRotateControl extends Control {
         this.camera = camera;
     }
 
+    /**
+     * Skips the turn: like DK II (0x44A550 with 1) it ends right away, on the next update.
+     */
+    public void finish() {
+        remaining = Math.min(remaining, 0.001f);
+    }
+
     @Override
     public void updateControl(float tpf) {
         if (parent == null || camera == null) {
