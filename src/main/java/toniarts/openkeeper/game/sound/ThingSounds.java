@@ -66,6 +66,7 @@ public final class ThingSounds {
     public static final int BOULDER_HIT_CREATURE = 0x14D;
     public static final int BOULDER_CRUSH_CREATURE = 0x14E;
     public static final int BOULDER_ROLL = 0x14F;
+    public static final int BOULDER_HIT_METAL_DOOR = 0x15A;
     public static final int CREATURE_LEVEL_UP = 0x349; // level up
     public static final int CREATURE_SULK = 0xDE;
     public static final int CREATURE_ENTRANCE = 0xE0;
