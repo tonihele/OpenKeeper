@@ -250,7 +250,7 @@ public final class GameEventSounds {
             case CASINO_JACKPOT_ANNOUNCED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.CASIN001.getId(), null);
             case CASINO_DISCO_END ->
-                add(sounds, subject, ThingSounds.ROOM_CASINO_DISCO_OVER, event.position);
+                add(sounds, subject, ThingSounds.ROOM_CASINO_DISCO_OVER, null); // DiscoViewState plays it, like the music
             case CASINO_FIREWORKS ->
                 add(sounds, GlobalCategory.EFFECTS, ThingSounds.FIREWORKS, event.position);
             case CASINO_DISCO_START ->

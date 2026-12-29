@@ -61,8 +61,8 @@ public final class GameEventSoundPlayer implements EventListener<GameEvent> {
     public void newEvent(EventType<GameEvent> type, GameEvent event) {
         exclusiveSounds.values().removeIf(handle -> !SoundManager.isPlaying(handle));
 
-        if (event.type == GameEventType.CASINO_DISCO_START) {
-            return; // The disco music is played by the DiscoViewState
+        if (event.type == GameEventType.CASINO_DISCO_START || event.type == GameEventType.CASINO_DISCO_END) {
+            return; // The disco music and its end are played by the DiscoViewState
         }
 
         ExclusiveKey key = null;
