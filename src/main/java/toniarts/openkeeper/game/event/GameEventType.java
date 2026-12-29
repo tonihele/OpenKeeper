@@ -237,8 +237,8 @@ public enum GameEventType {
     RAISE_DEAD_HIT,
 
     /**
-     * Gold a creature received or put away, or a keeper paid for a room, only for that keeper; subjectId is the amount
-     * and position is the tile it floats up from.
+     * Gold a creature received or a keeper paid for a room, only for that keeper; subjectId is the amount and position
+     * is the tile it floats up from.
      */
     GOLD_COLLECTED,
 

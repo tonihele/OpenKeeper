@@ -93,11 +93,9 @@ public final class CarryGoldToTreasuryTask extends AbstractRoomTask {
         int stored = gold - left;
         creature.substractGold(stored);
 
-        // Like DK II (0x466AC0), the coins only clink when there was room for some of the gold, and that much floats
-        // up over the creature (0x457560)
+        // Like DK II (0x466AC0), the coins only clink when there was room for some of the gold
         if (stored > 0) {
             creature.fireEvent(GameEventType.CREATURE_STORE_GOLD, getTaskLocation());
-            gameWorldController.showGoldCollected(creature.getEntityId(), stored);
         }
 
         // This is a one timer
