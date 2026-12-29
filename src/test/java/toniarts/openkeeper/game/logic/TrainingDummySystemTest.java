@@ -20,6 +20,8 @@ import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
@@ -32,6 +34,7 @@ import toniarts.openkeeper.game.component.TrainingBlow;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature.AnimationType;
 import toniarts.openkeeper.tools.convert.map.GameObject;
@@ -56,6 +59,8 @@ class TrainingDummySystemTest {
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final EntityId dummy = entityData.createEntity();
     private final double[] gameTime = new double[1];
+    private final List<Object> effects = new ArrayList<>();
+    private final List<String> sounds = new ArrayList<>();
     private final TrainingDummySystem system;
 
     TrainingDummySystemTest() {
@@ -80,7 +85,17 @@ class TrainingDummySystemTest {
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         IGameTimer gameTimer = () -> gameTime[0];
-        system = new TrainingDummySystem(entityData, kwdFile, mapController, gameTimer);
+        GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(
+                GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                    if (method.getName().equals("emitEffect")) {
+                        effects.add(args[0]);
+                        effects.add(args[1]);
+                    } else {
+                        sounds.add(args[0] + " " + args[1].equals(dummy) + " " + gameTime[0]);
+                    }
+                    return null;
+                });
+        system = new TrainingDummySystem(entityData, kwdFile, mapController, gameTimer, gameEventService);
     }
 
     @Test
@@ -92,6 +107,31 @@ class TrainingDummySystemTest {
         assertEquals(GameObjectAnimState.MESH_RESOURCE, dummyAnimation());
         tick(TICK);
         assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_1, dummyAnimation());
+    }
+
+    /**
+     * DKII.EXE 0x4A13F0 plays the dummy's misc effect, the Straw Flying
+     * Effect, at the dummy when it is hit
+     */
+    @Test
+    void strawFliesFromTheDummyWhenTheBlowLands() {
+        trainee(AnimationType.MELEE_ATTACK);
+
+        tick(1.5f);
+        assertEquals(List.of(), effects);
+        tick(TICK);
+        assertEquals(List.of(80, new Vector3f(DUMMY_TILE.x, 0, DUMMY_TILE.y)), effects);
+    }
+
+    /**
+     * DKII.EXE 0x4A13F0 plays the sound of the dummy's own bank with the blow
+     */
+    @Test
+    void theDummyIsHeardWhenTheBlowLands() {
+        trainee(AnimationType.MELEE_ATTACK);
+
+        tick(3);
+        assertEquals(List.of("TRAINING_DUMMY_HIT true 1.75"), sounds);
     }
 
     @Test

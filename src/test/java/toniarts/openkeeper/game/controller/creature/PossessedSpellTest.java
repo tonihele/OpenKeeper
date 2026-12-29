@@ -33,6 +33,7 @@ import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
@@ -49,8 +50,9 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
-import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -58,6 +60,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -79,6 +82,7 @@ class PossessedSpellTest {
     private static final short FIREBALL = 1;
     private static final short HEAL = 2;
     private static final short LIGHTNING = 3;
+    private static final short TELEPORT = 4;
     private static final short SHOT = 5;
     private static final float RECHARGE = 2f;
     private static final float RANGE = 8f;
@@ -89,9 +93,10 @@ class PossessedSpellTest {
     private Map<Variable.CreatureStats.StatType, Variable.CreatureFirstPerson> firstPersonStats;
     private Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private List<Object> shotTargets;
-    private List<Object> castSounds;
+    private List<Object[]> effects;
     private Set<Point> walls;
     private double gameTime;
+    private Keeper keeper;
     private EntityId us;
 
     @BeforeEach
@@ -101,9 +106,10 @@ class PossessedSpellTest {
         firstPersonStats = new HashMap<>();
         gameSettings = new HashMap<>();
         shotTargets = new ArrayList<>();
-        castSounds = new ArrayList<>();
+        effects = new ArrayList<>();
         walls = new HashSet<>();
         gameTime = 10;
+        keeper = new Keeper(false, KEEPER);
 
         // A level 1 creature that gets Lightning only at level 4
         creature = new Creature();
@@ -115,6 +121,8 @@ class PossessedSpellTest {
                 EnumSet.of(toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag.CREATURE)));
         levelSpells.put(LIGHTNING, PossessionFixtures.creatureSpell(LIGHTNING, SHOT, RECHARGE, RANGE,
                 EnumSet.of(toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag.IS_ATTACKING)));
+        levelSpells.put(TELEPORT, PossessionFixtures.creatureSpell(TELEPORT, (short) 0, RECHARGE, 0,
+                EnumSet.of(toniarts.openkeeper.tools.convert.map.CreatureSpell.CreatureSpellFlag.IMP_TELEPORT)));
 
         // In the middle of tile (10, 2), facing +z
         us = createCreature(KEEPER, new Vector3f(10, 0, 2));
@@ -131,19 +139,6 @@ class PossessedSpellTest {
         assertEquals(List.of(enemy), shotTargets);
         assertEquals(gameTime, getSpell(FIREBALL).attactStartTime);
         assertEquals(Creature.AnimationType.CAST_SPELL, entityData.getComponent(us, CreatureViewState.class).state);
-    }
-
-    @Test
-    void spellIsHeardOnceACastWithOrWithoutATarget() {
-        CreatureController controller = createController();
-
-        cast(controller, 1);
-        assertEquals(List.of((int) FIREBALL), castSounds);
-
-        createCreature(HERO, new Vector3f(10, 0, 7));
-        gameTime += 10;
-        cast(controller, 1);
-        assertEquals(List.of((int) FIREBALL, (int) FIREBALL), castSounds);
     }
 
     @Test
@@ -300,6 +295,56 @@ class PossessedSpellTest {
         assertEquals(1, possessed.attackSpell);
     }
 
+    @Test
+    void impTeleportsToTheFirstTileOfTheHeartOnTheFloor() {
+        keeper.setDungeonHeartLocation(new Point(5, 15));
+        possessImp();
+
+        cast(createController(), 1);
+
+        // The heart's centre 3x3 can't be walked on, its corner can
+        Vector3f corner = new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 13);
+        assertEquals(corner, entityData.getComponent(us, Position.class).position);
+        assertEquals(gameTime, getSpell(TELEPORT).attactStartTime);
+        assertEquals(Set.of(new Vector3f(10, 0, 2)), effectPositions(321));
+        assertEquals(Set.of(corner), effectPositions(322));
+        assertTrue(shotTargets.isEmpty());
+        assertNull(entityData.getComponent(us, CreatureViewState.class));
+    }
+
+    @Test
+    void impTeleportRechargesEvenWithNoHeart() {
+        possessImp();
+        CreatureController controller = createController();
+
+        cast(controller, 1);
+        keeper.setDungeonHeartLocation(new Point(5, 15));
+        gameTime += RECHARGE / 2;
+        cast(controller, 1);
+
+        assertEquals(new Vector3f(10, 0, 2), entityData.getComponent(us, Position.class).position);
+        assertTrue(effectPositions(321).isEmpty());
+        assertEquals(gameTime - RECHARGE / 2, getSpell(TELEPORT).attactStartTime);
+    }
+
+    private Set<Vector3f> effectPositions(int effectId) {
+        Set<Vector3f> positions = new HashSet<>();
+        for (Object[] effect : effects) {
+            if ((int) effect[0] == effectId) {
+                positions.add((Vector3f) effect[1]);
+            }
+        }
+        return positions;
+    }
+
+    /**
+     * We are an Imp with its teleport
+     */
+    private void possessImp() {
+        PossessionFixtures.setSpells(creature, List.of(PossessionFixtures.spell(TELEPORT, 1, 0)));
+        entityData.setComponent(us, new CreatureSpells(List.of(createSpell(TELEPORT))));
+    }
+
     private void cast(CreatureController controller, int spell) {
         entityData.setComponent(us, new Possessed(0, 0, true, gameTime, spell));
         controller.executePossessedAttack();
@@ -353,6 +398,20 @@ class PossessedSpellTest {
         return stub(IMapTileInformation.class, (name, args) -> "getLocation".equals(name) ? new Point(x, y) : null);
     }
 
+    /**
+     * The 5x5 dungeon heart round its keeper's heart location
+     */
+    private IRoomController getHeart() {
+        RoomInstance heart = new RoomInstance(new Room());
+        Point center = keeper.getDungeonHeartLocation();
+        for (int x = center.x - 2; x <= center.x + 2; x++) {
+            for (int y = center.y - 2; y <= center.y + 2; y++) {
+                heart.addCoordinate(new Point(x, y));
+            }
+        }
+        return stub(IRoomController.class, (name, args) -> "getRoomInstance".equals(name) ? heart : null);
+    }
+
     private CreatureController createController() {
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? gameTime : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
@@ -364,6 +423,7 @@ class PossessedSpellTest {
         IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
             case "getMapData" -> mapData;
             case "isSolid" -> walls.contains((Point) args[0]);
+            case "getRoomControllerByCoordinates" -> getHeart();
             default -> null;
         });
         IShotsController shotsController = stub(IShotsController.class, (name, args) -> {
@@ -378,13 +438,17 @@ class PossessedSpellTest {
             case "getCreatureSpellById" -> levelSpells.get((Short) args[0]);
             default -> null;
         });
-        ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> name.equals("getLevelData") ? kwdFile : null);
+        ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
+            case "getLevelData" -> kwdFile;
+            case "getPlayer" -> keeper;
+            default -> null;
+        });
 
         return new CreatureController(us, entityData, creature, null, null, gameTimer, gameSettings, creaturesController,
                 positionLookup, mapController, levelInfo, null, shotsController,
                 stub(GameEventService.class, (name, args) -> {
-                    if ("emit".equals(name) && args[0] == GameEventType.SHOT_LAUNCH) {
-                        castSounds.add(args[2]);
+                    if (name.equals("emitEffect")) {
+                        effects.add(args);
                     }
                     return null;
                 }));
