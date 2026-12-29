@@ -99,6 +99,16 @@ public interface INavigable {
     }
 
     /**
+     * Is the entity on its way out of a Prison in a jail break. Nobody else but
+     * the creatures of the Prison's owner goes through the door of its cage
+     *
+     * @return true if the entity is breaking out
+     */
+    default public boolean isEscapingPrison() {
+        return false;
+    }
+
+    /**
      * Can the entity move diagonally
      *
      * @return true for walking diagonally
