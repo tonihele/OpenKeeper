@@ -211,9 +211,6 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int OWN_LAND_WANDER_DISTANCE = 10;
 
-    private static final int IMP_TELEPORT_OUT_EFFECT = 321;
-    private static final int IMP_TELEPORT_IN_EFFECT = 322;
-
     /**
      * Possessed movement speed relative to walking forward
      */
