@@ -92,7 +92,8 @@ public final class Water {
     public static Spatial construct(AssetManager assetManager, List<EntityInstance<Terrain>> entityInstances,
             TerrainDeformer deformer) {
         boolean water = entityInstances.get(0).getEntity().getFlags().contains(Terrain.TerrainFlag.WATER);
-        Mesh mesh = createMesh(entityInstances, (water && WATER_TYPE == WaterType.SIMPLE), deformer);
+        Mesh mesh = createMesh(entityInstances, water ? WorldUtils.WATER_LEVEL : WorldUtils.LAVA_LEVEL,
+                (water && WATER_TYPE == WaterType.SIMPLE), deformer);
 
         // Create the geometry
         Geometry geo = new Geometry((water ? "Water" : "Lava"), mesh);
@@ -158,12 +159,13 @@ public final class Water {
      * Create the whole mesh
      *
      * @param entityInstances the instances
+     * @param height how high the surface is
      * @param shareVertices no duplicate vertices, if no texture coordinates are
      * needed
      * @param deformer bends the shores, may be {@code null}
      * @return returns a mesh
      */
-    private static Mesh createMesh(List<EntityInstance<Terrain>> entityInstances, boolean shareVertices,
+    private static Mesh createMesh(List<EntityInstance<Terrain>> entityInstances, float height, boolean shareVertices,
             TerrainDeformer deformer) {
 
         // Create new mesh
@@ -191,13 +193,13 @@ public final class Water {
 
                 // Vertices
                 Vector3f vertice1 = new Vector3f((tile.x - 0.5f) * WorldUtils.TILE_WIDTH,
-                        WorldUtils.WATER_LEVEL, (tile.y - 0.5f) * WorldUtils.TILE_WIDTH);
+                        height, (tile.y - 0.5f) * WorldUtils.TILE_WIDTH);
                 Vector3f vertice2 = new Vector3f((tile.x + 0.5f) * WorldUtils.TILE_WIDTH,
-                        WorldUtils.WATER_LEVEL, (tile.y - 0.5f) * WorldUtils.TILE_WIDTH);
+                        height, (tile.y - 0.5f) * WorldUtils.TILE_WIDTH);
                 Vector3f vertice3 = new Vector3f((tile.x - 0.5f) * WorldUtils.TILE_WIDTH,
-                        WorldUtils.WATER_LEVEL, (tile.y + 0.5f) * WorldUtils.TILE_WIDTH);
+                        height, (tile.y + 0.5f) * WorldUtils.TILE_WIDTH);
                 Vector3f vertice4 = new Vector3f((tile.x + 0.5f) * WorldUtils.TILE_WIDTH,
-                        WorldUtils.WATER_LEVEL, (tile.y + 0.5f) * WorldUtils.TILE_WIDTH);
+                        height, (tile.y + 0.5f) * WorldUtils.TILE_WIDTH);
 
                 int vertice1Index = addVertice(verticeHash, vertice1, vertices, textureCoord1,
                         textureCoordinates, normals, shareVertices);
