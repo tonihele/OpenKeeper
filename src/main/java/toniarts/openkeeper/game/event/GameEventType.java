@@ -100,7 +100,8 @@ public enum GameEventType {
      */
     SHOT_BOUNCE,
     /**
-     * A trap or a Magic Door fired its shot, the subject is the trap type
+     * A trap or a Magic Door fired its shot, the subject is the trap type. An Alarm Trap has no place, only its keeper
+     * and the keeper of the creature that set it off get this
      */
     TRAP_FIRED,
     IMPS_CREATED,
