@@ -54,13 +54,11 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     private static final class Appearance {
         int red, green, blue, step;
         final int frame;
-        final float size;
-        Appearance(EffectElement element, int frame, float size) {
+        Appearance(EffectElement element, int frame) {
             red = element.getColor().getRed();
             green = element.getColor().getGreen();
             blue = element.getColor().getBlue();
             this.frame = frame;
-            this.size = size;
         }
     }
 
@@ -103,6 +101,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         setStartColor(new ColorRGBA(element.getColor().getRed() / 255f,
                 element.getColor().getGreen() / 255f, element.getColor().getBlue() / 255f, 1));
         setEndColor(getStartColor());
+        setScale(element);
         setRandomAngle(true);
         setRotateSpeed(EffectControl.randomSpinRate(effect.getSpriteSpinRateRange()));
         setGravity(0, element.getMass() * 25, 0);
@@ -116,13 +115,8 @@ public final class PortalGemEffect extends EffectParticleEmitter {
                         random(element.getMinSpeedYz(), element.getMaxSpeedYz()) * 1.25f,
                         FastMath.cos(angle) * horizontal);
                 particle.life = particle.startlife = FastMath.nextRandomInt(element.getMinHp(), element.getMaxHp()) / STEPS_PER_SECOND;
-
-                // The scale times the width of the art is the whole width of a sprite (0x57F3D0), a particle's size half of it
-                float width = random(element.getMinScale(), element.getMaxScale())
-                        * element.getArtResource().getData(ArtResource.KEY_WIDTH).floatValue();
-                var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1), width / 2);
+                var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1));
                 appearances.put(particle, appearance);
-                particle.size = appearance.size;
                 particle.imageIndex = appearance.frame;
             }
         });
@@ -210,11 +204,6 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         }
         particle.color.set(appearance.red / 255f, appearance.green / 255f, appearance.blue / 255f, 1);
 
-        // One that shrinks or expands ends its life at its own size times the scale ratio (0x435F20)
-        boolean scales = element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
-                || element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND);
-        float age = 1 - particle.life / particle.startlife;
-        particle.size = appearance.size * (scales ? 1 + (element.getScaleRatio() - 1) * age : 1);
         particle.imageIndex = (appearance.frame + step) % getImagesX();
     }
 
