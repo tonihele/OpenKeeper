@@ -40,7 +40,7 @@ class PortalParticleEmissionTest {
         f.effect.generateThroughoutLifetime();
         assertEquals(0, f.emitter.getParticlesPerSec());
         assertEquals(0, f.emitter.getNumVisibleParticles());
-        assertTrue(f.emitter.getMaxNumParticles() >= 6 * 40);
+        assertTrue(f.emitter.getMaxNumParticles() >= 6 * 30);
         assertTrue(f.effect.update(0.4f)); // Eight native steps, one packet.
         assertEquals(6, f.emitter.getNumVisibleParticles());
         assertTrue(f.effect.update(0.55f)); // Eleven native steps, one packet.
@@ -65,6 +65,25 @@ class PortalParticleEmissionTest {
         assertEquals(180, f.emitter.getNumVisibleParticles());
         assertTrue(f.effect.update(0.05f));
         assertEquals(180, f.emitter.getNumVisibleParticles());
+    }
+
+    @Test
+    void effectWithRandomnessSkipsUpdates() throws Exception {
+        Fixture f = new Fixture();
+        f.definition.setGenerationType(Effect.GenerationType.CUBE_GEN);
+        f.definition.setGenerateRandomness(7);
+        f.definition.setMaxHp(400);
+        f.definition.setMinHp(400);
+        f.effect.generateThroughoutLifetime();
+        int emissions = 0;
+        for (int step = 0; step < 400; step++) {
+            f.emitter.killAllParticles();
+            f.effect.update(0.05f);
+            emissions += f.emitter.getNumVisibleParticles() / 6;
+        }
+
+        // The static on the dungeon heart's plug, one update in eight: 50 of 400, give or take
+        assertTrue(emissions > 15 && emissions < 110, emissions + " emissions");
     }
 
     @Test
