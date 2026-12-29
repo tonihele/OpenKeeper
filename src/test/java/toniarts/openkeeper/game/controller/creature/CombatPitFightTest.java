@@ -330,7 +330,7 @@ class CombatPitFightTest {
         }
         IObjectsController objectsController = stub(IObjectsController.class,
                 (name, args) -> "loadObject".equals(name) ? entityData.createEntity() : null);
-        CombatPitController controller = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null);
+        CombatPitController controller = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance, objectsController, Map.of(), null);
         controller.construct();
         return controller;
     }
