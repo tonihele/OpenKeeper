@@ -23,6 +23,8 @@ import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
 import com.jme3.input.RawInputListener;
 import com.jme3.input.event.KeyInputEvent;
+import com.jme3.math.Quaternion;
+import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
@@ -42,25 +44,34 @@ import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.view.control.CreatureViewControl;
+import toniarts.openkeeper.view.control.IEntityViewControl;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The flight out of a possessed creature gives the keeper's view back
+ * The flight into a possessed creature ends at its eyes, and the flight out of
+ * it gives the keeper's view back
  */
 class PossessionExitTest {
 
-    private static final float TPF = 0.1f;
+    /**
+     * The flight takes 16 of these to the end exactly
+     */
+    private static final float TPF = 0.125f;
+    private static final float EYE_HEIGHT = 0.4f;
 
     private final EntityData entityData = new DefaultEntityData();
     private final Node creatureModel = new Node("Creature");
     private Main app;
+    private Camera camera;
     private PossessionInteractionState possession;
     private boolean entered;
     private boolean exited;
@@ -71,7 +82,7 @@ class PossessionExitTest {
         var constructor = Main.class.getDeclaredConstructor();
         constructor.setAccessible(true);
         app = constructor.newInstance();
-        Camera camera = new Camera(800, 600);
+        camera = new Camera(800, 600);
         set(LegacyApplication.class, app, "cam", camera);
         set(LegacyApplication.class, app, "inputManager", new InputManager(stub(MouseInput.class), stub(KeyInput.class), null, null));
         AppStateManager stateManager = app.getStateManager();
@@ -86,12 +97,21 @@ class PossessionExitTest {
                     sent.add(method.getName());
                     return null;
                 });
+        Creature creature = new Creature();
+        set(Creature.Attributes.class, creature.getAttributes(), "eyeHeight", EYE_HEIGHT);
+        EntityId target = entityData.createEntity();
+        CreatureViewControl control = new CreatureViewControl(target, entityData, creature, null, null, null, null);
         GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null);
         set(GameClientState.class, client, "playerModelViewState",
                 new PlayerEntityViewState(level, null, entityData, Player.KEEPER1_ID, null, app.getRootNode()) {
             @Override
             public Spatial getEntitySpatial(EntityId entityId) {
                 return creatureModel;
+            }
+
+            @Override
+            public IEntityViewControl getEntityViewControl(EntityId entityId) {
+                return control;
             }
         });
         stateManager.attach(client);
@@ -131,7 +151,7 @@ class PossessionExitTest {
             }
         };
         possession.initialize(stateManager, app);
-        possession.setTarget(entityData.createEntity());
+        possession.setTarget(target);
         possession.setEnabled(true);
         play(2.5f);
         assertTrue(entered);
@@ -140,6 +160,25 @@ class PossessionExitTest {
     @AfterEach
     void close() {
         entityData.close();
+    }
+
+    @Test
+    void flightInEndsAtTheEyesOfTheCreature() {
+        assertEquals(new Vector3f(5, 1 + EYE_HEIGHT, 5), camera.getLocation());
+    }
+
+    @Test
+    void flightOutStartsWhereThePlayerLooks() {
+        Vector3f eyes = new Vector3f(7, 1 + EYE_HEIGHT, 6);
+        Quaternion view = new Quaternion().fromAngles(0.3f, 1, 0);
+        camera.setLocation(eyes);
+        camera.setRotation(view);
+
+        possession.setEnabled(false);
+        play(TPF);
+
+        assertEquals(eyes, camera.getLocation());
+        assertTrue(view.isSimilar(camera.getRotation(), 1e-5f));
     }
 
     /**

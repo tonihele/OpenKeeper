@@ -120,12 +120,12 @@ public final class GameEventSounds {
                 add(sounds, subject, GlobalType.CREATURE_JACKINBOX_FIREWORKS.getId(), event.position);
             case CREATURE_DIE ->
                 add(sounds, subject, ThingSounds.CREATURE_DIE, event.position);
+            case PRISON_GATE_OPENED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_OPEN.getId(), event.position);
+            case PRISON_GATE_CLOSED ->
+                add(sounds, subject, GlobalType.ROOM_PRISON_CLOSE.getId(), event.position);
             case PRISON_SKELETON_RISEN ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN004.getId(), null);
-            case PRISON_DOOR_OPENED ->
-                add(sounds, subject, GlobalType.ROOM_PRISON_OPEN.getId(), event.position);
-            case PRISON_DOOR_CLOSED ->
-                add(sounds, subject, GlobalType.ROOM_PRISON_CLOSE.getId(), event.position);
             case PRISONERS_ESCAPING ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.PRISN006.getId(), null);
             case CREATURE_CLAIM_TILE ->
@@ -192,6 +192,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC054.getId(), null);
             case ALARM_RAISED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null);
+            case TREMOR_SHAKE ->
+                add(sounds, subject, GlobalType.KEEPER_SPELL_RUBBLE.getId(), event.position);
             case WORKSHOP_ITEM_MADE -> {
                 // The crate plays the sound from the trap's or the door's own bank (0x4F5240)
                 if (event.subjectKind == ThingFlag.DOOR) {
@@ -215,6 +217,8 @@ public final class GameEventSounds {
             }
             case TORTURE_WHEEL ->
                 add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
+            case TRAINING_DUMMY_HIT -> // From the dummy's own bank, at every blow (0x4A13F0)
+                add(sounds, subject, ThingSounds.TRAINING_DUMMY_HIT, event.position);
             case TORTURE_CONVERTED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.TORTC004.getId(), null);
             case TORTURE_CONVERTED_BY_ENEMY ->

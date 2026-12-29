@@ -50,8 +50,6 @@ public enum GameEventType {
      * A prisoner died and rose as a Skeleton, only the keeper of the Prison gets this
      */
     PRISON_SKELETON_RISEN,
-    PRISON_DOOR_OPENED,
-    PRISON_DOOR_CLOSED,
     /**
      * Prisoners are on their way out of a Prison, only the keeper of the Prison gets this
      */
@@ -120,6 +118,10 @@ public enum GameEventType {
      * keeper gets this
      */
     ALARM_RAISED,
+    /**
+     * A tremor shook a tile, the subject is the Tremor spell
+     */
+    TREMOR_SHAKE,
     /**
      * The keeper tried to place a trap or a door without the gold for it, only
      * that keeper gets this
@@ -229,6 +231,9 @@ public enum GameEventType {
     /** A secret room layout attracted a unique creature; the subject is its Portal room type. */
     PORTAL_UNIQUE_ARRIVED,
 
+    /** A trainee's blow landed on a training dummy; the subject and entity are the dummy. */
+    TRAINING_DUMMY_HIT,
+
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,
 
@@ -248,5 +253,8 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    PRISON_GATE_OPENED,
+    PRISON_GATE_CLOSED
 }

@@ -49,15 +49,22 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.ServerGameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.logic.PrisonOvercrowdingSystem;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
+import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
@@ -254,7 +261,7 @@ class JailBreakTest {
         assertNotNull(entityData.getComponent(own, PrisonEscape.class));
         assertNull(entityData.getComponent(gone, PrisonEscape.class));
         assertNotNull(entityData.getComponent(hero, CreatureImprisoned.class)); // not free before the door
-        assertEquals(List.of(List.of(GameEventType.PRISON_DOOR_OPENED, ThingFlag.ROOM, 11, DOOR),
+        assertEquals(List.of(List.of(GameEventType.PRISON_GATE_OPENED, ThingFlag.ROOM, 11, DOOR),
                 List.of(GameEventType.PRISONERS_ESCAPING, KEEPER)), events);
 
         // Once more changes nothing
@@ -268,7 +275,7 @@ class JailBreakTest {
 
         possessed.breakPrisonOpen();
 
-        assertEquals(List.of(List.of(GameEventType.PRISON_DOOR_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
+        assertEquals(List.of(List.of(GameEventType.PRISON_GATE_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
     }
 
     @Test
@@ -280,6 +287,71 @@ class JailBreakTest {
 
         assertNull(entityData.getComponent(hero, PrisonEscape.class));
         assertTrue(events.isEmpty());
+    }
+
+    @Test
+    void theGateSoundsOnceEachWayForTheWholeJailBreak() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 0);
+        EntityId first = imprison(GOOD, BELOW_DOOR);
+        EntityId second = imprison(GOOD, new Point(3, 3));
+        imprison(OTHER_KEEPER, new Point(4, 3));
+        system.processTick(0.1f);
+        assertTrue(sounds.isEmpty());
+
+        createCreature(GOOD, GOOD, DOOR, CreatureState.JAIL_BREAK).freePrisoners();
+        system.processTick(0.1f);
+        GameEventSounds.Sound opening = new GameEventSounds.Sound("PRISON_BANK", 231, DOOR);
+        assertEquals(List.of(opening), sounds);
+        for (EntityId prisoner : List.of(first, second)) {
+            assertEquals(List.of(opening), sounds);
+            entityData.setComponent(prisoner, new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)));
+            assertTrue(controllers.get(prisoner).escapePrison());
+            system.processTick(0.1f);
+        }
+        system.processTick(0.1f);
+        assertEquals(List.of(opening, new GameEventSounds.Sound("PRISON_BANK", 232, DOOR)), sounds);
+        system.stop();
+    }
+
+    @Test
+    void overcrowdingOpensTheGateAndInterruptedEscapesCloseIt() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 100);
+        List<EntityId> prisoners = new ArrayList<>();
+        int capacity = prison.getObjectControl(ObjectType.PRISONER).getMaxCapacity();
+        for (int i = 0; i <= capacity; i++) {
+            prisoners.add(imprison(GOOD, BELOW_DOOR));
+        }
+        system.processTick(0.1f);
+        system.processTick(0.1f);
+        GameEventSounds.Sound opening = new GameEventSounds.Sound("PRISON_BANK", 231, DOOR);
+        assertEquals(List.of(opening), sounds);
+
+        for (EntityId prisoner : prisoners) {
+            entityData.removeComponent(prisoner, PrisonEscape.class);
+        }
+        system.processTick(0.1f);
+        assertEquals(List.of(opening, new GameEventSounds.Sound("PRISON_BANK", 232, DOOR)), sounds);
+        system.stop();
+    }
+
+    private PrisonOvercrowdingSystem gateSystem(List<GameEventSounds.Sound> sounds, int percentage) {
+        IKwdFile level = stub(IKwdFile.class, (name, args) -> "getRoomById".equals(name) && (int) args[0] == 11
+                ? SoundFixtures.room("PRISON_BANK") : null);
+        PlayerService players = stub(PlayerService.class, (name, args) -> {
+            if ("sendEvent".equals(name)) {
+                GameEvent event = new GameEvent((GameEventType) args[0], (GameEvent.ThingFlag) args[1], (int) args[2],
+                        null, 0, null, (Point) args[6]);
+                sounds.addAll(GameEventSounds.getSounds(event, level));
+            }
+            return null;
+        });
+        MiscType chance = MiscType.OVERCROWDING_JAIL_BREAK_PERCENTAGE_PER_EXTRA_CREATURE;
+        return new PrisonOvercrowdingSystem(entityData,
+                stub(IMapController.class, (name, args) -> "getRoomController".equals(name)
+                        && prison.getEntityId().equals(args[0]) ? prison : null),
+                Map.of(chance, VariableFixtures.miscVariable(chance, percentage)), new ServerGameEventService(entityData, players));
     }
 
     @Test
@@ -316,6 +388,27 @@ class JailBreakTest {
         assertEquals(CreatureState.IMPRISONED, controller.getStateMachine().getCurrentState());
     }
 
+    /**
+     * A 3 x 3 Prison built against the 5 x 5 one makes one room with two
+     * cages, the prisoner in the second one goes out through the door of that
+     */
+    @Test
+    void prisonerOfTheSecondCageGoesOutThroughTheDoorOfItsOwn() {
+        addSecondCage();
+        EntityId prisoner = imprison(GOOD, new Point(7, 6));
+        CreatureController controller = controllers.get(prisoner);
+        entityData.setComponent(prisoner, new PrisonEscape());
+
+        CreatureState.IMPRISONED.update(controller);
+        assertEquals(new Point(7, 5), entityData.getComponent(prisoner, Navigation.class).target);
+
+        entityData.removeComponent(prisoner, Navigation.class);
+        entityData.setComponent(prisoner, new Position(0, new Vector3f(7, 0, 5)));
+        CreatureState.IMPRISONED.update(controller);
+        assertNull(entityData.getComponent(prisoner, CreatureImprisoned.class));
+        assertEquals(DOOR, prison.getDoor());
+    }
+
     @Test
     void prisonerIsFreeOnceOnTheDoor() {
         EntityId prisoner = imprison(GOOD, BELOW_DOOR);
@@ -349,14 +442,32 @@ class JailBreakTest {
         entityData.removeComponent(entity, Navigation.class);
         CreatureState.LEAVING_PRISON.update(skeleton);
         assertEquals(DOOR, entityData.getComponent(entity, Navigation.class).target);
-        assertEquals(List.of(List.of(GameEventType.PRISON_DOOR_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
+        assertEquals(List.of(List.of(GameEventType.PRISON_GATE_OPENED, ThingFlag.ROOM, 11, DOOR)), events);
         assertEquals(CreatureState.LEAVING_PRISON, skeleton.getStateMachine().getCurrentState());
 
         entityData.removeComponent(entity, Navigation.class);
         entityData.setComponent(entity, new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)));
         CreatureState.LEAVING_PRISON.update(skeleton);
-        assertEquals(List.of(GameEventType.PRISON_DOOR_CLOSED, ThingFlag.ROOM, 11, DOOR), events.getLast());
+        assertEquals(List.of(GameEventType.PRISON_GATE_CLOSED, ThingFlag.ROOM, 11, DOOR), events.getLast());
         assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
+    }
+
+    @Test
+    void skeletonOfTheSecondCageGoesOutThroughTheDoorOfItsOwn() {
+        addSecondCage();
+        CreatureController skeleton = createCreature(KEEPER, KEEPER, new Point(7, 6), CreatureState.LEAVING_PRISON);
+        EntityId entity = skeleton.getEntityId();
+
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertEquals(new Point(7, 5), entityData.getComponent(entity, Navigation.class).target);
+
+        entityData.removeComponent(entity, Navigation.class);
+        entityData.setComponent(entity, new Position(0, new Vector3f(7, 0, 5)));
+        CreatureState.LEAVING_PRISON.update(skeleton);
+        assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
+
+        // The door that shows is the one of the first cage, it stays shut
+        assertTrue(events.isEmpty());
     }
 
     @Test
@@ -367,6 +478,15 @@ class JailBreakTest {
 
         assertFalse(skeleton.getStateMachine().isInState(CreatureState.LEAVING_PRISON));
         assertTrue(events.isEmpty());
+    }
+
+    private void addSecondCage() {
+        for (int y = 5; y <= 7; y++) {
+            for (int x = 6; x <= 8; x++) {
+                prison.getRoomInstance().addCoordinate(new Point(x, y));
+            }
+        }
+        prison.construct();
     }
 
     private CreatureController createJailBreaker(short owner, Point tile) {
