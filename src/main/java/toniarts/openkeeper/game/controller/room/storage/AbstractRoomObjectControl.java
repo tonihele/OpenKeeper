@@ -78,9 +78,19 @@ public abstract class AbstractRoomObjectControl<V> implements IRoomObjectControl
             }
         }
 
-        // The stored creatures are only counted, the objects are kept by their tiles
+        // The creatures at work are counted again as they get their tasks back
+        if (objectType.isOccupiedByCreatures()) {
+            for (EntityId creature : entityData.findEntities(new FieldFilter<>(Stored.class, "room", parent.getEntityId()), Stored.class)) {
+                if (contains(creature)) {
+                    entityData.removeComponent(creature, Stored.class);
+                }
+            }
+            addCurrentCapacity(-getCurrentCapacity());
+        }
+
+        // The objects, prisoners and bodies are kept by their tiles
         for (EntityId object : entityData.findEntities(new FieldFilter(Stored.class, "room", parent.getEntityId()),
-                Stored.class, ObjectComponent.class, Position.class)) {
+                Stored.class, Position.class)) {
             if (entityData.getComponent(object, Stored.class).objectType == objectType) {
                 Point p = WorldUtils.vectorToPoint(entityData.getComponent(object, Position.class).position);
                 objectsByCoordinate.computeIfAbsent(p, key -> new ArrayList<>()).add(object);

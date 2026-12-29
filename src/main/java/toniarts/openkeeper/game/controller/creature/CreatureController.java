@@ -2831,6 +2831,16 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void resumeState() {
+        CreatureState state = entityData.getComponent(entityId, CreatureAi.class).getCreatureState();
+
+        // It hasn't entered the state it lands in yet, and GO_TO_SLEEP is left as it is entered
+        if (state != CreatureState.GO_TO_SLEEP && entityData.getComponent(entityId, CreatureFall.class) == null) {
+            stateMachine.setInitialState(state);
+        }
+    }
+
+    @Override
     public boolean canFly() {
         Mobile mobile = entityData.getComponent(entityId, Mobile.class);
         return mobile.canFly;

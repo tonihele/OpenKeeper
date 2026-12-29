@@ -239,7 +239,7 @@ public final class GameLoopManager {
                         gameWorldController.getDoorsController()),
                 new CallToArmsSystem(entityData, level, playerControllers.values(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer(), gameEventService),
-                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
+                new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager, saveGame != null),
                 new CasinoSystem(entityData, gameWorldController.getCreaturesController(),
                         gameWorldController.getMapController(), positionSystem, gameController.getGameTimer(), gameEventService, gameSettings),
                 new ChickenAiSystem(entityData, gameWorldController.getObjectsController()),

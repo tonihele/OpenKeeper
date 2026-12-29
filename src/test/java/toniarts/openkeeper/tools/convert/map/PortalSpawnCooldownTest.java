@@ -24,6 +24,7 @@ import java.nio.ByteBuffer;
 import java.util.function.Supplier;
 import toniarts.openkeeper.game.component.CreatureGenerator;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureTypeAttraction;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Health;
@@ -96,6 +97,18 @@ class PortalSpawnCooldownTest {
             assertTrue(f.uniqueArrivals.isEmpty(), "No unique announcement for scenario " + scenario);
             assertEquals(scenario == 2 ? List.of() : List.of(scenario == 3 ? (short) 32 : (short) 7), f.spawned);
         }
+    }
+
+    /** A type that became attractable just before the save must still be favoured on the next generation. */
+    @Test
+    void loadedGameDoesNotNoteTheAttractableTypesAgain() {
+        Fixture f = new Fixture(0);
+        f.gameLevel.setLvlFlags(java.util.EnumSet.noneOf(GameLevel.LevFlag.class));
+        f.newSystem.get().start();
+        assertTrue(f.entities.findEntities(null, CreatureTypeAttraction.class).isEmpty());
+
+        f.system.start();
+        assertEquals(1, f.entities.findEntities(null, CreatureTypeAttraction.class).size());
     }
 
     @Test

@@ -50,6 +50,19 @@ public final class CreatureAiSystem implements IGameLogicUpdatable {
     private final ITaskManager taskManager;
 
     public CreatureAiSystem(EntityData entityData, ICreaturesController creaturesController, ITaskManager taskManager) {
+        this(entityData, creaturesController, taskManager, false);
+    }
+
+    /**
+     * Drives the creatures
+     *
+     * @param entityData the entity data
+     * @param creaturesController the creatures controller
+     * @param taskManager the task manager
+     * @param loadedGame {@code true} if the creatures that are there go on in
+     * the state they were saved in
+     */
+    public CreatureAiSystem(EntityData entityData, ICreaturesController creaturesController, ITaskManager taskManager, boolean loadedGame) {
         this.creaturesController = creaturesController;
         this.taskManager = taskManager;
 
@@ -57,6 +70,9 @@ public final class CreatureAiSystem implements IGameLogicUpdatable {
         creatureControllers = new SafeArrayList<>(ICreatureController.class);
         creatureControllersByEntityId = new HashMap<>();
         processAddedEntities(creatureEntities);
+        if (loadedGame) {
+            creatureControllers.forEach(ICreatureController::resumeState);
+        }
     }
 
     @Override

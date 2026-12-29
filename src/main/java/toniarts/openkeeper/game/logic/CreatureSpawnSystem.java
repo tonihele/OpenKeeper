@@ -82,6 +82,7 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
     private final IKwdFile kwdFile;
     private final PortalCreatureChoice creatureChoice;
     private boolean uniqueLayouts = false;
+    private boolean loadedGame = false;
     private final Map<Short, EntityId> portalLimitEntities = new HashMap<>();
     private final EntitySet attractedCreatures;
 
@@ -115,6 +116,8 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
             if (limitEntity == null) {
                 limitEntity = entityData.createEntity();
                 entityData.setComponents(limitEntity, new Owner(keeperId, keeperId), new PortalCreatureLimit());
+            } else {
+                loadedGame = true;
             }
             portalLimitEntities.put(keeperId, limitEntity);
 
@@ -340,7 +343,11 @@ public final class CreatureSpawnSystem extends GameTimeCounter {
     public void start() {
         uniqueLayouts = PortalCreatureChoice.isUniqueLayoutLevel(kwdFile.getGameLevel().getLvlFlags());
 
-        // The creature types the keepers can attract from the start are not favoured later
+        // The creature types the keepers can attract from the start are not favoured later. A loaded game has
+        // noted them already, a type that has become attractable since the last generation is still favoured
+        if (loadedGame) {
+            return;
+        }
         for (IPlayerController player : playerControllersById.values()) {
             if (!isCreatureLimitReached(player)) {
                 Map<Integer, CreaturePool> pool = kwdFile.getCreaturePool(player.getKeeper().getId());

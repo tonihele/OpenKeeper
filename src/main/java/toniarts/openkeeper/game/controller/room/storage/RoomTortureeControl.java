@@ -92,12 +92,12 @@ public abstract class RoomTortureeControl extends AbstractRoomObjectControl<Enti
     }
 
     /**
-     * The victims of a loaded game are creatures, not objects, so the base class
-     * does not find them. Put them back on the devices they were on.
+     * The victims of a loaded game go back on the devices they were on
      */
     @Override
     public void restore() {
         super.restore();
+        objectsByCoordinate.clear();
         for (EntityId victim : entityData.findEntities(new FieldFilter(Stored.class, "room", parent.getEntityId()),
                 Stored.class, CreatureTortured.class)) {
             EntityId device = entityData.getComponent(victim, CreatureTortured.class).device;
