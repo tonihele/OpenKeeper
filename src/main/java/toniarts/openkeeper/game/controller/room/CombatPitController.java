@@ -48,7 +48,6 @@ public final class CombatPitController extends DoubleQuadController {
     private static final int WATCH_SECONDS_AFTER_FIGHT = 4;
 
     private final IGameTimer gameTimer;
-    private Point door;
 
     public CombatPitController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
             RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
@@ -58,27 +57,13 @@ public final class CombatPitController extends DoubleQuadController {
     }
 
     @Override
-    public void construct() {
-        super.construct();
-
-        // Store the door position for spawning the creatures in
-        door = null;
-        for (Point p : roomInstance.getCoordinates()) {
-            if (door == null && insideCoordinates.contains(new Point(p.x, p.y + 1))) {
-                door = p;
-                break;
-            }
-        }
-    }
-
-    @Override
     public boolean isTileAccessible(Integer fromX, Integer fromY, int toX, int toY) {
 
         // The pit's door is the way in and out, for the imps that carry the knocked out fighters off too
-        if (door != null && fromX != null && fromY != null) {
+        if (fromX != null && fromY != null) {
             Point from = new Point(fromX, fromY);
             Point to = new Point(toX, toY);
-            if ((insideCoordinates.contains(from) && to.equals(door)) || (insideCoordinates.contains(to) && from.equals(door))) {
+            if (to.equals(getDoor(from)) || from.equals(getDoor(to))) {
                 return true;
             }
         }
@@ -100,10 +85,12 @@ public final class CombatPitController extends DoubleQuadController {
      * Picks a tile in the pit itself, where a fighter without an opponent
      * walks to wait for one
      *
-     * @return a random tile the creatures fight on
+     * @param from the tile the fighter is on
+     * @return a random tile of the same pit
      */
-    public Point getRandomFightingTile() {
-        return insideCoordinates.stream().skip(FastMath.nextRandomInt(0, insideCoordinates.size() - 1)).findFirst().orElseThrow();
+    public Point getRandomFightingTile(Point from) {
+        List<Point> tiles = insideCoordinates.stream().filter(tile -> isSameInside(tile, from)).toList();
+        return tiles.get(FastMath.nextRandomInt(0, tiles.size() - 1));
     }
 
     /**
