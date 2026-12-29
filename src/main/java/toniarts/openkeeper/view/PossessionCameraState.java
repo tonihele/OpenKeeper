@@ -36,6 +36,7 @@ import com.simsilica.es.WatchedEntity;
 import java.lang.System.Logger;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.sound.SoundManager;
@@ -80,6 +81,10 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      * the camera down its positive z axis with x to the left
      */
     private static final Quaternion SWIPE_ROTATION = new Quaternion().fromAngleAxis(FastMath.PI, Vector3f.UNIT_Y);
+    /**
+     * The field of view, in degrees, without the zoom of sniper mode
+     */
+    private static final float FIELD_OF_VIEW = 45f;
 
     private Main app;
     private AppStateManager stateManager;
@@ -193,7 +198,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
      */
     private void loadCameraStartLocation() {
         Camera cam = app.getCamera();
-        cam.setFrustumPerspective(45, (float) cam.getWidth() / cam.getHeight(), 0.01f, VIEW_DISTANCE_TILES * WorldUtils.TILE_WIDTH);
+        cam.setFrustumPerspective(FIELD_OF_VIEW, (float) cam.getWidth() / cam.getHeight(), 0.01f, VIEW_DISTANCE_TILES * WorldUtils.TILE_WIDTH);
         if (targetSpatial != null) {
             updateCameraLocation();
             Vector3f facing = targetSpatial.getWorldRotation().mult(Vector3f.UNIT_Z);
@@ -312,6 +317,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
             updateCameraLocation();
             camera.setRoll(walkCycle.getRollDegrees());
             sendMovement(tpf);
+            updateZoom(tpf);
         }
         updateSwipe(tpf);
 
@@ -323,13 +329,14 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
 
     /**
      * Shows the swipe of the melee attack in front of the camera when the
-     * possessed creature swings. DKII.EXE (0x4100F0) takes turns between the
+     * possessed creature swings or digs. DKII.EXE (0x4100F0) takes turns between the
      * two melee swipes of the creature, if it has the second one.
      */
     private void updateSwipe(float tpf) {
         if (watchedTarget != null && watchedTarget.applyChanges()) {
             CreatureViewState viewState = watchedTarget.get(CreatureViewState.class);
-            if (viewState != null && viewState.state == Creature.AnimationType.MELEE_ATTACK) {
+            if (viewState != null && (viewState.state == Creature.AnimationType.MELEE_ATTACK
+                    || viewState.state == Creature.AnimationType.DIG)) {
                 boolean second = secondSwipe && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 secondSwipe = !second && creature.getMelee2Swipe() != Creature.Swipe.NONE;
                 showSwipe(second ? creature.getMelee2Swipe() : creature.getMelee1Swipe());
@@ -355,6 +362,8 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         }
 
         swipe = AssetUtils.loadModel(app.getAssetManager(), type.getModelName(), null);
+        // It hangs outside the lit world, and its additive texture shows nothing without light
+        AssetUtils.applyFullLight(swipe);
         swipeTimeLeft = 0;
         swipe.depthFirstTraversal(spatial -> {
             AnimComposer animComposer = spatial.getControl(AnimComposer.class);
@@ -372,6 +381,18 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
             swipe.removeFromParent();
             swipe = null;
         }
+    }
+
+    /**
+     * Zooms the view in by the creature's sniper zoom while it is in sniper
+     * mode (0x40FDF0), the server tells whether it is. Only the whole part of
+     * the 20.12 fixed point zoom counts.
+     */
+    private void updateZoom(float tpf) {
+        PossessedAbility possessedAbility = stateManager.getState(GameClientState.class).getGameClientService().getEntityData()
+                .getComponent(target, PossessedAbility.class);
+        camera.zoom(FIELD_OF_VIEW, possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.SNIPER_MODE
+                ? creature.getUnk6() >> 12 : 1, tpf);
     }
 
     /**

@@ -23,6 +23,7 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
+import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.EnumSet;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
@@ -51,6 +53,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Hypnotised;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Mobile;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
@@ -70,7 +73,9 @@ import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.PossessedMovementSystem;
 import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -150,6 +155,61 @@ class PossessedAbilityTest {
 
         assertNull(entityData.getComponent(us, PossessedAbility.class));
         assertFalse(entityData.getComponent(us, Mobile.class).canFly);
+    }
+
+    /**
+     * A creature like the Dark Elf: a sniper zoom of 4 and a spell from level
+     * 1, without the first person ability
+     */
+    private void makeSniper(int zoom, int spellLevel) {
+        PossessionFixtures.setSniperZoom(creature, zoom);
+        PossessionFixtures.setSpells(creature, List.of(PossessionFixtures.spell((short) 12, spellLevel, 0)));
+        entityData.setComponent(us, new CreatureExperience(1, 0, 0, 0, 0));
+    }
+
+    @Test
+    void sniperTurnsSniperModeOnAndOffWithItsOwnKey() {
+        makeSniper(4, 1);
+        CreatureController controller = createController();
+
+        controller.usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
+
+        assertEquals(Creature.SpecialAbility.SNIPER_MODE, entityData.getComponent(us, PossessedAbility.class).ability);
+        assertFalse(entityData.getComponent(us, Mobile.class).canFly);
+
+        controller.usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
+
+        assertNull(entityData.getComponent(us, PossessedAbility.class));
+    }
+
+    @Test
+    void creatureWithoutSniperZoomIgnoresTheKey() {
+        makeSniper(1, 1);
+        PossessionFixtures.setAbilities(creature, Creature.SpecialAbility.SNIPER_MODE, Creature.SpecialAbility.NONE);
+
+        createController().usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
+
+        assertNull(entityData.getComponent(us, PossessedAbility.class));
+    }
+
+    @Test
+    void creatureWithoutASpellAtItsLevelIgnoresTheKey() {
+        makeSniper(4, 2);
+
+        createController().usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
+
+        assertNull(entityData.getComponent(us, PossessedAbility.class));
+    }
+
+    @Test
+    void sniperModeEndsWithThePossession() {
+        makeSniper(6, 1);
+        CreatureController controller = createController();
+        controller.usePossessedAbility(ICreatureController.POSSESSED_SNIPER_MODE_KEY);
+
+        controller.setPossession(false);
+
+        assertNull(entityData.getComponent(us, PossessedAbility.class));
     }
 
     @Test
@@ -616,6 +676,17 @@ class PossessedAbilityTest {
     }
 
     @Test
+    void frightenedCreatureFleesFromTheCreatureThatFrightenedItEvenWhenNoOneFightsIt() {
+        EntityId knight = createFrightenedKnight(new Vector3f(20, 0, 20));
+        entityData.setComponent(us, new Position(0, new Vector3f(24, 0, 20)));
+
+        createController(knight).flee();
+
+        Point destination = entityData.getComponent(knight, Navigation.class).target;
+        assertTrue(destination.x < 20, "Ran to " + destination);
+    }
+
+    @Test
     void fearlessCreatureIsNotFrightened() {
         EntityId knight = createFrightenedKnight();
         entityData.setComponent(knight, new Fearless(null));
@@ -632,13 +703,17 @@ class PossessedAbilityTest {
     }
 
     private EntityId createFrightenedKnight() {
+        // The Maiden has gone, there is no one to fight
+        EntityId knight = createFrightenedKnight(new Vector3f(10, 0, 2.8f));
+        entityData.removeEntity(us);
+        return knight;
+    }
+
+    private EntityId createFrightenedKnight(Vector3f position) {
         gameSettings.put(Variable.MiscVariable.MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
                 PossessionFixtures.miscVariable(Variable.MiscVariable.MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX, 0));
-        EntityId knight = createCreature(HERO, new Vector3f(10, 0, 2.8f));
+        EntityId knight = createCreature(HERO, position);
         entityData.getComponent(knight, CreatureComponent.class).fear = 533;
-
-        // The Maiden has gone, there is no one to fight
-        entityData.removeEntity(us);
         entityData.setComponent(knight, new Frightened(us, 2000, 15));
         return knight;
     }
@@ -685,11 +760,24 @@ class PossessedAbilityTest {
         });
 
         return new CreatureController(entity, entityData, creature, createNavigationService(), null, gameTimer, gameSettings, createCreaturesController(),
-                createPositionLookup(), createMapController(), levelInfo, null, null, stub(GameEventService.class, (name, args) -> null));
+                createPositionLookup(), createMapController(), levelInfo, null, null,
+                stub(GameEventService.class, (name, args) -> null));
     }
 
     private INavigationService createNavigationService() {
-        return stub(INavigationService.class, (name, args) -> "isReachable".equals(name) ? true : null);
+        return stub(INavigationService.class, (name, args) -> {
+            if ("isReachable".equals(name)) {
+                return true;
+            }
+            if (!"findPath".equals(name)) {
+                return null;
+            }
+            DefaultGraphPath<IMapTileInformation> path = new DefaultGraphPath<>();
+            for (Point tile : List.of((Point) args[0], (Point) args[1])) {
+                path.add(stub(IMapTileInformation.class, (tileName, tileArgs) -> "getLocation".equals(tileName) ? tile : null));
+            }
+            return path;
+        });
     }
 
     private ICreaturesController createCreaturesController() {
@@ -714,6 +802,14 @@ class PossessedAbilityTest {
                 entities.remove((EntityId) args[0]);
                 return entities;
             }
+            if ("getEntityLocation".equals(name)) {
+                Position position = entityData.getComponent((EntityId) args[0], Position.class);
+                if (position == null) {
+                    return null;
+                }
+                Point tile = WorldUtils.vectorToPoint(position.position);
+                return stub(IMapTileInformation.class, (tileName, tileArgs) -> "getLocation".equals(tileName) ? tile : null);
+            }
             if (!"getEntitiesInLocation".equals(name)) {
                 return null;
             }
@@ -729,11 +825,14 @@ class PossessedAbilityTest {
 
     private IMapController createMapController() {
         IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> {
+            if ("getWidth".equals(name) || "getHeight".equals(name)) {
+                return 50;
+            }
             if (!"getTile".equals(name)) {
                 return null;
             }
             Point tile = args.length == 1 ? (Point) args[0] : new Point((Integer) args[0], (Integer) args[1]);
-            return stub(IMapTileInformation.class, (tileName, tileArgs) -> switch (tileName) {
+            return stub(IMapTileController.class, (tileName, tileArgs) -> switch (tileName) {
                 case "getLocation" -> tile;
                 case "getOwnerId" -> tileOwners.getOrDefault(tile, Player.NEUTRAL_PLAYER_ID);
                 default -> null;

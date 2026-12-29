@@ -88,6 +88,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public void idleInPrison();
 
+    /**
+     * @return the party, {@code null} if it never was in one or has left it
+     */
     public IPartyController getParty();
 
     public StateMachine<ICreatureController, CreatureState> getStateMachine();
@@ -698,9 +701,10 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * turns into a bat or back, the Monk and the Fairy start or stop praying,
      * the Bile Demon picks up or throws a worker, the Vampire hypnotises a
      * creature or lets it go, the Maiden of the Nest frightens what she would
-     * hit.
+     * hit. A sniper turns sniper mode on or off with its own key.
      *
-     * @param ability 1 or 2, the creature's first or second ability
+     * @param ability 1 or 2, the creature's first or second ability, or
+     * {@link #POSSESSED_SNIPER_MODE_KEY}
      */
     public void usePossessedAbility(int ability);
 
@@ -710,6 +714,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if the creature is in the group of a possessed creature
      */
     public boolean isInPossessedGroup();
+
+    /**
+     * The key of sniper mode, as the ability to use. It has a key of its own
+     * rather than one of the two ability keys.
+     */
+    public static final int POSSESSED_SNIPER_MODE_KEY = 3;
 
     /**
      * Converts creature to another player's bidding

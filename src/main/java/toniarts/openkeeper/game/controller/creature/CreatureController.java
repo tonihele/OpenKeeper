@@ -264,6 +264,10 @@ public final class CreatureController extends EntityController implements ICreat
      * Where the melee hit effects appear on the attacker's model, the first point of its attack trail (0x498E30)
      */
     private static final int STRIKE_POINT = ControlPointType.ATTACK_TRAIL.getFirstId();
+    /**
+     * The "Reaper Blood Drip Effect" that falls from the tip of the Horned Reaper's scythe after a hit
+     */
+    private static final int BLOOD_DRIP_EFFECT_ID = 280;
 
     /**
      * Every creature's work modifier, which the attack recharges are divided
@@ -755,11 +759,13 @@ public final class CreatureController extends EntityController implements ICreat
         Task assignedTask = getAssignedTask();
         if (assignedTask != null) {
             assignedTask.unassign(this);
-            entityData.removeComponent(entityId, TaskComponent.class);
 
             // The blow at a Training Dummy belongs to the task, so the next Train task can swing again
             entityData.removeComponent(entityId, TrainingBlow.class);
         }
+
+        // Also when the task manager doesn't know the task, a worker would keep hold of what it hauls
+        entityData.removeComponent(entityId, TaskComponent.class);
     }
 
     @Override
@@ -872,7 +878,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private void huntFoodInPrison(IRoomController prison, Point tile) {
+    private void huntFoodInPrison(PrisonController prison, Point tile) {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         EntityId food = getFood(tile);
         if (food != null) {
@@ -893,6 +899,12 @@ public final class CreatureController extends EntityController implements ICreat
                 nearest = p;
                 nearestDistance = distance;
             }
+        }
+
+        // Like in DK II, it doesn't go over the edge of its cage. It gives up then, also with other food in the cage (0x4C8BD0)
+        if (nearest != null && (prison.isCageTile(nearest) != prison.isCageTile(tile) || !prison.isSameInside(tile, nearest))) {
+            entityData.removeComponent(entityId, FoodHunt.class);
+            return;
         }
         if (nearest != null && !createNavigation(tile, nearest, null)) {
             return;
@@ -918,7 +930,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public IPartyController getParty() {
         Party party = entityData.getComponent(entityId, Party.class);
-        if (party != null) {
+        if (party != null && party.activeMember) {
             return creaturesController.getPartyById(party.partyId);
         }
         return null;
@@ -1042,22 +1054,22 @@ public final class CreatureController extends EntityController implements ICreat
         JobPicked jobPicked = entityData.getComponent(entityId, JobPicked.class);
         boolean pickedLately = jobPicked != null && gameTimer.getGameTime() - jobPicked.time < JOB_PICK_INTERVAL_SECONDS;
 
-        // See that is there a prefered job for us
+        // A job of its own: like DK II, roll 0 to 99 against the chances of all of its jobs, and when the job rolled
+        // can't be started, take the first one of the list that can (0x4780E0)
         // FIXME: moods
-        List<Creature.JobPreference> jobs = new ArrayList<>();
-        if (!pickedLately && creature.getHappyJobs() != null) {
-            for (Creature.JobPreference jobPreference : creature.getHappyJobs()) {
-                if (taskManager.isTaskAvailable(this, jobPreference.getJobType())) {
-                    jobs.add(jobPreference);
-                }
-            }
-        }
-
-        // Choose
-        if (!jobs.isEmpty() && taskManager.assignTask(this, chooseOnWeight(jobs).getJobType())) {
+        Creature.JobPreference[] jobs = !pickedLately && creature.getHappyJobs() != null ? creature.getHappyJobs() : new Creature.JobPreference[0];
+        Creature.JobPreference rolled = rollJob(jobs);
+        if (rolled != null && taskManager.isTaskAvailable(this, rolled.getJobType()) && taskManager.assignTask(this, rolled.getJobType())) {
             entityData.setComponent(entityId, new JobPicked(gameTimer.getGameTime()));
             workResult.accept(true);
             return;
+        }
+        for (Creature.JobPreference job : jobs) {
+            if (job != rolled && taskManager.isTaskAvailable(this, job.getJobType()) && taskManager.assignTask(this, job.getJobType())) {
+                entityData.setComponent(entityId, new JobPicked(gameTimer.getGameTime()));
+                workResult.accept(true);
+                return;
+            }
         }
 
         // DKII angers a creature each time it looks for a job and finds none, before it goes on to its other
@@ -1074,9 +1086,15 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
-        // Then it watches a fight in the Combat Pit. The Casino comes after this
+        // Then it watches a fight in the Combat Pit
         if (taskManager.isTaskAvailable(this, Creature.JobType.COMBAT_PIT_SPECTATE)
                 && taskManager.assignTask(this, Creature.JobType.COMBAT_PIT_SPECTATE)) {
+            workResult.accept(true);
+            return;
+        }
+
+        // Then it gambles in the Casino (job 9)
+        if (taskManager.isTaskAvailable(this, Creature.JobType.DRINK) && taskManager.assignTask(this, Creature.JobType.DRINK)) {
             workResult.accept(true);
             return;
         }
@@ -1152,17 +1170,21 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private static Creature.JobPreference chooseOnWeight(List<Creature.JobPreference> items) {
-        double completeWeight = 0.0;
-        for (Creature.JobPreference item : items) {
-            completeWeight += item.getChance();
-        }
-        double r = FastMath.rand.nextDouble() * completeWeight;
-        double countWeight = 0.0;
-        for (Creature.JobPreference item : items) {
-            countWeight += item.getChance();
-            if (countWeight >= r) {
-                return item;
+    /**
+     * Rolls 0 to 99 against the jobs' chances laid end to end. A range takes
+     * both of its ends, so a roll on the border goes to the earlier job. With
+     * chances adding up to less than 100 the roll can miss them all
+     *
+     * @param jobs the creature's jobs
+     * @return the job rolled, {@code null} for none
+     */
+    private static Creature.JobPreference rollJob(Creature.JobPreference[] jobs) {
+        int roll = FastMath.rand.nextInt(100);
+        int end = 0;
+        for (Creature.JobPreference job : jobs) {
+            end += job.getChance();
+            if (roll <= end) {
+                return job;
             }
         }
         return null;
@@ -2157,15 +2179,16 @@ public final class CreatureController extends EntityController implements ICreat
         // TODO: What is the alternative shot all about?
         toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(castShot.creatureSpellId);
 
+        int shotData1 = getShotData1(creatureSpell);
         // A shot that flies, cast on its own caster, hits it at once: it starts on the caster, the only thing such a
         // shot hits (0x451570). An instant shot, like Heal, is fired like any other
         boolean flyingOnCaster = entityId.equals(castShot.target)
                 && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getSpeed() > 0;
         Vector3f shotPosition = flyingOnCaster ? getPosition() : getShotPosition(castShot.creatureSpellId, getPosition(entityData, castShot.target));
-        if (flyingOnCaster || !shotsController.fireShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(),
+        if (flyingOnCaster || !shotsController.fireShot(creatureSpell.getShotTypeId(), shotData1, creatureSpell.getShotData2(),
                 getOwnerId(), shotPosition, castShot.target, entityId, castShot.range)) {
             shotPosition = getPosition();
-            shotsController.createShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(), getOwnerId(), shotPosition, castShot.target, entityId);
+            shotsController.createShot(creatureSpell.getShotTypeId(), shotData1, creatureSpell.getShotData2(), getOwnerId(), shotPosition, castShot.target, entityId);
 
             // TODO: Of course not like that, the shot is created and it does what it does
             // Set the damage, a spell for our own creatures does them none, a shot that makes things has the thing in
@@ -2173,7 +2196,7 @@ public final class CreatureController extends EntityController implements ICreat
             if (!creatureSpell.getFlags().contains(CreatureSpellFlag.CREATURE)
                     && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getAttackCategory() != Shot.AttackCategory.GENERATION
                     && creatureSpell.getFlags().contains(CreatureSpellFlag.IS_ATTACKING)) {
-                setDamage(castShot.target, creatureSpell.getShotData1());
+                setDamage(castShot.target, shotData1);
             }
         }
         if (creatureSpell.getSoundEvent() > 0) {
@@ -2272,7 +2295,9 @@ public final class CreatureController extends EntityController implements ICreat
     /**
      * Shows the effects of our melee hit at our strike point, or on the target when our model has no strike point
      * (0x498E30). Every blade, blunt, body and scythe hit makes the physical hit effect, and a blade or scythe on
-     * metal also makes sparks (0x4998A0, with its table at 0x69DA38). The other attack types show nothing.
+     * metal also makes sparks (0x4998A0, with its table at 0x69DA38). The other attack types show nothing. Blood
+     * drips from the Horned Reaper's scythe tip after each hit on a creature: DK II has the point and the effect in
+     * its data but never starts it.
      *
      * @param attackTarget the target we hit
      */
@@ -2290,6 +2315,11 @@ public final class CreatureController extends EntityController implements ICreat
         Material material = getMaterial(attackTarget);
         if (blade && (material == Material.METAL1 || material == Material.METAL2)) {
             gameEventService.emitEffect(SPARK_SHOWER_EFFECT_ID, entityId, STRIKE_POINT, targetPosition, yaw);
+        }
+        if (creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                && entityData.getComponent(attackTarget, CreatureComponent.class) != null) {
+            gameEventService.emitEffect(BLOOD_DRIP_EFFECT_ID, entityId, ControlPointType.SCYTHE_TIP.getFirstId(),
+                    targetPosition, yaw);
         }
     }
 
@@ -2763,12 +2793,21 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Finds what we are running from, the nearest enemy we sense that
+     * Finds what we are running from. When we are frightened it is the
+     * creature that frightened us, otherwise the nearest enemy we sense that
      * threatens us. A trap is one after it has fired, see {@link Threat}.
      *
      * @return the tile of the threat, null if there is none
      */
     private Point findThreatLocation() {
+        Frightened frightened = entityData.getComponent(entityId, Frightened.class);
+        if (frightened != null && frightened.endTime > gameTimer.getGameTime()) {
+            IMapTileInformation tile = entityPositionLookup.getEntityLocation(frightened.entity);
+            if (tile != null) {
+                return tile.getLocation();
+            }
+        }
+
         Point ourLocation = getCreatureCoordinates();
         Point nearest = null;
         for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
@@ -3705,13 +3744,14 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
 
-        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0)
+        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0).
+        // Each cage of a Prison has a door of its own
         Point tile = getCreatureCoordinates();
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
             return false;
         }
-        Point door = prison.getDoor();
-        if (door == null || tile.equals(door)) {
+        Point door = prison.getDoor(tile);
+        if (door == null) {
             prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).free(entityId);
             stateMachine.changeState(CreatureState.IDLE);
         } else if (isStopped()) {
@@ -4283,7 +4323,10 @@ public final class CreatureController extends EntityController implements ICreat
         } else {
             return;
         }
-        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
+
+        // The dig is an action of its own, with its own sound (0x514830)
+        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(),
+                target != null ? Creature.AnimationType.MELEE_ATTACK : Creature.AnimationType.DIG));
     }
 
     /**
@@ -4309,9 +4352,12 @@ public final class CreatureController extends EntityController implements ICreat
         Creature.SpecialAbility specialAbility = switch (ability) {
             case 1 -> creature.getFirstPersonSpecialAbility1();
             case 2 -> creature.getFirstPersonSpecialAbility2();
+            case POSSESSED_SNIPER_MODE_KEY -> canUseSniperMode()
+                    ? Creature.SpecialAbility.SNIPER_MODE : Creature.SpecialAbility.NONE;
             default -> Creature.SpecialAbility.NONE;
         };
-        if (specialAbility == Creature.SpecialAbility.TURN_TO_BAT || specialAbility == Creature.SpecialAbility.PRAY) {
+        if (specialAbility == Creature.SpecialAbility.TURN_TO_BAT || specialAbility == Creature.SpecialAbility.PRAY
+                || specialAbility == Creature.SpecialAbility.SNIPER_MODE) {
             togglePossessedAbility(specialAbility);
         } else if (specialAbility == Creature.SpecialAbility.PICK_UP_WORKERS) {
             pickUpOrThrowWorker();
@@ -4322,6 +4368,36 @@ public final class CreatureController extends EntityController implements ICreat
         } else if (specialAbility == Creature.SpecialAbility.FEAR_ATTACK) {
             frightenTarget();
         }
+    }
+
+    /**
+     * Sniper mode is for a creature whose sniper zoom, a 20.12 fixed point
+     * number of which only the whole part counts, is at least 2 and that has
+     * one of its first three spells at its level (0x40FDF0). The first person
+     * ability only puts the icon on the screen.
+     *
+     * @return {@code true} if the creature can turn sniper mode on or off
+     */
+    private boolean canUseSniperMode() {
+        return creature.getUnk6() >> 12 >= 2 && creature.getSpells().stream().limit(3)
+                .anyMatch(spell -> spell.getCreatureSpellId() != 0 && spell.getLevelAvailable() <= getLevel());
+    }
+
+    /**
+     * The damage of a shot the creature fires. While the possessed creature is
+     * in sniper mode its shots do double damage (0x4AC420).
+     *
+     * @param creatureSpell the spell that makes the shot
+     * @return the shot's data 1, its damage if it hits things
+     */
+    private int getShotData1(toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell) {
+        PossessedAbility possessedAbility = entityData.getComponent(entityId, PossessedAbility.class);
+        if (possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.SNIPER_MODE
+                && levelInfo.getLevelData().getShotById(creatureSpell.getShotTypeId()).getDamageType() == Shot.DamageType.HIT_THING) {
+            return creatureSpell.getShotData1() * 2;
+        }
+
+        return creatureSpell.getShotData1();
     }
 
     /**
@@ -4562,7 +4638,7 @@ public final class CreatureController extends EntityController implements ICreat
     /**
      * Turns an ability that stays on, such as the Vampire's bat form, on or
      * off. A bat flies (0x517190, 0x48ED40). A praying creature stays still
-     * and heals (0x517220).
+     * and heals (0x517220). Sniper mode is a flag on the creature (0x5171D0).
      *
      * @param ability the ability to turn on or off
      */
@@ -4628,7 +4704,7 @@ public final class CreatureController extends EntityController implements ICreat
             float pitch = movement != null ? movement.pitch : 0;
             Vector3f ahead = getViewDirection(position.rotation, pitch).multLocal(attack.range);
             Vector3f start = getShotPosition(attack.creatureSpellId, position.position.add(ahead));
-            if (!shotsController.fireShot(creatureSpell.getShotTypeId(), creatureSpell.getShotData1(), creatureSpell.getShotData2(),
+            if (!shotsController.fireShot(creatureSpell.getShotTypeId(), getShotData1(creatureSpell), creatureSpell.getShotData2(),
                     getOwnerId(), start, start.add(ahead), entityId, attack.range)) {
                 return;
             }
@@ -4939,8 +5015,14 @@ public final class CreatureController extends EntityController implements ICreat
                 && !levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getFlags().contains(Creature.CreatureFlag.IS_HORNY);
     }
 
+    /**
+     * The group of the possessed creature. The creature it has hypnotised is
+     * not in it, that one has its own slot (0x5163C0, 0x461980).
+     */
     private Set<EntityId> getPossessedFollowers() {
-        return entityData.findEntities(new FieldFilter<>(FollowTarget.class, "entityId", entityId), FollowTarget.class);
+        Set<EntityId> followers = new HashSet<>(entityData.findEntities(new FieldFilter<>(FollowTarget.class, "entityId", entityId), FollowTarget.class));
+        followers.removeIf(follower -> entityData.getComponent(follower, Hypnotised.class) != null);
+        return followers;
     }
 
     private int getMiscVariable(Variable.MiscVariable.MiscType type, int defaultValue) {
@@ -4951,7 +5033,8 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean isInPossessedGroup() {
         FollowTarget followTarget = entityData.getComponent(entityId, FollowTarget.class);
-        return followTarget != null && entityData.getComponent(followTarget.entityId, Possessed.class) != null;
+        return followTarget != null && entityData.getComponent(followTarget.entityId, Possessed.class) != null
+                && entityData.getComponent(entityId, Hypnotised.class) == null;
     }
 
     private void startPossession() {
@@ -5037,8 +5120,12 @@ public final class CreatureController extends EntityController implements ICreat
         // Set new owner
         changeOwner(entityId, playerId);
 
-        // Remove good player stuff
+        // Remove good player stuff. It leaves its hero party too (DKII.EXE 0x48D050)
         entityData.removeComponent(entityId, Objective.class);
+        Party party = entityData.getComponent(entityId, Party.class);
+        if (party != null) {
+            entityData.setComponent(entityId, new Party(party.partyId, false));
+        }
 
         // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);

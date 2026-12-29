@@ -54,6 +54,21 @@ public interface ChatSession {
     public void sendMessage( String message );
 
     /**
+     *  Sends a new message to the players allied with the sender. The server
+     *  decides who they are.
+     */
+    @Asynchronous
+    public void sendMessageToAllies( String message );
+
+    /**
+     *  Sends a new message to one player only.
+     *
+     *  @param keeperId the keeper of the player to send the message to
+     */
+    @Asynchronous
+    public void sendMessageToPlayer( String message, short keeperId );
+
+    /**
      *  Returns the list of players currently in the chat.
      */
     public List<String> getPlayerNames();        

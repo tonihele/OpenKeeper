@@ -45,6 +45,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
@@ -62,6 +63,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -96,6 +98,7 @@ class PossessedSpellTest {
     private List<Object> shotTargets;
     private List<Object[]> effects;
     private Set<Point> walls;
+    private List<Integer> shotDamages;
     private double gameTime;
     private Keeper keeper;
     private EntityId us;
@@ -109,6 +112,7 @@ class PossessedSpellTest {
         shotTargets = new ArrayList<>();
         effects = new ArrayList<>();
         walls = new HashSet<>();
+        shotDamages = new ArrayList<>();
         gameTime = 10;
         keeper = new Keeper(false, KEEPER);
 
@@ -150,6 +154,22 @@ class PossessedSpellTest {
 
         assertEquals(1, shotTargets.size());
         assertNull(entityData.getComponent(us, CastShot.class));
+    }
+
+    @Test
+    void shotsDoDoubleDamageOnlyInSniperMode() {
+        createCreature(HERO, new Vector3f(10, 0, 7));
+        CreatureController controller = createController();
+
+        cast(controller, 1);
+        entityData.setComponent(us, new PossessedAbility(Creature.SpecialAbility.SNIPER_MODE, gameTime));
+        gameTime += 2 * RECHARGE;
+        cast(controller, 1);
+        entityData.removeComponent(us, PossessedAbility.class);
+        gameTime += 2 * RECHARGE;
+        cast(controller, 1);
+
+        assertEquals(List.of(PossessionFixtures.SHOT_DAMAGE, PossessionFixtures.SHOT_DAMAGE * 2, PossessionFixtures.SHOT_DAMAGE), shotDamages);
     }
 
     @Test
@@ -441,6 +461,7 @@ class PossessedSpellTest {
         IShotsController shotsController = stub(IShotsController.class, (name, args) -> {
             if ("fireShot".equals(name)) {
                 shotTargets.add(args[5]);
+                shotDamages.add((Integer) args[1]);
                 return true;
             }
             return null;
@@ -448,6 +469,7 @@ class PossessedSpellTest {
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getCreatureFirstPersonStats" -> firstPersonStats;
             case "getCreatureSpellById" -> levelSpells.get((Short) args[0]);
+            case "getShotById" -> ShotFixtures.fireball();
             default -> null;
         });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
