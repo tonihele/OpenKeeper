@@ -21,11 +21,16 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
+import com.simsilica.es.filter.FieldFilter;
 import java.util.HashMap;
 import java.util.Map;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Stored;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
@@ -34,8 +39,10 @@ import toniarts.openkeeper.game.controller.room.storage.RoomPrisonerControl;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * An overcrowded Prison risks a jail break. Like in DK II (DKII.EXE 0x4E5A70),
@@ -47,15 +54,27 @@ import toniarts.openkeeper.utils.Point;
  */
 public final class PrisonOvercrowdingSystem implements IGameLogicUpdatable {
 
+    private final EntityData entityData;
+    private final EntitySet imps;
+    private final Map<EntityId, Point> impTiles = new HashMap<>();
+    private final Map<EntityId, Passage> passages = new HashMap<>();
+
     private final IMapController mapController;
     private final int jailBreakPercentagePerExtraPrisoner;
     private final EntitySet prisoners;
     private final EntitySet escaping;
     private final GameEventService gameEventService;
     private Map<EntityId, Point> openGates = Map.of();
+    private double time;
 
-    public PrisonOvercrowdingSystem(EntityData entityData, IMapController mapController,
+    private record Passage(Point door, double closeAt) {
+    }
+
+    public PrisonOvercrowdingSystem(EntityData entityData, short impId, IMapController mapController,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, GameEventService gameEventService) {
+        this.entityData = entityData;
+        imps = entityData.getEntities(new FieldFilter<>(CreatureComponent.class, "creatureId", impId),
+                CreatureComponent.class, Owner.class, Position.class);
         this.gameEventService = gameEventService;
         this.mapController = mapController;
         jailBreakPercentagePerExtraPrisoner = (int) gameSettings.get(Variable.MiscVariable.MiscType.OVERCROWDING_JAIL_BREAK_PERCENTAGE_PER_EXTRA_CREATURE).getValue();
@@ -71,9 +90,49 @@ public final class PrisonOvercrowdingSystem implements IGameLogicUpdatable {
                 rollJailBreak(prisoner.get(Stored.class));
             }
         }
-        if (escaping.applyChanges()) {
+        time += tpf;
+        boolean changed = escaping.applyChanges();
+        changed |= passages.entrySet().removeIf(entry -> time >= entry.getValue().closeAt()
+                || !(mapController.getRoomController(entry.getKey()) instanceof PrisonController prison)
+                || !entry.getValue().door().equals(prison.getDoor()));
+        if (imps.applyChanges()) {
+            for (Entity imp : imps.getRemovedEntities()) {
+                impTiles.remove(imp.getId());
+            }
+            for (Entity imp : imps.getAddedEntities()) {
+                changed |= checkPassage(imp);
+            }
+            for (Entity imp : imps.getChangedEntities()) {
+                changed |= checkPassage(imp);
+            }
+        }
+        if (changed) {
             updateGates();
         }
+    }
+
+    // DK II checks the keeper's delivering Imp at the door (0x4E2940) and
+    // the returning Imp just inside it (0x4E29E0). Use the step back onto
+    // the door for the latter so a worker idling in the cage stays silent.
+    private boolean checkPassage(Entity imp) {
+        Point tile = WorldUtils.vectorToPoint(imp.get(Position.class).position);
+        Point previous = impTiles.put(imp.getId(), tile);
+        if (tile.equals(previous) || !(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)
+                || !tile.equals(prison.getDoor()) || imp.get(Owner.class).ownerId != prison.getOwnerId()
+                || entityData.getComponent(imp.getId(), CreatureImprisoned.class) != null) {
+            return false;
+        }
+        boolean leaving = previous != null && previous.x == tile.x && previous.y == tile.y + 1;
+        if (!leaving) {
+            TaskComponent task = entityData.getComponent(imp.getId(), TaskComponent.class);
+            if (!prison.isPrisonOpen() || task == null || task.taskType != TaskType.CARRY_CREATURE_TO_JAIL
+                    || task.targetLocation == null || !prison.isCageTile(task.targetLocation)) {
+                return false;
+            }
+        }
+        // The native countdown is twice the tick rate (0x4E29CD, 0x4E2AAA).
+        passages.put(prison.getEntityId(), new Passage(tile, time + 2));
+        return true;
     }
 
     // Both a rescuer and overcrowding can start a jail break. The gate is shared by
@@ -82,16 +141,19 @@ public final class PrisonOvercrowdingSystem implements IGameLogicUpdatable {
     // with the gate animation when available, and listen to both in game.
     private void updateGates() {
         Map<EntityId, Point> active = new HashMap<>();
+        passages.forEach((room, passage) -> active.put(room, passage.door()));
         for (Entity prisoner : escaping) {
             EntityId room = prisoner.get(Stored.class).room;
             if (!active.containsKey(room) && mapController.getRoomController(room) instanceof PrisonController prison
                     && prison.getDoor() != null) {
                 active.put(room, prison.getDoor());
-                if (!prison.getDoor().equals(openGates.get(room))) {
-                    gameEventService.emit(GameEventType.PRISON_GATE_OPENED, ThingFlag.ROOM, prison.getRoom().getRoomId(), prison.getDoor());
-                }
             }
         }
+        active.forEach((room, door) -> {
+            if (!door.equals(openGates.get(room)) && mapController.getRoomController(room) instanceof PrisonController prison) {
+                gameEventService.emit(GameEventType.PRISON_GATE_OPENED, ThingFlag.ROOM, prison.getRoom().getRoomId(), door);
+            }
+        });
         // A sold or rebuilt Prison may no longer have the gate that opened.
         openGates.forEach((room, door) -> {
             if (!active.containsKey(room) && mapController.getRoomController(room) instanceof PrisonController prison
@@ -120,6 +182,9 @@ public final class PrisonOvercrowdingSystem implements IGameLogicUpdatable {
 
     @Override
     public void stop() {
+        imps.release();
+        impTiles.clear();
+        passages.clear();
         prisoners.release();
         escaping.release();
     }

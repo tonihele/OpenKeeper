@@ -170,7 +170,7 @@ class PrisonOvercrowdingSystemTest {
     private PrisonOvercrowdingSystem createSystem(int jailBreakPercentage) {
         gameSettings.put(MiscType.OVERCROWDING_JAIL_BREAK_PERCENTAGE_PER_EXTRA_CREATURE,
                 CasinoVariableFixtures.miscVariable(MiscType.OVERCROWDING_JAIL_BREAK_PERCENTAGE_PER_EXTRA_CREATURE, jailBreakPercentage));
-        return new PrisonOvercrowdingSystem(entityData, mapController(), gameSettings, null);
+        return new PrisonOvercrowdingSystem(entityData, CREATURE_ID, mapController(), gameSettings, null);
     }
 
     private RoomPrisonerControl createPrison() {
