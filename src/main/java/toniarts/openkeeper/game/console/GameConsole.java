@@ -22,6 +22,7 @@ import de.lessvoid.nifty.controls.Console;
 import de.lessvoid.nifty.controls.ConsoleCommands;
 import de.lessvoid.nifty.controls.ConsoleCommands.ConsoleCommand;
 import de.lessvoid.nifty.tools.Color;
+import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.GameClientState;
@@ -49,6 +50,7 @@ public final class GameConsole {
     private boolean welcomeMessageShown = false;
     private final Color messageOutputColor = new Color("#bbbbbbff");
     private final AppStateManager stateManager;
+    private final Main app;
     private final Keeper keeper;
     private Collection<Creature> creatures;
 
@@ -94,7 +96,8 @@ public final class GameConsole {
         SHOW_CONTROL_POINTS;
     };
 
-    GameConsole(AppStateManager stateManager) {
+    GameConsole(Main app, AppStateManager stateManager) {
+        this.app = app;
         this.stateManager = stateManager;
         this.console = stateManager.getState(PlayerState.class).getScreen().getConsole();
         this.keeper = stateManager.getState(PlayerState.class).getPlayer();
@@ -102,7 +105,7 @@ public final class GameConsole {
     }
 
     private void initialize() {
-        consoleCommands = new ConsoleCommands(console.getElement().getNifty(), console);
+        consoleCommands = new ConsoleCommands(app.getNifty(), console);
         creatures = stateManager.getState(GameClientState.class).getLevelData().getCreatureList();
 
         ConsoleCommand parameterCommand = new ParameterCommand();

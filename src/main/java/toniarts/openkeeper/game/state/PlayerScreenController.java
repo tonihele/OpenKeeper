@@ -17,7 +17,11 @@
 package toniarts.openkeeper.game.state;
 
 import com.jme3.math.Vector3f;
-import com.simsilica.es.*;
+import com.simsilica.es.Entity;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.EntitySet;
+import com.simsilica.es.WatchedEntity;
 import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.NiftyEventSubscriber;
@@ -47,10 +51,22 @@ import de.lessvoid.nifty.tools.Color;
 import de.lessvoid.nifty.tools.SizeValue;
 import de.lessvoid.nifty.tools.SizeValueType;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.view.filter.PossessionGamma;
-import toniarts.openkeeper.view.filter.PossessionMasks;
-import toniarts.openkeeper.game.component.*;
-import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.Battle;
+import toniarts.openkeeper.game.component.CallToArms;
+import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.KeeperSpellCast;
+import toniarts.openkeeper.game.component.ObjectViewState;
+import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PayDayClock;
+import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.KeeperSpellCost;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
@@ -61,7 +77,16 @@ import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.gui.nifty.AbstractCreatureCardControl.CreatureUIState;
-import toniarts.openkeeper.gui.nifty.*;
+import toniarts.openkeeper.gui.nifty.CreatureCardControl;
+import toniarts.openkeeper.gui.nifty.CreatureCardEventListener;
+import toniarts.openkeeper.gui.nifty.CreaturePortraitScrollControl;
+import toniarts.openkeeper.gui.nifty.CustomTabControl;
+import toniarts.openkeeper.gui.nifty.CustomTabGroupControl;
+import toniarts.openkeeper.gui.nifty.FitHeightRepeatStrategy;
+import toniarts.openkeeper.gui.nifty.ListBoxScrollbarControl;
+import toniarts.openkeeper.gui.nifty.NiftyUtils;
+import toniarts.openkeeper.gui.nifty.WorkerAmountControl;
+import toniarts.openkeeper.gui.nifty.WorkerEqualControl;
 import toniarts.openkeeper.gui.nifty.effect.SimpleHintEx;
 import toniarts.openkeeper.gui.nifty.flowlayout.FlowLayoutControl;
 import toniarts.openkeeper.gui.nifty.guiicon.GuiIconBuilder;
@@ -69,14 +94,25 @@ import toniarts.openkeeper.gui.nifty.icontext.IconTextBuilder;
 import toniarts.openkeeper.gui.nifty.jme.ResearchEffectControl;
 import toniarts.openkeeper.gui.nifty.table.TableRow;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
-import toniarts.openkeeper.tools.convert.map.*;
+import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSpell;
+import toniarts.openkeeper.tools.convert.map.Door;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.Trap;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.view.PlayerInteractionState;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
 import toniarts.openkeeper.view.PossessionInteractionState;
 import toniarts.openkeeper.view.SystemMessageState;
+import toniarts.openkeeper.view.filter.PossessionGamma;
+import toniarts.openkeeper.view.filter.PossessionMasks;
 import toniarts.openkeeper.view.minimap.MinimapPanelState;
 import toniarts.openkeeper.view.text.DoorIconTextParser;
 import toniarts.openkeeper.view.text.RoomIconTextParser;
@@ -92,10 +128,19 @@ import java.nio.file.Path;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.FormatStyle;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
-import javax.annotation.Nullable;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Set;
 import java.util.function.Supplier;
+import javax.annotation.Nullable;
 
 /**
  *
@@ -864,7 +909,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
             return;
         }
 
-        loadGame(saveGameFolder.getFile(savedGames.get(selection.get(0)).name()));
+        if (loadGame(saveGameFolder.getFile(savedGames.get(selection.get(0)).name()))) {
+            // DK II requests Options 833 after loading the menu selection (0x403E9D).
+            playSound(GlobalCategory.OPTIONS, String.valueOf(GlobalType.OPTIONS_NICEWAHBONGDIGI_2.getId()));
+        }
     }
 
     /**
@@ -899,12 +947,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
         loadGame(saveGameFolder.getFile(SaveGameFolder.QUICK_SAVE_NAME));
     }
 
-    private void loadGame(Path file) {
+    private boolean loadGame(Path file) {
         try {
             state.loadGame(SaveGame.read(file));
+            return true;
         } catch (IOException | RuntimeException ex) {
             logger.log(Level.ERROR, "Failed to load " + file + "!", ex);
             showSystemMessage(ex.getMessage());
+            return false;
         }
     }
 
@@ -1399,18 +1449,17 @@ public final class PlayerScreenController implements IPlayerScreenController {
         reapplyIconEffects();
     }
 
-    protected void initHud(String resource, EntityData entityData) {
-        Screen hud = nifty.getScreen(SCREEN_HUD_ID);
-
-        // Load the level dictionary
-        if (resource != null) {
-            String levelResource = "Interface/Texts/".concat(resource);
-            try {
-                nifty.addResourceBundle("level", Main.getResourceBundle(levelResource));
-            } catch (Exception ex) {
-                logger.log(Level.WARNING, "Failed to load the level dictionary!", ex);
-            }
+    void setLevelResource(String resource) {
+        String levelResource = "Interface/Texts/".concat(resource);
+        try {
+            nifty.addResourceBundle("level", Main.getResourceBundle(levelResource));
+        } catch (Exception ex) {
+            logger.log(Level.WARNING, "Failed to load the level dictionary!", ex);
         }
+    }
+
+    protected void initHud(EntityData entityData) {
+        Screen hud = nifty.getScreen(SCREEN_HUD_ID);
 
         // Load the HUD, the screen stays in memory from level to level but each level starts on the first tab
         initHud = true;
