@@ -29,6 +29,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.Boulder;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -38,6 +41,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -54,6 +58,7 @@ import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Material;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
@@ -98,6 +103,9 @@ class BoulderSystemTest {
     private final List<EntityId> knockedDown = new ArrayList<>();
     private final Map<EntityId, List<GameEventType>> heard = new HashMap<>();
     private final List<String> effects = new ArrayList<>();
+    private Material doorMaterial = Material.WOOD;
+    private final Creature goblinType = ShotFixtures.creature(GOBLIN_ID,
+            EnumSet.of(Creature.CreatureFlag.GENERATE_DEAD_BODY), EnumSet.noneOf(Creature.CreatureFlag3.class));
     private final BoulderSystem system = createSystem();
 
     @Test
@@ -234,6 +242,52 @@ class BoulderSystemTest {
     }
 
     @Test
+    void armourCanTurnACrushingBlowIntoAnOrdinaryHit() {
+        EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
+        EntityId goblin = createCreature(5, 5, new Health(200, 300));
+        entityData.setComponent(goblin, new Armour(10));
+
+        system.processTick(TICK);
+
+        assertEquals(150, entityData.getComponent(goblin, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
+    void earlierDamageThisTickCanMakeTheBoulderKnockACreatureOut() {
+        EntityId boulder = createBoulder(5, 5, 1, 0, 120);
+        EntityId goblin = createCreature(5, 5, new Health(200, 300));
+        entityData.setComponent(goblin, new Damage(80));
+
+        system.processTick(TICK);
+
+        assertEquals(List.of(GameEventType.BOULDER_CRUSHED_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
+    void evenALethalHitOnAPossessedCreatureSkipsTheKnockoutSound() {
+        EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
+        EntityId goblin = createCreature(5, 5, new Health(100, 300));
+        entityData.setComponent(goblin, new Possessed());
+
+        system.processTick(TICK);
+
+        assertEquals(150, entityData.getComponent(goblin, Damage.class).damage);
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
+    void creaturesThatLeaveNoBodyCannotBeKnockedOut() {
+        goblinType.getFlags().remove(Creature.CreatureFlag.GENERATE_DEAD_BODY);
+        EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
+        createCreature(5, 5, new Health(100, 300));
+
+        system.processTick(TICK);
+
+        assertEquals(List.of(GameEventType.BOULDER_HIT_CREATURE, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+    }
+
+    @Test
     void leavesAloneTheCreaturesItDoesNotTouchOrThatAreDownAlready() {
         EntityId boulder = createBoulder(5, 5, 0, 1, HEALTH);
 
@@ -253,8 +307,10 @@ class BoulderSystemTest {
         assertTrue(knockedDown.isEmpty());
     }
 
-    @Test
-    void smashesTheDoorItTouchesAndPaysWithItsHealth() {
+    @ParameterizedTest
+    @EnumSource(Material.class)
+    void smashesTheDoorItTouchesAndPaysWithItsHealth(Material material) {
+        doorMaterial = material;
         EntityId boulder = createBoulder(5, 5, 1, 0, HEALTH);
         EntityId weakDoor = place(new Point(5, 5), new DoorComponent((short) 1, false, false), new Health(500, 1500));
         EntityId blueprint = place(new Point(5, 5), new DoorComponent((short) 1, false, true), new Health(1500, 1500));
@@ -267,7 +323,11 @@ class BoulderSystemTest {
         assertNull(entityData.getComponent(blueprint, Damage.class));
         assertNull(entityData.getComponent(doorAhead, Damage.class));
         assertEquals(500, entityData.getComponent(boulder, Damage.class).damage);
-        assertEquals(List.of(GameEventType.BOULDER_HIT_DOOR, GameEventType.BOULDER_ROLLED), heard.get(boulder));
+        GameEventType impact = switch (material) {
+            case METAL1, METAL2 -> GameEventType.BOULDER_HIT_METAL_DOOR;
+            default -> GameEventType.BOULDER_HIT_DOOR;
+        };
+        assertEquals(List.of(impact, GameEventType.BOULDER_ROLLED), heard.get(boulder));
     }
 
     @Test
@@ -381,12 +441,11 @@ class BoulderSystemTest {
     }
 
     private BoulderSystem createSystem() {
-        Creature goblin = ShotFixtures.creature(GOBLIN_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        ShotFixtures.setSize(goblin, 0.5f, 0.5f);
+        ShotFixtures.setSize(goblinType, 0.5f, 0.5f);
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> switch (method) {
             case "getGameLevel" -> ShotFixtures.gameLevel(4);
-            case "getCreature" -> goblin;
-            case "getDoorById" -> DoorFixtures.door((short) 1, 0, 1500);
+            case "getCreature" -> goblinType;
+            case "getDoorById" -> DoorFixtures.door((short) 1, 0, 1500, doorMaterial);
             case "getTrapById" -> TrapFiringFixtures.withHealth(TrapFiringFixtures.trap(((Number) args[0]).shortValue(),
                     ((Number) args[0]).shortValue() == TRIGGER_TRAP_ID ? Trap.TriggerType.TRIGGER : Trap.TriggerType.LINE_OF_SIGHT, 0, 0, (short) 0), 3000);
             case "getObject" -> switch ((int) args[0]) {

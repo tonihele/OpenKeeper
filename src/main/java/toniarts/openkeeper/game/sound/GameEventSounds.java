@@ -251,6 +251,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.BOULDER_CRUSH_CREATURE, event.position);
             case BOULDER_HIT_DOOR ->
                 add(sounds, subject, ThingSounds.BOULDER_HIT_DOOR, event.position);
+            case BOULDER_HIT_METAL_DOOR ->
+                add(sounds, subject, ThingSounds.BOULDER_HIT_METAL_DOOR, event.position);
             case BOULDER_IN_WATER ->
                 add(sounds, subject, ThingSounds.BOULDER_IN_WATER, event.position);
             case BOULDER_ON_LAVA ->
