@@ -87,8 +87,8 @@ public class EffectGeometry extends Geometry {
         // particles neither receive nor cast shadows
         this.setShadowMode(RenderQueue.ShadowMode.Off);
 
-        // particles are usually transparent
-        this.setQueueBucket(RenderQueue.Bucket.Transparent);
+        // particles are usually transparent, and drawn after the ambient occlusion
+        this.setQueueBucket(RenderQueue.Bucket.Translucent);
 
         particleMesh = new EffectMesh(flat);
         this.setMesh(particleMesh);
