@@ -73,7 +73,7 @@ final class PauseMenuSettings {
     private final Nifty nifty;
     private final Main app;
     private final Screen screen;
-    private final List<SoundSliderControl> parchmentSliders = new ArrayList<>();
+    private final List<SoundSliderControl> settingsSliders = new ArrayList<>();
     private final List<Element> rows = new ArrayList<>();
 
     private final EventTopicSubscriber<DropDownSelectionChangedEvent> resolutionSubscriber = this::onResolutionChanged;
@@ -343,10 +343,10 @@ final class PauseMenuSettings {
     // ------------------------------------------------------------- helpers
 
     void cleanup() {
-        for (SoundSliderControl slider : parchmentSliders) {
+        for (SoundSliderControl slider : settingsSliders) {
             slider.cancelDrag();
         }
-        parchmentSliders.clear();
+        settingsSliders.clear();
         nifty.unsubscribe("resolution", resolutionSubscriber);
         nifty.unsubscribe("fullscreen", fullscreenSubscriber);
         nifty.unsubscribe("autoSave", autoSaveSubscriber);
@@ -494,9 +494,7 @@ final class PauseMenuSettings {
                 }
             }.build(row);
         }
-        if (parchmentLoop) {
-            parchmentSliders.add(slider.getNiftyControl(SoundSliderControl.class));
-        }
+        settingsSliders.add(slider.getNiftyControl(SoundSliderControl.class));
     }
 
     private static EffectBuilder optionClickSound() {
