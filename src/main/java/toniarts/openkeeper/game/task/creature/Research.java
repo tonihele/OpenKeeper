@@ -118,6 +118,9 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
 
+        // Like in DK II the researcher counts in the library once it is in the room (0x4E5A70)
+        getRoom().getObjectControl(ObjectType.RESEARCHER).addItem(creature.getEntityId(), null);
+
         // Advance players spell research, DK II adds the creature's research
         // points per tick on every game tick
         ResearchableEntity researchableEntity = researchControl.research(creature.getResearchPerTick());
@@ -145,6 +148,12 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
                 researchControl.completeResearch();
             }
         }
+    }
+
+    @Override
+    public void unassign(ICreatureController creature) {
+        getRoom().getObjectControl(ObjectType.RESEARCHER).removeItem(creature.getEntityId());
+        super.unassign(creature);
     }
 
     @Override

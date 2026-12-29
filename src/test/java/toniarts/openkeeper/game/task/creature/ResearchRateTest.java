@@ -16,11 +16,14 @@
  */
 package toniarts.openkeeper.game.task.creature;
 
+import com.simsilica.es.EntityId;
 import java.lang.reflect.Proxy;
 import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
@@ -70,7 +73,11 @@ class ResearchRateTest {
 
         // Make the door take forever so that it is never completed
         PlayerResearchControl researchControl = new PlayerResearchControl(keeper, kwdFile(ResearchFixtures.door(DOOR_ID, Integer.MAX_VALUE)));
-        Research research = new Research(null, null, new Point(0, 0), keeper.getId(), null, null, researchControl, null);
+        IRoomObjectControl<?> researchers = (IRoomObjectControl<?>) Proxy.newProxyInstance(
+                IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> null);
+        IRoomController library = (IRoomController) Proxy.newProxyInstance(
+                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> researchers);
+        Research research = new Research(null, null, new Point(0, 0), keeper.getId(), library, null, researchControl, null);
         ICreatureController creature = creature(researchPerTick);
         research.assign(creature, false);
 
@@ -94,6 +101,7 @@ class ResearchRateTest {
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getResearchPerTick" -> researchPerTick;
+                    case "getEntityId" -> new EntityId(99);
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());

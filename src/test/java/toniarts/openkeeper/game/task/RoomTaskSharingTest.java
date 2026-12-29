@@ -88,6 +88,17 @@ class RoomTaskSharingTest {
         assertFalse(taskManager.assignClosestRoomTask(creature(), ObjectType.MANUFACTURER, null));
     }
 
+    @Test
+    void researcherCountedInTheLibraryIsNotCountedTwice() {
+
+        // One bookcase, two researchers, the first one is at work and counts in the room
+        TaskManager taskManager = taskManager(room(2, 1));
+
+        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.RESEARCHER, null));
+        assertTrue(taskManager.assignClosestRoomTask(creature(), ObjectType.RESEARCHER, null));
+        assertFalse(taskManager.assignClosestRoomTask(creature(), ObjectType.RESEARCHER, null));
+    }
+
     private static TaskManager taskManager(IRoomController room) {
         IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, (proxy, method, args) -> switch (method.getName()) {
             case "getWidth", "getHeight" ->

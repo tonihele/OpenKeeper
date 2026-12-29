@@ -34,6 +34,8 @@ import static toniarts.openkeeper.tools.convert.map.RoomFixtures.roomWithObjects
 
 class LibraryControllerTest {
 
+    private final EntityData entityData = new DefaultEntityData();
+
     @Test
     void roomWithOneBookCaseTakesTwoResearchers() {
         LibraryController room = buildLibrary(3);
@@ -50,8 +52,24 @@ class LibraryControllerTest {
         assertEquals(0, room.getMaxCapacity(ObjectType.RESEARCHER));
     }
 
-    private static LibraryController buildLibrary(int size) {
-        EntityData entityData = new DefaultEntityData();
+    @Test
+    void researcherCountsOnceUntilItLeaves() {
+        LibraryController room = buildLibrary(3);
+        EntityId researcher = entityData.createEntity();
+
+        room.getObjectControl(ObjectType.RESEARCHER).addItem(researcher, null);
+        room.getObjectControl(ObjectType.RESEARCHER).addItem(researcher, null);
+        assertEquals(1, room.getUsedCapacity(ObjectType.RESEARCHER));
+
+        // One that never got to its bookcase takes nobody out
+        room.getObjectControl(ObjectType.RESEARCHER).removeItem(entityData.createEntity());
+        assertEquals(1, room.getUsedCapacity(ObjectType.RESEARCHER));
+
+        room.getObjectControl(ObjectType.RESEARCHER).removeItem(researcher);
+        assertEquals(0, room.getUsedCapacity(ObjectType.RESEARCHER));
+    }
+
+    private LibraryController buildLibrary(int size) {
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class},
