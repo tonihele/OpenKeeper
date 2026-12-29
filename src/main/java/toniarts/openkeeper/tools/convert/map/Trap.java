@@ -112,6 +112,8 @@ public final class Trap implements Comparable<Trap>, ISoundable, IIndexable {
     private int strengthStringId;
     private int weaknessStringId;
     private int manaUsage; // Short
+    // DKII loads both bytes at 0x204 as one 16-bit value. No reads were observed during
+    // Gas Trap or Sentry Trap placement on Level 10. Its gameplay purpose remains unknown.
     private short unknown4[]; // 246,255; 0,0
     private int tooltipStringId;
     private int nameStringId;
