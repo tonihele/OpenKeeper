@@ -26,6 +26,7 @@ import com.jme3.network.ErrorListener;
 import com.jme3.niftygui.NiftyJmeDisplay;
 import com.simsilica.es.base.DefaultEntityData;
 import de.lessvoid.nifty.Nifty;
+import de.lessvoid.nifty.builder.ScreenBuilder;
 import de.lessvoid.nifty.nulldevice.NullSoundDevice;
 import de.lessvoid.nifty.spi.input.InputSystem;
 import de.lessvoid.nifty.spi.render.RenderDevice;
@@ -44,6 +45,7 @@ import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.state.session.GameSessionServiceListener;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 
@@ -59,6 +61,7 @@ class LeaveMultiplayerTest {
     private Main app;
     private AppStateManager stateManager;
     private GameClientState client;
+    private IKwdFile level;
 
     @BeforeEach
     void enterLevel() throws Exception {
@@ -75,11 +78,20 @@ class LeaveMultiplayerTest {
         });
         field(Main.class, "inputManager").set(app, new InputManager(stub(MouseInput.class), stub(KeyInput.class), null, null));
         field(Main.class, "gameUiXml").set(app, "<nifty xmlns=\"http://nifty-gui.lessvoid.com/nifty-gui\"/>".getBytes(StandardCharsets.UTF_8));
+        new ScreenBuilder("hud") {}.build(gui);
+        gui.gotoScreen("hud");
 
         stateManager = new AppStateManager(app);
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
-        client = new GameClientState(null, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null);
+        var gameLevel = new GameLevel();
+        field(GameLevel.class, "textTableId").set(gameLevel, GameLevel.TextTable.LEVEL_1);
+        level = stub(IKwdFile.class, (proxy, method, args) -> switch (method.getName()) {
+            case "getPlayer" -> new Player();
+            case "getGameLevel" -> gameLevel;
+            default -> null;
+        });
+        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null);
         stateManager.attach(client);
         field(GameClientState.class, "stateManager").set(client, stateManager);
         field(GameClientState.class, "initialized").set(client, true);
@@ -110,7 +122,7 @@ class LeaveMultiplayerTest {
         field(MainMenuState.class, "stateManager").set(menu, stateManager);
         field(MainMenuState.class, "app").set(menu, app);
         stateManager.attach(menu);
-        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, new DefaultEntityData(), false, app, null);
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, new DefaultEntityData(), false, app, null);
         playerState.initialize(stateManager, app);
         stateManager.attach(playerState);
 
