@@ -155,6 +155,7 @@ public final class Terrain implements Comparable<Terrain>, ISoundable, IFpsSound
     private int maxHealth; // 1ff
     private Color ambientLight; // 201
     private String soundCategoryFirstPerson; // 204
+    // Loaded by DKII but apparently unused during gameplay.
     private float unk224; // 224, unsigned fixed-point with 12 fractional bits
 
     public String getName() {
