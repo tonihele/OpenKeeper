@@ -32,6 +32,7 @@ public final class PortalGemEffectFixtures {
         art.setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
         art.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
         art.setData(ArtResource.KEY_FRAMES, 16);
+        art.setData(ArtResource.KEY_WIDTH, 1);
         EffectElement element = new EffectElement();
         element.setName("Gem dust sparkle element");
         element.setArtResource(art);
@@ -41,6 +42,7 @@ public final class PortalGemEffectFixtures {
         element.setMaxHp(40);
         element.setMinScale(0.1f);
         element.setMaxScale(0.15f);
+        element.setScaleRatio(0.5f);
 
         // The Horned Reaper's eye glow (241) is made the same way, under its own name so a test can tell its emitter apart
         Effect eyeGlow = new Effect();
