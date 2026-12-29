@@ -22,13 +22,12 @@ public final class SoundFixtures {
     }
 
     public static Creature jack() {
-        return creatureWithoutBody("JACK_BANK", 0);
+        return creatureWithoutBody("JACK_BANK");
     }
 
-    public static Creature creatureWithoutBody(String soundCategory, int deathEffectId) {
+    public static Creature creatureWithoutBody(String soundCategory) {
         Creature creature = creature(soundCategory);
         creature.setFlags(java.util.EnumSet.noneOf(Creature.CreatureFlag.class));
-        creature.setDeathEffectId(deathEffectId);
         return creature;
     }
 

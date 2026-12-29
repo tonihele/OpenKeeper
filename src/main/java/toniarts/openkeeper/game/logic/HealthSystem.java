@@ -441,13 +441,6 @@ public final class HealthSystem extends GameTimeCounter {
     }
 
     private int getDestroyedEffectId(EntityId entityId) {
-        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
-        if (creatureComponent != null) {
-
-            // The bones of a Skeleton for one. A frozen creature shatters instead (0x487C70)
-            return entityData.getComponent(entityId, Frozen.class) != null ? 0
-                    : levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getDeathEffectId();
-        }
         TrapComponent trapComponent = entityData.getComponent(entityId, TrapComponent.class);
         if (trapComponent != null) {
             return levelInfo.getLevelData().getTrapById(trapComponent.trapId).getDeathEffectId();

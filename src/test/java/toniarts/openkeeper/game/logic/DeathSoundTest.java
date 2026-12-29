@@ -11,7 +11,6 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Damage;
-import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Position;
@@ -41,7 +40,7 @@ class DeathSoundTest {
     private Effect explosion = new Effect();
     private final List<Integer> effects = new ArrayList<>();
     private final IKwdFile level = proxy(IKwdFile.class, (name, args) -> switch (name) {
-        case "getCreature" -> (short) args[0] == SKELETON ? SoundFixtures.creatureWithoutBody("SKELETON_BANK", 200) : SoundFixtures.jack();
+        case "getCreature" -> (short) args[0] == SKELETON ? SoundFixtures.creatureWithoutBody("SKELETON_BANK") : SoundFixtures.jack();
         case "getShotById" -> (short) args[0] == 65 ? SoundFixtures.jackExplosion() : null;
         case "getEffect" -> (int) args[0] == 367 ? explosion : null;
         case "getObject" -> SoundFixtures.object("CHICKEN_BANK");
@@ -169,31 +168,19 @@ class DeathSoundTest {
     }
 
     /**
-     * Every creature that dies cries out and plays its own death effect, body
-     * or not (0x487C70)
+     * Every creature that dies cries out, body or not (0x487C70)
      */
     @Test
-    void aSkeletonCriesOutAndFallsToBones() {
+    void aSkeletonCriesOut() {
         EntityId skeleton = creature(SKELETON);
         entityData.setComponent(skeleton, new Damage(10));
         system.processTick(0.25f);
         system.processTick(0.25f);
 
         assertNull(entityData.getComponent(skeleton, CreatureComponent.class));
-        assertEquals(List.of(200), effects);
         assertEquals(1, killed.size());
         assertEquals(List.of(new GameEventSounds.Sound("SKELETON_BANK", ThingSounds.CREATURE_DIE, new Point(3, 4))),
                 GameEventSounds.getSounds(killed.getFirst(), level));
-    }
-
-    @Test
-    void aFrozenSkeletonShattersInstead() {
-        EntityId skeleton = creature(SKELETON);
-        entityData.setComponents(skeleton, new Damage(10), new Frozen());
-        system.processTick(0.25f);
-
-        assertEquals(List.of(260), effects);
-        assertEquals(List.of(GameEventType.CREATURE_DIE), killed.stream().map(event -> event.type).toList());
     }
 
     private EntityId creature(short creatureId) {
