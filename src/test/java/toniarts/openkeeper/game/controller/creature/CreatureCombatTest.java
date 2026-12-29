@@ -50,8 +50,6 @@ import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.data.Keeper;
-import toniarts.openkeeper.game.event.GameEventService;
-import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.CombatCreatureFixtures;
@@ -84,9 +82,7 @@ class CreatureCombatTest {
     private Map<EntityId, Set<EntityId>> sensed;
     private Map<Point, EntityId> doors;
     private EntityId us;
-    private boolean noPath;
     private double time = 10.0;
-    private final List<GameEventType> events = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -108,19 +104,6 @@ class CreatureCombatTest {
         sensed.put(us, new LinkedHashSet<>(List.of(nearer, attacker)));
 
         assertEquals(attacker, createController(us).getAttackTarget().getEntityId());
-    }
-
-    @Test
-    void noBattleCallWithoutAWayToTheTarget() {
-        EntityId enemy = createCreature(HERO, FIGHTER, new Vector3f(9, 0, 4), 0);
-        noPath = true;
-        CreatureController controller = createController(us);
-
-        // The fight asks for the walk on every tick while the target is out of reach
-        controller.navigateToAttackTarget(enemy);
-        controller.navigateToAttackTarget(enemy);
-
-        assertFalse(events.contains(GameEventType.CREATURE_BATTLE_CALL));
     }
 
     @Test
@@ -652,19 +635,14 @@ class CreatureCombatTest {
         });
         GraphPath<?> path = stub(GraphPath.class, (name, args) -> null);
         INavigationService navigationService = stub(INavigationService.class, (name, args) -> switch (name) {
-            case "findPath" -> noPath ? null : path;
+            case "findPath" -> path;
             case "isReachable" -> true;
             default -> null;
         });
         CreatureComponent creatureComponent = entityData.getComponent(entity, CreatureComponent.class);
 
         return new CreatureController(entity, entityData, creatures.get(creatureComponent.creatureId), navigationService,
-                null, gameTimer, Map.of(), creaturesController, positionLookup, null, levelInfo, null, null, stub(GameEventService.class, (name, args) -> {
-                    if (name.equals("emit")) {
-                        events.add((GameEventType) args[0]);
-                    }
-                    return null;
-                }));
+                null, gameTimer, Map.of(), creaturesController, positionLookup, null, levelInfo, null, null, stub(toniarts.openkeeper.game.event.GameEventService.class, (name, args) -> null));
     }
 
     @FunctionalInterface

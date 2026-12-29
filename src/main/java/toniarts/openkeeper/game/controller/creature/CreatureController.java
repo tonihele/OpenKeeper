@@ -2832,13 +2832,6 @@ public final class CreatureController extends EntityController implements ICreat
 
             // The original's chase walks to the spot the target stands on, also on our own tile (0x471D10)
             createNavigation(getCreatureCoordinates(), destination, null, new Vector2f(targetPosition.x, targetPosition.z));
-
-            // The call is made when setting off, not on every change of the target's tile. Without a path, or at a
-            // door to break, the creature doesn't set off
-            if (currentNavigation == null && entityData.getComponent(entityId, Navigation.class) != null) {
-                gameEventService.emit(GameEventType.CREATURE_BATTLE_CALL, ThingFlag.CREATURE, creature.getCreatureId(),
-                        getPosition());
-            }
         }
     }
 
