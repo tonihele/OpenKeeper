@@ -733,7 +733,7 @@ public class VisualEffect {
     }
 
     /**
-     * Emit particle elements each effect tick for the effect's authored lifetime.
+     * Emit the elements each effect tick for the effect's authored lifetime.
      * Portal build-up needs a sustained emitter instead of the legacy one-shot burst.
      * The effects this one generates, chains to or dies into do the same, each
      * for its own lifetime: DK II runs every effect's generator on each of its
@@ -756,8 +756,22 @@ public class VisualEffect {
                 int perTick = effect.getElementsPerTurn();
                 emitter.setNumParticles(Math.max(perTick, perTick * (entry.getValue().getMaxHp() + 1)));
                 emitter.setParticlesPerSec(0);
+            } else if (entry.getKey() instanceof EffectEmitter emitter && !isOneTick(entry.getValue())) {
+                emitter.killAllParticles();
             }
         }
+        // The meshes start at once, the particles on the first tick
+        if (!isTurnSkipped()) {
+            emitElements(false, true);
+        }
+    }
+
+    /**
+     * A mesh of one tick is only made once. Made anew on every tick, each would
+     * be drawn without light in its first frame.
+     */
+    private static boolean isOneTick(EffectElement element) {
+        return element.getMaxHp() <= 1;
     }
 
     /**
@@ -788,8 +802,38 @@ public class VisualEffect {
         }
     }
 
+    /**
+     * One turn of the generator of an effect that makes elements, by the same
+     * rule as {@link #emitEffects()}
+     *
+     * @param particles emit the particle elements
+     * @param meshes emit the mesh elements
+     */
+    private void emitElements(boolean particles, boolean meshes) {
+        List<Entry<Spatial, EffectElement>> elements = new ArrayList<>(effectElements.entrySet());
+        if (elements.isEmpty()) {
+            return;
+        }
+        if (effect.getFlags().contains(Effect.EffectFlag.RANDOM_DISTRIBUTION)) {
+            for (int i = 0; i < effect.getElementsPerTurn(); i++) {
+                emit(elements.get(FastMath.nextRandomInt(0, elements.size() - 1)), 1, particles, meshes);
+            }
+        } else {
+            elements.forEach(element -> emit(element, effect.getElementsPerTurn(), particles, meshes));
+        }
+    }
+
+    private static void emit(Entry<Spatial, EffectElement> element, int count, boolean particles, boolean meshes) {
+        if (particles && element.getKey() instanceof ParticleEmitter emitter) {
+            emitter.emitParticles(count);
+        } else if (meshes && element.getKey() instanceof EffectEmitter emitter && !isOneTick(element.getValue())) {
+            emitter.emitParticles(count);
+        }
+    }
+
     private boolean isTurnSkipped() {
-        return FastMath.nextRandomInt(0, effect.getGenerateRandomness()) != 0;
+        return effect.getGenerationType() == Effect.GenerationType.CUBE_GEN
+                && FastMath.nextRandomInt(0, effect.getGenerateRandomness()) != 0;
     }
 
     /**
@@ -808,19 +852,16 @@ public class VisualEffect {
             int steps = (int) ((generationStepRemainder + 1e-7) / 0.05);
             if (steps > 0) {
                 generationStepRemainder -= steps * 0.05;
+                generationStepsRemaining -= steps;
                 // Native CBridge advances life by elapsed 50 ms steps, but CUBE_GEN
                 // emits one packet per update call, including when that call catches up.
                 // It skips calls at random, only one in generateRandomness + 1 emits (0x4386F0).
-                boolean emits = effect.getGenerationType() != Effect.GenerationType.CUBE_GEN || !isTurnSkipped();
-                for (Spatial element : effectElements.keySet()) {
-                    if (emits && element instanceof ParticleEmitter emitter) {
-                        emitter.emitParticles(effect.getElementsPerTurn());
+                if (!isTurnSkipped()) {
+                    emitElements(true, generationStepsRemaining > 0);
+                    if (isEffectGenerator()) {
+                        emitEffects();
                     }
                 }
-                if (emits && isEffectGenerator()) {
-                    emitEffects();
-                }
-                generationStepsRemaining -= steps;
             }
         }
         updateCircularPath(tpf);

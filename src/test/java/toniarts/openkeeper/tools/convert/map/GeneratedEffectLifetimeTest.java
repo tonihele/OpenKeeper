@@ -16,12 +16,16 @@
  */
 package toniarts.openkeeper.tools.convert.map;
 
+import com.jme3.asset.DesktopAssetManager;
+import com.jme3.asset.ModelKey;
 import com.jme3.effect.ParticleEmitter;
 import com.jme3.math.FastMath;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.utils.Color;
 import toniarts.openkeeper.view.effect.EffectManagerState;
@@ -113,6 +117,75 @@ class GeneratedEffectLifetimeTest {
 
         // One turn in five, so about 8 of the 40
         assertTrue(generated >= 3 && generated <= 15, generated + " fireworks");
+    }
+
+    @Test
+    void everyMeshComesOnEveryTurn() {
+        VisualEffect visualEffect = meshEffect(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS));
+
+        assertEquals(30, countMeshes(visualEffect, "Mesh1"));
+        assertEquals(30, countMeshes(visualEffect, "Mesh2"));
+    }
+
+    @Test
+    void aRandomDistributionSharesTheElementsOfATurnBetweenTheMeshes() {
+        FastMath.rand.setSeed(91);
+        VisualEffect visualEffect = meshEffect(EnumSet.of(Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS, Effect.EffectFlag.RANDOM_DISTRIBUTION));
+
+        int first = countMeshes(visualEffect, "Mesh1");
+        int second = countMeshes(visualEffect, "Mesh2");
+        assertEquals(30, first + second);
+        assertTrue(first > 0 && second > 0, first + " and " + second);
+    }
+
+    /**
+     * An effect with two mesh elements, 3 elements a turn, after the 10 turns
+     * of its life
+     */
+    private static VisualEffect meshEffect(EnumSet<Effect.EffectFlag> flags) {
+        Effect effect = effect("Meshes", Effect.EffectFlag.GENERATE_EFFECT_ELEMENTS, 3, 10);
+        effect.setFlags(flags);
+        effect.setGenerateIds(List.of(1, 2));
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getEffectElement" -> meshElement((int) args[0]);
+                    default -> throw new UnsupportedOperationException(method.getName());
+                });
+        VisualEffect visualEffect = new VisualEffect(new EffectManagerState(kwdFile, new DesktopAssetManager() {
+            @Override
+            public Spatial loadModel(ModelKey key) {
+                return new Node(key.getName());
+            }
+        }), new Node(), effect);
+
+        visualEffect.generateThroughoutLifetime();
+        for (int turn = 0; turn < 12; turn++) {
+            assertTrue(visualEffect.update(0.05f));
+        }
+        return visualEffect;
+    }
+
+    private static EffectElement meshElement(int id) {
+        ArtResource art = new ArtResource("Mesh" + id, ArtResource.ArtResourceType.MESH);
+        art.setData(ArtResource.KEY_SCALE, 1f);
+        EffectElement element = new EffectElement();
+        element.setEffectElementId(id);
+        element.setName("Element");
+        element.setArtResource(art);
+        element.setFlags(EnumSet.noneOf(EffectElement.EffectElementFlag.class));
+        element.setMinHp(100);
+        element.setMaxHp(100);
+        return element;
+    }
+
+    private static int countMeshes(VisualEffect visualEffect, String mesh) {
+        AtomicInteger count = new AtomicInteger();
+        visualEffect.getEffectNode().depthFirstTraversal(spatial -> {
+            if (spatial.getName() != null && spatial.getName().contains(mesh)) {
+                count.incrementAndGet();
+            }
+        });
+        return count.get();
     }
 
     private static VisualEffect visualEffect(Effect generator, Effect generated) {
