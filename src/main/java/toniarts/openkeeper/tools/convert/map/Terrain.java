@@ -155,7 +155,7 @@ public final class Terrain implements Comparable<Terrain>, ISoundable, IFpsSound
     private int maxHealth; // 1ff
     private Color ambientLight; // 201
     private String soundCategoryFirstPerson; // 204
-    private int unk224; // 224
+    private float unk224; // 224, unsigned fixed-point with 12 fractional bits
 
     public String getName() {
         return name;
@@ -415,11 +415,11 @@ public final class Terrain implements Comparable<Terrain>, ISoundable, IFpsSound
         this.soundCategoryFirstPerson = soundCategoryFirstPerson;
     }
 
-    public int getUnk224() {
+    public float getUnk224() {
         return unk224;
     }
 
-    protected void setUnk224(int unk224) {
+    protected void setUnk224(float unk224) {
         this.unk224 = unk224;
     }
 
