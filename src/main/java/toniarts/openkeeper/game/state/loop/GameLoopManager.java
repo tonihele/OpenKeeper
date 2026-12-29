@@ -74,6 +74,7 @@ import toniarts.openkeeper.game.logic.TremorSystem;
 import toniarts.openkeeper.game.logic.TrapSystem;
 import toniarts.openkeeper.game.logic.TurncoatSystem;
 import toniarts.openkeeper.game.logic.VerminSystem;
+import toniarts.openkeeper.game.logic.WallDeteriorationSystem;
 import toniarts.openkeeper.game.logic.WoodenBridgeDecaySystem;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.task.ITaskManager;
@@ -135,6 +136,7 @@ public final class GameLoopManager {
                         gameWorldController.getObjectsController(), playerControllers.values()),
                 new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings,
                         gameEventService, positionSystem),
+                new WallDeteriorationSystem(gameWorldController.getMapController(), playerControllers.values(), gameSettings),
                 new CreatureExperienceSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getCreaturesController()),
                 new CreatureSleepSystem(entityData, levelInfo.getLevelData(),
