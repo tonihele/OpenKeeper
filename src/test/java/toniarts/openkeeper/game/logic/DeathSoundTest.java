@@ -40,6 +40,7 @@ class DeathSoundTest {
     private final List<Integer> effects = new ArrayList<>();
     private final List<Float> effectYaw = new ArrayList<>();
     private final IKwdFile level = proxy(IKwdFile.class, (name, args) -> switch (name) {
+        case "getImp" -> SoundFixtures.imp();
         case "getCreature" -> (short) args[0] == 1 ? SoundFixtures.imp() : SoundFixtures.jack();
         case "getShotById" -> (short) args[0] == 65 ? SoundFixtures.jackExplosion() : null;
         case "getEffect" -> (int) args[0] == 367 ? explosion : null;
@@ -129,7 +130,7 @@ class DeathSoundTest {
     }
 
     @Test
-    void impLeavesItsLegsAndManaEffectOnceAtTheFatalHitWithoutACorpse() {
+    void impLeavesOnePairOfLimbsAndBloodAtTheFatalHitWithoutACorpse() {
         EntityId imp = creature((short) 1);
         entityData.setComponent(imp, new Damage(1));
         system.processTick(0.25f);
@@ -140,9 +141,11 @@ class DeathSoundTest {
         assertNull(entityData.getComponent(imp, CreatureComponent.class));
         assertNull(entityData.getComponent(imp, Position.class));
         system.processTick(0.25f);
-        // The client follows 226's link to 228, so only 226 should be sent.
-        assertEquals(List.of(226), effects);
-        assertEquals(List.of(1.5f), effectYaw);
+        // Either limb effect starts 228 on the client. A separate mana event would double it.
+        assertEquals(2, effects.size());
+        assertTrue(effects.getFirst() == 226 || effects.getFirst() == 227);
+        assertEquals(229, effects.getLast());
+        assertEquals(List.of(1.5f, 1.5f), effectYaw);
     }
 
     @Test

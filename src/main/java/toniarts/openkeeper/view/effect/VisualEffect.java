@@ -26,6 +26,7 @@ import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
 import com.jme3.scene.Spatial;
 import toniarts.openkeeper.game.map.IMapTileInformation;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.*;
 import toniarts.openkeeper.tools.convert.map.ArtResource.ArtResourceType;
@@ -100,7 +101,7 @@ public class VisualEffect {
     private boolean deathEffectSpawned;
     private boolean removed;
 
-    private record MeshCollectionPart(String name, Vector3f offset) {
+    record MeshCollectionPart(String name, Vector3f offset) {
     }
 
     public VisualEffect(EffectManagerState effectManagerState, Node node, Effect effect) {
@@ -165,7 +166,7 @@ public class VisualEffect {
             effectNode.attachChild(model);
 
             if (resource.getType() == ArtResourceType.MESH_COLLECTION) {
-                meshCollectionParts = loadMeshCollectionParts(resource);
+                meshCollectionParts = loadMeshCollectionParts(assetManager, resource);
             }
         }
 
@@ -604,14 +605,18 @@ public class VisualEffect {
      * part - from the pre-converted group asset
      * The group's own art is never rendered; only these parts are.
      */
-    private List<MeshCollectionPart> loadMeshCollectionParts(ArtResource resource) {
-        Spatial group = AssetUtils.loadModel(assetManager, resource.getName(), resource);
+    static List<MeshCollectionPart> loadMeshCollectionParts(AssetManager assetManager, ArtResource resource) {
+        // AssetUtils.loadModel resets every translation, including the offsets of the parts.
+        String path = AssetsConverter.MODELS_FOLDER + "/" + resource.getName() + ".j3o";
+        Spatial group = assetManager.loadModel(AssetUtils.getCanonicalAssetKey(path));
         if (!(group instanceof Node groupNode)) {
             return Collections.emptyList();
         }
 
-        List<MeshCollectionPart> parts = new ArrayList<>(groupNode.getQuantity());
-        for (Spatial child : groupNode.getChildren()) {
+        // KmfModelLoader wraps the links in a MeshGroup below the root.
+        Node links = groupNode.getChild("MeshGroup") instanceof Node nested ? nested : groupNode;
+        List<MeshCollectionPart> parts = new ArrayList<>(links.getQuantity());
+        for (Spatial child : links.getChildren()) {
             String partName = child.getUserData(KmfModelLoader.GROUP_PART_NAME);
             if (partName != null) {
                 parts.add(new MeshCollectionPart(partName, child.getLocalTranslation()));
