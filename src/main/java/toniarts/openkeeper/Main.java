@@ -20,6 +20,7 @@ import com.jme3.app.DebugKeysAppState;
 import com.jme3.app.DetailedProfilerState;
 import com.jme3.app.SimpleApplication;
 import com.jme3.app.StatsAppState;
+import com.jme3.app.state.AppState;
 import com.jme3.app.state.ScreenshotAppState;
 import com.jme3.app.state.VideoRecorderAppState;
 import com.jme3.asset.AssetEventListener;
@@ -33,6 +34,7 @@ import com.jme3.niftygui.NiftyJmeDisplay;
 import com.jme3.post.FilterPostProcessor;
 import com.jme3.post.filters.TranslucentBucketFilter;
 import com.jme3.post.ssao.SSAOFilter;
+import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
@@ -478,7 +480,7 @@ public final class Main extends SimpleApplication {
                     guiXmls.add(Map.entry("Interface/MainMenu.xml", mainMenuUiXml));
                     guiXmls.add(Map.entry("Interface/GameHUD.xml", gameUiXml));
 
-                    // Validate the XML, great for debuging purposes
+                    // Validate the XML, great for debugging purposes
                     for (Map.Entry<String, byte[]> xml : guiXmls) {
                         try {
                             nifty.validateXml(new ByteArrayInputStream(xml.getValue()));
@@ -493,14 +495,22 @@ public final class Main extends SimpleApplication {
                     detailedProfilerState.setEnabled(false); // F6
                     getStateManager().getState(StatsAppState.class).toggleStats(); // F5
 
-                    getStateManager().attach(new SoundState(false));
+                    List<AppState> states = List.of(new SoundState(false), mainMenuState, detailedProfilerState);
+                    getStateManager().attachAll(states);
                     loadSounds();
-
-                    getStateManager().attach(mainMenuState);
-                    getStateManager().attach(detailedProfilerState);
 
                     // Eventually we are going to use Nifty, the XML files take some time to parse
                     nifty.addXml(new ByteArrayInputStream(mainMenuUiXml));
+
+                    // The start of the game needs the states, the render thread initializes them on its next update
+                    while (!states.stream().allMatch(AppState::isInitialized)) {
+                        try {
+                            Thread.sleep(100);
+                        } catch (InterruptedException e) {
+                            logger.log(Level.WARNING, "Interrupted while waiting for the states!", e);
+                            break;
+                        }
+                    }
                 } catch (Exception e) {
                     logger.log(Level.ERROR, "Failed to load the game!", e);
                     app.stop();
@@ -698,6 +708,8 @@ public final class Main extends SimpleApplication {
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_INTENSITY),
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_SCALE),
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_BIAS));
+            // The dungeon's materials have no normal pass, the filter has to work the normals out from the depth
+            ssaoFilter.setApproximateNormals(true);
             fpp.addFilter(ssaoFilter);
             // Render flames/particles after water, using the original scene depth.
             fpp.addFilter(new TranslucentBucketFilter());
@@ -807,8 +819,8 @@ public final class Main extends SimpleApplication {
 
             // Batching
             BatchRenderConfiguration config = new BatchRenderConfiguration();
-            config.atlasHeight = 2048;
-            config.atlasWidth = 2048;
+            config.atlasWidth = HdImageNiftyJmeDisplay.getAtlasSize(assetManager, renderer.getLimits().get(Limits.TextureSize));
+            config.atlasHeight = config.atlasWidth;
             config.fillRemovedImagesInAtlas = false;
             config.disposeImagesBetweenScreens = false;
             config.useHighQualityTextures = true;
