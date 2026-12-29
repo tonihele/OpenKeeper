@@ -22,10 +22,12 @@ import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import javax.annotation.Nullable;
 import toniarts.openkeeper.game.sound.SoundVoice.Behaviour;
 import toniarts.openkeeper.tools.convert.AssetsConverter;
@@ -60,13 +62,14 @@ public class SoundEngine {
 
     private final Map<Integer, SoundVoice> voices = new LinkedHashMap<>();
     private final List<SoundVoice> pending = new ArrayList<>();
+    /** Asset paths that failed to load, they are skipped from then on and were logged once. */
+    private final Set<String> unplayable = new HashSet<>();
     private final ArrayDeque<SoundVoice> deferred = new ArrayDeque<>(MAX_VOICES);
 
     private final int[] slotGenerations = new int[MAX_VOICES];
     private final int[] channelVolume = new int[CHANNEL_COUNT];
     private final boolean[] channelMuted = new boolean[CHANNEL_COUNT];
 
-    private int masterVolume = 100;
     private int generationCounter = 1;
     private Point listener = new Point();
     private boolean paused;
@@ -100,13 +103,17 @@ public class SoundEngine {
      * @param property the property to match links against, {@code -1} for none
      */
     public synchronized int play(SoundCategory category, int eventId, @Nullable Point position, int property) {
-        if (category == null || paused) {
+        if (category == null) {
             return NO_HANDLE;
         }
         SoundEvent event = category.getEvent(eventId);
         if (event == null) {
             logger.log(Level.DEBUG, "Sound event 0x{0} is not defined in category {1}",
                     new Object[]{Integer.toHexString(eventId), category.getName()});
+            return NO_HANDLE;
+        }
+        // The pause menu can audition speech while gameplay sounds are suspended.
+        if (paused && !event.isSpeechPreview()) {
             return NO_HANDLE;
         }
         if (!throttle.allow(eventId)) {
@@ -136,7 +143,7 @@ public class SoundEngine {
      * previewing in the tools. Not tracked, so it can not be stopped.
      */
     public synchronized void playClip(String assetPath) {
-        AudioBackend backend = factory.create(AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(assetPath), masterVolume / 100.0f));
+        AudioBackend backend = factory.create(AudioSpec.stereo(AssetUtils.getCanonicalAssetKey(assetPath), getMasterVolume() / 100.0f));
         if (backend != null) {
             backend.play();
         }
@@ -231,6 +238,17 @@ public class SoundEngine {
     }
 
     /**
+     * Stops every voice that plays on the channel, fading them out.
+     */
+    public synchronized void stopChannel(int channel) {
+        for (SoundVoice voice : voices.values()) {
+            if ((voice.getChannelMask() & (1 << channel)) != 0) {
+                voice.setStopped(true);
+            }
+        }
+    }
+
+    /**
      * Stops a looping sound, i.e. background music or an ambience bed.
      */
     public void stopLooping(SoundCategory category, int eventId) {
@@ -251,6 +269,33 @@ public class SoundEngine {
             }
         }
         voices.clear();
+    }
+
+    /**
+     * Forgets what was playing, for when the audio device was opened again and has lost it. The repeating beds start
+     * again under their handle, the other voices are over.
+     */
+    public synchronized void restart() {
+        Iterator<SoundVoice> it = voices.values().iterator();
+        while (it.hasNext()) {
+            SoundVoice voice = it.next();
+            if (voice.getBackend() == null) {
+                continue;
+            }
+            voice.getBackend().reset();
+            for (SoundVoice.Child child : voice.getChildren()) {
+                child.backend().reset();
+            }
+            voice.getChildren().clear();
+            if (!voice.isStopped() && voice.getEvent().getBehaviour().isPersistent()) {
+                voice.setBackend(null);
+                voice.setRealised(false);
+                pending.add(voice);
+            } else {
+                it.remove();
+                releaseSlot(voice.getSlot());
+            }
+        }
     }
 
     /**
@@ -323,11 +368,11 @@ public class SoundEngine {
     }
 
     public int getMasterVolume() {
-        return masterVolume;
+        return getChannelVolume(0);
     }
 
     public void setMasterVolume(int volume) {
-        masterVolume = SoundRng.clampVolume(volume);
+        setChannelVolume(0, volume);
     }
 
     public int getChannelVolume(int channel) {
@@ -414,7 +459,7 @@ public class SoundEngine {
      */
     static boolean chainsItself(SoundEvent event) {
         if (event.hasPropertyLinks()) {
-            return false;
+            return event.isSpeechPreview();
         }
 
         return switch (event.getBehaviour()) {
@@ -484,7 +529,7 @@ public class SoundEngine {
     }
 
     private float effectiveGain(SoundVoice voice, int volume) {
-        float gain = volume / 100.0f * (masterVolume / 100.0f);
+        float gain = volume / 100.0f;
         int mask = voice.getChannelMask();
         for (int channel = 0; channel < CHANNEL_COUNT; channel++) {
             if ((mask & (1 << channel)) == 0) {
@@ -616,7 +661,7 @@ public class SoundEngine {
     @Nullable
     private AudioBackend createBackend(SoundVoice voice, SoundSample sample, float pitch, float maximum) {
         String path = sample.getAssetPath();
-        if (path == null) {
+        if (path == null || unplayable.contains(path)) {
             return null;
         }
 
@@ -634,6 +679,8 @@ public class SoundEngine {
         try {
             return factory.create(spec);
         } catch (RuntimeException ex) {
+            // a damaged or blank file plays nothing, as in DK II, and is not tried again
+            unplayable.add(path);
             logger.log(Level.WARNING, () -> "Failed to play " + path, ex);
             return null;
         }

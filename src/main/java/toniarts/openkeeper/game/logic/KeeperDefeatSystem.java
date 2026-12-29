@@ -32,6 +32,7 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.KeeperDefeated;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
@@ -265,8 +266,8 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
      * keeper are dealt with. The workers die, so that nobody claims his land
      * back: each is dealt damage equal to its health. The others are sent out
      * of the dungeon through the nearest portal, whatever they were doing. One
-     * already on its way, held in a Prison or not in control of itself is left
-     * alone. One that finds no portal to get to wanders about and tries again
+     * already on its way, held in a Prison or in a keeper's hand, or not in
+     * control of itself is left alone. One that finds no portal to get to wanders about and tries again
      * when its walk ends.<br>
      * DK II credits the kill of the workers to the keeper who destroyed the
      * heart (+0x132), there are no kill credits here yet
@@ -277,6 +278,12 @@ public final class KeeperDefeatSystem implements IGameLogicUpdatable {
         ICreaturesController creaturesController = gameController.getGameWorldController().getCreaturesController();
         for (EntityId entity : creatures.getEntityIds()) {
             if (entityData.getComponent(entity, CreatureImprisoned.class) != null) {
+                continue;
+            }
+
+            // One held in a keeper's hand is nowhere on the map, it is dealt with once it is dropped. A worker
+            // that died in the hand would leave its gold nowhere, and its removal fails on that
+            if (entityData.getComponent(entity, InHand.class) != null) {
                 continue;
             }
             if (entityData.getComponent(entity, CreatureComponent.class).worker) {

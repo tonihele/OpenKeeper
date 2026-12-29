@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -38,6 +39,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
+import toniarts.openkeeper.game.component.TrapTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.TriggerWave;
 import toniarts.openkeeper.game.component.Unconscious;
@@ -65,6 +67,11 @@ import toniarts.openkeeper.utils.WorldUtils;
  * <br>
  * After a shot the trap threatens its enemies for the trap's threat duration,
  * this is what makes the Fear Trap's victims flee.
+ * <br>
+ * A trap that tracks the nearest target, like the Sentry Trap, turns towards
+ * its victim, recharging or not, already when the victim is
+ * {@value #TRACKING_EXTRA_RANGE} tiles beyond the trigger range. Without a
+ * victim it turns round slowly. Turning doesn't hold up the firing (0x4A84E0).
  * <br>
  * A Trigger Trap sets off its owner's traps around it. A trap next to an armed
  * Trigger Trap leaves the triggering to it and doesn't trigger on its own.
@@ -111,6 +118,29 @@ public final class TrapSystem implements IGameLogicUpdatable {
      * tiles around it
      */
     private static final int DOOR_TRAP_RANGE = 2;
+
+    /**
+     * How far, in tiles, beyond its trigger range a tracking trap already
+     * turns towards a victim (0x4A9400)
+     */
+    private static final int TRACKING_EXTRA_RANGE = 2;
+
+    /**
+     * The original's game ticks per second, its turn speeds are per tick
+     */
+    private static final int ORIGINAL_TICKS_PER_SECOND = 4;
+
+    /**
+     * How fast, in radians per second of game time, a tracking trap turns to
+     * its victim. 256 of the original's 2048 angle units per tick (0x4B5C50)
+     */
+    private static final float TURN_SPEED = 256 * FastMath.TWO_PI / 2048 * ORIGINAL_TICKS_PER_SECOND;
+
+    /**
+     * How fast, in radians per second of game time, a tracking trap turns
+     * while it has no victim. 10 angle units per tick (0x4A8AE8)
+     */
+    private static final float IDLE_TURN_SPEED = 10 * FastMath.TWO_PI / 2048 * ORIGINAL_TICKS_PER_SECOND;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -166,7 +196,8 @@ public final class TrapSystem implements IGameLogicUpdatable {
         double gameTime = gameTimer.getGameTime();
         for (Entity trapEntity : trapEntities) {
             if (!trapEntity.get(TrapViewState.class).blueprint) {
-                processTrap(trapEntity, gameTime);
+                processTrap(trapEntity, gameTime, tpf);
+                turnTrap(trapEntity, gameTime, tpf);
             }
         }
 
@@ -191,22 +222,27 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
     }
 
-    private void processTrap(Entity trapEntity, double gameTime) {
+    private void processTrap(Entity trapEntity, double gameTime, float tpf) {
         TrapFiring firing = getFiring(trapEntity.getId());
         if (gameTime >= firing.threatEndTime && entityData.getComponent(trapEntity.getId(), Threat.class) != null) {
             entityData.removeComponent(trapEntity.getId(), Threat.class);
         }
+        Trap trap = kwdFile.getTrapById(trapEntity.get(TrapComponent.class).trapId);
         if (gameTime < firing.rechargedTime) {
+
+            // DK II (0x4A84E0) aims a sight trap at its victim on every tick, recharging or not, so it keeps the victim
+            if (trap.getTriggerType() == Trap.TriggerType.LINE_OF_SIGHT) {
+                findTargetInSight(trapEntity, trap.getTriggerData(), gameTime, tpf);
+            }
             return;
         }
 
-        Trap trap = kwdFile.getTrapById(trapEntity.get(TrapComponent.class).trapId);
         if (trap.getShotTypeId() == 0) {
 
             // Nothing to fire, the Guard Post for one
             return;
         }
-        EntityId target = isTriggeredByTriggerTrap(trapEntity, trap) ? null : findTarget(trapEntity, trap);
+        EntityId target = isTriggeredByTriggerTrap(trapEntity, trap) ? null : findTarget(trapEntity, trap, gameTime, tpf);
         if (target == null) {
 
             // Losing the victim starts the charging over
@@ -224,6 +260,77 @@ public final class TrapSystem implements IGameLogicUpdatable {
                         firing.threatEndTime));
             }
         }
+    }
+
+    /**
+     * Turns a tracking trap towards its victim, or slowly round without one.
+     * The rotation is in the position, so the clients see it too
+     *
+     * @param trapEntity the armed trap
+     * @param gameTime the current game time
+     * @param tpf the length of a tick
+     */
+    private void turnTrap(Entity trapEntity, double gameTime, float tpf) {
+
+        // The trap may have been used up by its shot
+        TrapComponent trapComponent = entityData.getComponent(trapEntity.getId(), TrapComponent.class);
+        if (trapComponent == null) {
+            return;
+        }
+        Trap trap = kwdFile.getTrapById(trapComponent.trapId);
+        if (!trap.getFlags().contains(Trap.TrapFlag.TRACK_NEAREST_TARGET)) {
+            return;
+        }
+
+        Position position = trapEntity.get(Position.class);
+        Entity victim = findAimTarget(trapEntity, trap, gameTime);
+        float rotation;
+        if (victim != null) {
+            Vector3f direction = victim.get(Position.class).position.subtract(position.position);
+            float difference = normalizeAngle(FastMath.atan2(direction.x, direction.z) - position.rotation);
+            float step = TURN_SPEED * tpf;
+            rotation = normalizeAngle(position.rotation + FastMath.clamp(difference, -step, step));
+        } else {
+
+            // The original's idle turn, its angles run the other way round than ours
+            rotation = normalizeAngle(position.rotation - IDLE_TURN_SPEED * tpf);
+        }
+        if (rotation != position.rotation) {
+            entityData.setComponent(trapEntity.getId(), new Position(rotation, position.position));
+        }
+    }
+
+    /**
+     * Whom a tracking trap turns to: the victim it aims to fire at, otherwise
+     * the nearest enemy it sees a bit beyond its trigger range
+     *
+     * @param trapEntity the trap
+     * @param trap the trap data
+     * @param gameTime the current game time
+     * @return the victim, {@code null} if there is none
+     */
+    private Entity findAimTarget(Entity trapEntity, Trap trap, double gameTime) {
+        TrapTarget firingTarget = entityData.getComponent(trapEntity.getId(), TrapTarget.class);
+        if (firingTarget != null && firingTarget.time == gameTime) {
+            Entity victim = getCreature(firingTarget.target);
+            if (victim != null) {
+                return victim;
+            }
+        }
+
+        int range = trap.getTriggerData() + TRACKING_EXTRA_RANGE;
+        EntityId target = findNearestInSight(trapEntity, range, range * range, null);
+        return target != null ? getCreature(target) : null;
+    }
+
+    private static float normalizeAngle(float angle) {
+        float result = angle % FastMath.TWO_PI;
+        if (result > FastMath.PI) {
+            result -= FastMath.TWO_PI;
+        } else if (result <= -FastMath.PI) {
+            result += FastMath.TWO_PI;
+        }
+        return result;
     }
 
     private void processDoorTrap(Entity doorEntity, double gameTime) {
@@ -252,6 +359,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
                 doorEntity.getId(), 0)) {
             notifyShotLaunch(trap, shotStart);
         }
+        gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), doorEntity.get(Position.class).position);
         entityData.setComponent(doorEntity.getId(), new TrapFiring(gameTime + trap.getRechargeTime(), TrapFiring.NOT_CHARGING, 0));
     }
 
@@ -285,7 +393,15 @@ public final class TrapSystem implements IGameLogicUpdatable {
             shotsController.createShot(trap.getShotTypeId(), trap.getShotData1(), trap.getShotData2(), ownerId,
                     trapPosition.clone(), target, null);
         }
+
+        // The trap makes its trigger sound (0x4A80E0), besides the shot's own launch cue
         notifyShotLaunch(trap, trapPosition);
+        gameEventService.emit(GameEventType.TRAP_FIRED, ThingFlag.TRAP, trap.getTrapId(), trapPosition);
+
+        // A trap that turns into its shot, like the Jack in the Box, is gone
+        if (entityData.getComponent(trapEntity.getId(), TrapComponent.class) == null) {
+            return true;
+        }
         if (trap.getFlags().contains(Trap.TrapFlag.REVEAL_WHEN_FIRED)) {
             reveal(trapEntity);
         }
@@ -514,7 +630,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
         return true;
     }
 
-    private EntityId findTarget(Entity trapEntity, Trap trap) {
+    private EntityId findTarget(Entity trapEntity, Trap trap, double gameTime, float tpf) {
         if (trap.getTriggerType() == null) {
             return null;
         }
@@ -523,7 +639,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
         Point trapTile = WorldUtils.vectorToPoint(trapEntity.get(Position.class).position);
         return switch (trap.getTriggerType()) {
             case LINE_OF_SIGHT ->
-                findTargetInSight(trapEntity, trap.getTriggerData());
+                findTargetInSight(trapEntity, trap.getTriggerData(), gameTime, tpf);
             case PRESSURE ->
                 findTargetOnTile(ownerId, trapTile, true);
             case TRIGGER ->
@@ -534,18 +650,59 @@ public final class TrapSystem implements IGameLogicUpdatable {
     }
 
     /**
-     * The nearest enemy creature in the trap's sight
+     * The nearest enemy creature in the trap's sight. Like DK II (0x4A9400),
+     * the creature the trap aimed at on the tick before stays its target while
+     * it is in sight and not beyond the range, the edge of the range included.
+     * Another creature takes over only if it is strictly nearer, and strictly
+     * inside the range.
      *
      * @param trapEntity the trap
-     * @param range the trigger range in tiles, the victim needs to be closer
+     * @param range the trigger range in tiles, a new victim needs to be closer
+     * @param gameTime the current game time
+     * @param tpf the length of a tick
      * @return the victim, {@code null} if none is in sight
      */
-    private EntityId findTargetInSight(Entity trapEntity, int range) {
+    private EntityId findTargetInSight(Entity trapEntity, int range, double gameTime, float tpf) {
+        Vector3f trapPosition = trapEntity.get(Position.class).position;
+        float closestDistanceSquared = range * range;
+        EntityId target = null;
+        TrapTarget last = entityData.getComponent(trapEntity.getId(), TrapTarget.class);
+        if (last != null && gameTime > last.time && gameTime - last.time < tpf * 1.5f) {
+            Entity kept = getCreature(last.target);
+            if (kept != null && canSetOffTraps(kept, true)) {
+                Vector3f keptPosition = kept.get(Position.class).position;
+                float distanceSquared = distanceSquared(trapPosition, keptPosition);
+                if (distanceSquared <= closestDistanceSquared && entityPositionLookup.hasLineOfSight(trapPosition, keptPosition)) {
+                    closestDistanceSquared = distanceSquared;
+                    target = last.target;
+                }
+            }
+        }
+        target = findNearestInSight(trapEntity, range, closestDistanceSquared, target);
+
+        if (target != null) {
+            entityData.setComponent(trapEntity.getId(), new TrapTarget(target, gameTime));
+        } else if (last != null) {
+            entityData.removeComponent(trapEntity.getId(), TrapTarget.class);
+        }
+        return target;
+    }
+
+    /**
+     * The nearest enemy creature the trap sees that is strictly closer than
+     * the one found so far
+     *
+     * @param trapEntity the trap
+     * @param range how far, in tiles, to look
+     * @param closestDistanceSquared the distance to beat
+     * @param found the victim found so far, can be {@code null}
+     * @return the nearer creature, or the one found so far
+     */
+    private EntityId findNearestInSight(Entity trapEntity, int range, float closestDistanceSquared, EntityId found) {
         Vector3f trapPosition = trapEntity.get(Position.class).position;
         Point trapTile = WorldUtils.vectorToPoint(trapPosition);
         short ownerId = trapEntity.get(Owner.class).ownerId;
-        float closestDistanceSquared = range * range;
-        EntityId target = null;
+        EntityId target = found;
         for (int x = trapTile.x - range; x <= trapTile.x + range; x++) {
             for (int y = trapTile.y - range; y <= trapTile.y + range; y++) {
                 for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {

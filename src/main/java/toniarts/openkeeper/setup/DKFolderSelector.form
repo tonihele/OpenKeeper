@@ -108,7 +108,7 @@
     </Component>
     <Component class="javax.swing.JCheckBox" name="hdTexturesCheckBox">
       <Properties>
-        <Property name="text" type="java.lang.String" value="Make HD textures (needs a Vulkan GPU, about 6 minutes)"/>
+        <Property name="text" type="java.lang.String" value="Make HD textures (needs a Vulkan GPU, can take up to 30 minutes)"/>
       </Properties>
     </Component>
   </SubComponents>

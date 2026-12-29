@@ -43,26 +43,25 @@ import de.lessvoid.nifty.screen.Screen;
 import de.lessvoid.nifty.tools.Color;
 import de.lessvoid.nifty.tools.SizeValue;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.game.data.CustomMPDLevel;
-import toniarts.openkeeper.game.data.GameResult;
-import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.CampaignLevel.LevelType;
+import toniarts.openkeeper.game.data.CustomMPDLevel;
+import toniarts.openkeeper.game.data.HiScores;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.data.Settings.LevelStatus;
 import toniarts.openkeeper.game.network.chat.ChatClientService;
 import toniarts.openkeeper.game.network.chat.ChatSessionListener;
-import toniarts.openkeeper.game.sound.GlobalCategory;
-import toniarts.openkeeper.game.sound.GlobalType;
-import toniarts.openkeeper.game.sound.MentorType;
-import toniarts.openkeeper.game.sound.SoundCategory;
-import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.AudioOutput;
 import toniarts.openkeeper.game.sound.AudioOutputMode;
+import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.GlobalType;
+import toniarts.openkeeper.game.sound.SoundCategory;
+import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.lobby.LobbySession;
 import toniarts.openkeeper.game.state.lobby.LobbySessionListener;
 import toniarts.openkeeper.game.state.lobby.LobbyState;
+import toniarts.openkeeper.game.state.lobby.LobbyUtils;
 import toniarts.openkeeper.gui.nifty.NiftyUtils;
 import toniarts.openkeeper.gui.nifty.chat.Chat;
 import toniarts.openkeeper.gui.nifty.chat.event.ChatTextSendEvent;
@@ -77,13 +76,14 @@ import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.IKwdMap;
 import toniarts.openkeeper.utils.AssetUtils;
-import toniarts.openkeeper.utils.DisplayMode;
-import toniarts.openkeeper.utils.DisplayModeUtils;
+import toniarts.openkeeper.utils.display.DisplayMode;
+import toniarts.openkeeper.utils.display.DisplayModeUtils;
+import toniarts.openkeeper.utils.display.GraphicsBackend;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.SettingUtils;
+import toniarts.openkeeper.utils.TextUtils;
 import toniarts.openkeeper.utils.Utils;
 
-import java.io.File;
 import java.io.IOException;
 import java.lang.System.Logger;
 import java.util.ArrayList;
@@ -118,11 +118,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      */
     private Element popupElement;
 
+    /**
+     * Whether the error message is about the connection, then closing it leaves
+     * the multiplayer game
+     */
+    private boolean connectionError;
+
     static {
         CUTSCENES.add(new Cutscene( 0,"Intro", "INTRO", "${menu.77}", ""));
         CUTSCENES.add(new Cutscene( 1,"000", "CutSceneLevel1", "${speech.1417}", "149"));
         CUTSCENES.add(new Cutscene( 2,"001", "CutSceneLevel2", "${speech.1439}", "171"));
-        CUTSCENES.add(new Cutscene( 3,"002", "CutSceneLevel3", "${speech.1435}", "165"));
+        CUTSCENES.add(new Cutscene( 3,"002", "CutSceneLevel3", "${speech.1435}", "167"));
         CUTSCENES.add(new Cutscene( 4,"003", "CutSceneLevel4", "${speech.1445}", "177"));
         CUTSCENES.add(new Cutscene( 5,"004", "CutSceneLevel5", "${speech.1428}", "160"));
         CUTSCENES.add(new Cutscene( 6,"005", "CutSceneLevel6", "${speech.1426}", "158"));
@@ -130,7 +136,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         CUTSCENES.add(new Cutscene( 8,"007", "CutSceneLevel8", "${speech.1432}", "164"));
         CUTSCENES.add(new Cutscene( 9,"008", "CutSceneLevel9", "${speech.1441}", "173"));
         CUTSCENES.add(new Cutscene(10,"009", "CutSceneLevel10", "${speech.1431}", "163"));
-        CUTSCENES.add(new Cutscene(11,"010", "CutSceneLevel11", "${speech.1433}", "167"));
+        CUTSCENES.add(new Cutscene(11,"010", "CutSceneLevel11", "${speech.1433}", "165"));
         CUTSCENES.add(new Cutscene(12,"011", "CutSceneLevel12", "${speech.1419}", "151"));
         CUTSCENES.add(new Cutscene(13,"012", "CutSceneLevel13", "${speech.1414}", "146"));
         CUTSCENES.add(new Cutscene(14,"013", "CutSceneLevel14", "${speech.1437}", "169"));
@@ -157,21 +163,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     }
 
     /**
-     * Plays the mentor speech of a campaign level.
+     * Plays the mentor speech specified by the campaign map.
      *
-     * @param level the 1-based level number
-     * @param index {@code 0} for the briefing, {@code 1} for winning and
-     * {@code 2} for losing
+     * @param speechId the mentor speech event ID
      * @return a sound handle, {@code 0} if there is no such speech
      */
-    private int playLevelSpeech(int level, int index) {
-        MentorType speech = MentorType.forLevel(level, index);
-        if (speech == null) {
-            logger.log(Logger.Level.WARNING, "No mentor speech {0} for level {1}", new Object[]{index, level});
+    private int playLevelSpeech(int speechId) {
+        if (speechId == 0) {
             return 0;
         }
 
-        return SoundManager.playSound(SoundCategory.SPEECH_MENTOR, speech.getId());
+        return SoundManager.playSound(SoundCategory.SPEECH_MENTOR, speechId);
     }
 
     @Override
@@ -193,8 +195,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     @Override
     public void mapSelected() {
         ListBox<TableRow> listBox = screen.findNiftyControl("mapsTable", ListBox.class);
-        int selectedMapIndex = listBox.getSelectedIndices().get(0);
-        state.getLobbyState().setMap(selectedMapIndex);
+        state.getLobbyState().setMap(listBox.getSelection().get(0).getIndex());
         nifty.gotoScreen("skirmishLobby");
     }
 
@@ -245,8 +246,21 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         nifty.showPopup(nifty.getCurrentScreen(), popupElement.getId(), null);
     }
 
+    /**
+     * Shows a connection error. The multiplayer game is over once the player
+     * closes the message.
+     *
+     * @param title the title
+     * @param message the error
+     */
+    protected void showConnectionError(String title, String message) {
+        showError(title, message);
+        connectionError = true;
+    }
+
     protected void showError(String title, String message) {
         closePopup();
+        connectionError = false;
 
         // Open message
         popupElement = nifty.createPopup("errorMessage");
@@ -257,6 +271,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         titleLabel.setText(title);
         Label messageLabel = popupElement.findNiftyControl("message", Label.class);
         messageLabel.setText(message);
+    }
+
+    /**
+     * Shows an error once the start screen is there, a popup goes away with
+     * the screen it was opened on
+     */
+    protected void showErrorOnStartScreen(String title, String message) {
+        screenStartHandlers.put(SCREEN_START_ID, () -> {
+            screenStartHandlers.remove(SCREEN_START_ID);
+            showError(title, message);
+        });
     }
 
     @Override
@@ -300,11 +325,12 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         DropDown refresh = screen.findNiftyControl("refreshRate", DropDown.class);
         CheckBox fullscreen = screen.findNiftyControl("fullscreen", CheckBox.class);
         CheckBox vsync = screen.findNiftyControl("verticalSync", CheckBox.class);
-        DropDown ogl = screen.findNiftyControl("openGl", DropDown.class);
+        DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
         DropDown aa = screen.findNiftyControl("antialiasing", DropDown.class);
         DropDown af = screen.findNiftyControl("anisotropicFiltering", DropDown.class);
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
+        CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
         DisplayMode mdm = (DisplayMode) res.getSelection();
 
@@ -315,14 +341,15 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         settings.getAppSettings().setFrequency((Integer) refresh.getSelection());
         settings.getAppSettings().setFullscreen(fullscreen.isChecked());
         settings.getAppSettings().setVSync(vsync.isChecked());
-        settings.getAppSettings().setRenderer((String) ogl.getSelection());
+        settings.getAppSettings().setRenderer(GraphicsBackend.toRenderer((String) renderer.getSelection()));
         settings.getAppSettings().setSamples((Integer) aa.getSelection());
         settings.setSetting(Settings.Setting.ANISOTROPY, af.getSelection());
         settings.setSetting(Settings.Setting.SSAO, ssao.isChecked());
         settings.getAppSettings().setGammaCorrection(gamma.isChecked());
+        settings.setSetting(Settings.Setting.UNFINISHED_EXTRAS, unfinishedExtras.isChecked());
 
         // The asset conversion makes or deletes them at the next start
-        Main.getSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
+        Main.getApplicationSettings().putBoolean(AssetsConverter.HD_TEXTURES_SETTING, hdTextures.isChecked());
         SettingUtils.getInstance().saveSettings();
 
         // This fails and crashes on invalid settings
@@ -655,7 +682,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             return;
         }
 
-        IKwdMap map = state.mapSelector.getMaps().get(event.getSelectionIndices().get(0));
+        IKwdMap map = state.mapSelector.getMaps().get(event.getSelection().get(0).getIndex());
         if (state.mapSelector.isMPD()) {
             // on mpd we show the briefing
             state.selectedLevel = new CustomMPDLevel(map);
@@ -801,29 +828,39 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         AppSettings settings = Main.getUserSettings().getAppSettings();
 
         DisplayMode mdm = new DisplayMode(settings);
-        List<DisplayMode> resolutions = DisplayModeUtils.getInstance().getDisplayModes();
+        List<DisplayMode> resolutions = new ArrayList<>(DisplayModeUtils.getInstance().getDisplayModes());
         int resolutionSelectedIndex = Collections.binarySearch(resolutions, mdm);
+        if (resolutionSelectedIndex < 0) {
+
+            // Not a mode of this monitor, e.g. a custom window size. Applying needs a selection.
+            resolutionSelectedIndex = ~resolutionSelectedIndex;
+            resolutions.add(resolutionSelectedIndex, mdm);
+        }
 
         // Get values to the settings screen
         // Resolutions
         DropDown res = screen.findNiftyControl("resolution", DropDown.class);
+        res.clear();
         res.addAllItems(resolutions);
-        if (resolutionSelectedIndex >= 0) {
-            res.selectItemByIndex(resolutionSelectedIndex);
-        }
+        res.selectItemByIndex(resolutionSelectedIndex);
 
         // Bit depths and Refresh rates
         DropDown refresh = screen.findNiftyControl("refreshRate", DropDown.class);
         DropDown bitDepths = screen.findNiftyControl("bitDepth", DropDown.class);
 
-        if (resolutionSelectedIndex >= 0) {
-            refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
-            refresh.selectItem(settings.getFrequency());
-            bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
-            bitDepths.selectItem(settings.getDepthBits());
-        } else {
-            refresh.addAllItems(mdm.getRefreshRates());
-            bitDepths.addAllItems(mdm.getBitDepths());
+        refresh.clear();
+        refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
+        refresh.selectItem(settings.getFrequency());
+        bitDepths.clear();
+        bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
+        bitDepths.selectItem(settings.getDepthBits());
+
+        // The stored values aren't always listed, applying needs a selection
+        if (refresh.getSelection() == null) {
+            refresh.selectItemByIndex(refresh.itemCount() - 1);
+        }
+        if (bitDepths.getSelection() == null) {
+            bitDepths.selectItemByIndex(bitDepths.itemCount() - 1);
         }
         if (!settings.isFullscreen()) {
             refresh.disable();
@@ -840,6 +877,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Antialiasing
         DropDown aa = screen.findNiftyControl("antialiasing", DropDown.class);
+        aa.clear();
         aa.addAllItems(Settings.SAMPLES);
         if (Settings.SAMPLES.contains(settings.getSamples())) {
             aa.selectItem(settings.getSamples());
@@ -850,6 +888,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Anisotropic filtering
         DropDown af = screen.findNiftyControl("anisotropicFiltering", DropDown.class);
+        af.clear();
         af.addAllItems(Settings.ANISOTROPHIES);
         int selectedAF = Main.getUserSettings().getInteger(Settings.Setting.ANISOTROPY);
         if (!Settings.ANISOTROPHIES.contains(selectedAF)) {
@@ -857,14 +896,19 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         }
         af.selectItem(selectedAF);
 
-        // OpenGL
-        DropDown ogl = screen.findNiftyControl("openGl", DropDown.class);
-        ogl.addAllItems(Settings.OPENGL);
-        ogl.selectItem(settings.getRenderer());
+        // Graphics renderer
+        DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
+        renderer.clear();
+        renderer.addAllItems(Settings.RENDERERS);
+        renderer.selectItem(GraphicsBackend.toOption(settings.getRenderer()));
 
         // SSAO
         CheckBox ssao = screen.findNiftyControl("ssao", CheckBox.class);
         ssao.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.SSAO));
+
+        // Unfinished extras
+        CheckBox unfinishedExtras = screen.findNiftyControl("unfinishedExtras", CheckBox.class);
+        unfinishedExtras.setChecked(Main.getUserSettings().getBoolean(Settings.Setting.UNFINISHED_EXTRAS));
 
         // Gamma correction
         CheckBox gamma = screen.findNiftyControl("gammaCorrection", CheckBox.class);
@@ -872,7 +916,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // HD textures
         CheckBox hdTextures = screen.findNiftyControl("hdTextures", CheckBox.class);
-        hdTextures.setChecked(Main.getSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
+        hdTextures.setChecked(Main.getApplicationSettings().getBoolean(AssetsConverter.HD_TEXTURES_SETTING));
     }
 
     private void setControlSettingsToGUI() {
@@ -902,20 +946,27 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     private void populateSelectedMap(IKwdMap map) {
 
         // The map title
+        boolean noMaps = state.mapSelector.getMaps().isEmpty();
         Label label = screen.findNiftyControl("mapNameTitle", Label.class);
-        label.setText(map == null ? "No maps found from " + PathUtils.DKII_MAPS_FOLDER : map.getGameLevel().getName());
+        if (noMaps) {
+            label.setText("No maps found from " + PathUtils.DKII_MAPS_FOLDER);
+        } else {
+
+            // Like DK II (0x53ED60), "Missing Map" if the host has picked a map we don't have
+            label.setText(map == null ? Utils.getMainTextResourceBundle().getString("3078") : map.getGameLevel().getName());
+        }
         NiftyUtils.resetContraints(label);
 
-        if (map != null) {
+        if (!noMaps) {
 
             // Player count
             label = screen.findNiftyControl("playerCount", Label.class);
-            label.setText(": " + map.getGameLevel().getPlayerCount());
+            label.setText(map == null ? ": -" : ": " + map.getGameLevel().getPlayerCount());
             NiftyUtils.resetContraints(label);
 
             // Map image
             Element mapImage = screen.findElementById("mapImage");
-            String thumbnail = state.getMapThumbnail(map);
+            String thumbnail = map == null ? MainMenuState.NO_THUMBNAIL : state.getMapThumbnail(map);
             NiftyImage img = nifty.createImage(thumbnail, true);
             mapImage.getRenderer(ImageRenderer.class).setImage(img);
 
@@ -930,13 +981,19 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     }
 
     /**
-     * Populate the map selection with given maps
+     * Populate the map selection with given maps. In a lobby without the maps
+     * that are too small for its human players
      */
     private void populateMapSelection(final boolean selectMap) {
+        List<ClientInfo> players = selectMap ? state.getLobbyState().getLobbySession().getPlayers() : List.of();
         ListBox<TableRow> listBox = screen.findNiftyControl("mapsTable", ListBox.class);
-        int i = 0;
+        int i = -1;
         listBox.clear();
         for (IKwdMap kwd : state.mapSelector.getMaps()) {
+            i++;
+            if (!LobbyUtils.fitsHumanPlayers(players, kwd.getGameLevel().getPlayerCount())) {
+                continue;
+            }
 
             String name = kwd.getGameLevel().getName();
             if (kwd.getGameLevel().getLvlFlags().contains(GameLevel.LevFlag.IS_MY_PET_DUNGEON_LEVEL)) {
@@ -948,9 +1005,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
                     String.format("%s x %s", kwd.getMap().getWidth(), kwd.getMap().getHeight())));
 
             if (selectMap && kwd.equals(state.mapSelector.getMap())) {
-                listBox.selectItemByIndex(i);
+                listBox.selectItemByIndex(listBox.itemCount() - 1);
             }
-            i++;
         }
     }
 
@@ -1056,8 +1112,9 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     public void closeErrorMessage() {
         closePopup();
 
-        // This is really now just used for MP error messages
-        cancelMultiplayer();
+        if (connectionError) {
+            cancelMultiplayer();
+        }
     }
 
     @Override
@@ -1171,20 +1228,30 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     @Override
     public void setPlayerReady() {
         LobbySession lobbySession = state.getLobbyState().getLobbySession();
+        String mapName = lobbySession.getMap();
+        if (!lobbySession.isReady() && state.mapSelector.getMap(mapName) == null) {
+
+            // Like DK II (0x542F40, 0x543840), a game doesn't start as long as a player lacks its map
+            ResourceBundle texts = Utils.getMainTextResourceBundle();
+            showError(texts.getString("3078"), TextUtils.parseText(texts.getString("2908"), parameter -> mapName)
+                    + "\n" + Main.getUserSettings().getSetting(Settings.Setting.PLAYER_NAME));
+            return;
+        }
         lobbySession.setReady(!lobbySession.isReady());
     }
 
     @Override
-    public void changeAI() {
+    public void changeAI(String step) {
         TableControl<PlayerTableRow> playersList = screen.findNiftyControl(PLAYER_LIST_ID, TableControl.class);
         if (playersList != null && !playersList.getSelection().isEmpty()) {
             ClientInfo clientInfo = playersList.getSelection().get(0).getClientInfo();
             if (clientInfo.getKeeper() != null && clientInfo.getKeeper().isAi()) {
 
-                // Get "next"
+                // Like DK II (0x5475A0, 0x547720), a left click picks the next type and a right click the one before
                 List<AI.AIType> types = Arrays.asList(AI.AIType.values());
                 int index = types.indexOf(clientInfo.getKeeper().getAiType());
-                state.getLobbyState().getLobbyService().changeAIType(clientInfo, index + 1 == types.size() ? types.get(0) : types.get(index + 1));
+                state.getLobbyState().getLobbyService().changeAIType(clientInfo,
+                        types.get(Math.floorMod(index + Integer.parseInt(step), types.size())));
             }
         }
     }
@@ -1262,6 +1329,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
             AudioOutput.Result result = AudioOutput.apply(mode);
             screen.findElementById("audioOutputStatus").getRenderer(TextRenderer.class).setText(result.applied() ? "" : result.message());
             Main.setupNiftySound(nifty);
+            Main.applySoundSettings();
             Settings.getInstance().save();
             if (result.applied()) {
                 nifty.gotoScreen(SCREEN_OPTIONS_MAIN_ID);
@@ -1379,7 +1447,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
                 showObjectiveImage(subObjectiveImage, gameLevel, 1);
 
                 // Play some tunes!!
-                state.setLevelBriefing(playLevelSpeech(lvl.getLevel(), 0));
+                state.setLevelBriefing(playLevelSpeech(gameLevel.getSpeechPrelvlId()));
             }
         }
     }
@@ -1449,7 +1517,8 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Play debriefing narration
         if (playedLevel != null) {
-            state.setLevelDebriefing(playLevelSpeech(playedLevel.getLevel(), levelWon ? 1 : 2));
+            state.setLevelDebriefing(playLevelSpeech(levelWon ? gameLevel.getSpeechPostlvlWin()
+                    : gameLevel.getSpeechPostlvlLost()));
         }
     }
 }

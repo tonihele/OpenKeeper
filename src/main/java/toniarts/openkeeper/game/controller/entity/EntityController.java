@@ -19,6 +19,8 @@ package toniarts.openkeeper.game.controller.entity;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.utils.Point;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
@@ -35,6 +37,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Invulnerable;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Stored;
@@ -124,6 +127,7 @@ public class EntityController implements IEntityController {
     @Override
     public void remove() {
         removePossession();
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entityId);
         entityData.removeEntity(entityId);
     }
 
@@ -150,7 +154,9 @@ public class EntityController implements IEntityController {
         }
 
         // Drop Portal Gem
-        // TODO:
+        if (entityData.getComponent(entityId, PortalGem.class) != null) {
+            objectsController.dropPortalGem(entityId);
+        }
     }
 
     private void handleAssociatedEntities() {
@@ -235,7 +241,19 @@ public class EntityController implements IEntityController {
         }
     }
 
+    /**
+     * Deals damage to an entity, or heals it with a negative amount. It lands
+     * when the Health System runs next. Like in DK II, what is held in the hand
+     * can only be healed (DKII.EXE 0x4B2CE0)
+     *
+     * @param entityData the entity data
+     * @param entityId the entity that is hit
+     * @param damageAmount the damage dealt
+     */
     public static void setDamage(EntityData entityData, EntityId entityId, int damageAmount) {
+        if (damageAmount > 0 && entityData.getComponent(entityId, InHand.class) != null) {
+            return;
+        }
         Damage damage = entityData.getComponent(entityId, Damage.class);
         int damageTotal = damage != null ? damage.damage : 0;
         entityData.setComponent(entityId, new Damage(damageTotal + scaleDamage(entityData, entityId, damageAmount)));

@@ -69,8 +69,13 @@ public final class CarryCorpseToGraveyardTask extends AbstractCapacityCriticalRo
     public void executeTask(ICreatureController creature, float executionDuration) {
         executed = true;
         entityData.removeComponent(corpse, HauledBy.class);
-        if (entityData.getComponent(corpse, Death.class) != null) {
-            getRoomObjectControl().addItem(corpse, getTaskLocation());
+        if (entityData.getComponent(corpse, Death.class) != null
+                && getRoomObjectControl().addItem(corpse, getTaskLocation()) != null
+                && taskManager.assignClosestRoomTask(creature, ObjectType.CORPSE, corpse)) {
+
+            // The graveyard had no room, carry on to another one with room, like DK II (0x467AA0). The new
+            // task let go of this one and with it the body, take it up again
+            entityData.setComponent(corpse, new HauledBy(creature.getEntityId()));
         }
     }
 

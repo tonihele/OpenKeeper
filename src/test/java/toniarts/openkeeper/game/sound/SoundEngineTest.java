@@ -61,6 +61,24 @@ class SoundEngineTest {
     }
 
     @Test
+    void unreadableSoundIsSkippedAndNotRetried() {
+        int[] attempts = {0};
+        SoundEngine failing = new SoundEngine(spec -> {
+            attempts[0]++;
+            throw new IllegalArgumentException("Failed to load " + spec.assetPath());
+        });
+
+        int first = failing.play(category, EVENT);
+        failing.tick();
+        int second = failing.play(category, EVENT);
+        failing.tick();
+
+        assertEquals(1, attempts[0]);
+        assertFalse(failing.isPlaying(first));
+        assertFalse(failing.isPlaying(second));
+    }
+
+    @Test
     void unknownEventIsNotPlayed() {
         assertEquals(SoundEngine.NO_HANDLE, engine.play(category, 0x4711));
         assertEquals(0, backends.size());
@@ -355,6 +373,19 @@ class SoundEngineTest {
     }
 
     @Test
+    void stoppingAChannelStopsOnlyTheVoicesOnIt() {
+        int handle = engine.play(category, EVENT);
+        engine.tick();
+
+        // The test category plays on channels 0 and 1
+        engine.stopChannel(2);
+        assertTrue(engine.isPlaying(handle));
+
+        engine.stopChannel(1);
+        assertFalse(engine.isPlaying(handle));
+    }
+
+    @Test
     void channelVolumesAndMuteAffectTheGain() {
         int handle = engine.play(category, EVENT);
         engine.tick();
@@ -363,24 +394,57 @@ class SoundEngineTest {
         assertEquals(1.0f, engine.effectiveGain(voice), 0.001f);
 
         engine.setChannelVolume(0, 50);
+        assertEquals(50, engine.getMasterVolume());
         assertEquals(0.5f, engine.effectiveGain(voice), 0.001f);
 
         engine.setChannelMuted(0, true);
         assertEquals(0.0f, engine.effectiveGain(voice), 0.001f);
 
         engine.setChannelMuted(0, false);
-        engine.setChannelVolume(0, 100);
+        engine.setMasterVolume(100);
+        assertEquals(100, engine.getChannelVolume(0));
         assertEquals(1.0f, engine.effectiveGain(voice), 0.001f);
 
-        // the master volume is clamped like the volume of a voice
+        // Master volume uses the same clamped value as channel 0.
         engine.setMasterVolume(200);
+        assertEquals(127, engine.getMasterVolume());
+        assertEquals(127, engine.getChannelVolume(0));
+
         engine.setChannelVolume(0, 50);
-        assertEquals(1.27f * 0.5f, engine.effectiveGain(voiceOf(handle)), 0.001f);
+        assertEquals(50, engine.getMasterVolume());
+        assertEquals(0.5f, engine.effectiveGain(voice), 0.001f);
+
         engine.stop(handle);
     }
 
     @Test
-    void pausedEnginePlaysNothing() {
+    void speechPreviewLoopsAtLiveVoiceVolumeInThePauseMenu() {
+        int id = GlobalType.OPTIONS_SPEECH.getId();
+        SoundEvent event = new SoundEvent(id, 1000, EnumSet.of(SoundEventFlag.REPEATING,
+                SoundEventFlag.HEAD_RELATIVE, SoundEventFlag.PROPERTY_LINKS), List.of(group(20), group(40)));
+        SoundCategory speech = new SoundCategory(GlobalCategory.OPTIONS_SPEECH, 0b101, Map.of(id, event));
+        engine.setPaused(true);
+        int handle = engine.play(speech, id);
+        engine.tick();
+        SoundVoice voice = voiceOf(handle);
+        assertFalse(backends.getFirst().spec.positional());
+        engine.setChannelVolume(SoundManager.CHANNEL_SPEECH, 35);
+        assertEquals(0.35f, engine.effectiveGain(voice), 0.001f);
+        for (int expected : new int[]{1, 0}) {
+            backends.getLast().stop();
+            voice.setChainNextAt(0);
+            engine.tick();
+            assertEquals(expected, voice.getChainGroupIndex());
+        }
+        assertEquals(3, backends.size());
+        engine.stop(handle);
+        engine.tick();
+        assertFalse(engine.isPlaying(handle));
+        assertEquals(AudioBackend.Status.STOPPED, backends.getLast().getStatus());
+    }
+
+    @Test
+    void pausedEngineRejectsGameplaySounds() {
         engine.setPaused(true);
 
         assertEquals(SoundEngine.NO_HANDLE, engine.play(category, EVENT));
@@ -466,6 +530,54 @@ class SoundEngineTest {
 
         assertEquals(1, backends.size(), "the bed starts once the listener is close enough");
         engine.stop(handle);
+    }
+
+    @Test
+    void categoryMaskSelectsMixerChannels() {
+        engine.setMasterVolume(50);
+        engine.setChannelVolume(1, 80);
+        engine.setChannelVolume(2, 60);
+        engine.setChannelVolume(3, 40);
+
+        int[] masks = {0x00, 0x01, 0x03, 0x05, 0x09};
+        float[] expectedGains = {1.0f, 0.5f, 0.4f, 0.3f, 0.2f};
+
+        for (int i = 0; i < masks.length; i++) {
+            SoundCategory maskedCategory = new SoundCategory(
+                    "TEST", masks[i], category.getEvents());
+
+            int handle = engine.play(maskedCategory, EVENT);
+            assertNotEquals(SoundEngine.NO_HANDLE, handle);
+
+            assertEquals(expectedGains[i],
+                    engine.effectiveGain(voiceOf(handle)), 0.001f,
+                    "Channel mask: " + masks[i]);
+
+            engine.stop(handle);
+        }
+    }
+
+    @Test
+    void masterVolumeOnlyAffectsCategoriesSelectingIt() {
+        engine.setMasterVolume(0);
+
+        SoundCategory effects = new SoundCategory(
+                "TEST", 0x09, category.getEvents());
+        SoundCategory unmasked = new SoundCategory(
+                "TEST", 0x00, category.getEvents());
+
+        int effectsHandle = engine.play(effects, EVENT);
+        int unmaskedHandle = engine.play(unmasked, EVENT);
+
+        assertNotEquals(SoundEngine.NO_HANDLE, effectsHandle);
+        assertNotEquals(SoundEngine.NO_HANDLE, unmaskedHandle);
+
+        assertEquals(0.0f,
+                engine.effectiveGain(voiceOf(effectsHandle)), 0.001f);
+        assertEquals(1.0f,
+                engine.effectiveGain(voiceOf(unmaskedHandle)), 0.001f);
+
+        engine.stopAll();
     }
 
     @Test

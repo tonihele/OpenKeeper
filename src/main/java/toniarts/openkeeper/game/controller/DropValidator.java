@@ -104,8 +104,20 @@ public final class DropValidator {
         }
 
         // The middle tiles have the heart all around them
-        for (int x = p.x - 1; x <= p.x + 1; x++) {
-            for (int y = p.y - 1; y <= p.y + 1; y++) {
+        return isInsideRoom(mapData, tile);
+    }
+
+    /**
+     * Whether the room tile has its room all around it, its eight neighbours
+     * have the same terrain and owner
+     *
+     * @param mapData the map
+     * @param tile the tile
+     * @return whether the tile is inside its room
+     */
+    public static boolean isInsideRoom(IMapDataInformation<? extends IMapTileInformation> mapData, IMapTileInformation tile) {
+        for (int x = tile.getX() - 1; x <= tile.getX() + 1; x++) {
+            for (int y = tile.getY() - 1; y <= tile.getY() + 1; y++) {
                 IMapTileInformation neighbour = mapData.getTile(x, y);
                 if (neighbour == null || neighbour.getTerrainId() != tile.getTerrainId()
                         || neighbour.getOwnerId() != tile.getOwnerId()) {

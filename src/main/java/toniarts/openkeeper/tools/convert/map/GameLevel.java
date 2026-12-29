@@ -141,26 +141,25 @@ public final class GameLevel implements ISoundable, ITriggerable {
         MY_PET_DUNGEON_4(37, "MYPETDUNGEON", "LEVELMPD4_BRIEFING"),
         MY_PET_DUNGEON_5(38, "MYPETDUNGEON", "LEVELMPD5_BRIEFING"),
         MY_PET_DUNGEON_6(39, "MYPETDUNGEON", "LEVELMPD6_BRIEFING"),
-        MY_PET_DUNGEON_7(40, "MYPETDUNGEON", "LEVELMPD7_BRIEFING"),
-        MULTI_PLAYER_2(41, "MULTIPLAYER", "LEVELM2_BRIEFING"),
-        MULTI_PLAYER_3(42, "MULTIPLAYER", "LEVELM3_BRIEFING"),
-        MULTI_PLAYER_4(43, "MULTIPLAYER", "LEVELM4_BRIEFING"),
-        MULTI_PLAYER_5(44, "MULTIPLAYER", "LEVELM5_BRIEFING"),
-        MULTI_PLAYER_6(45, "MULTIPLAYER", "LEVELM6_BRIEFING"),
-        MULTI_PLAYER_7(46, "MULTIPLAYER", "LEVELM7_BRIEFING"),
-        MULTI_PLAYER_8(47, "MULTIPLAYER", "LEVELM8_BRIEFING"),
-        MULTI_PLAYER_9(48, "MULTIPLAYER", "LEVELM9_BRIEFING"),
-        MULTI_PLAYER_10(49, "MULTIPLAYER", "LEVELM10_BRIEFING"),
-        MULTI_PLAYER_11(50, "MULTIPLAYER", "LEVELM11_BRIEFING"),
-        MULTI_PLAYER_12(51, "MULTIPLAYER", "LEVELM12_BRIEFING"),
-        MULTI_PLAYER_13(52, "MULTIPLAYER", "LEVELM13_BRIEFING"),
-        MULTI_PLAYER_14(53, "MULTIPLAYER", "LEVELM14_BRIEFING"),
-        MULTI_PLAYER_15(54, "MULTIPLAYER", "LEVELM15_BRIEFING"),
-        MULTI_PLAYER_16(55, "MULTIPLAYER", "LEVELM16_BRIEFING"),
-        MULTI_PLAYER_17(56, "MULTIPLAYER", "LEVELM17_BRIEFING"),
-        MULTI_PLAYER_18(57, "MULTIPLAYER", "LEVELM18_BRIEFING"),
-        MULTI_PLAYER_19(58, "MULTIPLAYER", "LEVELM19_BRIEFING"),
-        MULTI_PLAYER_20(59, "MULTIPLAYER", "LEVELM20_BRIEFING");
+        MULTI_PLAYER_2(40, "MULTIPLAYER", "LEVELM2_BRIEFING"),
+        MULTI_PLAYER_3(41, "MULTIPLAYER", "LEVELM3_BRIEFING"),
+        MULTI_PLAYER_4(42, "MULTIPLAYER", "LEVELM4_BRIEFING"),
+        MULTI_PLAYER_5(43, "MULTIPLAYER", "LEVELM5_BRIEFING"),
+        MULTI_PLAYER_6(44, "MULTIPLAYER", "LEVELM6_BRIEFING"),
+        MULTI_PLAYER_7(45, "MULTIPLAYER", "LEVELM7_BRIEFING"),
+        MULTI_PLAYER_8(46, "MULTIPLAYER", "LEVELM8_BRIEFING"),
+        MULTI_PLAYER_9(47, "MULTIPLAYER", "LEVELM9_BRIEFING"),
+        MULTI_PLAYER_10(48, "MULTIPLAYER", "LEVELM10_BRIEFING"),
+        MULTI_PLAYER_11(49, "MULTIPLAYER", "LEVELM11_BRIEFING"),
+        MULTI_PLAYER_12(50, "MULTIPLAYER", "LEVELM12_BRIEFING"),
+        MULTI_PLAYER_13(51, "MULTIPLAYER", "LEVELM13_BRIEFING"),
+        MULTI_PLAYER_14(52, "MULTIPLAYER", "LEVELM14_BRIEFING"),
+        MULTI_PLAYER_15(53, "MULTIPLAYER", "LEVELM15_BRIEFING"),
+        MULTI_PLAYER_16(54, "MULTIPLAYER", "LEVELM16_BRIEFING"),
+        MULTI_PLAYER_17(55, "MULTIPLAYER", "LEVELM17_BRIEFING"),
+        MULTI_PLAYER_18(56, "MULTIPLAYER", "LEVELM18_BRIEFING"),
+        MULTI_PLAYER_19(57, "MULTIPLAYER", "LEVELM19_BRIEFING"),
+        MULTI_PLAYER_20(58, "MULTIPLAYER", "LEVELM20_BRIEFING");
 
         private TextTable(int id, String levelDictFile, String levelBriefingDictFile) {
             this.id = id;
@@ -653,13 +652,17 @@ public final class GameLevel implements ISoundable, ITriggerable {
         ResourceBundle dict = getResourceBundle();
         StringBuilder sb = new StringBuilder();
         String levelName = dict.getString("0");
+        String subtitle = dict.getString("1");
         if (!levelName.isEmpty()) {
             // is empty on secret levels
             sb.append("\"");
             sb.append(levelName);
-            sb.append("\" - ");
+            sb.append("\"");
+            if (!subtitle.isEmpty()) {
+                sb.append(" - ");
+            }
         }
-        sb.append(dict.getString("1"));
+        sb.append(subtitle);
         return sb.toString();
     }
 

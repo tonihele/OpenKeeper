@@ -29,6 +29,17 @@ public final class ServerEvents {
      */
     public static final EventType<RoomWanted> ROOM_WANTED = EventType.create("RoomWanted", RoomWanted.class);
 
+    /**
+     * A player got a living creature: it entered the game or changed owner
+     */
+    public static final EventType<PlayerCreature> PLAYER_CREATURE_ADDED = EventType.create("PlayerCreatureAdded", PlayerCreature.class);
+
+    /**
+     * A player lost a living creature: it died, left the game or changed
+     * owner
+     */
+    public static final EventType<PlayerCreature> PLAYER_CREATURE_REMOVED = EventType.create("PlayerCreatureRemoved", PlayerCreature.class);
+
     private ServerEvents() {
         // Just collection of events we can use with our event bus
     }

@@ -363,7 +363,7 @@ public final class HeroGateFrontEndConstructor extends RoomConstructor {
             FrontEndLevelControl control = child.getControl(FrontEndLevelControl.class);
             if (control != null) {
                 int levelNum = control.getLevel().getLevel();
-                control.setPlayable(levelNum <= nextLevel);
+                control.setPlayable(levelNum <= nextLevel && !Settings.getInstance().isLevelClosed(control.getLevel()));
 
                 String variation = control.getLevel().getVariation();
                 String key = (variation == null || variation.isEmpty())

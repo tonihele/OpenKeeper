@@ -20,11 +20,17 @@ import com.jme3.math.FastMath;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
+import java.util.ArrayList;
+import java.util.List;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CombatPitFight;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Unconscious;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
@@ -35,35 +41,29 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
  */
 public final class CombatPitController extends DoubleQuadController {
 
-    private Point door;
+    /**
+     * How long the creatures watching the pit stay after the last fight they
+     * saw, in seconds (DKII.EXE 0x4580D0)
+     */
+    private static final int WATCH_SECONDS_AFTER_FIGHT = 4;
+
+    private final IGameTimer gameTimer;
 
     public CombatPitController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
-            RoomInstance roomInstance, IObjectsController objectsController) {
+            RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController);
-    }
 
-    @Override
-    public void construct() {
-        super.construct();
-
-        // Store the door position for spawning the creatures in
-        door = null;
-        for (Point p : roomInstance.getCoordinates()) {
-            if (door == null && insideCoordinates.contains(new Point(p.x, p.y + 1))) {
-                door = p;
-                break;
-            }
-        }
+        this.gameTimer = gameTimer;
     }
 
     @Override
     public boolean isTileAccessible(Integer fromX, Integer fromY, int toX, int toY) {
 
         // The pit's door is the way in and out, for the imps that carry the knocked out fighters off too
-        if (door != null && fromX != null && fromY != null) {
+        if (fromX != null && fromY != null) {
             Point from = new Point(fromX, fromY);
             Point to = new Point(toX, toY);
-            if ((insideCoordinates.contains(from) && to.equals(door)) || (insideCoordinates.contains(to) && from.equals(door))) {
+            if (to.equals(getDoor(from)) || from.equals(getDoor(to))) {
                 return true;
             }
         }
@@ -85,10 +85,60 @@ public final class CombatPitController extends DoubleQuadController {
      * Picks a tile in the pit itself, where a fighter without an opponent
      * walks to wait for one
      *
-     * @return a random tile the creatures fight on
+     * @param from the tile the fighter is on
+     * @return a random tile of the same pit
      */
-    public Point getRandomFightingTile() {
-        return insideCoordinates.stream().skip(FastMath.nextRandomInt(0, insideCoordinates.size() - 1)).findFirst().orElseThrow();
+    public Point getRandomFightingTile(Point from) {
+        List<Point> tiles = insideCoordinates.stream().filter(tile -> isSameInside(tile, from)).toList();
+        return tiles.get(FastMath.nextRandomInt(0, tiles.size() - 1));
+    }
+
+    /**
+     * The tiles round the pit itself, where the creatures that watch a fight
+     * stand
+     *
+     * @return the tiles of the room the creatures don't fight on
+     */
+    public List<Point> getSpectatorTiles() {
+        List<Point> tiles = new ArrayList<>(roomInstance.getCoordinates());
+        tiles.removeAll(insideCoordinates);
+        return tiles;
+    }
+
+    /**
+     * Is there a fighter on its feet in the pit. Like DK II (0x4D7CF0), the
+     * pit remembers when it was last asked and had one
+     *
+     * @return true if a fight is on
+     */
+    public boolean isFightOn() {
+        for (EntityId fighter : entityData.findEntities(new FieldFilter<>(CombatPitFighter.class, "pit", getEntityId()), CombatPitFighter.class)) {
+            if (entityData.getComponent(fighter, Unconscious.class) == null && entityData.getComponent(fighter, InHand.class) == null) {
+
+                // Written once a tick at most, the component is sent to the clients
+                double now = gameTimer.getGameTime();
+                CombatPitFight fight = entityData.getComponent(getEntityId(), CombatPitFight.class);
+                if (fight == null || fight.lastFightTime != now) {
+                    entityData.setComponent(getEntityId(), new CombatPitFight(now));
+                }
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /**
+     * Is there something to watch: a fight, or one that was seen no more than
+     * 4 seconds ago
+     *
+     * @return true if the creatures watching the pit stay
+     */
+    public boolean isFightToWatch() {
+        if (isFightOn()) {
+            return true;
+        }
+        CombatPitFight fight = entityData.getComponent(getEntityId(), CombatPitFight.class);
+        return fight != null && gameTimer.getGameTime() - fight.lastFightTime <= WATCH_SECONDS_AFTER_FIGHT;
     }
 
     /**

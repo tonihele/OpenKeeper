@@ -25,6 +25,8 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import javax.swing.JOptionPane;
 import javax.swing.SwingUtilities;
 import javax.swing.ToolTipManager;
@@ -39,6 +41,9 @@ import toniarts.openkeeper.tools.convert.AssetsConverter;
 public abstract class DKConverter extends javax.swing.JFrame implements IFrameClosingBehavior {
     
     private static final Logger logger = System.getLogger(DKConverter.class.getName());
+
+    /** The progress bar's units for each step, so a long step fills it as it goes */
+    private static final int BAR_UNITS_PER_STEP = 1000;
 
     private static volatile boolean convertDone = false;
     private final String dungeonKeeperFolder;
@@ -65,9 +70,9 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
     }
 
     private void initConversion() {
-        List<AssetsConverter.ConvertProcess> processes = AssetsConverter.getConversionNeeded(Main.getSettings());
+        List<AssetsConverter.ConvertProcess> processes = AssetsConverter.getConversionNeeded(Main.getApplicationSettings());
         totalProcesses = processes.size();
-        totalProgressBar.setMaximum(totalProcesses);
+        totalProgressBar.setMaximum(totalProcesses * BAR_UNITS_PER_STEP);
         totalProgressLabel.setText(createTotalProgressStatusText());
 
         for (AssetsConverter.ConvertProcess process : processes) {
@@ -213,10 +218,18 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
     }
 
     private void updateStatus(Integer currentProgress, Integer totalProgress, AssetsConverter.ConvertProcess process) {
-        conversionProgresses.get(process).current = currentProgress;
-        conversionProgresses.get(process).max = totalProgress;
+        Progress progress = conversionProgresses.get(process);
+
+        // Timed from when the step says how much it has to do
+        if (!Objects.equals(progress.max, totalProgress)) {
+            progress.started = System.nanoTime();
+        }
+        progress.current = currentProgress;
+        progress.max = totalProgress;
         SwingUtilities.invokeLater(() -> {
+            totalProgressBar.setValue(getProgressBarValue());
             totalProgressBar.setToolTipText(createProgressTooltip());
+            totalProgressLabel.setText(createTotalProgressStatusText());
         });
     }
 
@@ -224,7 +237,7 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
         conversionProgresses.get(process).done = true;
         SwingUtilities.invokeLater(() -> {
             currentProcessNumber++;
-            totalProgressBar.setValue(currentProcessNumber);
+            totalProgressBar.setValue(getProgressBarValue());
             totalProgressBar.setToolTipText(createProgressTooltip());
             totalProgressLabel.setText(createTotalProgressStatusText());
         });
@@ -253,6 +266,11 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
                     sb.append(entry.getValue().current);
                     sb.append(" / ");
                     sb.append(entry.getValue().max);
+                    String timeLeft = entry.getValue().timeLeft();
+                    if (timeLeft != null) {
+                        sb.append(", ");
+                        sb.append(timeLeft);
+                    }
                     sb.append(")");
                 }
             }
@@ -262,13 +280,41 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
         return sb.toString();
     }
 
+    /**
+     * The finished steps, plus the part done of each step still running
+     */
+    private int getProgressBarValue() {
+        int value = currentProcessNumber * BAR_UNITS_PER_STEP;
+        for (Progress progress : conversionProgresses.values()) {
+            if (!progress.done && progress.current != null && progress.max != null && progress.max > 0) {
+                value += (int) ((long) progress.current * BAR_UNITS_PER_STEP / progress.max);
+            }
+        }
+        return value;
+    }
+
     private String createTotalProgressStatusText() {
         StringBuilder sb = new StringBuilder();
-        sb.append("Total progress (");
+        sb.append("Steps done (");
         sb.append(currentProcessNumber);
         sb.append(" / ");
         sb.append(totalProcesses);
-        sb.append(") (hover mouse for detailed progress):");
+        sb.append(")");
+        for (Map.Entry<AssetsConverter.ConvertProcess, Progress> entry : conversionProgresses.entrySet()) {
+            Progress progress = entry.getValue();
+            String timeLeft = progress.done ? null : progress.timeLeft();
+            if (timeLeft != null) {
+                sb.append(", ");
+                sb.append(entry.getKey().toString().toLowerCase().replace('_', ' '));
+                sb.append(" ");
+                sb.append(progress.current);
+                sb.append(" / ");
+                sb.append(progress.max);
+                sb.append(", ");
+                sb.append(timeLeft);
+            }
+        }
+        sb.append(" (hover mouse for detailed progress):");
 
         return sb.toString();
     }
@@ -331,8 +377,27 @@ public abstract class DKConverter extends javax.swing.JFrame implements IFrameCl
 
     private static final class Progress {
 
+        /** Steps that take less than this show no time left, it would only flicker */
+        private static final long TIME_LEFT_AFTER = TimeUnit.SECONDS.toNanos(20);
+
         private Integer current;
         private Integer max;
         private boolean done = false;
+        private long started;
+
+        /**
+         * The time left at the speed so far, once the step has run long enough
+         * to tell
+         *
+         * @return for example "about 12 minutes left", or null
+         */
+        private String timeLeft() {
+            long elapsed = System.nanoTime() - started;
+            if (current == null || max == null || current <= 0 || elapsed < TIME_LEFT_AFTER) {
+                return null;
+            }
+            long minutes = (long) Math.ceil(TimeUnit.NANOSECONDS.toSeconds(elapsed) * (double) (max - current) / current / 60);
+            return minutes <= 1 ? "about a minute left" : "about " + minutes + " minutes left";
+        }
     }
 }

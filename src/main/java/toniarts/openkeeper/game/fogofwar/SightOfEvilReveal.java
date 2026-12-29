@@ -49,6 +49,8 @@ public final class SightOfEvilReveal {
      */
     private static final int FULL_SIZE_TICKS = 16;
 
+    private static final int CLOSING_SOUND_TICKS = 20;
+
     private final int minX;
     private final int minY;
     private final int maxX;
@@ -130,6 +132,18 @@ public final class SightOfEvilReveal {
      */
     public boolean isOver(double elapsedTicks) {
         return elapsedTicks >= durationTicks;
+    }
+
+    /**
+     * The native closing cue is requested with 20 game ticks remaining, separately
+     * from the disc's growth/shrink duration. Very short spells never cross that point.
+     *
+     * @param elapsedTicks game ticks since the spell was cast
+     * @return whether the active spell has reached the closing cue window
+     */
+    public boolean isClosingSoundDue(double elapsedTicks) {
+        return durationTicks > CLOSING_SOUND_TICKS
+                && elapsedTicks >= durationTicks - CLOSING_SOUND_TICKS && !isOver(elapsedTicks);
     }
 
     /**
