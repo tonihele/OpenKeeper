@@ -25,6 +25,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.cinematics.Cinematic;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -225,6 +226,12 @@ public final class GameClientState extends AbstractPauseAwareState {
      * might crash.
      */
     public void detach() {
+
+        // A camera path would play on over the main menu. cleanup() comes here again, by then the menu may play its own
+        Cinematic cameraPath = stateManager.getState(Cinematic.class);
+        if (cameraPath != null && playerState != null) {
+            cameraPath.stop();
+        }
 
         // If we are stuck loading
         synchronized (loadingObject) {

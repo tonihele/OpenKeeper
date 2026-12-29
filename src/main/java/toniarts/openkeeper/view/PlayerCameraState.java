@@ -280,8 +280,16 @@ public final class PlayerCameraState extends AbstractPauseAwareState implements 
 
             @Override
             public void onStop(CinematicEvent cinematic) {
-                stateManager.getState(PlayerState.class).setTransitionEnd(true);
-                stateManager.getState(PlayerState.class).setWideScreen(false);
+                PlayerState playerState = stateManager.getState(PlayerState.class);
+                // Gone with the level when this is a second path, started while the first one played
+                if (playerState != null) {
+                    playerState.setTransitionEnd(true);
+
+                    // If the level has ended, the end screen is up and stays
+                    if (playerState.isEnabled()) {
+                        playerState.setWideScreen(false);
+                    }
+                }
                 inputManager.setCursorVisible(true);
                 PlayerCameraState.this.cameraRestore();
             }
