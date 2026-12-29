@@ -522,6 +522,8 @@ public class Variable {
             LEVEL_RATING(241),
             AVERAGE_TIME(242),
             UNKNOWN_233(233), // value=40
+
+            // Unused by DKII, purpose unknown.
             UNKNOWN_61(61), // value=305493641, unknown_1=-1413218304, unknown_2=0}
             UNKNOWN_62(62), // value=-377003726, unknown_1=1420541952, unknown_2=0}
             UNKNOWN_63(63); // value=305498471, unknown_1=-878624768, unknown_2=0}
