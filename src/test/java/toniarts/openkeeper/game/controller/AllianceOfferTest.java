@@ -21,19 +21,22 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.data.Keeper;
-import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
-import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.KeeperDefeatFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Tile;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.tools.convert.map.VariableFixtures;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -41,7 +44,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * A keeper offers an alliance, the other keeper accepts it and either can
- * break it (DKII.EXE 0x513EE0, 0x513FF0, 0x513F60)
+ * leave it (DKII.EXE 0x513EE0, 0x513FF0, 0x513F60)
  */
 class AllianceOfferTest {
 
@@ -52,27 +55,27 @@ class AllianceOfferTest {
     private final Map<Short, Keeper> keepers = new TreeMap<>();
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final List<List<Object>> events = new ArrayList<>();
-    private final GameWorldController world = world();
+    private final GameController game = game();
 
     @Test
     void anOfferIsToldToTheOtherKeeperAndAlliesNobodyYet() {
-        world.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
+        game.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
 
         assertEquals(1, offers().size());
         assertEquals(OFFERER_ID, offers().get(0).offererId);
         assertEquals(ACCEPTOR_ID, offers().get(0).targetId);
-        assertEquals(List.of(List.of(GameEventType.ALLIANCE_OFFERED, (int) OFFERER_ID, ACCEPTOR_ID)), events);
+        assertEquals(List.of(List.of(GameEventType.ALLIANCE_OFFERED, (int) OFFERER_ID, 0, ACCEPTOR_ID)), events);
         assertFalse(keepers.get(OFFERER_ID).isAlly(ACCEPTOR_ID));
         assertFalse(keepers.get(ACCEPTOR_ID).isAlly(OFFERER_ID));
     }
 
     @Test
     void acceptingAlliesBothWaysClearsTheOffersAndTellsEveryKeeper() {
-        world.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
-        world.offerAlliance(ACCEPTOR_ID, OFFERER_ID, true);
+        game.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
+        game.offerAlliance(ACCEPTOR_ID, OFFERER_ID, true);
         events.clear();
 
-        world.acceptAlliance(ACCEPTOR_ID, OFFERER_ID);
+        game.acceptAlliance(ACCEPTOR_ID, OFFERER_ID);
 
         assertTrue(keepers.get(OFFERER_ID).isAlly(ACCEPTOR_ID));
         assertTrue(keepers.get(ACCEPTOR_ID).isAlly(OFFERER_ID));
@@ -86,11 +89,11 @@ class AllianceOfferTest {
 
     @Test
     void acceptingWithoutAnOfferDoesNothing() {
-        world.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
-        world.offerAlliance(OFFERER_ID, ACCEPTOR_ID, false);
+        game.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
+        game.offerAlliance(OFFERER_ID, ACCEPTOR_ID, false);
         events.clear();
 
-        world.acceptAlliance(ACCEPTOR_ID, OFFERER_ID);
+        game.acceptAlliance(ACCEPTOR_ID, OFFERER_ID);
 
         assertTrue(offers().isEmpty());
         assertTrue(events.isEmpty());
@@ -99,12 +102,12 @@ class AllianceOfferTest {
     }
 
     @Test
-    void breakingEndsTheAllianceBothWaysAndTellsTheTwoKeepers() {
-        world.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
-        world.acceptAlliance(ACCEPTOR_ID, OFFERER_ID);
+    void leavingEndsTheAllianceBothWaysAndTellsTheTwoKeepers() {
+        game.offerAlliance(OFFERER_ID, ACCEPTOR_ID, true);
+        game.acceptAlliance(ACCEPTOR_ID, OFFERER_ID);
         events.clear();
 
-        world.breakAlliance(OFFERER_ID, ACCEPTOR_ID);
+        game.leaveAlliance(OFFERER_ID, ACCEPTOR_ID);
 
         assertFalse(keepers.get(OFFERER_ID).isAlly(ACCEPTOR_ID));
         assertFalse(keepers.get(ACCEPTOR_ID).isAlly(OFFERER_ID));
@@ -121,9 +124,11 @@ class AllianceOfferTest {
     /**
      * A one tile map with the heroes, the neutral player and three keepers
      */
-    private GameWorldController world() {
+    private GameController game() {
+        Map<Short, Player> players = new TreeMap<>();
         for (short id = Player.GOOD_PLAYER_ID; id <= BYSTANDER_ID; id++) {
             keepers.put(id, new Keeper(false, id));
+            players.put(id, new Player());
         }
         GameMap map = new GameMap(1, 1);
         map.getTiles()[0][0] = new Tile();
@@ -135,31 +140,22 @@ class AllianceOfferTest {
                 path;
             case "getPlayer" ->
                 new Player();
-            case "getThings", "getPlayers" ->
-                List.of();
-            default ->
-                null;
-        });
-        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> switch (name) {
-            case "getLevelData" ->
-                kwdFile;
+            case "getGameLevel" ->
+                KeeperDefeatFixtures.level();
             case "getPlayers" ->
-                keepers;
-            default ->
+                players;
+            case "getPlayerAlliances" ->
+                Set.of();
+            case "getImp" ->
                 null;
+            default ->
+                List.of();
         });
-        IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
-        Map<Short, IPlayerController> playerControllers = new TreeMap<>();
-        for (short id : keepers.keySet()) {
-            playerControllers.put(id, proxy(IPlayerController.class, (name, args) -> null));
-        }
-        GameWorldController gameWorld = new GameWorldController(
-                proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
-                levelInfo, entityData, Map.of(), playerControllers, null,
-                proxy(GameEventService.class, (name, args) -> events.add(List.of(args))));
-        gameWorld.setEntityPositionLookup(lookup);
-        events.clear();
-        return gameWorld;
+        return new GameController(kwdFile, List.copyOf(keepers.values()), false, entityData, Map.of(
+                MiscType.MAXIMUM_MANA_THRESHOLD, VariableFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 0),
+                MiscType.MAX_NUMBER_OF_THINGS_IN_HAND, VariableFixtures.miscVariable(MiscType.MAX_NUMBER_OF_THINGS_IN_HAND, 0)),
+                proxy(PlayerService.class, (name, args) -> name.equals("sendEvent")
+                ? events.add(List.of(args[0], args[2], args[4], args[7])) : null));
     }
 
     @FunctionalInterface
