@@ -180,6 +180,7 @@ class EffectFloorTest {
 
     private static EffectElement element() {
         ArtResource art = new ArtResource();
+        art.setData(ArtResource.KEY_WIDTH, 1f);
         art.setName("chip");
         art.setType(ArtResource.ArtResourceType.ALPHA);
         art.setFlags(EnumSet.noneOf(ArtResource.ArtResourceFlag.class));
