@@ -249,6 +249,24 @@ class KeeperDefeatSystemTest {
     }
 
     @Test
+    void defeatedKeepersImpInAHandDiesOnceItIsDropped() {
+        EntityId held = creature(RIVAL, true);
+        entityData.setComponent(held, new InHand());
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        defeat(system, RIVAL);
+        for (int turn = 1; turn <= 5; turn++) {
+            turn(system);
+        }
+
+        // Dead in the hand, the gold it carries would have no place to drop to
+        assertNull(entityData.getComponent(held, Damage.class));
+
+        entityData.removeComponent(held, InHand.class);
+        turn(system);
+        assertEquals(300, entityData.getComponent(held, Damage.class).damage);
+    }
+
+    @Test
     void defeatedKeepersCreatureIsSentAwayAgainWhenItTurnsToSomethingElse() {
         EntityId fighter = creature(RIVAL, false);
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);

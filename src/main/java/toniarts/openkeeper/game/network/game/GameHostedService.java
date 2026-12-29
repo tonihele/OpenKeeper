@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.network.NetworkConstants;
+import toniarts.openkeeper.game.network.chat.ChatHostedService;
 import toniarts.openkeeper.game.network.message.GameLoadProgressData;
 import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
@@ -131,6 +132,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
+        conn.setAttribute(ATTRIBUTE_SESSION, session);
         players.put(clientInfo, session);
         playersByConnection.put(conn, clientInfo);
         playersInTransition.put(clientInfo, false);
@@ -187,6 +189,9 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         entityUpdater.scheduleAtFixedRate(() -> {
             getServiceManager().getService(EntityDataHostedService.class).sendUpdates();
         }, 0, GameLoop.INTERVAL_FPS_60, TimeUnit.NANOSECONDS);
+
+        // The chat needs to know who is allied with whom
+        getServiceManager().getService(ChatHostedService.class).setKeepers(players);
 
         for (GameSessionImpl gameSession : this.players.values()) {
             gameSession.onGameDataLoaded(players);

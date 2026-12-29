@@ -20,6 +20,9 @@ import com.badlogic.gdx.ai.GdxAI;
 import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.AndFilter;
+import com.simsilica.es.filter.FieldFilter;
+import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.KeeperResult;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -30,6 +33,7 @@ import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.ServerGameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
@@ -564,6 +568,82 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         if (levelInfo.players.containsKey(playerTwoId)) {
             levelInfo.players.get(playerTwoId).breakAlliance(playerOneId);
         }
+    }
+
+    /**
+     * A keeper offers an alliance to another keeper, who is told of it, or
+     * takes its offer back (DKII.EXE 0x513EE0)
+     *
+     * @param playerId the keeper making the offer
+     * @param otherPlayerId the keeper it is offered to
+     * @param offer {@code false} takes the offer back
+     */
+    @Override
+    public void offerAlliance(short playerId, short otherPlayerId, boolean offer) {
+        EntityId existingOffer = findAllianceOffer(playerId, otherPlayerId);
+        if (!offer) {
+            if (existingOffer != null) {
+                entityData.removeEntity(existingOffer);
+            }
+            return;
+        }
+        if (otherPlayerId < Player.KEEPER1_ID || otherPlayerId == playerId || !levelInfo.players.containsKey(otherPlayerId)) {
+            return;
+        }
+        if (existingOffer == null) {
+            entityData.setComponent(entityData.createEntity(), new AllianceOffer(playerId, otherPlayerId));
+        }
+        gameEventService.emitToPlayer(GameEventType.ALLIANCE_OFFERED, playerId, otherPlayerId);
+    }
+
+    /**
+     * A keeper accepts the alliance another keeper has offered to it. The
+     * offers between the two are cleared, they become allies of each other and
+     * every keeper is told (DKII.EXE 0x513FF0)
+     *
+     * @param playerId the keeper accepting
+     * @param otherPlayerId the keeper who made the offer
+     */
+    @Override
+    public void acceptAlliance(short playerId, short otherPlayerId) {
+        EntityId offer = findAllianceOffer(otherPlayerId, playerId);
+        if (offer == null) {
+            return;
+        }
+        entityData.removeEntity(offer);
+        EntityId ownOffer = findAllianceOffer(playerId, otherPlayerId);
+        if (ownOffer != null) {
+            entityData.removeEntity(ownOffer);
+        }
+        createAlliance(playerId, otherPlayerId);
+        for (Keeper keeper : levelInfo.players.values()) {
+            if (keeper.getId() >= Player.KEEPER1_ID) {
+                gameEventService.emitToPlayer(GameEventType.ALLIANCE_FORMED, playerId, otherPlayerId, keeper.getId());
+            }
+        }
+    }
+
+    /**
+     * A keeper leaves its alliance with another keeper. It ends both ways and
+     * the two are told (DKII.EXE 0x513F60)
+     *
+     * @param playerId the keeper leaving the alliance
+     * @param otherPlayerId the keeper it was allied with
+     */
+    @Override
+    public void leaveAlliance(short playerId, short otherPlayerId) {
+        if (otherPlayerId < Player.KEEPER1_ID || !levelInfo.players.get(playerId).isAlly(otherPlayerId)) {
+            return;
+        }
+        breakAlliance(playerId, otherPlayerId);
+        gameEventService.emitToPlayer(GameEventType.ALLIANCE_BROKEN, playerId, otherPlayerId, playerId);
+        gameEventService.emitToPlayer(GameEventType.ALLIANCE_BROKEN, playerId, otherPlayerId, otherPlayerId);
+    }
+
+    private EntityId findAllianceOffer(short offererId, short targetId) {
+        return entityData.findEntity(AndFilter.create(AllianceOffer.class,
+                new FieldFilter<>(AllianceOffer.class, "offererId", offererId),
+                new FieldFilter<>(AllianceOffer.class, "targetId", targetId)), AllianceOffer.class);
     }
 
     @Override
