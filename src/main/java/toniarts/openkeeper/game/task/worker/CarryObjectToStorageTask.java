@@ -55,15 +55,7 @@ public final class CarryObjectToStorageTask extends AbstractCapacityCriticalRoom
 
     @Override
     public boolean isValid(ICreatureController creature) {
-        if (!executed) {
-            if (!super.isValid(creature)) {
-                return false;
-            }
-            AbstractRoomController.ObjectType type = getRoomObjectType();
-            return (type != AbstractRoomController.ObjectType.SPECIAL && type != AbstractRoomController.ObjectType.SPELL_BOOK)
-                    || room.getObjectControl(type).getAvailableCoordinates().contains(getTaskLocation());
-        }
-        return false;
+        return !executed && super.isValid(creature);
     }
 
     @Override
@@ -78,6 +70,16 @@ public final class CarryObjectToStorageTask extends AbstractCapacityCriticalRoom
         }
         var type = getRoomObjectType();
         var storage = room.getObjectControl(type);
+
+        // The spot is only checked on arrival, as in DK II (0x466CB0, 0x466DF0). When another Imp has taken it,
+        // the one that still carries the object looks for another room, the object stays in its hands
+        if ((type == AbstractRoomController.ObjectType.SPECIAL || type == AbstractRoomController.ObjectType.SPELL_BOOK)
+                && !storage.getAvailableCoordinates().contains(getTaskLocation())) {
+            if (taskManager.assignClosestRoomTask(creature, type, gameObject.getEntityId())) {
+                gameObject.setHaulable(creature);
+            }
+            return;
+        }
         boolean alreadyStored = storage.contains(gameObject.getEntityId());
         boolean accepted = storage.addItem(gameObject.getEntityId(), getTaskLocation()) == null;
         executed = true;

@@ -51,6 +51,8 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapViewState;
+import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.event.ClientEvents;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GeneratedEffect;
@@ -137,6 +139,12 @@ public class PlayerEntityViewState extends AbstractAppState {
     private static final int CALL_TO_ARMS_EFFECT_ID = 330;
 
     /**
+     * "Reaper Blood Drip Effect", the drip from the Horned Reaper's scythe.
+     * DK II has it in its data but never starts it
+     */
+    private static final int BLOOD_DRIP_EFFECT_ID = 280;
+
+    /**
      * Used where no fog of war applies: everything is simply always visible.
      */
     private static final IFogOfWarInformation ALWAYS_VISIBLE = new IFogOfWarInformation() {
@@ -191,6 +199,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final RoomEffectContainer roomEffectContainer;
     private final PortalEffectState portalEffects;
     private final HaulingSoundState haulingSounds;
+    private final TortureWheelSoundState tortureWheelSounds;
     private final BurningSoundState burningSounds;
     private final ShotSoundState shotSounds;
     private final ShotModelContainer shotModelContainer;
@@ -207,6 +216,7 @@ public class PlayerEntityViewState extends AbstractAppState {
     private final Map<EntityId, IUnitFlowerControl> flowerControls = new HashMap<>();
     private final Map<EntityId, IEntityViewControl> entityViewControls = new HashMap<>();
     private final Map<EntityId, VisualEffect> shotTrails = new HashMap<>();
+    private final Map<EntityId, VisualEffect> candleFlames = new HashMap<>();
     private Spatial hiddenSpatial;
     private final Map<EntityId, Short> lightOwners = new HashMap<>(); // Owner a PLAYER_COLOURED light was built for
     /** Arches, big steps, plug and obstacle */
@@ -281,6 +291,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         roomEffectContainer = new RoomEffectContainer(entityData);
         portalEffects = new PortalEffectState(kwdFile, entityData, rootNode, fogOfWarInformation);
         haulingSounds = new HaulingSoundState(kwdFile, entityData, fogOfWarInformation);
+        tortureWheelSounds = new TortureWheelSoundState(kwdFile, entityData, fogOfWarInformation);
         burningSounds = new BurningSoundState(kwdFile, entityData, fogOfWarInformation);
         shotSounds = new ShotSoundState(kwdFile, entityData, fogOfWarInformation);
         shotModelContainer = new ShotModelContainer(entityData);
@@ -314,6 +325,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         roomEffectContainer.start();
         stateManager.attach(portalEffects);
         stateManager.attach(haulingSounds);
+        stateManager.attach(tortureWheelSounds);
         stateManager.attach(burningSounds);
         stateManager.attach(shotSounds);
         shotModelContainer.start();
@@ -326,6 +338,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         super.setEnabled(enabled);
         portalEffects.setEnabled(enabled);
         haulingSounds.setEnabled(enabled);
+        tortureWheelSounds.setEnabled(enabled);
         burningSounds.setEnabled(enabled);
         shotSounds.setEnabled(enabled);
     }
@@ -485,6 +498,7 @@ public class PlayerEntityViewState extends AbstractAppState {
         roomEffectContainer.stop();
         stateManager.detach(portalEffects);
         stateManager.detach(haulingSounds);
+        stateManager.detach(tortureWheelSounds);
         stateManager.detach(burningSounds);
         stateManager.detach(shotSounds);
         shotModelContainer.stop();
@@ -612,6 +626,25 @@ public class PlayerEntityViewState extends AbstractAppState {
         return result;
     }
 
+    /**
+     * The candles of the Temple burn all the time. DKII.EXE starts the misc
+     * effect of the candlestick again every four seconds (0x4A29E0), the
+     * effect emits its flames for three and lets them burn out.
+     */
+    private void lightCandlestick(Spatial candlestick, Entity e) {
+        short objectId = e.get(ObjectViewState.class).objectId;
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        if (objectId != TempleController.OBJECT_TEMPLE_CANDLESTICK_ID || effectManagerState == null) {
+            return;
+        }
+        VisualEffect flames = effectManagerState.load(nodeShots, e.get(Position.class).position.clone(),
+                kwdFile.getObject(objectId).getMiscEffectId(), true, Player.NEUTRAL_PLAYER_ID, true);
+        if (flames != null) {
+            flames.getEffectNode().setCullHint(candlestick.getLocalCullHint());
+            candleFlames.put(e.getId(), flames);
+        }
+    }
+
     private boolean isWater(Vector3f position) {
         if (mapData == null) {
             return false;
@@ -639,8 +672,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             Creature creature = kwdFile.getCreature(creatureViewState.creatureId);
             result = creatureLoader.load(assetManager, creatureViewState);
             if (result != null) {
-                CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state, assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
+                CreatureViewControl control = new CreatureViewControl(e.getId(), entityData, creature, creatureViewState.state,
+                        kwdFile.getObject(ObjectsController.OBJECT_CHICKEN_ID), assetManager, textParser != null ? textParser.getCreatureTextParser() : null);
                 control.setWaterCheck(this::isWater);
+                control.setFirstPersonCheck(model -> model == hiddenSpatial);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
@@ -772,7 +807,11 @@ public class PlayerEntityViewState extends AbstractAppState {
             return;
         }
 
-        effectManagerState.load(nodeShots, position.clone(), shot.getCreationEffectId(), false);
+        // The effect generates its elements every turn it lives, an Inferno burns on that way
+        VisualEffect creation = effectManagerState.load(nodeShots, position.clone(), shot.getCreationEffectId(), false);
+        if (creation != null) {
+            creation.generateThroughoutLifetime();
+        }
 
         // A shot processed at its start hits there, a lightning strike for example
         if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_START)) {
@@ -938,11 +977,15 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private void showGeneratedEffect(GeneratedEffect effect) {
         if (!isInitialized() || kwdFile.getEffect(effect.effectId()) == null
-                || !fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(effect.position()))) {
+                || effect.effectId() == BLOOD_DRIP_EFFECT_ID && !unfinishedExtras) {
+            return;
+        }
+        Vector3f position = getEffectPosition(effect);
+        if (!fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(position))) {
             return;
         }
         VisualEffect visual = stateManager.getState(EffectManagerState.class)
-                .load(root, effect.position(), effect.effectId(), false);
+                .load(root, position, effect.effectId(), false);
         if (visual != null) {
             if (kwdFile.getEffect(effect.effectId()).getGenerationType() == Effect.GenerationType.CUBE_GEN) {
                 visual.generateThroughoutLifetime();
@@ -951,15 +994,49 @@ public class PlayerEntityViewState extends AbstractAppState {
         }
     }
 
+    /**
+     * Where a generated effect goes: at the control point of the entity's model when the shown animation has the
+     * point, like the strike point of a melee hit (0x498E30), and at the effect's own position otherwise
+     */
+    private Vector3f getEffectPosition(GeneratedEffect effect) {
+        Spatial spatial = effect.entity() != null ? getEntitySpatial(effect.entity()) : null;
+        Vector3f point = new Vector3f();
+        if (spatial instanceof Node model && AnimationLoader.getControlPoint(model, effect.controlPointId(), point) != null) {
+            return root.worldToLocal(model.localToWorld(point, point), point);
+        }
+        return effect.position();
+    }
+
+    private void showPossessionEffect(GameEvent event) {
+        if (!isInitialized() || event.entity == null) {
+            return;
+        }
+        Shot shot = kwdFile.getShotById((short) event.subjectId);
+        if (shot == null || shot.getProcessType() != Shot.ProcessType.POSSESS_CREATURE) {
+            return;
+        }
+        // Instant possession shots have no ShotViewState. Use the client model, since
+        // client entity data does not support individual component lookups.
+        Spatial creature = getEntitySpatial(event.entity);
+        if (creature != null && fogOfWarInformation.isVisible(WorldUtils.vectorToPoint(creature.getLocalTranslation()))) {
+            playShotEffects(shot, creature.getLocalTranslation());
+        }
+    }
+
     private void onGameEvent(EventType<GameEvent> type, GameEvent event) {
         if (event.type == GameEventType.CREATURE_LEVEL_UP && event.entity != null) {
 
             // The events come from the game loop's thread
             stateManager.getApplication().enqueue(() -> showLevelUpEffect(event.entity));
+        } else if (event.type == GameEventType.SLAPPED && event.subjectKind == GameEvent.ThingFlag.CREATURE
+                && event.entity != null && getEntityViewControl(event.entity) instanceof CreatureViewControl creature) {
+            creature.playSlapRecoil();
         } else if (event.type == GameEventType.SACRIFICE_REWARD && event.position != null) {
             stateManager.getApplication().enqueue(() -> showSacrificeRewardEffect(event));
         } else if (event.type == GameEventType.CALL_TO_ARMS && event.entity != null) {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
+        } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
+            stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
         }
     }
 
@@ -1098,6 +1175,10 @@ public class PlayerEntityViewState extends AbstractAppState {
             boolean baseVisible = (!(control instanceof ObjectViewControl objectViewControl) || objectViewControl.getCurrentState().visible)
                     && isTrapShown(control);
             applyFogCullHint(spatial, tile, baseVisible);
+            VisualEffect flames = candleFlames.get(control.getEntityId());
+            if (flames != null) {
+                flames.getEffectNode().setCullHint(spatial.getLocalCullHint());
+            }
         }
     }
 
@@ -1120,6 +1201,10 @@ public class PlayerEntityViewState extends AbstractAppState {
 
     private void removeModel(Spatial spatial, Entity e) {
         spatial.removeFromParent();
+        EffectManagerState effectManagerState = stateManager.getState(EffectManagerState.class);
+        if (effectManagerState != null && spatial instanceof Node model) {
+            effectManagerState.removeEffects(model);
+        }
 
         // Stop driving the light first, or update() would re-create it
         trackedLights.remove(e.getId());
@@ -1162,6 +1247,7 @@ public class PlayerEntityViewState extends AbstractAppState {
             logger.log(Level.TRACE, "ObjectModelContainer.addObject({0})", e);
             Spatial result = createObjectModel(e);
             updateObject(result, e);
+            lightCandlestick(result, e);
             return result;
         }
 
@@ -1174,6 +1260,10 @@ public class PlayerEntityViewState extends AbstractAppState {
 
         @Override
         protected void removeObject(Spatial object, Entity e) {
+            VisualEffect flames = candleFlames.remove(e.getId());
+            if (flames != null) {
+                flames.removeEffect();
+            }
             removeModel(object, e);
         }
 

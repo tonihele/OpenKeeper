@@ -70,6 +70,7 @@ class CreatureLevelSpeedTest {
         }
         IKwdFile kwdFile = stub(IKwdFile.class, (method, args) -> switch (method) {
             case "getThings" -> List.of();
+            case "getGameLevel" -> new GameLevel();
             case "getCreature" -> knight;
             case "getImp" -> imp;
             case "getCreatureStats" -> levelTen;

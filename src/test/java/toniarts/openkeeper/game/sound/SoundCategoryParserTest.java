@@ -7,10 +7,13 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.tools.convert.sound.sfx.SfxMapFile;
+import toniarts.openkeeper.tools.convert.sound.sfx.SfxMapFileEntry.MixerChannel;
 import toniarts.openkeeper.utils.PathUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -73,7 +76,11 @@ class SoundCategoryParserTest {
 
         assertEquals("SPEECH_MENTOR", category.getName());
         assertEquals(1, category.getEvents().size());
-        assertEquals(2, category.getChannelMask());
+        assertEquals(0x8009, category.getChannelMask());
+        assertEquals(13, category.getEaxEnvironment());
+        assertEquals(0.15f, category.getEaxVolume());
+        assertEquals(5.0f, category.getEaxDecay());
+        assertEquals(0.8f, category.getEaxDamping());
 
         SoundEvent parsed = category.getEvent(0x1C5);
         assertNotNull(parsed);
@@ -239,6 +246,20 @@ class SoundCategoryParserTest {
         assertTrue(group.getSamples().get(0).getDurationMs() > 0);
     }
 
+    @Test
+    void legacyParserReadsMixerChannelsFromTheUnsignedShort() throws IOException {
+        byte[] data = serialize();
+        ByteBuffer.wrap(data).order(ByteOrder.LITTLE_ENDIAN)
+                .putInt(0xE9612C00).putInt(0x11D231D0).putInt(0xB00009B4).putInt(0x03F293C9);
+        Path file = tempFolder.resolve("mixerSFX.map");
+        Files.write(file, data);
+
+        var entry = new SfxMapFile(file).getEntries()[0];
+
+        assertEquals(EnumSet.of(MixerChannel.MASTER, MixerChannel.SOUND_EFFECTS), entry.getMixerChannels());
+        assertEquals(13, entry.getEaxEnvironment());
+    }
+
     private SoundCategory parse(String name, byte[] data) throws IOException {
         Path sfxFolder = tempFolder.resolve("Data").resolve("Sound").resolve("sfx").resolve(name.toLowerCase());
         Files.createDirectories(sfxFolder);
@@ -270,12 +291,11 @@ class SoundCategoryParserTest {
         buffer.putInt(1); // entry count
         buffer.putInt(events.length); // event count of the entry
         buffer.putInt(0); // pointer, not interpreted by the parser
-        buffer.put((byte) 2); // channel mask
-        buffer.put((byte) 0);
-        buffer.putShort((short) 1); // eax environment
-        buffer.putFloat(1.0f); // eax volume
-        buffer.putFloat(1.0f); // eax decay
-        buffer.putFloat(1.0f); // eax damping
+        buffer.putShort((short) 0x8009); // channel mask
+        buffer.putShort((short) 13); // eax environment
+        buffer.putFloat(0.15f); // eax volume
+        buffer.putFloat(5.0f); // eax decay
+        buffer.putFloat(0.8f); // eax damping
 
         // every event header of the entry, as one contiguous block
         for (Event event : events) {

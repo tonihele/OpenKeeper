@@ -36,8 +36,8 @@ public final class SfxMapFile {
         0x03F293C9 // dword_674044
     };
     // Header
-    private final int unknown_1; // not used
-    private final int unknown_2; // not used
+    private final int unusedHeader1; // not used by DKII
+    private final int unusedHeader2; // not used by DKII
 
     private final Path file;
     private final SfxMapFileEntry[] entries;
@@ -62,8 +62,8 @@ public final class SfxMapFile {
                 }
             }
 
-            unknown_1 = rawMapReader.readInteger();
-            unknown_2 = rawMapReader.readInteger();
+            unusedHeader1 = rawMapReader.readInteger();
+            unusedHeader2 = rawMapReader.readInteger();
             int count = rawMapReader.readUnsignedInteger();
 
             rawMapReader = rawMap.readChunk(count * 24);
@@ -74,12 +74,12 @@ public final class SfxMapFile {
                 count = rawMapReader.readUnsignedInteger();
                 groups += count;
                 entry.groups = new SfxGroupEntry[count];
-                entry.unknown_1 = rawMapReader.readUnsignedInteger();
-                entry.unknown_2 = rawMapReader.readUnsignedShort();
-                entry.unknown_3 = rawMapReader.readUnsignedShort();
-                entry.minDistance = rawMapReader.readFloat();
-                entry.maxDistance = rawMapReader.readFloat();
-                entry.scale = rawMapReader.readFloat();
+                entry.eventPointer = rawMapReader.readUnsignedInteger();
+                entry.mixerChannels = rawMapReader.readShortAsFlag(SfxMapFileEntry.MixerChannel.class);
+                entry.eaxEnvironment = rawMapReader.readUnsignedShort();
+                entry.eaxVolume = rawMapReader.readFloat();
+                entry.eaxDecay = rawMapReader.readFloat();
+                entry.eaxDamping = rawMapReader.readFloat();
 
                 entries[i] = entry;
             }

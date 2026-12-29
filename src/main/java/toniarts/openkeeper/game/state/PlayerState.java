@@ -28,7 +28,6 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
-import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
 import toniarts.openkeeper.Main;
@@ -49,13 +48,14 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
+import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.view.WorkshopCameraCycler;
+import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerInteractionState;
@@ -93,7 +93,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final CampaignLevel campaignLevel;
 
     private EntitySet heartEntities;
-    private WorkshopCameraCycler workshopCameraCycler;
+    private CameraTargetCycler cameraTargetCycler;
     private boolean paused = false;
     private boolean levelWon = false;
 
@@ -104,6 +104,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private PossessionCameraState possessionCameraState;
 
     private boolean transitionEnd = true;
+    /**
+     * How many want the wide screen right now: camera paths, the level's script and the end of the level.
+     */
+    private int wideScreenRequests = 0;
     private PlayerScreenController screen;
     private boolean pauseKeyRegistered = false;
 
@@ -132,16 +136,15 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         assetManager = this.app.getAssetManager();
         this.stateManager = stateManager;
-        heartEntities = entityData.getEntities(new AndFilter(ObjectComponent.class,
-                        new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
-                        new FieldFilter(Owner.class, "ownerId", playerId)),
+        heartEntities = entityData.getEntities(
+                new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
                 ObjectComponent.class, Owner.class, Health.class);
     }
 
     @Override
     public void cleanup() {
         unregisterPauseKey();
-        releaseWorkshopCameraCycler();
+        releaseCameraTargetCycler();
         heartEntities.release();
         heartEntities = null;
 
@@ -155,6 +158,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         cameraState = null;
         possessionCameraState = null;
 
+        // If the player went on after the level ended, the end game state is still here for the pause menu
+        EndGameState endGameState = stateManager.getState(EndGameState.class);
+        if (endGameState != null) {
+            stateManager.detach(endGameState);
+        }
 
         // Disassemble Nifty
         screen.cleanup();
@@ -185,8 +193,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         if (enabled) {
 
-            if (workshopCameraCycler == null) {
-                workshopCameraCycler = new WorkshopCameraCycler(entityData, playerId);
+            if (cameraTargetCycler == null) {
+                cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
             }
 
             // Get the game state
@@ -200,6 +208,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             // Set the pause state
             paused = false;
             screen.setPause(paused);
+            wideScreenRequests = 0;
 
             appStates.add(new ConsoleState());
 
@@ -270,7 +279,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             registerPauseKey();
         } else {
             unregisterPauseKey();
-            releaseWorkshopCameraCycler();
+            releaseCameraTargetCycler();
 
             // Detach states
             for (AbstractAppState state : appStates) {
@@ -286,16 +295,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     @Override
     public void update(float tpf) {
         heartEntities.applyChanges();
-        if (workshopCameraCycler != null) {
-            workshopCameraCycler.update();
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.update();
         }
         screen.update(tpf);
     }
 
-    private void releaseWorkshopCameraCycler() {
-        if (workshopCameraCycler != null) {
-            workshopCameraCycler.close();
-            workshopCameraCycler = null;
+    private void releaseCameraTargetCycler() {
+        if (cameraTargetCycler != null) {
+            cameraTargetCycler.close();
+            cameraTargetCycler = null;
         }
     }
 
@@ -317,6 +326,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     private void onPauseKey(String name, boolean isPressed, float tpf) {
+        // Like DK II (0x405010) Esc first skips a scripted camera move, only then it opens the menu
+        if (isPressed && cameraState != null && cameraState.skipScriptedCamera()) {
+            return;
+        }
+
         // Only from the regular game view, not e.g. while possessing or in the end screens
         if (isPressed && screen != null
                 && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
@@ -425,7 +439,20 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         return transitionEnd;
     }
 
+    /**
+     * Asks for the wide screen, or gives it back. Like in DK II (0x44D320) the requests are counted, so a camera
+     * path that ends doesn't bring the HUD back while the level's script still wants the wide screen.
+     *
+     * @param enable {@code true} to ask for the wide screen, {@code false} when done with it
+     */
     public void setWideScreen(boolean enable) {
+        int requests = Math.max(0, wideScreenRequests + (enable ? 1 : -1));
+        boolean changed = (requests == 0) != (wideScreenRequests == 0);
+        wideScreenRequests = requests;
+        if (!changed) {
+            return;
+        }
+
         if (interactionState.isInitialized()) {
             interactionState.setEnabled(!enable);
         }
@@ -504,6 +531,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
                 state.setEnabled(!paused);
             }
         }
+        // Disabling gameplay interaction resets its cursor. The menu owns it after that.
+        if (paused) {
+            app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
+                    ? CursorFactory.getCursor(CursorFactory.CursorType.POINTER, app.getAssetManager()) : null);
+        }
     }
 
     public void quitToMainMenu() {
@@ -528,8 +560,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void cycleDoor(short doorId) {
-        if (workshopCameraCycler != null && cameraState != null) {
-            Vector3f position = workshopCameraCycler.nextDoor(doorId);
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextDoor(doorId);
             if (position != null) {
                 zoomToPosition(position, true);
             }
@@ -537,8 +569,17 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     public void cycleTrap(short trapId) {
-        if (workshopCameraCycler != null && cameraState != null) {
-            Vector3f position = workshopCameraCycler.nextTrap(trapId);
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextTrap(trapId);
+            if (position != null) {
+                zoomToPosition(position, true);
+            }
+        }
+    }
+
+    public void cycleRoom(short roomId) {
+        if (cameraTargetCycler != null && cameraState != null) {
+            Vector3f position = cameraTargetCycler.nextRoom(roomId);
             if (position != null) {
                 zoomToPosition(position, true);
             }
@@ -634,6 +675,22 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     /**
+     * Leaves the possessed creature at once, without flying out of it. Winning
+     * or losing the level ends the possession (DKII.EXE 0x4BE630, 0x514590).
+     */
+    void endPossession() {
+        if (possessionState == null) {
+            return;
+        }
+        GameClientState gameState = stateManager.getState(GameClientState.class);
+        if (possessionState.isEnabled()) {
+            gameState.getGameClientService().endPossession();
+            possessionState.setEnabled(false);
+        }
+        gameState.setCeilingVisible(false);
+    }
+
+    /**
      * End the game for the player
      *
      * @param win did we win or not
@@ -681,8 +738,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
      */
     private int getDungeonHeartHealth() {
         for (Entity heart : heartEntities) {
-            Health health = heart.get(Health.class);
-            return health.health * 100 / health.maxHealth;
+            if (heart.get(Owner.class).ownerId == playerId) {
+                Health health = heart.get(Health.class);
+                return health.health * 100 / health.maxHealth;
+            }
         }
 
         return 0;

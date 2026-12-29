@@ -100,12 +100,30 @@ public interface PlayerService {
     public void showMessage(int textId, short playerId);
 
     /**
+     * Tell the two keepers involved that one gave gold to the other
+     *
+     * @param giverId the keeper who gave the gold
+     * @param receiverId the keeper who got the gold
+     * @param amount the amount of gold given
+     */
+    public void goldGiven(short giverId, short receiverId, int amount);
+
+    /**
      * Zoom camera to a point
      *
      * @param point the point to zoom to
      * @param playerId the player ID whose camera should be moved
      */
     public void zoomViewToPoint(Vector3f point, short playerId);
+
+    /**
+     * Tell the two keepers involved that one gave mana to the other
+     *
+     * @param giverId the keeper who gave the mana
+     * @param receiverId the keeper who got the mana
+     * @param amount the amount of mana given
+     */
+    public void manaGiven(short giverId, short receiverId, int amount);
 
     /**
      * Zoom camera to a entity
@@ -121,6 +139,14 @@ public interface PlayerService {
      * @param paused true is paused
      */
     public void setGamePaused(boolean paused);
+
+    /**
+     * Turn the automatic system messages on or off for all the players. The
+     * scripted speeches and texts are still shown when they are off.
+     *
+     * @param enabled true if the system messages are shown
+     */
+    public void setSystemMessagesEnabled(boolean enabled);
 
     /**
      * Show unit flower of an entity
@@ -147,9 +173,12 @@ public interface PlayerService {
      */
     public void endGame(boolean win, short playerId);
 
-    /** Broadcasts a generated effect without rounding its world position to a tile. */
+    /**
+     * Broadcasts a generated effect without rounding its world position to a tile. With an entity, the effect is at
+     * that control point of the entity's model, and at the position when the model doesn't have the point.
+     */
     @Asynchronous(reliable = false)
-    void sendEffect(int effectId, Vector3f position, float yaw);
+    void sendEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
 
     @Asynchronous(reliable = false)
     void sendEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId,

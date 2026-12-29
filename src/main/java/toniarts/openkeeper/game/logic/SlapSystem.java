@@ -189,17 +189,11 @@ public final class SlapSystem extends GameTimeCounter {
 
     private void handleCreatureSlap(Entity entity, short creatureId, short ownerId) {
 
-        // Stats and health
+        // Stats, the slap has already hurt it
         Creature creature = kwdFile.getCreature(creatureId);
 
         // Stat
         statControls.get(ownerId).creatureSlapped(creature);
-
-        // Damage
-        int damage = creature.getAttributes().getSlapDamage();
-        if (damage != 0) {
-            EntityController.setDamage(entityData, entity.getId(), damage);
-        }
 
         // Mood
         short moodChange = creature.getAttributes().getAngerSlap();
@@ -276,7 +270,9 @@ public final class SlapSystem extends GameTimeCounter {
             int piles = (dropped < 1000 ? 1 : dropped < 3000 ? 2 : 3);
             Point p = WorldUtils.vectorToPoint(entityData.getComponent(entity.getId(), Position.class).position);
             for (int i = 0; i < piles; i++) {
-                objectsController.addLooseGold(p.x, p.y, dropped / piles, maxGoldPile);
+                // The first pile takes what doesn't split evenly, no gold is lost
+                int pile = dropped / piles + (i == 0 ? dropped % piles : 0);
+                objectsController.addLooseGold(p.x, p.y, pile, maxGoldPile);
             }
         }
 
