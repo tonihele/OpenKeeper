@@ -46,6 +46,9 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // An idle creature is in nobody's power but its owner's (DK II 0x4773D0)
+            entity.returnToOwner();
+
             // Should we flee or attack
             if (entity.shouldFleeOrAttack()) {
                 return;
@@ -657,6 +660,9 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
 
+            // A captive is free once it is stunned or frozen, it doesn't go back to its cell or device (DK II 0x476D30,
+            // 0x47B920, 0x47B4A0)
+            entity.leaveCaptivity();
         }
 
         @Override
@@ -798,6 +804,9 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
 
+            // A captive is free once it is knocked down, it doesn't go back to its cell or device (DK II 0x476D30,
+            // 0x47B920, 0x47B4A0)
+            entity.leaveCaptivity();
         }
 
         @Override
