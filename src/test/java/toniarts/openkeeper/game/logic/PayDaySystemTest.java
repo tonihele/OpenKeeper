@@ -20,6 +20,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -39,6 +40,11 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -48,7 +54,9 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PayDaySystemTest {
 
@@ -67,6 +75,7 @@ class PayDaySystemTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Map<Short, Creature> creatures = new HashMap<>();
     private final PlayerStatsControl keeperStats = new PlayerStatsControl();
+    private final List<String> events = new ArrayList<>();
     private final PayDaySystem payDaySystem;
     private double gameTime;
 
@@ -75,7 +84,32 @@ class PayDaySystemTest {
         creatures.put(IMP, PayDayFixtures.creature(IMP, 0));
         payDaySystem = new PayDaySystem(entityData, kwdFile(), () -> gameTime,
                 List.of(playerController(Player.GOOD_PLAYER_ID, new PlayerStatsControl()), playerController(KEEPER, keeperStats)),
-                gameSettings());
+                gameSettings(),
+                (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(), new Class<?>[]{GameEventService.class},
+                        (proxy, method, args) -> {
+                            // Who is owed at that moment shows that the keeper is told before anybody is paid
+                            events.add(args[0] + " to " + args[1] + ", owed " + entityData.findEntities(null, CreaturePay.class).size());
+                            return null;
+                        }));
+    }
+
+    /**
+     * DK II posts message 0x2E to the keeper on the pay day tick, before the
+     * wages (0x4BE1A0). Its speech is 1153.
+     */
+    @Test
+    void theKeeperIsToldThatItIsPayDay() {
+        addCreature(KEEPER, GOBLIN, WAGE, false);
+
+        tick(0);
+        tick(FIRST_PAY_DAY - 0.25);
+        assertEquals(List.of(), events);
+
+        tick(FIRST_PAY_DAY);
+        assertEquals(List.of("PAY_DAY to " + KEEPER + ", owed 0"), events);
+        assertEquals(List.of(new GameEventSounds.Sound("SPEECH_MENTOR", MentorType.MISC007.getId(), null)),
+                GameEventSounds.getSounds(new GameEvent(GameEventType.PAY_DAY, null, 0, null, 0, null, null), kwdFile()));
+        assertEquals(1153, MentorType.MISC007.getId());
     }
 
     @Test
@@ -368,6 +402,33 @@ class PayDaySystemTest {
 
         payDaySystem.stop();
         assertEquals(0, entityData.getEntities(PayDayClock.class).size());
+    }
+
+    /**
+     * DK II's gold figure blinks while the pay day is less than the cut off
+     * time away, and for 10 seconds after a pay day it blinked for (0x414BC0)
+     */
+    @Test
+    void theClockWarnsBeforeThePayDayAndTenSecondsAfterIt() {
+        payDaySystem.start();
+        addCreature(KEEPER, GOBLIN, WAGE, false);
+
+        tick(0);
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, false), "Not at the start of the clock");
+        tick(FIRST_PAY_DAY - CUT_OFF);
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, false));
+        tick(FIRST_PAY_DAY - CUT_OFF + 1);
+        assertTrue(payDayClock(KEEPER).isWarning(CUT_OFF, false));
+
+        tick(FIRST_PAY_DAY);
+        assertTrue(payDayClock(KEEPER).isWarning(CUT_OFF, true));
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, false), "Only when it warned before the pay day");
+        tick(FIRST_PAY_DAY + 9);
+        assertTrue(payDayClock(KEEPER).isWarning(CUT_OFF, true));
+        tick(FIRST_PAY_DAY + 10);
+        assertFalse(payDayClock(KEEPER).isWarning(CUT_OFF, true));
+
+        assertFalse(new PayDayClock(0, 0, 0).isWarning(CUT_OFF, true), "Not before the clock starts");
     }
 
     private PayDayClock payDayClock(short keeperId) {

@@ -188,6 +188,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC054.getId(), null);
             case ALARM_RAISED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null);
+            case TREMOR_SHAKE ->
+                add(sounds, subject, GlobalType.KEEPER_SPELL_RUBBLE.getId(), event.position);
             case WORKSHOP_ITEM_MADE -> {
                 // The crate plays the sound from the trap's or the door's own bank (0x4F5240)
                 if (event.subjectKind == ThingFlag.DOOR) {
@@ -211,6 +213,8 @@ public final class GameEventSounds {
             }
             case TORTURE_WHEEL ->
                 add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
+            case TRAINING_DUMMY_HIT -> // From the dummy's own bank, at every blow (0x4A13F0)
+                add(sounds, subject, ThingSounds.TRAINING_DUMMY_HIT, event.position);
             case TORTURE_CONVERTED ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.TORTC004.getId(), null);
             case TORTURE_CONVERTED_BY_ENEMY ->
@@ -231,6 +235,8 @@ public final class GameEventSounds {
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA004.getId(), null);
             case MANA_VAULT_LOST ->
                 add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MANA005.getId(), null);
+            case PAY_DAY -> // Message 0x2E
+                add(sounds, SoundCategory.SPEECH_MENTOR, MentorType.MISC007.getId(), null);
             case ROOM_CAPTURED -> {
                 if (event.subjectKind == ThingFlag.ROOM) {
                     add(sounds, SoundCategory.SPEECH_MENTOR,

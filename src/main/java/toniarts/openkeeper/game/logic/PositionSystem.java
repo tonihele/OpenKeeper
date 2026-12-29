@@ -355,6 +355,11 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
                 continue;
             }
 
+            // A Barricade never opens, it blocks everyone, its keeper too, until it is gone
+            if (isBarricade(entityId)) {
+                return entityId;
+            }
+
             // A picked door stands open for anyone
             if (entityData.getComponent(entityId, DoorPicked.class) != null) {
                 return null;
@@ -414,6 +419,12 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
         addSensedEntities(tile, (int) Math.max(senses.distanceCanHear, senses.distanceCanSee), owner.ownerId, false, sensedEntities);
 
         return !sensedEntities.contains(sensedEntityId);
+    }
+
+    private boolean isBarricade(EntityId door) {
+        // Without a doors controller there is nothing to tell a Barricade from a door
+        return entityWrappers.get(IDoorController.class) != null
+                && getEntityController(door, IDoorController.class).isBarricade();
     }
 
     private boolean isBarricade(IMapTileInformation tile) {
