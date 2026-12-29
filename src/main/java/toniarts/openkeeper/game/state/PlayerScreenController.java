@@ -864,7 +864,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
             return;
         }
 
-        loadGame(saveGameFolder.getFile(savedGames.get(selection.get(0)).name()));
+        if (loadGame(saveGameFolder.getFile(savedGames.get(selection.get(0)).name()))) {
+            // DK II requests Options 833 after loading the menu selection (0x403E9D).
+            playSound(GlobalCategory.OPTIONS, String.valueOf(GlobalType.OPTIONS_NICEWAHBONGDIGI_2.getId()));
+        }
     }
 
     /**
@@ -899,12 +902,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
         loadGame(saveGameFolder.getFile(SaveGameFolder.QUICK_SAVE_NAME));
     }
 
-    private void loadGame(Path file) {
+    private boolean loadGame(Path file) {
         try {
             state.loadGame(SaveGame.read(file));
+            return true;
         } catch (IOException | RuntimeException ex) {
             logger.log(Level.ERROR, "Failed to load " + file + "!", ex);
             showSystemMessage(ex.getMessage());
+            return false;
         }
     }
 
