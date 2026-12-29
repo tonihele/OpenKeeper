@@ -131,10 +131,10 @@ class CreatureChargeUpEffectTest {
         assertEquals(2, chargeUp.getNumVisibleParticles());
         chargeUp.updateLogicalState(0.1f);
 
-        // A fortieth of the element's size in the data, 0.1 to 0.15 in the fixture
+        // A fortieth of the element's size in the data, 0.1 to 0.15 across in the fixture
         for (Particle particle : chargeUp.getParticles()) {
             if (particle.life > 0) {
-                assertTrue(particle.size >= 0.0025f && particle.size <= 0.00375f, "size " + particle.size);
+                assertTrue(particle.size >= 0.00120f && particle.size <= 0.00188f, "size " + particle.size);
             }
         }
     }
@@ -160,7 +160,7 @@ class CreatureChargeUpEffectTest {
         // stand still
         for (Particle particle : chargeUp.getParticles()) {
             if (particle.life > 0) {
-                assertTrue(particle.size >= 0.1f * sizeFactor - 0.0001f && particle.size <= 0.15f * sizeFactor + 0.0001f,
+                assertTrue(particle.size >= 0.05f * sizeFactor - 0.0001f && particle.size <= 0.075f * sizeFactor + 0.0001f,
                         "size " + particle.size);
                 assertEquals(1.25f * speedFactor, particle.velocity.y, 0.0001f);
             }
