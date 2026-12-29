@@ -506,6 +506,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private GammaEffect firstPersonGammaEffect; // d3b
     private short firstPersonWalkCycleScale; // Movement
     private short introCameraPathIndex;
+    // DKII skips byte 0xD3F between the intro camera index and the portrait.
     private short unk2e2;
     private ArtResource portraitResource; // d40
     private Light light; // d94
@@ -530,6 +531,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private JobClass jobClass; // f02
     private FightStyle fightStyle;
     private int meleeDamage; // f14
+    // The editor preserves this value, but DKII skips it when initializing creature stats.
     private int unk3cb; // f1a
     private int turningRate; // f20
     private int nameStringId;

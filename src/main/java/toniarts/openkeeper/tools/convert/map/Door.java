@@ -59,6 +59,7 @@ public final class Door implements Comparable<Door>, ISoundable, IIndexable {
     private ArtResource closeResource;
     private float height; // Fixed point
     private int healthGain;
+    // DKII skips both fields at 0x21E through 0x223 when loading door definitions.
     private int unk_1; // 99 always
     private int unk_2; // 22 always
     private int researchTime;
@@ -67,6 +68,7 @@ public final class Door implements Comparable<Door>, ISoundable, IIndexable {
     private EnumSet<DoorFlag> flags;
     private int health;
     private int goldCost;
+    // DKII skips the two bytes at 0x230 between gold cost and death effect.
     private short[] unknown3; // 2
     private int deathEffectId;
     private int manufToBuild; // Maybe 4 bytes?

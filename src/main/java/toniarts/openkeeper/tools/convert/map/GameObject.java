@@ -194,6 +194,7 @@ public final class GameObject implements Comparable<GameObject>, ISoundable {
     private float speed; // 338
     private float airFriction; // 33c
     private Material material; // 340
+    // DKII skips bytes 0x341 through 0x343 between material and flags.
     private short unknown3[];  // always 49,145,0
     private EnumSet<ObjectFlag> flags; // 344
     private int hp; // 348
