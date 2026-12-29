@@ -31,6 +31,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -338,6 +339,11 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
 
     @Override
     public EntityId getBlockingDoor(int x, int y, short playerId) {
+
+        // A creature by the edge of the map looks for doors on the tiles around it, some of them off the map
+        if (x < 0 || y < 0 || x >= obstaclesByMapTile.length || y >= obstaclesByMapTile[x].length) {
+            return null;
+        }
         Set<EntityId> entityIds = obstaclesByMapTile[x][y];
         if (entityIds.isEmpty()) {
             return null;
@@ -347,6 +353,16 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
             DoorComponent doorComponent = entityData.getComponent(entityId, DoorComponent.class);
             if (doorComponent == null || doorComponent.blueprint) {
                 continue;
+            }
+
+            // A Barricade never opens, it blocks everyone, its keeper too, until it is gone
+            if (isBarricade(entityId)) {
+                return entityId;
+            }
+
+            // A picked door stands open for anyone
+            if (entityData.getComponent(entityId, DoorPicked.class) != null) {
+                return null;
             }
 
             if (doorComponent.locked) {
@@ -403,6 +419,12 @@ public final class PositionSystem implements IGameLogicUpdatable, IEntityPositio
         addSensedEntities(tile, (int) Math.max(senses.distanceCanHear, senses.distanceCanSee), owner.ownerId, false, sensedEntities);
 
         return !sensedEntities.contains(sensedEntityId);
+    }
+
+    private boolean isBarricade(EntityId door) {
+        // Without a doors controller there is nothing to tell a Barricade from a door
+        return entityWrappers.get(IDoorController.class) != null
+                && getEntityController(door, IDoorController.class).isBarricade();
     }
 
     private boolean isBarricade(IMapTileInformation tile) {

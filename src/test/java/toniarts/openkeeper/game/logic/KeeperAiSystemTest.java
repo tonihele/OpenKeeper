@@ -24,24 +24,6 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.event.EventBus;
-import java.lang.reflect.InvocationHandler;
-import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.HashMap;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Random;
-import java.util.Set;
-import java.util.logging.Handler;
-import java.util.logging.LogRecord;
-import java.util.logging.Logger;
-import static org.junit.jupiter.api.Assertions.assertArrayEquals;
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
-import static org.junit.jupiter.api.Assertions.assertNull;
-import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
@@ -66,13 +48,13 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.TaskComponent;
-import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Threat;
+import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
-import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -97,49 +79,72 @@ import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.AI;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.ai;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.battleSpell;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.creatureWithJobs;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.player;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withAttackResponse;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withBattleSpells;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withBuildAreaEndX;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withCallToArms;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withInvasion;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoodCare;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withNeutralRoomRange;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withPrisonerFate;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSightOfEvil;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSpeed;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoreSpace;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withTraps;
-import static toniarts.openkeeper.tools.convert.map.AiFixtures.withRetreatHealth;
 import toniarts.openkeeper.tools.convert.map.CombatExperienceFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.GameObjectFixtures;
-import static toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.variable;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
-import static toniarts.openkeeper.tools.convert.map.KeeperSpellFixtures.keeperSpell;
-import static toniarts.openkeeper.tools.convert.map.PassiveExperienceFixtures.creature;
-import static toniarts.openkeeper.tools.convert.map.PayDayFixtures.gameLevel;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
-import static toniarts.openkeeper.tools.convert.map.RoomFixtures.room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Terrain.TerrainFlag;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.TrapFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
-import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
-import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.terrain;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
+
+import java.lang.reflect.InvocationHandler;
+import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Random;
+import java.util.Set;
+import java.util.logging.Handler;
+import java.util.logging.LogRecord;
+import java.util.logging.Logger;
+
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.ai;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.battleSpell;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.creatureWithJobs;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.fighter;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.player;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withAllRoomsBeforeInvading;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withAllSpellsBeforeInvading;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withAttackResponse;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withBattleSpells;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withBuildAreaEndX;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withCallToArms;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withInvasion;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoodCare;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withMoreSpace;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withNeutralRoomRange;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withPrisonerFate;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withRetreatHealth;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSightOfEvil;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withSpeed;
+import static toniarts.openkeeper.tools.convert.map.AiFixtures.withTraps;
+import static toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures.variable;
+import static toniarts.openkeeper.tools.convert.map.KeeperSpellFixtures.keeperSpell;
+import static toniarts.openkeeper.tools.convert.map.PassiveExperienceFixtures.creature;
+import static toniarts.openkeeper.tools.convert.map.PayDayFixtures.gameLevel;
+import static toniarts.openkeeper.tools.convert.map.RoomFixtures.room;
+import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.flags;
+import static toniarts.openkeeper.tools.convert.map.TerrainFixtures.terrain;
 
 /**
  * The computer player on a small map: a 3 x 3 Dungeon Heart (H) with claimed
@@ -171,6 +176,11 @@ class KeeperAiSystemTest {
     private static final short HERO_PORTAL = CreatureSpawnSystem.HERO_PORTAL_ROOM_ID;
     private static final short HORNY = 9;
     private static final short EATER = 8;
+    /**
+     * DK II's Skeleton and Rogue: threat 60 and 80, power rating 45 and 25
+     */
+    private static final short SKELETON = 20;
+    private static final short ROGUE = 21;
     private static final short THUNDERBOLT = 6;
     private static final short INFERNO = 9;
     private static final short HEAL = 10;
@@ -233,6 +243,7 @@ class KeeperAiSystemTest {
             WOODEN_BRIDGE, room(WOODEN_BRIDGE, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_WATER, Room.RoomFlag.PLACEABLE_ON_LAVA, Room.RoomFlag.BUILDABLE),
             STONE_BRIDGE, room(STONE_BRIDGE, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_WATER, Room.RoomFlag.PLACEABLE_ON_LAVA, Room.RoomFlag.BUILDABLE));
     private final List<Point> impSpells = new ArrayList<>();
+    private final Map<Short, Creature> fighters = Map.of(SKELETON, fighter(SKELETON, 60, 45), ROGUE, fighter(ROGUE, 80, 25));
 
     private final Map<Short, Room> rooms = Map.ofEntries(
             Map.entry(TREASURY, room(TREASURY, ROOM_COST, Room.RoomFlag.PLACEABLE_ON_LAND, Room.RoomFlag.BUILDABLE)),
@@ -416,6 +427,19 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertEquals(KeeperAi.Task.PLAN, getKeeperAi().task);
+    }
+
+    @Test
+    void takesTheNeutralPortalReadLastFromTheMapWhenTwoAreAsNear() {
+        KeeperAiSystem system = createSystem(withNeutralRoomRange(ai(0, 0, 9, 1, 50, 0, List.of(TREASURY)), 15, 1), 1000);
+
+        // Both top left tiles are 4 east and 2 north or south of the heart
+        createNeutralPortal(new Point(8, 5));
+        createNeutralPortal(new Point(8, 9));
+        system.processTick(0.25f);
+
+        assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
+        assertEquals(new Point(8, 9), getKeeperAi().target);
     }
 
     @Test
@@ -681,10 +705,12 @@ class KeeperAiSystemTest {
         entityData.setComponent(worker, workerComponent);
         createCreature(PLAYER_ID, new Point(12, 8), 50, 100, CreatureState.IDLE);
         createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.SLEEPING);
-        EntityId first = createCreature(PLAYER_ID, new Point(12, 8), 51, 100, CreatureState.IDLE);
-        EntityId second = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK);
-        EntityId third = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+
+        // The newest are looked at first
         createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        EntityId third = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.IDLE);
+        EntityId second = createCreature(PLAYER_ID, new Point(12, 8), 100, 100, CreatureState.WORK);
+        EntityId first = createCreature(PLAYER_ID, new Point(12, 8), 51, 100, CreatureState.IDLE);
 
         // On the map from before the computer player started, so none of them just came
         KeeperAiSystem system = createSystem(withAttackResponse(ai(0, 0, 9, 1, 50, 0, List.of()), 175, true, 0), 1000);
@@ -1223,6 +1249,22 @@ class KeeperAiSystemTest {
     }
 
     @Test
+    void castsCallToArmsOnACreatureThatBacksOffFromItsEnemy() {
+        KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 1000);
+        reachable = true;
+        spellControl.setTypeAvailable(callToArms, true, true);
+
+        // A scared creature backs off with its enemy still its target, still in the fight (DK II state 0xCB)
+        EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.BACK_OFF);
+        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
+        createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
+        gameTime = 10;
+        system.processTick(0.25f);
+
+        assertEquals(List.of(new Point(8, 3)), callToArmsCasts);
+    }
+
+    @Test
     void castsNoCallToArmsOnAFightItsCreaturesCannotWalkTo() {
         KeeperAiSystem system = createSystem(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 1000);
         spellControl.setTypeAvailable(callToArms, true, true);
@@ -1240,6 +1282,31 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertTrue(routesAsked.contains(List.of(HEART_DROP, new Point(8, 3))));
+        assertEquals(List.of(new Point(8, 3)), callToArmsCasts);
+    }
+
+    @Test
+    void triesCallToArmsOnlyOnItsFirstCreatureInAFightWhenItAlwaysUsesSpellsInBattle() {
+        AI ai = withBattleSpells(withCallToArms(ai(0, 0, 9, 1, 50, 0, List.of()), 150, 240, 1, 5, 1, 90), 0, 0, 0);
+        KeeperAiSystem system = createSystem(ai, 1000);
+        reachable = true;
+        spellControl.setTypeAvailable(callToArms, true, true);
+
+        // The first one (the newest creature) runs from a fight with no enemy to point the spell at, the second one fights a strong enemy
+        EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.FIGHT);
+        entityData.setComponent(fighter, new AttackTarget(createCreature(ENEMY_ID, new Point(9, 3), 100, 100, CreatureState.FIGHT)));
+        createCreature(ENEMY_ID, new Point(8, 8), 100, 100, CreatureState.IDLE);
+        createCreature(PLAYER_ID, new Point(3, 3), 100, 100, CreatureState.FLEE);
+        gameTime = 10;
+        system.processTick(0.25f);
+
+        assertTrue(callToArmsCasts.isEmpty());
+
+        // Without spells in battle it looks on to the next one
+        withBattleSpells(ai, 4, 0, 0);
+        gameTime = 20;
+        system.processTick(0.25f);
+
         assertEquals(List.of(new Point(8, 3)), callToArmsCasts);
     }
 
@@ -1347,7 +1414,13 @@ class KeeperAiSystemTest {
 
         assertTrue(impSpells.isEmpty());
 
+        // Its enemy gone, it is still in the fight state (DK II's class 0x16) until it leaves it
         entityData.removeComponent(fighter, AttackTarget.class);
+        system.processTick(0.25f);
+
+        assertTrue(impSpells.isEmpty());
+
+        entityData.setComponent(fighter, new CreatureAi(0, CreatureState.IDLE, (short) 2));
         system.processTick(0.25f);
 
         assertEquals(1, impSpells.size());
@@ -1420,6 +1493,26 @@ class KeeperAiSystemTest {
         system.processTick(0.25f);
 
         assertEquals(Map.of(other, new Point(5, 4)), dropped);
+    }
+
+    @Test
+    void dropsTheCreatureLowestInDk2sRankingNotInThreatToMakeRoomForAResearcher() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+        roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
+        roomControl.onBuild(createRoom(PORTAL, new Point(5, 4)));
+        spellControl.setTypeAvailable(heal, true, false);
+        EntityId skeleton = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
+        EntityId rogue = createCreature(PLAYER_ID, new Point(8, 4), 100, 100, CreatureState.IDLE);
+        for (EntityId creature : List.of(skeleton, rogue)) {
+            CreatureComponent creatureComponent = new CreatureComponent();
+            creatureComponent.creatureId = creature == skeleton ? SKELETON : ROGUE;
+            entityData.setComponent(creature, creatureComponent);
+            creatureControl.onCreatureAdded(creature, fighters.get(creatureComponent.creatureId));
+        }
+        system.processTick(0.25f);
+
+        // The Skeleton has less threat, but the Rogue is the lower of the two in DK II's byte
+        assertEquals(Map.of(rogue, new Point(5, 4)), dropped);
     }
 
     @Test
@@ -1560,7 +1653,7 @@ class KeeperAiSystemTest {
                 pit.addCoordinate(new Point(x, y));
             }
         }
-        roomControl.onBuild(new CombatPitController(entityData.createEntity(), entityData, null, pit, null));
+        roomControl.onBuild(new CombatPitController(entityData.createEntity(), entityData, null, pit, null, null));
         EntityId prisoner = createPrisoner(new Point(1, 4));
         for (int tick = 0; tick < 400 && dropped.isEmpty(); tick++) {
             system.processTick(0.25f);
@@ -2093,6 +2186,90 @@ class KeeperAiSystemTest {
         assertEquals(new Point(14, 7), getKeeperAi().target);
         assertEquals(0, getKeeperAi().invasionTargetId);
         assertEquals(5 * 4, getKeeperAi().cannotAttackTicks);
+    }
+
+    @Test
+    void keepsItsInvasionTargetWhenTheTunnelIsDugToTheEnd() {
+        KeeperAiSystem system = createSystem(withInvasion(ai(0, 0, 9, 1, 50, 0, List.of()), 1, 50, AI.CallToArmsUsagePolicy.AT_HEART, 0), 1000);
+        enemyRoomControl.onBuild(createRoom(DUNGEON_HEART, new Point(13, 6)));
+        createCreature(PLAYER_ID, new Point(1, 4), 100, 100, CreatureState.WORK);
+        createCreature(PLAYER_ID, new Point(1, 8), 100, 100, CreatureState.WORK);
+        system.processTick(0.25f);
+        assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
+
+        for (int tick = 0; tick < 100 && getKeeperAi().task == KeeperAi.Task.DIG_PATH; tick++) {
+            system.processTick(0.25f);
+            for (Point p : tagged) {
+                map[p.y][p.x] = '.';
+            }
+            tagged.clear();
+        }
+
+        // No enemy land on the way, so the tunnel is dug to the end. DK II keeps the target (0x4FDC50)
+        assertEquals(new Point(14, 7), getKeeperAi().current);
+        assertEquals(ENEMY_ID, getKeeperAi().invasionTargetId);
+    }
+
+    @Test
+    void waitsWithItsInvasionWhileARoomIsStillToResearchWhenItsSettingsAskForAllRooms() {
+        KeeperAiSystem system = createSystem(withAllRoomsBeforeInvading(withInvasion(ai(0, 0, 9, 1, 50, 0, List.of()), 1, 50,
+                AI.CallToArmsUsagePolicy.AT_HEART, 0)), 1000);
+        enemyRoomControl.onBuild(createRoom(DUNGEON_HEART, new Point(13, 6)));
+        roomControl.setTypeAvailable(rooms.get(LAIR), true, false);
+        createCreature(PLAYER_ID, new Point(1, 4), 100, 100, CreatureState.WORK);
+        createCreature(PLAYER_ID, new Point(1, 8), 100, 100, CreatureState.WORK);
+
+        system.processTick(0.25f);
+
+        // Nothing is left to build, but the Lair is still to research: it plans Room 229
+        assertEquals(229, getKeeperAi().roomId);
+        assertFalse(getKeeperAi().allRoomsBuilt);
+        assertEquals(0, getKeeperAi().invasionTargetId);
+        assertNull(getEnemy());
+    }
+
+    @Test
+    void staysReadyToInvadeOnceItHadAllRoomsEvenWhenANewRoomTurnsUp() {
+        KeeperAiSystem system = createSystem(withAllRoomsBeforeInvading(withInvasion(ai(0, 0, 9, 1, 50, 0, List.of()), 1, 50,
+                AI.CallToArmsUsagePolicy.AT_HEART, 0)), 1000);
+        enemyRoomControl.onBuild(createRoom(DUNGEON_HEART, new Point(13, 6)));
+        createCreature(PLAYER_ID, new Point(1, 4), 100, 100, CreatureState.WORK);
+
+        // With one fighter it isn't ready, and it has no room to build or research, so it plans a Portal
+        system.processTick(0.25f);
+
+        assertTrue(getKeeperAi().allRoomsBuilt);
+
+        // A room it may build turns up, DK II never clears the bit (0x4F93B0)
+        roomControl.setTypeAvailable(rooms.get(TREASURY), true, true);
+        createCreature(PLAYER_ID, new Point(1, 8), 100, 100, CreatureState.WORK);
+        system.processTick(0.25f);
+
+        assertEquals(KeeperAi.Task.DIG_PATH, getKeeperAi().task);
+        assertEquals(ENEMY_ID, getKeeperAi().invasionTargetId);
+    }
+
+    @Test
+    void makesRoomForAResearcherWhenItWaitsForItsSpellsBeforeInvading() {
+
+        // Its hand only sees to research now and then, and not on this tick
+        ((Random) Utils.getRandom()).setSeed(1);
+        KeeperAiSystem system = createSystem(withAllSpellsBeforeInvading(withInvasion(ai(0, 0, 9, 1, 50, 0, List.of()), 1, 50,
+                AI.CallToArmsUsagePolicy.AT_HEART, 0), AI.MoveToResearchPolicy.UNLIKELY), 1000);
+        enemyRoomControl.onBuild(createRoom(DUNGEON_HEART, new Point(13, 6)));
+        roomControl.onBuild(createRoom(LIBRARY, new Point(1, 4)));
+        roomControl.onBuild(createRoom(PORTAL, new Point(5, 4)));
+        spellControl.setTypeAvailable(heal, true, false);
+        EntityId one = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.IDLE);
+        EntityId other = createCreature(PLAYER_ID, new Point(8, 4), 100, 100, CreatureState.IDLE);
+        creatureControl.onCreatureAdded(one, fighter((short) 0, 0, 0));
+        creatureControl.onCreatureAdded(other, fighter((short) 0, 0, 0));
+
+        system.processTick(0.25f);
+
+        // The army is ready but Heal is still to research: no tunnel, a creature goes back through the Portal
+        assertEquals(0, getKeeperAi().invasionTargetId);
+        assertEquals(Map.of(one, new Point(5, 4)), dropped);
     }
 
     @Test
@@ -2898,7 +3075,8 @@ class KeeperAiSystemTest {
             case "getKeeperSpells" -> List.of(createImp, heal, thunderbolt, inferno, chicken);
             case "getCreature" -> ((Number) args[0]).shortValue() == EATER ? creatureWithJobs(EATER, Creature.JobType.RESEARCH, Creature.JobType.EAT)
                     : ((Number) args[0]).shortValue() == HORNY
-                    ? CombatExperienceFixtures.creature(HORNY, Creature.CreatureFlag.IS_HORNY) : CombatExperienceFixtures.creature((short) 0);
+                    ? CombatExperienceFixtures.creature(HORNY, Creature.CreatureFlag.IS_HORNY)
+                    : fighters.getOrDefault(((Number) args[0]).shortValue(), fighter((short) 0, 0, 0));
             case "getRooms" -> new ArrayList<>(rooms.values());
             case "getTraps" -> List.of(sentry);
             case "getObject" -> ((Number) args[0]).shortValue() == 1 ? GameObjectFixtures.gameObject("Gold")

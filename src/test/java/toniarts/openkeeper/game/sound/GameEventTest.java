@@ -206,6 +206,21 @@ class GameEventTest {
         assertTrue(GameEventSounds.getSounds(event, kwdFile).isEmpty());
     }
 
+    @Test
+    void guardStandingCueUsesTheGuardCreatureCategoryAndPosition() {
+        Point post = new Point(4, 7);
+        service.emit(GameEventType.CREATURE_STANDING_GUARD, ThingFlag.CREATURE, 13, post);
+        Object[] args = sent.getFirst();
+        GameEvent event = new GameEvent((GameEventType) args[0], (ThingFlag) args[1], (int) args[2],
+                (ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getCreature")
+                        ? SoundFixtures.creature("GUARD_CREATURE") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("GUARD_CREATURE", ThingSounds.CREATURE_GUARD, post)),
+                GameEventSounds.getSounds(event, kwdFile));
+        assertNull(args[7], "A positional reaction, not an owner-only announcement");
+    }
+
     @AfterEach
     void tearDown() {
         entityData.close();
@@ -323,6 +338,16 @@ class GameEventTest {
 
         assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, MentorType.MISC077.getId(), null)),
                 GameEventSounds.getSounds(event, null));
+    }
+
+    @Test
+    void shakenTileRumblesFromTheTremorSpellsBank() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> method.getName().equals("getKeeperSpellById") ? SoundFixtures.keeperSpell("KEEPER_SPELL_TREMOR") : null);
+        GameEvent event = new GameEvent(GameEventType.TREMOR_SHAKE, ThingFlag.KEEPER_SPELL, 8, null, 0, null, new Point(3, 4));
+
+        // DK II (0x510440) plays sound 0x2EC from the spell's bank
+        assertEquals(List.of(new GameEventSounds.Sound("KEEPER_SPELL_TREMOR", 0x2EC, new Point(3, 4))), GameEventSounds.getSounds(event, kwdFile));
     }
 
     @Test
