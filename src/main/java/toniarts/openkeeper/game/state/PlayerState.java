@@ -18,8 +18,11 @@ package toniarts.openkeeper.game.state;
 
 import com.jme3.app.Application;
 import com.jme3.app.state.AbstractAppState;
+import com.jme3.app.state.AppState;
 import com.jme3.app.state.AppStateManager;
 import com.jme3.asset.AssetManager;
+import com.jme3.cinematic.events.CinematicEvent;
+import com.jme3.cinematic.events.CinematicEventListener;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
 import com.jme3.math.Vector3f;
@@ -144,9 +147,96 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         assetManager = this.app.getAssetManager();
         this.stateManager = stateManager;
+        initializeStates();
         heartEntities = entityData.getEntities(
                 new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
                 ObjectComponent.class, Owner.class, Health.class);
+    }
+
+    @Override
+    public boolean isInitialized() {
+        return super.isInitialized() && appStates.stream().allMatch(AppState::isInitialized);
+    }
+
+    private void initializeStates() {
+        cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
+
+        // Get the game state
+        final GameClientState gameState = stateManager.getState(GameClientState.class);
+
+        screen.setLevelResource(gameState.getLevelData().getGameLevel().getTextTableId().getLevelDictFile());
+        screen.setState(this);
+
+        appStates.add(new ConsoleState());
+
+        // Create app states
+        Player player = gameState.getLevelData().getPlayer(playerId);
+
+        possessionCameraState = new PossessionCameraState(false);
+        possessionState = new PossessionInteractionState(false) {
+            @Override
+            protected void onEnter() {
+                screen.showPossessionFilter();
+                gameState.setPossessedCreature(getTarget());
+                gameState.setCeilingVisible(true);
+            }
+
+            @Override
+            protected void onExitStart() {
+                // Cancel any spell (e.g. the Possession spell itself) that
+                // was still selected from before entering possession
+                interactionState.setInteractionState(InteractionState.Type.NONE, 0);
+
+                screen.resetPossessionFilter();
+                screen.goToScreen(IPlayerScreenController.SCREEN_HUD_ID);
+                gameState.setPossessedCreature(null);
+            }
+
+            @Override
+            protected void onExit() {
+                // Exit transition is done, the ceiling can go away
+                gameState.setCeilingVisible(false);
+
+                // Enable states
+                for (AbstractAppState state : appStates) {
+                    if (state instanceof PossessionInteractionState
+                            || state instanceof PossessionCameraState
+                            || state instanceof ConsoleState) {
+                        // Console's "enabled" toggles the console window
+                        // open/closed rather than activating the state
+                        continue;
+                    }
+                    state.setEnabled(true);
+                }
+            }
+
+            @Override
+            protected void onActionChange(PossessionInteractionState.Action action) {
+                PlayerState.this.screen.updatePossessionSelectedItem(action);
+            }
+        };
+        appStates.add(possessionCameraState);
+        appStates.add(possessionState);
+
+        cameraState = new PlayerCameraState(player);
+        cameraState.setEnabled(false);
+        interactionState = new PlayerInteractionState(player, kwdFile, entityData, gameState.getMapClientService(), gameState.getTextParser()) {
+            @Override
+            protected void onInteractionStateChange(InteractionState interactionState) {
+                PlayerState.this.screen.updateSelectedItem(interactionState);
+            }
+        };
+        interactionState.setEnabled(false);
+        appStates.add(cameraState);
+        appStates.add(interactionState);
+        appStates.add(new SystemMessageState(screen.getMessages()));
+        IdleKeeperState idleKeeperState = new IdleKeeperState(playerId, entityData, app.getInputManager()::getCursorPosition,
+                this::isWatchingTortureChamber, gameState::showMentorHint);
+        // Only from the start of the game, loading isn't the keeper leaving the mouse alone
+        idleKeeperState.setEnabled(false);
+        appStates.add(idleKeeperState);
+
+        stateManager.attachAll(appStates.stream().map(abstractPauseAwareState -> (AppState) abstractPauseAwareState).toList());
     }
 
     @Override
@@ -167,6 +257,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         cameraState = null;
         possessionCameraState = null;
 
+        // If the player went on after the level ended, the end game state is still here for the pause menu
+        EndGameState endGameState = stateManager.getState(EndGameState.class);
+        if (endGameState != null) {
+            stateManager.detach(endGameState);
+        }
 
         // Disassemble Nifty
         screen.cleanup();
@@ -191,20 +286,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
 
-        if (!isInitialized()) {
-            return;
-        }
-
         if (enabled) {
 
-            if (cameraTargetCycler == null) {
-                cameraTargetCycler = new CameraTargetCycler(entityData, playerId);
-            }
-
             // Get the game state
-            final GameClientState gameState = stateManager.getState(GameClientState.class);
-            screen.setState(this);
-            screen.initHud(gameState.getLevelData().getGameLevel().getTextTableId().getLevelDictFile(), entityData);
+            screen.initHud(entityData);
 
             // Cursor
             app.getInputManager().setCursorVisible(true);
@@ -212,89 +297,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             // Set the pause state
             paused = false;
             screen.setPause(paused);
-            wideScreenRequests = 0;
 
-            appStates.add(new ConsoleState());
-
-            // Create app states
-            Player player = gameState.getLevelData().getPlayer(playerId);
-
-            possessionCameraState = new PossessionCameraState(false);
-            possessionState = new PossessionInteractionState(false) {
-                @Override
-                protected void onEnter() {
-                    screen.showPossessionFilter();
-                    gameState.setPossessedCreature(getTarget());
-                    gameState.setCeilingVisible(true);
-                }
-
-                @Override
-                protected void onExitStart() {
-                    // Cancel any spell (e.g. the Possession spell itself) that
-                    // was still selected from before entering possession
-                    interactionState.setInteractionState(InteractionState.Type.NONE, 0);
-
-                    screen.resetPossessionFilter();
-                    screen.goToScreen(IPlayerScreenController.SCREEN_HUD_ID);
-                    gameState.setPossessedCreature(null);
-                }
-
-                @Override
-                protected void onExit() {
-                    // Exit transition is done, the ceiling can go away
-                    gameState.setCeilingVisible(false);
-
-                    // Enable states
-                    for (AbstractAppState state : appStates) {
-                        if (state instanceof PossessionInteractionState
-                                || state instanceof PossessionCameraState
-                                || state instanceof ConsoleState) {
-                            // Console's "enabled" toggles the console window
-                            // open/closed rather than activating the state
-                            continue;
-                        }
-                        state.setEnabled(true);
-                    }
-                }
-
-                @Override
-                protected void onActionChange(PossessionInteractionState.Action action) {
-                    PlayerState.this.screen.updatePossessionSelectedItem(action);
-                }
-            };
-            appStates.add(possessionCameraState);
-            appStates.add(possessionState);
-
-            cameraState = new PlayerCameraState(player);
-            interactionState = new PlayerInteractionState(player, kwdFile, entityData, gameState.getMapClientService(), gameState.getTextParser()) {
-                @Override
-                protected void onInteractionStateChange(InteractionState interactionState) {
-                    PlayerState.this.screen.updateSelectedItem(interactionState);
-                }
-            };
-            appStates.add(cameraState);
-            appStates.add(interactionState);
-            // FIXME add to appStates or directly to stateManager
-            appStates.add(new SystemMessageState(screen.getMessages()));
-            appStates.add(new IdleKeeperState(playerId, entityData, app.getInputManager()::getCursorPosition,
-                    this::isWatchingTortureChamber, gameState::showMentorHint));
-            // Load the state
-            for (AbstractAppState state : appStates) {
-                stateManager.attach(state);
-            }
+            cameraState.setEnabled(true);
+            interactionState.setEnabled(true);
+            appStates.stream().filter(IdleKeeperState.class::isInstance).forEach(state -> state.setEnabled(true));
             registerPauseKey();
-        } else {
-            unregisterPauseKey();
-            releaseCameraTargetCycler();
-
-            // Detach states
-            for (AbstractAppState state : appStates) {
-                stateManager.detach(state);
-            }
-
-            appStates.clear();
-            screen.cleanup();
-            screen.goToScreen(IPlayerScreenController.SCREEN_EMPTY_ID);
         }
     }
 
@@ -304,9 +311,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             screen.setGold(getGold());
         }
         heartEntities.applyChanges();
-        if (cameraTargetCycler != null) {
-            cameraTargetCycler.update();
-        }
+        cameraTargetCycler.update();
         screen.update(tpf);
     }
 
@@ -470,9 +475,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             return;
         }
 
-        if (interactionState.isInitialized()) {
-            interactionState.setEnabled(!enable);
-        }
+        interactionState.setEnabled(!enable);
 
         if (enable) {
             screen.goToScreen(IPlayerScreenController.SCREEN_CINEMATIC_ID);
@@ -686,6 +689,25 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         return interactionState.getInteractionState();
     }
 
+    public void startTransition(short pathId, Vector3f start, Runnable onTransitionEnd) {
+        cameraState.doTransition(pathId, start, new CinematicEventListener() {
+            @Override
+            public void onPlay(CinematicEvent cinematic) {
+
+            }
+
+            @Override
+            public void onPause(CinematicEvent cinematic) {
+
+            }
+
+            @Override
+            public void onStop(CinematicEvent cinematic) {
+                onTransitionEnd.run();
+            }
+        });
+    }
+
     public void rotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
         cameraState.rotateAroundPoint(point, relative, angle, time);
     }
@@ -702,6 +724,22 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         if (!interactionState.isKeeperHandFull()) {
             stateManager.getState(GameClientState.class).getGameClientService().getGold(amount);
         }
+    }
+
+    /**
+     * Leaves the possessed creature at once, without flying out of it. Winning
+     * or losing the level ends the possession (DKII.EXE 0x4BE630, 0x514590).
+     */
+    void endPossession() {
+        if (possessionState == null) {
+            return;
+        }
+        GameClientState gameState = stateManager.getState(GameClientState.class);
+        if (possessionState.isEnabled()) {
+            gameState.getGameClientService().endPossession();
+            possessionState.setEnabled(false);
+        }
+        gameState.setCeilingVisible(false);
     }
 
     /**
@@ -849,5 +887,4 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
         screen.goToScreen(IPlayerScreenController.SCREEN_POSSESSION_ID);
     }
-
 }
