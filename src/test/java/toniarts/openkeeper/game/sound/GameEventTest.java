@@ -94,6 +94,17 @@ class GameEventTest {
                 GameEventSounds.getSounds(event, level));
     }
 
+    @Test
+    void aBounceOfAShotPlaysTheBounceFromTheShotsOwnBank() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
+                        ? ShotFixtures.withSoundCategory(ShotFixtures.grenade(), "SPELL_GRENADE") : null);
+        GameEvent event = new GameEvent(GameEventType.SHOT_BOUNCE, ThingFlag.SHOT, ShotFixtures.GRENADE_ID,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SPELL_GRENADE", 340, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+    }
+
     @BeforeEach
     void setUp() {
         entityData = new DefaultEntityData();
