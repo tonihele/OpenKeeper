@@ -135,7 +135,6 @@ public final class SacrificeController {
         CreatureExperience experience = entityData.getComponent(creature, CreatureExperience.class);
         int level = experience != null ? experience.level : 1;
 
-
         // It cried out when it went under. DK II calls for the cry here again (0x472930), but a sound that still
         // plays on the creature isn't started again (0x608C20)
         creaturesController.createController(creature).remove();
