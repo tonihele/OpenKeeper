@@ -57,6 +57,15 @@ class RoomActionEffectsTest {
     }
 
     @Test
+    void everyMarkedTileIsDusty() {
+        var request = RoomActionEffects.resolve(new GameEvent(GameEventType.ROOM_TILE_MARKED, null, 0,
+                null, 0, null, new Point(4, 7)), null);
+        assertEquals(137, request.effectId());
+        assertEquals(1.5f, request.height());
+        assertNull(request.goldValue());
+    }
+
+    @Test
     void soldTileUsesTheEventRoomAndRefundValueAfterTerrainHasReverted() throws Exception {
         Variable.MiscVariable percentage = new Variable.MiscVariable();
         var value = Variable.MiscVariable.class.getDeclaredField("value");

@@ -519,6 +519,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 point -> point, point -> mapController.getMapData().getTile(point).getTerrainId()));
         boolean bridge = room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_WATER)
                 || room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAVA);
+
+        // Dust goes up from all the tiles at once, before they are laid one after the other (DKII.EXE 0x442960)
+        placement.plots().forEach(plot -> gameEventService.emitToPlayer(GameEventType.ROOM_TILE_MARKED, plot, playerId));
         return new Consumer<>() {
             private boolean placementAnnounced;
 

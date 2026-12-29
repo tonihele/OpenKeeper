@@ -23,6 +23,7 @@ import toniarts.openkeeper.tools.convert.map.Variable;
 
 /** The effects requested by DK II's room actions and gold collection. */
 public final class RoomActionEffects {
+    public static final int BLUEPRINT_EFFECT = 137;
     public static final int BUILD_EFFECT = 81;
     public static final int GOLD_VALUE_EFFECT = 22;
 
@@ -39,6 +40,9 @@ public final class RoomActionEffects {
         if (event.type == GameEventType.GOLD_COLLECTED) {
             return event.subjectKind == null && event.subjectId > 0
                     ? new Request(GOLD_VALUE_EFFECT, 1f, event.subjectId) : null;
+        }
+        if (event.type == GameEventType.ROOM_TILE_MARKED) {
+            return new Request(BLUEPRINT_EFFECT, 1.5f, null);
         }
         if (event.subjectKind != GameEvent.ThingFlag.ROOM) {
             return null;
