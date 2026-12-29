@@ -97,7 +97,7 @@ class DeadCreatureTriggerTest {
             }
         });
         IGameController game = proxy(IGameController.class, (p, m, a) -> null); // No player controllers
-        CreatureTriggerControl control = new CreatureTriggerControl(game, level, null, null, null, 1, Player.GOOD_PLAYER_ID, null, false);
+        CreatureTriggerControl control = new CreatureTriggerControl(game, level, null, null, null, 1, Player.GOOD_PLAYER_ID, null, null, false);
         AbstractThingTriggerControl<ICreatureController> thingControl = control;
         thingControl.setThing(creature);
         return control;

@@ -218,7 +218,7 @@ class PlayerRoomSizeTriggerTest {
 
         boolean fires() {
             flag.set(0);
-            var control = new PlayerTriggerControl(game, level, null, null, null, 1, (short) 3, null);
+            var control = new PlayerTriggerControl(game, level, null, null, null, 1, (short) 3, null, null);
             control.update(.25f);
             control.update(.25f);
             return flag.get() == 1;

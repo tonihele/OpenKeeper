@@ -88,7 +88,7 @@ class PlayerCreaturesSameWalkTriggerTest {
                 PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_ADDED, entityData, entityId);
                 return entityId;
             });
-            PlayerTriggerControl control = new PlayerTriggerControl(game, level, null, null, creatures, 1, KEEPER, null);
+            PlayerTriggerControl control = new PlayerTriggerControl(game, level, null, null, creatures, 1, KEEPER, null, null);
 
             // Create Creature, and next to it: when Player Creatures [prince] = 0, flag 1 += 1
             TriggerActionData create = new TriggerActionData(2, null, TriggerAction.ActionType.CREATE_CREATURE);
