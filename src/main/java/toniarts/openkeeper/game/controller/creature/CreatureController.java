@@ -1469,7 +1469,11 @@ public final class CreatureController extends EntityController implements ICreat
                 target = enemy;
             }
         }
-        if (target == null) {
+
+        // Too far from its keeper's Call to Arms banner it drops the creature it is after, in the middle of a chase
+        // too (0x45A6D0, checked by the fight state 0x4602E0). A heart it attacks it keeps: where we stand to hit
+        // one can be further from the banner than in DK II, and it would never get a hit in
+        if (target == null || !DungeonHeartTarget.isDungeonHeart(entityData, target) && !isNearCallToArms()) {
             setAttackTarget(null);
             return null;
         }
