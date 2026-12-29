@@ -108,7 +108,6 @@ public final class ThingSounds {
     public static final int ROOM_CASINO_DISCO_MUSIC = 0x316;
     public static final int ROOM_CASINO_DISCO_OVER = 0x33E; // the needle comes off the record
     public static final int FIREWORKS = 0x344; // in the global effects bank
-    public static final String CATEGORY_WORKSHOP = "ROOM_WORKSHOP";
     public static final String CATEGORY_LIBRARY = "ROOM_LIBRARY";
     public static final String CATEGORY_DUNGEON_HEART = "ROOM_DUNGEON_HEART";
 

@@ -255,6 +255,8 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_CASINO_DISCO_OVER, event.position);
             case WORKSHOP_STEAM ->
                 add(sounds, subject, ThingSounds.ROOM_WORKSHOP_STEAM, event.position);
+            case WORKSHOP_SMOKE ->
+                add(sounds, subject, ThingSounds.ROOM_WORKSHOP_AIR, event.position);
             case CASINO_FIREWORKS ->
                 add(sounds, GlobalCategory.EFFECTS, ThingSounds.FIREWORKS, event.position);
             case CASINO_DISCO_START ->

@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -41,7 +42,8 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Lets the Workshops steam, whether anybody works in them or not. As in the
  * original (DKII.EXE 0x4F4B20) a Workshop puts its "Workshop Steam" effect, the
  * third effect of the room data, on one of its furniture tiles every 8 to 24
- * seconds and hisses from there.
+ * seconds and hisses from there. On a timer of its own it blows its "Workshop
+ * Smoke", the fourth effect, off one of its walls.
  */
 public final class WorkshopSteamSystem implements IGameLogicUpdatable {
 
@@ -49,6 +51,7 @@ public final class WorkshopSteamSystem implements IGameLogicUpdatable {
      * Which of the room's effects is the steam
      */
     private static final int STEAM_EFFECT_INDEX = 2;
+    private static final int SMOKE_EFFECT_INDEX = 3;
     private static final int FIRST_INTERVAL_RANGE_SECONDS = 4;
     private static final int MIN_INTERVAL_SECONDS = 8;
     private static final int INTERVAL_RANGE_SECONDS = 16;
@@ -83,17 +86,35 @@ public final class WorkshopSteamSystem implements IGameLogicUpdatable {
                 continue;
             }
 
-            // The original counts whole game ticks, a new Workshop waits less than four seconds for its first steam
-            WorkshopSteam steam = entityData.getComponent(entity.getId(), WorkshopSteam.class);
-            if (steam == null) {
-                entityData.setComponent(entity.getId(), new WorkshopSteam(gameTime
-                        + random.nextInt(FIRST_INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond));
-            } else if (steam.nextTime <= gameTime) {
-                entityData.setComponent(entity.getId(), new WorkshopSteam(gameTime + MIN_INTERVAL_SECONDS
-                        + random.nextInt(INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond));
+            // The original counts whole game ticks, a new Workshop waits less than four seconds on each timer
+            WorkshopSteam timers = entityData.getComponent(entity.getId(), WorkshopSteam.class);
+            if (timers == null) {
+                entityData.setComponent(entity.getId(), new WorkshopSteam(
+                        gameTime + random.nextInt(FIRST_INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond,
+                        gameTime + random.nextInt(FIRST_INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond));
+                continue;
+            }
+            double nextTime = timers.nextTime;
+            double nextSmokeTime = timers.nextSmokeTime;
+            if (nextTime <= gameTime) {
+                nextTime = gameTime + getInterval(ticksPerSecond);
                 steam(room);
             }
+            if (nextSmokeTime <= gameTime) {
+                nextSmokeTime = gameTime + getInterval(ticksPerSecond);
+                smoke(room);
+            }
+            if (nextTime != timers.nextTime || nextSmokeTime != timers.nextSmokeTime) {
+                entityData.setComponent(entity.getId(), new WorkshopSteam(nextTime, nextSmokeTime));
+            }
         }
+    }
+
+    /**
+     * 8 to 24 seconds, in whole game ticks
+     */
+    private double getInterval(int ticksPerSecond) {
+        return MIN_INTERVAL_SECONDS + random.nextInt(INTERVAL_RANGE_SECONDS * ticksPerSecond) / (double) ticksPerSecond;
     }
 
     /**
@@ -101,18 +122,40 @@ public final class WorkshopSteamSystem implements IGameLogicUpdatable {
      * that are on the furniture chessboard, which are the tiles the floor furniture stands on
      */
     private void steam(IRoomController room) {
-        List<Integer> effects = room.getRoom().getEffects();
-        Set<EntityId> furniture = room.getFloorFurniture();
-        if (effects.size() <= STEAM_EFFECT_INDEX || effects.get(STEAM_EFFECT_INDEX) == 0 || furniture.isEmpty()) {
-            return;
+        Position piece = pickPiece(room.getFloorFurniture());
+        if (piece != null) {
+            blow(room, STEAM_EFFECT_INDEX, piece.position, 0, GameEventType.WORKSHOP_STEAM);
+        }
+    }
+
+    /**
+     * Smoke comes off a random wall. The original picks the wall tiles with the same test (0x454230) and goes as far
+     * towards the wall as for the wall furniture, so that is where the wall furniture stands. The smoke is turned to
+     * the wall, the furniture away from it
+     */
+    private void smoke(IRoomController room) {
+        Position piece = pickPiece(room.getWallFurniture());
+        if (piece != null) {
+            blow(room, SMOKE_EFFECT_INDEX, piece.position, piece.rotation + FastMath.PI, GameEventType.WORKSHOP_SMOKE);
+        }
+    }
+
+    private Position pickPiece(Set<EntityId> furniture) {
+        if (furniture.isEmpty()) {
+            return null;
         }
         EntityId piece = furniture.stream().skip(random.nextInt(furniture.size())).findFirst().orElseThrow();
-        Position position = entityData.getComponent(piece, Position.class);
-        if (position != null) {
-            Vector3f place = new Vector3f(position.position.x, WorldUtils.FLOOR_HEIGHT, position.position.z);
-            gameEventService.emitEffect(effects.get(STEAM_EFFECT_INDEX), place, 0);
-            gameEventService.emit(GameEventType.WORKSHOP_STEAM, ThingFlag.ROOM, room.getRoom().getRoomId(), place);
+        return entityData.getComponent(piece, Position.class);
+    }
+
+    private void blow(IRoomController room, int effectIndex, Vector3f position, float yaw, GameEventType event) {
+        List<Integer> effects = room.getRoom().getEffects();
+        if (effects.size() <= effectIndex || effects.get(effectIndex) == 0) {
+            return;
         }
+        Vector3f place = new Vector3f(position.x, WorldUtils.FLOOR_HEIGHT, position.z);
+        gameEventService.emitEffect(effects.get(effectIndex), place, yaw);
+        gameEventService.emit(event, ThingFlag.ROOM, room.getRoom().getRoomId(), place);
     }
 
     @Override

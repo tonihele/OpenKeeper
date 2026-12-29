@@ -24,25 +24,17 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import java.util.HashMap;
 import java.util.Map;
-import java.util.Random;
 import toniarts.openkeeper.game.component.RoomComponent;
-import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Room;
 
 /**
- * The sounds rooms make on their own: the air blasts of the workshop and the beating of the dungeon heart. They
- * are heard from the centre of the room. The steam of the workshop comes with its effect, as a game event.
+ * The sounds rooms make on their own: the beating of the dungeon heart, heard from the centre of the room. The steam
+ * and the smoke of the workshop come with their effects, as game events.
  */
 public final class RoomSoundState extends AbstractPauseAwareState {
-
-    /**
-     * The workshop makes a noise every 8 to 24 seconds
-     */
-    private static final double WORKSHOP_MIN_INTERVAL = 8.0;
-    private static final double WORKSHOP_INTERVAL_RANGE = 16.0;
 
     /**
      * The original beats with the animation of the heart, which is about this fast
@@ -51,8 +43,7 @@ public final class RoomSoundState extends AbstractPauseAwareState {
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
-    private final Random random = new Random();
-    private final Map<EntityId, RoomTimers> timers = new HashMap<>();
+    private final Map<EntityId, Double> nextHeartBeats = new HashMap<>();
 
     private EntitySet roomEntities;
     private double timeElapsed;
@@ -81,7 +72,7 @@ public final class RoomSoundState extends AbstractPauseAwareState {
         timeElapsed += tpf;
 
         roomEntities.applyChanges();
-        timers.keySet().retainAll(roomEntities.getEntityIds());
+        nextHeartBeats.keySet().retainAll(roomEntities.getEntityIds());
         for (Entity entity : roomEntities) {
             RoomComponent roomComponent = entity.get(RoomComponent.class);
             Room room = kwdFile.getRoomById(roomComponent.roomId);
@@ -90,34 +81,17 @@ public final class RoomSoundState extends AbstractPauseAwareState {
                 continue;
             }
 
-            if (ThingSounds.CATEGORY_WORKSHOP.equalsIgnoreCase(category)) {
-                tickWorkshop(entity.getId(), roomComponent, category);
-            } else if (ThingSounds.CATEGORY_DUNGEON_HEART.equalsIgnoreCase(category)) {
+            if (ThingSounds.CATEGORY_DUNGEON_HEART.equalsIgnoreCase(category)) {
                 tickHeart(entity.getId(), roomComponent, category);
             }
         }
     }
 
-    private void tickWorkshop(EntityId roomId, RoomComponent room, String category) {
-        RoomTimers roomTimers = timers.computeIfAbsent(roomId, id -> new RoomTimers(nextWorkshopTime()));
-        if (timeElapsed < roomTimers.nextSound) {
-            return;
-        }
-        roomTimers.nextSound = nextWorkshopTime();
-
-        // One clip at a time, a new one is dropped while the previous one is still playing
-        if (roomTimers.handle != SoundEngine.NO_HANDLE && SoundManager.isPlaying(roomTimers.handle)) {
-            return;
-        }
-        roomTimers.handle = ThingSounds.play(category, ThingSounds.ROOM_WORKSHOP_AIR, room.location);
-    }
-
     private void tickHeart(EntityId roomId, RoomComponent room, String category) {
-        RoomTimers roomTimers = timers.computeIfAbsent(roomId, id -> new RoomTimers(timeElapsed));
-        if (timeElapsed < roomTimers.nextSound) {
+        if (timeElapsed < nextHeartBeats.getOrDefault(roomId, timeElapsed)) {
             return;
         }
-        roomTimers.nextSound = timeElapsed + HEART_BEAT_INTERVAL;
+        nextHeartBeats.put(roomId, timeElapsed + HEART_BEAT_INTERVAL);
         ThingSounds.play(category, ThingSounds.ROOM_HEART_BEAT, room.location);
     }
 
@@ -127,21 +101,7 @@ public final class RoomSoundState extends AbstractPauseAwareState {
             roomEntities.release();
             roomEntities = null;
         }
-        timers.clear();
+        nextHeartBeats.clear();
         super.cleanup();
-    }
-
-    private double nextWorkshopTime() {
-        return timeElapsed + WORKSHOP_MIN_INTERVAL + random.nextDouble() * WORKSHOP_INTERVAL_RANGE;
-    }
-
-    private static final class RoomTimers {
-
-        private double nextSound;
-        private int handle = SoundEngine.NO_HANDLE;
-
-        RoomTimers(double nextSound) {
-            this.nextSound = nextSound;
-        }
     }
 }
