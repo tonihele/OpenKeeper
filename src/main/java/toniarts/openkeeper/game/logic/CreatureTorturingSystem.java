@@ -205,7 +205,7 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
         Creature creature = creaturesController.createController(victim).getCreature();
         CreatureMood mood = entityData.getComponent(victim, CreatureMood.class);
         if (creature == null || mood == null || creature.getAttributes().getTortureMoodChange() == 0
-                || (creature.getFlags2() != null && creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS))) {
+                || creature.getFlags2().contains(Creature.CreatureFlag2.IS_EMOTIONLESS)) {
             return;
         }
         entityData.setComponent(victim, mood.add(CreatureMood.REASON_OTHER, creature.getAttributes().getTortureMoodChange()));

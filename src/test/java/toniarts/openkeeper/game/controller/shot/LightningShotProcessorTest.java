@@ -86,9 +86,9 @@ class LightningShotProcessorTest {
     private final Shot thunderbolt = ShotFixtures.thunderbolt();
 
     LightningShotProcessorTest() {
-        addCreature(TROLL_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
-        addCreature(STONE_KNIGHT_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.of(Creature.CreatureFlag3.IS_IMMUNE_TO_LIGHTNING));
-        addCreature(HORNY_ID, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        addCreature(TROLL_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
+        addCreature(STONE_KNIGHT_ID, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.of(Creature.CreatureFlag2.IS_IMMUNE_TO_LIGHTNING));
+        addCreature(HORNY_ID, EnumSet.of(Creature.CreatureFlag.IS_HORNY), EnumSet.noneOf(Creature.CreatureFlag2.class));
         waterTiles.add(WorldUtils.vectorToPoint(ON_WATER));
 
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
@@ -205,8 +205,8 @@ class LightningShotProcessorTest {
         assertEquals(0, countShotEntities());
     }
 
-    private void addCreature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag3> flags3) {
-        creatures.put(creatureId, ShotFixtures.creature(creatureId, flags, flags3));
+    private void addCreature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag2> flags2) {
+        creatures.put(creatureId, ShotFixtures.creature(creatureId, flags, flags2));
     }
 
     private EntityId createCreature(short creatureId, Vector3f position, EntityComponent... components) {

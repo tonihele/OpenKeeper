@@ -86,7 +86,7 @@ class HealthSystemPrisonTest {
 
     private HealthSystem createHealthSystem() {
         Creature prisoner = ShotFixtures.creature(PRISONER_ID, EnumSet.of(Creature.CreatureFlag.GENERATE_DEAD_BODY),
-                EnumSet.noneOf(Creature.CreatureFlag3.class));
+                EnumSet.noneOf(Creature.CreatureFlag2.class));
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.equals("getCreature") ? prisoner : null);
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> method.equals("getLevelData") ? kwdFile : null);
         IMapTileInformation tile = proxy(IMapTileInformation.class, (method, args) -> switch (method) {

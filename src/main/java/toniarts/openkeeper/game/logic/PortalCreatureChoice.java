@@ -439,7 +439,7 @@ public final class PortalCreatureChoice {
             case PORTAL_ROOM_ID ->
                 creature.getFlags().contains(Creature.CreatureFlag.AVAILABLE_VIA_PORTAL);
             case HERO_PORTAL_ROOM_ID ->
-                creature.getFlags2() != null && creature.getFlags2().contains(Creature.CreatureFlag2.AVAILABLE_VIA_HERO_PORTAL);
+                creature.getFlags2().contains(Creature.CreatureFlag2.AVAILABLE_VIA_HERO_PORTAL);
             default ->
                 false;
         };

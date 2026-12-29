@@ -72,7 +72,7 @@ class WindShotProcessorTest {
     private final EntityData entityData = new DefaultEntityData();
     private final Shot cyclone = ShotFixtures.cyclone();
     private final Creature troll = ShotFixtures.creature(TROLL_ID, EnumSet.noneOf(Creature.CreatureFlag.class),
-            EnumSet.noneOf(Creature.CreatureFlag3.class));
+            EnumSet.noneOf(Creature.CreatureFlag2.class));
     private final List<EntityId> creatures = new ArrayList<>();
     private final Set<EntityId> knockedDown = new HashSet<>();
     private final EntityId fairy = createCreature(PLAYER_ID, WIND);

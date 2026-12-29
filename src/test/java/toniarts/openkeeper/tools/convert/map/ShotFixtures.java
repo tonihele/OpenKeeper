@@ -379,12 +379,12 @@ public final class ShotFixtures {
         return creature;
     }
 
-    public static Creature creature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag3> flags3) {
+    public static Creature creature(short creatureId, EnumSet<Creature.CreatureFlag> flags, EnumSet<Creature.CreatureFlag2> flags2) {
         Creature creature = new Creature();
         creature.setCreatureId(creatureId);
         creature.setName("Creature " + creatureId);
         creature.setFlags(flags);
-        creature.setFlags3(flags3);
+        creature.setFlags2(flags2);
         return creature;
     }
 

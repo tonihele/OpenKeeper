@@ -109,7 +109,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     private final static short THING_CAMERA = 205;
 
     private final static short HEADER_SIZE = 25603;
-    private final static long CREATURE_SIZE = 5536L;
+    private static final int EXTENDED_CREATURE_SIZE = 0x15A1;
 
     private GameLevel gameLevel;
     private GameMap map;
@@ -1262,6 +1262,24 @@ public final class KwdFile implements IKwdFile, IKwdMap {
         gameLevel.setUnknown(unknown);
     }
 
+    static void readCreatureRecordTail(IResourceChunkReader reader, Creature creature, long recordSize) {
+        boolean extended = recordSize >= EXTENDED_CREATURE_SIZE;
+        if (extended) {
+            // The editor inserts 84 bytes before the secondary flags.
+            short[] extra = new short[84];
+            for (int i = 0; i < extra.length; i++) {
+                extra[i] = reader.readUnsignedByte();
+            }
+            creature.setUnknownExtraBytes(extra);
+        }
+
+        creature.setFlags2(reader.readIntegerAsFlag(Creature.CreatureFlag2.class));
+        if (extended) {
+            creature.setUnknown(reader.readUnsignedShort());
+            creature.setUnknown_1(reader.readShortAsFloat());
+        }
+    }
+
     /**
      * Reads the Creatures.kwd
      *
@@ -1562,19 +1580,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setFirstPersonSpecialAbility1Count(reader.readUnsignedInteger());
             creature.setFirstPersonSpecialAbility2Count(reader.readUnsignedInteger());
             creature.setUniqueResource(readArtResource(reader));
-            creature.setFlags3(reader.readIntegerAsFlag(Creature.CreatureFlag3.class));
-
-            // The normal reader stops here, but if it is the bigger one, continue
-            if (header.getItemSize() > CREATURE_SIZE) {
-                short[] unknownExtraBytes = new short[80];
-                for (int x = 0; x < unknownExtraBytes.length; x++) {
-                    unknownExtraBytes[x] = reader.readUnsignedByte();
-                }
-                creature.setUnknownExtraBytes(unknownExtraBytes);
-                creature.setFlags2(reader.readIntegerAsFlag(Creature.CreatureFlag2.class));
-                creature.setUnknown(reader.readUnsignedShort());
-                creature.setUnknown_1(reader.readShortAsFloat());
-            }
+            readCreatureRecordTail(reader, creature, header.getItemSize());
 
             // Add to the hash by the creature ID
             creatures.put(creature.getCreatureId(), creature);
