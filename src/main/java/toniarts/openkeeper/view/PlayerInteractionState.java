@@ -151,7 +151,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private boolean isInteractable = false;
 
     /**
-     * A cursor animation the hand plays once as a reaction, a slap or a drop,
+     * A cursor animation the hand plays once as a reaction, a slap, a drop or a spell cast,
      * before the normal cursor comes back
      */
     private CursorFactory.CursorType reactionCursor;
@@ -1057,6 +1057,12 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), object != null ? object.getEntityId() : null, tile, position);
 
+        // The hand plays its cast animation for every spell but Possession, like DK II (0x4075E0, interaction state 8)
+        if (keeperSpell.getTargetRule() != KeeperSpell.TargetRule.POSESSION) {
+            playReactionCursor(CursorFactory.CursorType.SPELL_CAST);
+            updateCursor();
+        }
+
         return true;
     }
 
@@ -1238,7 +1244,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             Point point = isActive()
                     ? WorldUtils.vectorToPoint(getSelectionArea().getRealStart())
                     : WorldUtils.vectorToPoint(getPointedTilePosition());
-            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null) {
+            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null
+                    && !gameClientState.getFogOfWarInformation().isHighlightable(point)) {
                 return getDropColor(point);
             }
             if (interactionState.getType() == Type.SELL) {
