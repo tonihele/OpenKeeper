@@ -39,7 +39,7 @@ class PlayerManaControlTest {
 
     @Test
     void gainUnderTheLimitIsKept() {
-        manaControl.updateMana(130, 7, 0, 0);
+        manaControl.updateMana(130, 7, 0, 0, 1);
 
         assertEquals(130, keeper.getManaGain());
         assertEquals(7, keeper.getManaLoose());
@@ -48,7 +48,7 @@ class PlayerManaControlTest {
 
     @Test
     void gainIsCappedAtTheMaximumManaGain() {
-        manaControl.updateMana(800, 0, 0, 0);
+        manaControl.updateMana(800, 0, 0, 0, 1);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(500, keeper.getMana());
@@ -56,7 +56,7 @@ class PlayerManaControlTest {
 
     @Test
     void upkeepIsPaidAfterTheCap() {
-        manaControl.updateMana(800, 70, 0, 0);
+        manaControl.updateMana(800, 70, 0, 0, 1);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(430, keeper.getMana());
@@ -64,7 +64,7 @@ class PlayerManaControlTest {
 
     @Test
     void ownedTilesRaiseTheCap() {
-        manaControl.updateMana(800, 0, 200, 0);
+        manaControl.updateMana(800, 0, 200, 0, 1);
 
         assertEquals(700, keeper.getManaGain());
         assertEquals(700, keeper.getMana());
@@ -73,7 +73,7 @@ class PlayerManaControlTest {
     @Test
     void spentManaIsTakenAtOnceAndShowsWithTheLoss() {
         keeper.setMana(1000);
-        manaControl.updateMana(20, 5, 0, 0);
+        manaControl.updateMana(20, 5, 0, 0, 1);
 
         manaControl.spendMana(250);
 
@@ -87,7 +87,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
         manaControl.spendMana(250);
 
-        manaControl.updateMana(20, 5, 0, 0);
+        manaControl.updateMana(20, 5, 0, 0, 1);
 
         assertEquals(5, keeper.getManaLoose());
 
@@ -100,7 +100,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
 
         // A Bile Demon costs 300 a second, it is in the loss too
-        manaControl.updateMana(130, 300, 0, 300);
+        manaControl.updateMana(130, 300, 0, 300, 1);
 
         assertEquals(430, keeper.getManaGain());
         assertEquals(300, keeper.getManaLoose());
@@ -112,7 +112,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
 
         // A Vampire costs 600 a second, plus an imp's 7
-        manaControl.updateMana(230, 607, 0, 600);
+        manaControl.updateMana(230, 607, 0, 600, 1);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(607, keeper.getManaLoose());
@@ -123,7 +123,7 @@ class PlayerManaControlTest {
     void possessionEndsWhenTheManaLessTheImpUpkeepIsBelowTheCost() {
 
         // A Vampire costs 600 a second, plus an imp's 7
-        manaControl.updateMana(230, 607, 0, 600);
+        manaControl.updateMana(230, 607, 0, 600, 1);
 
         keeper.setMana(607);
         assertTrue(manaControl.hasEnoughMana(600));
@@ -135,7 +135,7 @@ class PlayerManaControlTest {
     @Test
     void manaJustSpentDoesNotEndThePossession() {
         keeper.setMana(2000);
-        manaControl.updateMana(0, 607, 0, 600);
+        manaControl.updateMana(0, 607, 0, 600, 1);
 
         // The mana just spent shows in the loss until the next update, but it is gone from the mana already
         manaControl.spendMana(1286);
