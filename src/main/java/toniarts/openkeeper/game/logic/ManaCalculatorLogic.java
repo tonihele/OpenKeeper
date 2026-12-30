@@ -51,8 +51,16 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
     private final Map<Short, Integer> manaGains;
     private final Map<Short, Integer> manaLosses;
     private final Map<Short, Integer> maxManaGains;
+    private final int manaRegeneration;
 
-    public ManaCalculatorLogic(Collection<IPlayerController> playerControllers, EntityData entityData) {
+    /**
+     * @param playerControllers the players
+     * @param entityData the entity data
+     * @param manaRegeneration the mana regeneration option of the game: 0 is
+     * low, 1 normal and 2 high
+     */
+    public ManaCalculatorLogic(Collection<IPlayerController> playerControllers, EntityData entityData, int manaRegeneration) {
+        this.manaRegeneration = manaRegeneration;
         manaControls = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             PlayerManaControl manaControl = playerController.getManaControl();
@@ -90,7 +98,7 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
     private void updateManaControls() {
         for (Map.Entry<Short, PlayerManaControl> entry : manaControls.entrySet()) {
             entry.getValue().updateMana(manaGains.getOrDefault(entry.getKey(), 0), manaLosses.getOrDefault(entry.getKey(), 0),
-                    maxManaGains.getOrDefault(entry.getKey(), 0), getSpellUpkeep(entry.getKey()));
+                    maxManaGains.getOrDefault(entry.getKey(), 0), getSpellUpkeep(entry.getKey()), manaRegeneration);
         }
     }
 
