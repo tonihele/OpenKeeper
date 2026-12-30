@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
@@ -42,8 +43,9 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * The prisoners of a Prison go free when the room is lost: they keep their own
- * owner, are under their own control again and stand idle.
+ * The prisoners of a Prison go free when the room is sold or destroyed: they
+ * keep their own owner, are under their own control again and stand idle. A
+ * captured Prison keeps them for its new owner.
  */
 class RoomPrisonerControlTest {
 
@@ -74,15 +76,23 @@ class RoomPrisonerControlTest {
     }
 
     @Test
-    void capturingTheRoomFreesThePrisonersAndEmptiesTheRoom() {
-        EntityId first = imprison(control);
-        EntityId second = imprison(control);
+    void newOwnerOfThePrisonHoldsThePrisonersAndItsOwnCreaturesBreakOut() {
+        short newOwner = 2;
+        EntityId prisoner = imprison(control);
+        entityData.setComponent(prisoner, new PrisonEscape());
+        EntityId ownCreature = imprison(control);
+        entityData.setComponent(ownCreature, new Owner(newOwner, CAPTOR));
 
-        control.captured((short) 2);
+        control.captured(newOwner);
 
-        assertFree(first);
-        assertFree(second);
-        assertEquals(0, control.getCurrentCapacity());
+        for (EntityId held : List.of(prisoner, ownCreature)) {
+            assertEquals(newOwner, entityData.getComponent(held, Owner.class).controlId);
+            assertNotNull(entityData.getComponent(held, CreatureImprisoned.class));
+        }
+        assertEquals(PRISONER_OWNER, entityData.getComponent(prisoner, Owner.class).ownerId);
+        assertNull(entityData.getComponent(prisoner, PrisonEscape.class));
+        assertNotNull(entityData.getComponent(ownCreature, PrisonEscape.class));
+        assertEquals(2, control.getCurrentCapacity());
     }
 
     @Test
