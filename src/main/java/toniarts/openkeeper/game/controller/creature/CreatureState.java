@@ -43,6 +43,9 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // An idle creature is in nobody's power but its owner's (DK II 0x4773D0)
+            entity.returnToOwner();
+
             // Should we flee or attack
             if (entity.shouldFleeOrAttack()) {
                 return;
@@ -622,12 +625,10 @@ public enum CreatureState implements State<ICreatureController> {
             }
 
             // Our time is up or we can't back away. We withdraw, and finding nowhere to go we stay backing off and try
-            // again on the next tick. With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50),
-            // 0x4602E0 fails and leaves us idle (0x476FC0)
-            if (entity.isEnemyAtOurGuardRoom()) {
+            // again on the next tick. Once our time is up 0x4602E0 fails instead and leaves us idle (0x476FC0), as it
+            // does with the enemy at one of our Guard Rooms, where we don't withdraw at all (0x460B50)
+            if (entity.isEnemyAtOurGuardRoom() || (!entity.flee() && entity.isBackOffOver())) {
                 entity.dropOutOfFight();
-            } else {
-                entity.flee();
             }
         }
 
@@ -671,6 +672,9 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
 
+            // A captive is free once it is stunned or frozen, it doesn't go back to its cell or device (DK II 0x476D30,
+            // 0x47B920, 0x47B4A0)
+            entity.leaveCaptivity();
         }
 
         @Override
@@ -812,6 +816,9 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
 
+            // A captive is free once it is knocked down, it doesn't go back to its cell or device (DK II 0x476D30,
+            // 0x47B920, 0x47B4A0)
+            entity.leaveCaptivity();
         }
 
         @Override

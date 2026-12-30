@@ -40,6 +40,7 @@ import toniarts.openkeeper.tools.convert.ConversionUtils;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.TriggerAction.FlagTargetValueActionType;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
@@ -533,17 +534,15 @@ public class TriggerControl extends Control {
         short creatureId = trigger.getUserData("creatureId", short.class);
         short playerId = trigger.getUserData("playerId", short.class);
         short level = trigger.getUserData("level", short.class);
-        EnumSet<Creature.CreatureFlag> flags = ConversionUtils.parseFlagValue(trigger.getUserData("flag", short.class), Creature.CreatureFlag.class);
+        short flag = trigger.getUserData("flag", short.class);
         Point p = new Point(trigger.getUserData("posX", int.class),
                 trigger.getUserData("posY", int.class));
-        // STUB: the creature flags (will fight, dies instantly, will be attacked, return to
-        // lair, free friends on jailbreak, act as dropped, start dying). ICreaturesController
-        // hands back only an entity ID and the creature controller has no setters for these
-        // behaviours yet, so they can not be applied after the spawn.
-        if (!flags.isEmpty()) {
-            logStub(trigger, "creature flags " + flags + " are not applied");
-        }
-        creaturesController.spawnCreature(creatureId, playerId, level, WorldUtils.pointToVector2f(p), ICreaturesController.SpawnType.PLACE);
+
+        // The flag byte has the bits of a placed creature's first flag byte, and DK II sets each of them on the new
+        // creature whether it is on or off (0x518AD0). Only 0x04 differs, here it is Dies Instantly. 0x02 isn't read.
+        // STUB: Will Be Attacked (0x08), and Destroy Rooms, which goes with Will Fight (0x01)
+        creaturesController.spawnCreature(creatureId, playerId, level, WorldUtils.pointToVector2f(p),
+                ConversionUtils.parseFlagValue(flag, Thing.Creature.CreatureFlag.class), (flag & 0x04) != 0);
     }
 
     /**
