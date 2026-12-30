@@ -103,7 +103,6 @@ public final class MinimapView {
         Material frustumMaterial = new Material(assetManager, "Common/MatDefs/Misc/Unshaded.j3md");
         frustumMaterial.setColor("Color", new ColorRGBA(1f, 1f, 1f, 0.75f));
         frustumMaterial.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.Alpha);
-        frustumMaterial.getAdditionalRenderState().setLineWidth(2f);
 
         frustumMesh = buildFrustumQuad();
         frustumGeometry = new Geometry("MinimapFrustum", frustumMesh);
