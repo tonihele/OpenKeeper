@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.RoomComponent;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -41,6 +42,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -125,7 +127,11 @@ public final class CasinoSystem implements IGameLogicUpdatable {
     }
 
     private void startDisco(Entity bigWinner) {
-        creaturesController.createController(bigWinner.getId()).getStateMachine().changeState(CreatureState.CELEBRATING);
+
+        // The winner celebrates on the spot (DK II 0x456EC0), also when it has already set off to collect its winnings
+        ICreatureController winner = creaturesController.createController(bigWinner.getId());
+        winner.stopCreature();
+        winner.getStateMachine().changeState(CreatureState.CELEBRATING);
         gameEventService.emit(GameEventType.CASINO_JACKPOT, bigWinner.get(Position.class).position);
         gameEventService.emitToPlayer(GameEventType.CASINO_JACKPOT_ANNOUNCED, bigWinner.get(Owner.class).ownerId);
 
@@ -136,14 +142,19 @@ public final class CasinoSystem implements IGameLogicUpdatable {
             RoomComponent room = entityData.getComponent(casino.getEntityId(), RoomComponent.class);
             gameEventService.emit(GameEventType.CASINO_DISCO_START, ThingFlag.ROOM, room.roomId, room.location);
 
-            // As in DK II (0x4D6AA0), the keeper's other creatures in the Casino start dancing at once, the tired ones too
+            // As in DK II (0x4D6AA0), the keeper's other gamblers of the Casino start dancing at once, the tired ones too.
+            // One on the move stops where it is, also on the way to its first table: it belongs to the Casino once it has
+            // come in (0x47ACB0). The creatures that are not gambling here go on with what they do
             for (Point p : casino.getRoomInstance().getCoordinates()) {
                 for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(p)) {
                     Owner owner = entityData.getComponent(entityId, Owner.class);
+                    TaskComponent task = entityData.getComponent(entityId, TaskComponent.class);
                     if (!entityId.equals(bigWinner.getId()) && owner != null && owner.ownerId == bigWinner.get(Owner.class).ownerId
-                            && entityData.getComponent(entityId, CreatureComponent.class) != null) {
+                            && task != null && task.taskType == TaskType.GAMBLE
+                            && casino.getRoomInstance().hasCoordinate(task.targetLocation)) {
                         ICreatureController creature = creaturesController.createController(entityId);
                         if (creature.goToDisco()) {
+                            creature.stopCreature();
                             creature.getStateMachine().changeState(CreatureState.DANCING);
                         }
                     }
