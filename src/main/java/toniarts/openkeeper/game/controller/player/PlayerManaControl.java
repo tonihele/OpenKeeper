@@ -54,15 +54,24 @@ public final class PlayerManaControl {
      * @param loose mana loose
      * @param maxGainIncrease how much the owned mana sources raise the gain
      * limit
+     * @param manaRegeneration the mana regeneration option of the game: 0 is
+     * low, 1 normal and 2 high
      */
-    public void updateMana(int gain, int loose, int maxGainIncrease) {
+    public void updateMana(int gain, int loose, int maxGainIncrease, int manaRegeneration) {
 
         int cappedGain = Math.min(gain, maxManaGain + maxGainIncrease);
 
         keeper.setManaGain(cappedGain);
         keeper.setManaLoose(loose);
 
-        addMana(cappedGain - loose);
+        // Like DK II (0x4C10E0), low halves the change of the second, rounding towards zero, and high doubles it. That
+        // goes for a loss too
+        int change = cappedGain - loose;
+        addMana(switch (manaRegeneration) {
+            case 0 -> change / 2;
+            case 2 -> change * 2;
+            default -> change;
+        });
 
         updateListerners();
     }
