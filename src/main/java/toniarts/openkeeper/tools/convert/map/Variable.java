@@ -235,7 +235,7 @@ public class Variable {
             UNKNOWN_26(26), // FIXME
             POSSESSION_MANA_COST_PER_SECOND(27),
             OWN_LAND_HEALTH_INCREASE_PER_SECOND(28),
-            UNKNOWN_29(29), // FIXME
+            SCALE(29),
             DISTANCE_CAN_HEAR_TILES(30),
             MELEE_RECHARGE_TIME_SECONDS(31);  // +
 

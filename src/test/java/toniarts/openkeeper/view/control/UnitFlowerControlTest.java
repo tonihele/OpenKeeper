@@ -1,5 +1,8 @@
 package toniarts.openkeeper.view.control;
 
+import com.jme3.scene.Geometry;
+import com.jme3.scene.Node;
+import com.jme3.scene.shape.Quad;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -41,6 +44,38 @@ class UnitFlowerControlTest {
     @Test
     void invalidMaximumShowsNoSegments() {
         assertEquals(5, UnitFlowerControl.getHealthIndex(100, 0));
+    }
+
+    @Test
+    void flowerSizeIsIndependentOfUnitScale() {
+        Node unit = new Node();
+        Geometry flower = new Geometry("Health indicator", new Quad(0.5f, 0.5f));
+        unit.attachChild(flower);
+
+        for (float scale : new float[]{0.5f, 1f, 1.5f, 2f}) {
+            unit.setLocalScale(scale);
+            UnitFlowerControl.updateFlowerScale(unit, flower);
+            unit.updateGeometricState();
+
+            assertEquals(1f, flower.getWorldScale().x, 0.00001f);
+            assertEquals(1f, flower.getWorldScale().y, 0.00001f);
+            assertEquals(1f, flower.getWorldScale().z, 0.00001f);
+        }
+    }
+
+    @Test
+    void flowerScaleIsRestoredWhenUnitReturnsToNormalSize() {
+        Node unit = new Node();
+        Geometry flower = new Geometry("Health indicator", new Quad(0.5f, 0.5f));
+        unit.attachChild(flower);
+
+        unit.setLocalScale(2f);
+        UnitFlowerControl.updateFlowerScale(unit, flower);
+        assertEquals(0.5f, flower.getLocalScale().x);
+
+        unit.setLocalScale(1f);
+        UnitFlowerControl.updateFlowerScale(unit, flower);
+        assertEquals(1f, flower.getLocalScale().x);
     }
 
 }

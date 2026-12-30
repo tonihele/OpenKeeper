@@ -560,7 +560,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private Material material; // f76, armour type
     private ArtResource firstPersonFilterResource; // f77
     private int unkfcb; // fcb
-    private float unk4; // fcd
+    private float scale = 1f; // fcd
     private Swipe special1Swipe; // 1025
     private Swipe special2Swipe;
     private ArtResource firstPersonMeleeResource; // 1027
@@ -1428,12 +1428,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.unkfcb = unkfcb;
     }
 
-    public float getUnk4() {
-        return unk4;
+    public float getScale() {
+        return scale;
     }
 
-    protected void setUnk4(float unk4) {
-        this.unk4 = unk4;
+    protected void setScale(float scale) {
+        this.scale = scale;
     }
 
     public Swipe getSpecial1Swipe() {
