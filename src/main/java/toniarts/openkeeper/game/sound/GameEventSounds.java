@@ -223,10 +223,19 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.ROOM_LAY_TILE, event.position);
             case ROOM_TILE_BUILT ->
                 add(sounds, subject, ThingSounds.OBJECT_CREATE, event.position);
-            case DUNGEON_HEART_OPENING -> {
+            case DUNGEON_HEART_OPENING, DUNGEON_HEART_DEFEATED, DUNGEON_HEART_STORM -> {
                 var heart = kwdFile.getDungeonHeart();
                 if (heart != null) {
-                    add(sounds, heart.getSoundCategory(), ThingSounds.OBJECT_CREATE, event.position);
+                    String bank = heart.getSoundCategory();
+                    if (event.type == GameEventType.DUNGEON_HEART_OPENING) {
+                        add(sounds, bank, ThingSounds.OBJECT_CREATE, event.position);
+                    } else if (event.type == GameEventType.DUNGEON_HEART_DEFEATED) {
+                        // Both defeat paths request the explosion on the defeat turn (0x4DAC2B, 0x4DB0F5).
+                        add(sounds, bank, GlobalType.ROOM_DUNGEON_HEART_ATTACK.getId(), event.position);
+                        add(sounds, bank, GlobalType.ROOM_DUNGEON_HEART_DESTROY.getId(), event.position);
+                    } else {
+                        add(sounds, bank, GlobalType.ROOM_DUNGEON_HEART_HEARTSTORM.getId(), event.position);
+                    }
                 }
             }
             case ROOM_SOLD ->

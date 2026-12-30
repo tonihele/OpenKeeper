@@ -53,6 +53,8 @@ import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -64,6 +66,8 @@ import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperDefeatFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.Point;
 
@@ -99,6 +103,10 @@ class KeeperDefeatSystemTest {
     private Map<Short, Keeper> players;
     private Map<Short, EntityId> hearts;
     private Map<Short, IPlayerController> playerControllers;
+    private final List<Point> defeatSounds = new ArrayList<>();
+    private final List<Point> stormSounds = new ArrayList<>();
+    private boolean hasShot = true;
+    private boolean lineOfSight = true;
     private List<String> endings;
     private List<Point> ruinedHearts;
     private List<String> createdObjects;
@@ -137,6 +145,106 @@ class KeeperDefeatSystemTest {
         leaving = new ArrayList<>();
         walking = new ArrayList<>();
         noWayOut = new ArrayList<>();
+    }
+
+    @Test
+    void campaignStormWaitsThenSpreadsFromOneTileToItsNeighbours() {
+        tile(1, 1, HUMAN, CLAIMED_PATH);
+        tile(2, 1, HUMAN, CLAIMED_PATH);
+        tile(3, 1, HUMAN, CLAIMED_PATH);
+        tile(2, 2, RIVAL, CLAIMED_PATH);
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        defeat(system, HUMAN);
+        for (int i = 0; i < 62; i++) {
+            turn(system);
+        }
+        assertTrue(stormSounds.isEmpty());
+        for (int i = 0; i < 10; i++) {
+            turn(system);
+        }
+        assertEquals(2, stormSounds.size());
+        assertEquals(stormSounds.getFirst(), stormSounds.getLast());
+        assertEquals(1, stormSounds.getFirst().y);
+        assertEquals(List.of(heartTile(HUMAN)), defeatSounds);
+    }
+
+    @Test
+    void noStormForTheCampaignOpponent() {
+        tile(1, 1, RIVAL, CLAIMED_PATH);
+        tile(2, 1, RIVAL, CLAIMED_PATH);
+        assertNoStorm(campaign(HUMAN, RIVAL), RIVAL);
+    }
+
+    @Test
+    void noStormInSkirmish() {
+        tile(1, 1, HUMAN, CLAIMED_PATH);
+        tile(2, 1, HUMAN, CLAIMED_PATH);
+        assertNoStorm(skirmish(HUMAN, RIVAL), HUMAN);
+    }
+
+    @Test
+    void noStormWithoutADeconstructorShot() {
+        tile(1, 1, HUMAN, CLAIMED_PATH);
+        tile(2, 1, HUMAN, CLAIMED_PATH);
+        hasShot = false;
+        assertNoStorm(campaign(HUMAN, RIVAL), HUMAN);
+    }
+
+    @Test
+    void noStormBetweenBlockedTiles() {
+        tile(1, 1, HUMAN, CLAIMED_PATH);
+        tile(2, 1, HUMAN, CLAIMED_PATH);
+        lineOfSight = false;
+        assertNoStorm(campaign(HUMAN, RIVAL), HUMAN);
+    }
+
+    @Test
+    void theNextStormComesFromANewSourceAndStopsWhenTheDungeonIsSpent() {
+        for (int x = 1; x <= 4; x++) {
+            tile(x, 1, HUMAN, CLAIMED_PATH);
+        }
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        defeat(system, HUMAN);
+        for (int i = 0; i < 80; i++) {
+            turn(system);
+        }
+        assertEquals(3, stormSounds.size());
+        assertEquals(stormSounds.getFirst(), stormSounds.get(1));
+        assertFalse(stormSounds.getFirst().equals(stormSounds.getLast()));
+    }
+
+    @Test
+    void anotherKeeperClaimingTheLandCancelsPendingLinks() {
+        tile(1, 1, HUMAN, CLAIMED_PATH);
+        tile(2, 1, HUMAN, CLAIMED_PATH);
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        defeat(system, HUMAN);
+        for (int i = 0; i < 62; i++) {
+            turn(system);
+        }
+        tiles.clear();
+        tile(1, 1, RIVAL, CLAIMED_PATH);
+        tile(2, 1, RIVAL, CLAIMED_PATH);
+        for (int i = 0; i < 10; i++) {
+            turn(system);
+        }
+        assertTrue(stormSounds.isEmpty());
+    }
+
+    @Test
+    void noStormAcrossAGapOfFourTiles() {
+        tile(1, 1, HUMAN, CLAIMED_PATH);
+        tile(5, 1, HUMAN, CLAIMED_PATH);
+        assertNoStorm(campaign(HUMAN, RIVAL), HUMAN);
+    }
+
+    private void assertNoStorm(KeeperDefeatSystem system, short keeper) {
+        defeat(system, keeper);
+        for (int i = 0; i < 75; i++) {
+            turn(system);
+        }
+        assertTrue(stormSounds.isEmpty());
+        assertEquals(List.of(heartTile(keeper)), defeatSounds);
     }
 
     @Test
@@ -363,7 +471,11 @@ class KeeperDefeatSystemTest {
     void heartAddedWithNoHealthDestroysTheKeeper() {
         KeeperDefeatSystem system = campaign(HUMAN);
         Keeper rival = new Keeper(true, RIVAL);
+        rival.setDungeonHeartLocation(heartTile(RIVAL));
+        keepers.put(RIVAL, rival);
         players.put(RIVAL, rival);
+        playerControllers.put(RIVAL, stub(IPlayerController.class, (name, args) ->
+                "getGoldControl".equals(name) ? new PlayerGoldControl(rival) : null));
 
         EntityId heart = entityData.createEntity();
         entityData.setComponents(heart,
@@ -373,6 +485,7 @@ class KeeperDefeatSystemTest {
         system.processTick(0.25f);
 
         assertTrue(rival.isDestroyed());
+        assertTrue(defeatSounds.isEmpty());
         assertFalse(keepers.get(HUMAN).isDestroyed());
     }
 
@@ -415,6 +528,7 @@ class KeeperDefeatSystemTest {
         system.processTick(0.25f);
 
         assertEquals(List.of(heartTile(RIVAL)), ruinedHearts);
+        assertEquals(List.of(heartTile(RIVAL)), defeatSounds);
     }
 
     @Test
@@ -440,6 +554,7 @@ class KeeperDefeatSystemTest {
 
         assertEquals(List.of(HUMAN + " lost"), endings);
         assertEquals(1, ruinedHearts.size());
+        assertEquals(List.of(heartTile(HUMAN)), defeatSounds);
     }
 
     @Test
@@ -570,7 +685,12 @@ class KeeperDefeatSystemTest {
             hearts.put(keeperId, heart);
         }
 
-        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getGameLevel".equals(name) ? level : null);
+        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> switch (name) {
+            case "getGameLevel" -> level;
+            case "getObject" -> (int) args[0] == 98 ? SoundFixtures.object("") : null;
+            case "getShotById" -> hasShot && (short) args[0] == 63 ? SoundFixtures.shot(Shot.ProcessType.LIGHTNING, "") : null;
+            default -> null;
+        });
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
             case "getLevelData" -> kwdFile;
             case "getPlayer" -> players.get((Short) args[0]);
@@ -594,13 +714,30 @@ class KeeperDefeatSystemTest {
                 endings.add(args[0] + ((Boolean) args[1] ? " won" : " lost"));
                 yield null;
             }
+            case "getGameEventService" -> stub(GameEventService.class, (method, values) -> {
+                assertEquals("emit", method);
+                if (values[0] == GameEventType.DUNGEON_HEART_STORM) {
+                    stormSounds.add((Point) values[1]);
+                } else {
+                    assertEquals(GameEventType.DUNGEON_HEART_DEFEATED, values[0]);
+                    defeatSounds.add((Point) values[1]);
+                }
+                return null;
+            });
+            case "getEntityLookupService" -> stub(IEntityPositionLookup.class, (method, values) ->
+                    "hasLineOfSight".equals(method) && lineOfSight);
             case "getPlayerControllers" -> playerControllers;
             case "getGameWorldController" -> gameWorldController;
             case "getTaskManager" -> taskManager;
             case "getGameTimer" -> (IGameTimer) () -> gameTime;
             default -> null;
         });
-        IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> "iterator".equals(name) ? tiles.iterator() : null);
+        IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> switch (name) {
+            case "iterator" -> tiles.iterator();
+            case "getTile" -> args.length == 2 ? tiles.stream().filter(t -> t.getLocation().equals(
+                    new Point((int) args[0], (int) args[1]))).findFirst().orElse(null) : null;
+            default -> null;
+        });
         IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
             case "getRoomControllerByCoordinates" -> keepers.keySet().stream().anyMatch(k -> heartTile(k).equals(args[0]))
                     ? heartRoom((Point) args[0]) : rooms.get((Point) args[0]);
@@ -623,7 +760,7 @@ class KeeperDefeatSystemTest {
             return null;
         });
 
-        return new KeeperDefeatSystem(entityData, levelInfo, gameController, mapController, objectsController, skirmish);
+        return new KeeperDefeatSystem(entityData, levelInfo, gameController, mapController, objectsController, skirmish, !skirmish);
     }
 
     /**
