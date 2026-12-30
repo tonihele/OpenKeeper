@@ -150,10 +150,10 @@ class CreatureAttackTargetTest {
             case "createController" -> stub(ICreatureController.class, (method, params) -> null);
             default -> null;
         });
-        IKwdFile levelData = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creature : null);
+        IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creature : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
             case "getPlayer" -> new Keeper(false, (Short) args[0]);
-            case "getLevelData" -> levelData;
+            case "getLevelData" -> kwdFile;
             default -> null;
         });
         return new CreatureController(entity, entityData, creature, navigationService, null, () -> 0, Map.of(),

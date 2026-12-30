@@ -625,14 +625,15 @@ public enum CreatureState implements State<ICreatureController> {
             }
 
             // Our time is up or we can't back away. We withdraw, and finding nowhere to go we stay backing off and try
-            // again on the next tick. With the enemy at one of our Guard Rooms we don't withdraw at all (0x460B50): a
-            // scout reports it there, for the others 0x4602E0 fails and leaves them idle (0x476FC0)
+            // again on the next tick. Once our time is up 0x4602E0 fails instead and leaves us idle (0x476FC0). With the
+            // enemy at one of our Guard Rooms we don't withdraw at all (0x460B50): a scout reports it there, for the
+            // others 0x4602E0 fails too
             if (entity.isEnemyAtOurGuardRoom()) {
                 if (!entity.reportThreat()) {
                     entity.dropOutOfFight();
                 }
-            } else {
-                entity.flee();
+            } else if (!entity.flee() && entity.isBackOffOver()) {
+                entity.dropOutOfFight();
             }
         }
 

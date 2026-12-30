@@ -1951,6 +1951,22 @@ public final class CreatureController extends EntityController implements ICreat
         return entityData.getComponent(entityId, CreatureMeleeAttack.class).range;
     }
 
+    /**
+     * How far the creature reaches a target in melee. DK II adds half the
+     * width of a creature target to the melee range (0x45A550) and measures
+     * from centre to centre (0x45E8F0).
+     *
+     * @param target the target
+     * @return the reach
+     */
+    private float getMeleeReach(EntityId target) {
+        CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
+        if (creatureComponent == null) {
+            return getMeleeRange();
+        }
+        return getMeleeRange() + levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getAttributes().getWidth() / 2;
+    }
+
     private boolean isHeartToAttack(EntityId heart) {
         Health health = entityData.getComponent(heart, Health.class);
         return health != null && health.health > 0 && isEnemy(heart)
@@ -2182,18 +2198,6 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isAtMeleeDistance(EntityId attackTarget) {
         return entityData.getComponent(attackTarget, CreatureComponent.class) != null
                 && CombatRules.shouldMelee(true, false, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle());
-    }
-
-    /**
-     * Gets how far the melee attack reaches to the target. To a creature DK
-     * II adds half the target's width to the melee range (0x45A550)
-     *
-     * @param attackTarget the target
-     * @return the reach in tiles
-     */
-    private float getMeleeReach(EntityId attackTarget) {
-        CreatureComponent target = entityData.getComponent(attackTarget, CreatureComponent.class);
-        return getMeleeRange() + (target != null ? levelInfo.getLevelData().getCreature(target.creatureId).getAttributes().getWidth() / 2 : 0);
     }
 
     /**

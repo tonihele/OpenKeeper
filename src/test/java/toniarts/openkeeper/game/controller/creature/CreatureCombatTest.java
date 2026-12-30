@@ -457,6 +457,19 @@ class CreatureCombatTest {
     }
 
     @Test
+    void meleeReachesACreatureHalfItsWidthFurther() {
+        CombatCreatureFixtures.withWidth(creatures.get(FIGHTER), 0.5f);
+
+        // In front of us, so the creature hits it without turning first
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 5.7f), 0);
+
+        // DK II reaches 1.5 + 0.25 tiles from centre to centre
+        assertTrue(createController(us).isWithinAttackDistance(target));
+        createController(us).executeAttack(target);
+        assertNotNull(entityData.getComponent(target, Damage.class));
+    }
+
+    @Test
     void hornedReaperTakesNoDamage() {
         EntityId target = createCreature(HERO, HORNY, new Vector3f(5, 0, 5), 0);
 
