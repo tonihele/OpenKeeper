@@ -226,7 +226,7 @@ public class ConnectionState extends AbstractAppState {
 
     protected void onDisconnected(DisconnectInfo info) {
         logger.log(Level.INFO, "onDisconnected({0})", info);
-        if (closing) {
+        if (isLost()) {
             return;
         }
         if (info != null) {
@@ -234,6 +234,16 @@ public class ConnectionState extends AbstractAppState {
         } else {
             showError("Disconnected", "Unknown error", null, true);
         }
+    }
+
+    /**
+     * Every channel of the connection reports when it is lost, the player only
+     * needs to hear it once
+     */
+    private synchronized boolean isLost() {
+        boolean lost = closing;
+        closing = true;
+        return lost;
     }
 
     private final class ConnectionObserver implements ClientStateListener, ErrorListener<Client> {
@@ -253,6 +263,9 @@ public class ConnectionState extends AbstractAppState {
         @Override
         public void handleError(Client source, Throwable t) {
             logger.log(Level.ERROR, "Connection error", t);
+            if (isLost()) {
+                return;
+            }
             showError("Connection Error", t, true);
         }
     }
