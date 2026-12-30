@@ -160,7 +160,7 @@ public final class GameLoopManager {
                 new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings),
                 new KeeperDefeatSystem(entityData, levelInfo, gameController, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), players != null && !players.isEmpty()),
-                new DeathSystem(entityData, gameSettings, positionSystem),
+                new DeathSystem(entityData, gameSettings, positionSystem, gameEventService),
                 new GraveyardSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
                 new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
