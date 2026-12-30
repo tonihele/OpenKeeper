@@ -36,6 +36,7 @@ public enum TaskType {
     CLAIM_ROOM,
     CLAIM_TILE,
     CLAIM_WALL,
+    DESTROY_ROOM_TILE,
     DIG_TILE,
     FETCH_OBJECT,
     REPAIR_WALL,
@@ -58,5 +59,6 @@ public enum TaskType {
     DELIVER_DOOR_CRATE,
     TORTURE,
     COLLECT_PAY,
-    EXPLORE
+    EXPLORE,
+    WATCH_COMBAT_PIT
 }

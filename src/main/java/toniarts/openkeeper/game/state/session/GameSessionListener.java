@@ -88,6 +88,14 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     public void onSetWidescreen(boolean enable);
 
     /**
+     * The level script turned the automatic system messages on or off
+     *
+     * @param enabled true if the system messages are shown
+     */
+    @Asynchronous
+    public void onSetSystemMessages(boolean enabled);
+
+    /**
      * The game has ended for the client
      *
      * @param win if true, the client won the game, if not, lost
@@ -130,6 +138,15 @@ public interface GameSessionListener extends MapListener, PlayerListener {
 
     @Asynchronous
     public void onShowMessage(int textId);
+
+    /**
+     * Show a system message with its mentor speech
+     *
+     * @param speechId the mentor speech ID, the text is the speech text
+     * @param position the place the message is about
+     */
+    @Asynchronous
+    public void onShowMentorMessage(int speechId, Vector3f position);
 
     /**
      * A keeper gave gold to another keeper, and the client is one of the two

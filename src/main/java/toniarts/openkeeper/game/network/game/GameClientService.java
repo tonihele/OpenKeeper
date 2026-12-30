@@ -44,6 +44,7 @@ import toniarts.openkeeper.view.ClientEntityData;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.List;
 
@@ -129,11 +130,15 @@ public final class GameClientService extends AbstractClientService
         // game is doing something screwy.
         if (delegate == null) {
             // Look it up
-            this.delegate = rmiService.getRemoteObject(GameSession.class);
-            logger.log(Level.DEBUG, "delegate:{0}", delegate);
-            if (delegate == null) {
+            GameSession session = rmiService.getRemoteObject(GameSession.class);
+            logger.log(Level.DEBUG, "delegate:{0}", session);
+            if (session == null) {
                 throw new RuntimeException("No game session found");
             }
+
+            // The connection may be lost while we are still in the level, the commands go nowhere then
+            delegate = (GameSession) Proxy.newProxyInstance(GameSession.class.getClassLoader(), new Class<?>[]{GameSession.class},
+                    (proxy, method, args) -> getClient().isConnected() ? method.invoke(session, args) : null);
         }
         return delegate;
     }
@@ -215,11 +220,7 @@ public final class GameClientService extends AbstractClientService
 
     @Override
     public void exitGame() {
-
-        // Connection might already be lost
-        if (getClient().isConnected()) {
-            getDelegate().exitGame();
-        }
+        getDelegate().exitGame();
     }
 
     @Override
@@ -248,13 +249,13 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
-    public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
-        getDelegate().setPossessedMovement(direction, rotation, speedMode);
+    public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
+        getDelegate().setPossessedMovement(direction, rotation, pitch, speedMode);
     }
 
     @Override
-    public void setPossessedAttack(boolean attacking) {
-        getDelegate().setPossessedAttack(attacking);
+    public void setPossessedAttack(boolean attacking, int spell) {
+        getDelegate().setPossessedAttack(attacking, spell);
     }
 
     @Override
@@ -390,6 +391,13 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onSetSystemMessages(boolean enabled) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onSetSystemMessages(enabled);
+            }
+        }
+
+        @Override
         public void onGameEnded(boolean win) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onGameEnded(win);
@@ -442,6 +450,13 @@ public final class GameClientService extends AbstractClientService
         public void onShowMessage(int textId) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onShowMessage(textId);
+            }
+        }
+
+        @Override
+        public void onShowMentorMessage(int speechId, Vector3f position) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onShowMentorMessage(speechId, position);
             }
         }
 

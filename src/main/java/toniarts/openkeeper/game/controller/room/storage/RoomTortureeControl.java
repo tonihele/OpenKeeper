@@ -135,6 +135,24 @@ public abstract class RoomTortureeControl extends AbstractRoomObjectControl<Enti
         }
     }
 
+    /**
+     * Takes the victims of a Torture Chamber that is joined to this one. They
+     * get their new devices when the joined room is constructed
+     *
+     * @param source the victims of the other chamber
+     */
+    public void takeVictims(RoomTortureeControl source) {
+        Map<Point, Collection<EntityId>> victims = new HashMap<>(source.objectsByCoordinate);
+        source.detachAllItems();
+        objectsByCoordinate.putAll(victims);
+        for (Collection<EntityId> tileVictims : victims.values()) {
+            for (EntityId victim : tileVictims) {
+                setRoomStorageToItem(victim, false);
+                addCurrentCapacity(1);
+            }
+        }
+    }
+
     private void setDevice(EntityId victim, EntityId device) {
         CreatureTortured tortured = entityData.getComponent(victim, CreatureTortured.class);
         if (tortured != null) {
@@ -251,9 +269,16 @@ public abstract class RoomTortureeControl extends AbstractRoomObjectControl<Enti
         return WorldUtils.vectorToPoint(entityData.getComponent(device, Position.class).position);
     }
 
+    /**
+     * Like in DK II, the victims stay on their devices and the new owner of
+     * the chamber holds them, its own creatures too. They keep their own owner
+     * (DKII.EXE 0x4F1FB0, 0x484CE0)
+     */
     @Override
     public void captured(short playerId) {
-
+        for (EntityId victim : getItems()) {
+            changeEntityOwner(victim, playerId, false);
+        }
     }
 
     @Override

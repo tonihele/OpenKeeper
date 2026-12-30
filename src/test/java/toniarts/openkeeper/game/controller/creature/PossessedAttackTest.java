@@ -237,16 +237,16 @@ class PossessedAttackTest {
         createCreature(HERO, new Vector3f(5, 0, 5.8f));
         CreatureController controller = createController();
 
-        controller.setPossessedAttack(true);
-        controller.setPossessedAttack(false);
+        controller.setPossessedAttack(true, 0);
+        controller.setPossessedAttack(false, 0);
         assertFalse(entityData.getComponent(us, Possessed.class).attackHeld);
         assertTrue(entityData.getComponent(us, Possessed.class).isAttackPending());
 
         controller.executePossessedAttack();
         gameTime += 2 * RECHARGE;
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
         controller.executePossessedAttack();
-        controller.setPossessedAttack(false);
+        controller.setPossessedAttack(false, 0);
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }
 
@@ -261,6 +261,7 @@ class PossessedAttackTest {
 
         assertEquals(List.of(new Point(6, 5)), dugTiles);
         assertEquals(gameTime, entityData.getComponent(us, CreatureMeleeAttack.class).attactStartTime);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(us, CreatureViewState.class).state);
     }
 
     @Test
@@ -339,8 +340,8 @@ class PossessedAttackTest {
         entityData.setComponent(us, new Frozen(gameTime, 5));
         CreatureController controller = createController();
 
-        controller.setPossessedAttack(true);
-        controller.setPossessedAttack(false);
+        controller.setPossessedAttack(true, 0);
+        controller.setPossessedAttack(false, 0);
 
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }
@@ -348,10 +349,10 @@ class PossessedAttackTest {
     @Test
     void attackPendingBeforeFreezingIsDroppedOnceFrozen() {
         CreatureController controller = createController();
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
         entityData.setComponent(us, new Frozen(gameTime, 5));
 
-        controller.setPossessedAttack(true);
+        controller.setPossessedAttack(true, 0);
 
         assertFalse(entityData.getComponent(us, Possessed.class).isAttackPending());
     }

@@ -28,10 +28,12 @@ import java.util.Set;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.Spellbook;
+import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.AbstractResearchablePlayerControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.data.IIndexable;
+import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
 /**
@@ -42,12 +44,15 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 public final class PlayerSpellbookSystem implements IGameLogicUpdatable {
 
     private final IKwdFile kwdFile;
+    private final IObjectsController objectsController;
     private final EntitySet spellbookEntities;
     private final Map<Short, IPlayerController> playerControllersByPlayerId;
     private final Map<EntityId, Short> ownersByEntityId = new HashMap<>();
 
-    public PlayerSpellbookSystem(EntityData entityData, IKwdFile kwdFile, Collection<IPlayerController> playerControllers) {
+    public PlayerSpellbookSystem(EntityData entityData, IKwdFile kwdFile, Collection<IPlayerController> playerControllers,
+            IObjectsController objectsController) {
         this.kwdFile = kwdFile;
+        this.objectsController = objectsController;
         playerControllersByPlayerId = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
             if (playerController.getResearchControl() != null) {
@@ -56,7 +61,7 @@ public final class PlayerSpellbookSystem implements IGameLogicUpdatable {
         }
 
         spellbookEntities = entityData.getEntities(new FieldFilter(Stored.class, "objectType", AbstractRoomController.ObjectType.SPELL_BOOK), Spellbook.class, Stored.class, Owner.class);
-        processAddedEntities(spellbookEntities);
+        processAddedEntities(spellbookEntities, false);
     }
 
     @Override
@@ -65,16 +70,26 @@ public final class PlayerSpellbookSystem implements IGameLogicUpdatable {
 
             processDeletedEntities(spellbookEntities.getRemovedEntities());
 
-            processAddedEntities(spellbookEntities.getAddedEntities());
+            processAddedEntities(spellbookEntities.getAddedEntities(), true);
 
             processChangedEntities(spellbookEntities.getChangedEntities());
         }
     }
 
-    private void processAddedEntities(Set<Entity> entities) {
+    private void processAddedEntities(Set<Entity> entities, boolean arrival) {
         for (Entity entity : entities) {
             Spellbook spellbook = entity.get(Spellbook.class);
             short ownerId = entity.get(Owner.class).ownerId;
+
+            // DK II destroys a spell book that arrives in a Library when the keeper already has the spell (0x4E12A0).
+            // Books already on the shelves when the level loads are not arrivals. The other book kinds are
+            // stored again there, the kind that is checked is the keeper spell (0x4BAFA0 is the spell availability)
+            IPlayerController playerController = playerControllersByPlayerId.get(ownerId);
+            if (arrival && spellbook.type == ResearchableType.SPELL && playerController != null
+                    && playerController.getSpellControl().isAvailable(kwdFile.getKeeperSpellById(spellbook.typeId))) {
+                objectsController.createController(entity.getId()).remove();
+                continue;
+            }
             ownersByEntityId.put(entity.getId(), ownerId);
             AbstractResearchablePlayerControl researchablePlayerControl = getResearchablePlayerControl(playerControllersByPlayerId, ownerId, spellbook);
             if (researchablePlayerControl != null) {
@@ -85,6 +100,10 @@ public final class PlayerSpellbookSystem implements IGameLogicUpdatable {
 
     private void processDeletedEntities(Set<Entity> entities) {
         for (Entity entity : entities) {
+            // A destroyed duplicate never granted anything, so there is nothing to take back
+            if (!ownersByEntityId.containsKey(entity.getId())) {
+                continue;
+            }
             Spellbook spellbook = entity.get(Spellbook.class);
             short ownerId = entity.get(Owner.class).ownerId;
             ownersByEntityId.remove(entity.getId());

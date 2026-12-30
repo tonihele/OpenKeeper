@@ -130,9 +130,12 @@ public final class ThingSounds {
     public static final int OBJECT_CREATE = 0xF1;
     public static final int OBJECT_LOOP = 0xF2;
     public static final int OBJECT_SLAPPED = 0x111; // chicken squawk
+    public static final int TORTURE_WHEEL = 0xFB;
+    public static final int TORTURE_WHEEL_COALS = 0x31B;
     public static final int DESTROYED = 0xF4;
     public static final int ROOM_EVENT = 0xF5;
     public static final int MANUFACTURED = 0x10F;
+    public static final int TRAINING_DUMMY_HIT = 0x311;
     public static final int ELECTRIC_CHAIR_ZAP = 0xFB;
 
     private ThingSounds() {
