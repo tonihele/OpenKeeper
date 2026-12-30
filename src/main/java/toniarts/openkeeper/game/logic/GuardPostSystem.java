@@ -148,7 +148,7 @@ public final class GuardPostSystem implements IGameLogicUpdatable {
             if (task.taskType == TaskType.GUARD && owner.ownerId == ownerId && owner.controlId == ownerId
                     && !guard.get(CreatureComponent.class).worker && task.targetLocation != null
                     && guardRoom.equals(mapController.getRoomControllerByCoordinates(task.targetLocation))
-                    && creaturesController.createController(guard.getId()).answerHeartCall(enemyTile)) {
+                    && creaturesController.createController(guard.getId()).answerHeartCall(WorldUtils.vector3fToVector2f(enemyPosition))) {
                 threatToMeet -= guard.get(Threat.class).threat;
                 if (threatToMeet < 0) {
                     break;
