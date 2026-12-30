@@ -190,6 +190,20 @@ public final class LightRules {
         return SceneLights.computeFlatLight(worldPos, activeSources(), ignoreObjectLights);
     }
 
+    /**
+     * The lights that reach something within the given distance of a point
+     */
+    public List<LightSource> getLightsNear(Vector3f worldPos, float distance) {
+        List<LightSource> result = new ArrayList<>();
+        for (LightSource light : activeSources()) {
+            float reach = distance + light.getRadius() + LightConstants.SOFT_FALLOFF_TAIL_TILES;
+            if (light.getPosition().distanceSquared(worldPos) < reach * reach) {
+                result.add(light);
+            }
+        }
+        return result;
+    }
+
     // ------------------------------------------------------------------
     // Tile-owned lights: torches, terrain lights
     // ------------------------------------------------------------------
