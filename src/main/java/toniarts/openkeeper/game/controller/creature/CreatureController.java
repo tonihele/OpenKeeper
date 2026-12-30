@@ -315,6 +315,18 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final float POSSESSED_SPELL_REACH_SQUARED = 91;
 
+    /**
+     * How near its last point a walk ends, the arrival tolerance the path
+     * following uses (EntitySteeringFactory)
+     */
+    private static final float WALK_END_TOLERANCE = 0.1f;
+
+    /**
+     * How near its work spot a creature that stopped can work. Well above
+     * the end of a walk, or it keeps stepping around the spot
+     */
+    private static final float WORK_SPOT_TOLERANCE = 0.25f;
+
     private final INavigationService navigationService;
     private final ITaskManager taskManager;
     private final IGameTimer gameTimer;
@@ -1243,8 +1255,9 @@ public final class CreatureController extends EntityController implements ICreat
                 workPosition = null;
             }
 
-            // The middle of the target tile is near enough, unless the task wants us somewhere else on the tile
-            boolean there = workPosition != null ? isAt(workPosition) : loc != null && isNear(loc);
+            // The middle of the target tile is near enough, unless the task wants us somewhere else on the tile. DK II
+            // always walks a creature to such a spot (0x470110), a quarter of a tile off it can be inside the furniture
+            boolean there = workPosition != null ? isAt(workPosition, WALK_END_TOLERANCE) : loc != null && isNear(loc);
             if (loc != null && !there) {
                 //workNavigationRequired = false;
 
@@ -1400,7 +1413,7 @@ public final class CreatureController extends EntityController implements ICreat
             return true;
         }
         Vector2f workPosition = assignedTask.getWorkPosition(this);
-        return workPosition != null && isAt(workPosition);
+        return workPosition != null && isAt(workPosition, WORK_SPOT_TOLERANCE);
     }
 
     /**
@@ -1413,9 +1426,7 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
         Vector3f currentPos = getPosition();
-
-        // Within the arrival tolerance the path following uses (EntitySteeringFactory)
-        return navigation.navigationPath.getLast().dst2(currentPos.x, currentPos.z) < 0.1f * 0.1f;
+        return navigation.navigationPath.getLast().dst2(currentPos.x, currentPos.z) < WALK_END_TOLERANCE * WALK_END_TOLERANCE;
     }
 
     private boolean isNear(Vector2f target) {
@@ -1424,13 +1435,11 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * Standing on the spot, not just on the tile. Well above the arrival
-     * tolerance of the steering (0.1), or the creature keeps stepping around
-     * the spot
+     * Standing on the spot, not just on the tile
      */
-    private boolean isAt(Vector2f target) {
+    private boolean isAt(Vector2f target, float tolerance) {
         Vector3f currentPos = getPosition();
-        return (target.distanceSquared(currentPos.x, currentPos.z) < 0.25f * 0.25f);
+        return target.distanceSquared(currentPos.x, currentPos.z) < tolerance * tolerance;
     }
 
     @Override
