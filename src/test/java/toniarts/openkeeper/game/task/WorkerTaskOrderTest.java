@@ -16,9 +16,7 @@
  */
 package toniarts.openkeeper.game.task;
 
-import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
-import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -190,37 +188,34 @@ class WorkerTaskOrderTest {
 
     @Test
     void markedEnemyOnATileIsCapturedBeforeOurOwnAndTheOtherEnemies() {
-        EntityData entityData = new DefaultEntityData();
-        TaskManager.TaskWorkerPriority unmarked = capture(entityData, 0, 105);
-        TaskManager.TaskWorkerPriority markedByAnother = capture(entityData, 1 << 4, 105);
+        TaskManager.TaskWorkerPriority unmarked = capture(0, 105);
+        TaskManager.TaskWorkerPriority markedByAnother = capture(1 << 4, 105);
         TaskManager.TaskWorkerPriority own = pair(TaskType.RESCUE_CREATURE, 0, 105);
-        TaskManager.TaskWorkerPriority marked = capture(entityData, 1 << 3 | 1 << 4, 105);
+        TaskManager.TaskWorkerPriority marked = capture(1 << 3 | 1 << 4, 105);
         List<TaskManager.TaskWorkerPriority> sorted = sorted(markedByAnother, unmarked, own, marked);
 
         assertEquals(List.of(marked, own), sorted.subList(0, 2));
 
         // The mark doesn't reach further than the tile
-        TaskManager.TaskWorkerPriority nearer = capture(entityData, 0, 104);
+        TaskManager.TaskWorkerPriority nearer = capture(0, 104);
         assertEquals(List.of(nearer, marked), sorted(marked, nearer));
     }
 
-    private static TaskManager.TaskWorkerPriority capture(EntityData entityData, int marks, int points) {
-        EntityId entityId = entityData.createEntity();
-        entityData.setComponent(entityId, new CaptureMark(marks));
+    private static TaskManager.TaskWorkerPriority capture(int marks, int points) {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(),
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
-            case "getEntityId" ->
-                entityId;
+            case "isMarkedForCapture" ->
+                new CaptureMark(marks).isMarkedBy((short) args[0]);
             case "getPosition" ->
                 WorldUtils.pointToVector3f(5, 5);
             case "hashCode" ->
-                entityId.hashCode();
+                System.identityHashCode(proxy);
             case "equals" ->
                 proxy == args[0];
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
-        return new TaskManager.TaskWorkerPriority(new CaptureEnemyCreatureTask(null, null, entityData, creature, (short) 3, null),
+        return new TaskManager.TaskWorkerPriority(new CaptureEnemyCreatureTask(null, null, creature, (short) 3, null),
                 null, points, Integer.MAX_VALUE, false, null);
     }
 
