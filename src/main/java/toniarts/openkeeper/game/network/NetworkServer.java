@@ -143,6 +143,7 @@ import toniarts.openkeeper.game.component.ReaperAdvised;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomComponent;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.RoomMessageShown;
 import toniarts.openkeeper.game.component.Senses;
@@ -371,6 +372,7 @@ public final class NetworkServer {
             Serializer.registerClass(Regeneration.class, new FieldSerializer());
             Serializer.registerClass(ReturnToHeroLair.class, new FieldSerializer());
             Serializer.registerClass(RoomComponent.class, new FieldSerializer());
+            Serializer.registerClass(RoomDestroyer.class, new FieldSerializer());
             Serializer.registerClass(RoomEffect.class, new FieldSerializer());
             Serializer.registerClass(RoomMessageShown.class, new FieldSerializer());
             Serializer.registerClass(StolenGold.class, new FieldSerializer());
