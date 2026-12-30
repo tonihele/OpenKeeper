@@ -118,6 +118,12 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      */
     private Element popupElement;
 
+    /**
+     * Whether the error message is about the connection, then closing it leaves
+     * the multiplayer game
+     */
+    private boolean connectionError;
+
     static {
         CUTSCENES.add(new Cutscene( 0,"Intro", "INTRO", "${menu.77}", ""));
         CUTSCENES.add(new Cutscene( 1,"000", "CutSceneLevel1", "${speech.1417}", "149"));
@@ -240,8 +246,21 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         nifty.showPopup(nifty.getCurrentScreen(), popupElement.getId(), null);
     }
 
+    /**
+     * Shows a connection error. The multiplayer game is over once the player
+     * closes the message.
+     *
+     * @param title the title
+     * @param message the error
+     */
+    protected void showConnectionError(String title, String message) {
+        showError(title, message);
+        connectionError = true;
+    }
+
     protected void showError(String title, String message) {
         closePopup();
+        connectionError = false;
 
         // Open message
         popupElement = nifty.createPopup("errorMessage");
@@ -252,6 +271,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         titleLabel.setText(title);
         Label messageLabel = popupElement.findNiftyControl("message", Label.class);
         messageLabel.setText(message);
+    }
+
+    /**
+     * Shows an error once the start screen is there, a popup goes away with
+     * the screen it was opened on
+     */
+    protected void showErrorOnStartScreen(String title, String message) {
+        screenStartHandlers.put(SCREEN_START_ID, () -> {
+            screenStartHandlers.remove(SCREEN_START_ID);
+            showError(title, message);
+        });
     }
 
     @Override
@@ -798,29 +828,39 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         AppSettings settings = Main.getUserSettings().getAppSettings();
 
         DisplayMode mdm = new DisplayMode(settings);
-        List<DisplayMode> resolutions = DisplayModeUtils.getInstance().getDisplayModes();
+        List<DisplayMode> resolutions = new ArrayList<>(DisplayModeUtils.getInstance().getDisplayModes());
         int resolutionSelectedIndex = Collections.binarySearch(resolutions, mdm);
+        if (resolutionSelectedIndex < 0) {
+
+            // Not a mode of this monitor, e.g. a custom window size. Applying needs a selection.
+            resolutionSelectedIndex = ~resolutionSelectedIndex;
+            resolutions.add(resolutionSelectedIndex, mdm);
+        }
 
         // Get values to the settings screen
         // Resolutions
         DropDown res = screen.findNiftyControl("resolution", DropDown.class);
+        res.clear();
         res.addAllItems(resolutions);
-        if (resolutionSelectedIndex >= 0) {
-            res.selectItemByIndex(resolutionSelectedIndex);
-        }
+        res.selectItemByIndex(resolutionSelectedIndex);
 
         // Bit depths and Refresh rates
         DropDown refresh = screen.findNiftyControl("refreshRate", DropDown.class);
         DropDown bitDepths = screen.findNiftyControl("bitDepth", DropDown.class);
 
-        if (resolutionSelectedIndex >= 0) {
-            refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
-            refresh.selectItem(settings.getFrequency());
-            bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
-            bitDepths.selectItem(settings.getDepthBits());
-        } else {
-            refresh.addAllItems(mdm.getRefreshRates());
-            bitDepths.addAllItems(mdm.getBitDepths());
+        refresh.clear();
+        refresh.addAllItems(resolutions.get(resolutionSelectedIndex).getRefreshRates());
+        refresh.selectItem(settings.getFrequency());
+        bitDepths.clear();
+        bitDepths.addAllItems(resolutions.get(resolutionSelectedIndex).getBitDepths());
+        bitDepths.selectItem(settings.getDepthBits());
+
+        // The stored values aren't always listed, applying needs a selection
+        if (refresh.getSelection() == null) {
+            refresh.selectItemByIndex(refresh.itemCount() - 1);
+        }
+        if (bitDepths.getSelection() == null) {
+            bitDepths.selectItemByIndex(bitDepths.itemCount() - 1);
         }
         if (!settings.isFullscreen()) {
             refresh.disable();
@@ -837,6 +877,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Antialiasing
         DropDown aa = screen.findNiftyControl("antialiasing", DropDown.class);
+        aa.clear();
         aa.addAllItems(Settings.SAMPLES);
         if (Settings.SAMPLES.contains(settings.getSamples())) {
             aa.selectItem(settings.getSamples());
@@ -847,6 +888,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Anisotropic filtering
         DropDown af = screen.findNiftyControl("anisotropicFiltering", DropDown.class);
+        af.clear();
         af.addAllItems(Settings.ANISOTROPHIES);
         int selectedAF = Main.getUserSettings().getInteger(Settings.Setting.ANISOTROPY);
         if (!Settings.ANISOTROPHIES.contains(selectedAF)) {
@@ -856,6 +898,7 @@ public final class MainMenuScreenController implements IMainMenuScreenController
 
         // Graphics renderer
         DropDown renderer = screen.findNiftyControl("graphicsRenderer", DropDown.class);
+        renderer.clear();
         renderer.addAllItems(Settings.RENDERERS);
         renderer.selectItem(GraphicsBackend.toOption(settings.getRenderer()));
 
@@ -1069,8 +1112,9 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     public void closeErrorMessage() {
         closePopup();
 
-        // This is really now just used for MP error messages
-        cancelMultiplayer();
+        if (connectionError) {
+            cancelMultiplayer();
+        }
     }
 
     @Override
@@ -1418,14 +1462,22 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      * @param index 0 for the main objective, 1 for the sub objectives
      */
     private void showObjectiveImage(Element image, GameLevel gameLevel, int index) {
-        String objectiveImage = AssetUtils.getCanonicalAssetKey(
-                String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), index), false);
+        String objectiveImage = getObjectiveImage(gameLevel.getName(), index);
         if (state.assetManager.locateAsset(new AssetKey<>(objectiveImage)) == null) {
             image.hide();
             return;
         }
         image.getRenderer(ImageRenderer.class).setImage(nifty.createImage(objectiveImage, true));
         image.show();
+    }
+
+    /**
+     * The name of a level can be the whole path it had in the editor, so it is
+     * cleaned like for the map thumbnails
+     */
+    static String getObjectiveImage(String levelName, int index) {
+        return AssetUtils.getCanonicalAssetKey(
+                String.format(OBJECTIVE_IMAGE_URL, PathUtils.stripFileName(levelName), index), false);
     }
 
     /**
