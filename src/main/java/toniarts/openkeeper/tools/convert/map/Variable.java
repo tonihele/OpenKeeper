@@ -226,7 +226,7 @@ public class Variable {
             RESEARCH_POINTS_PER_SECOND(17),
             MANUFACTURE_POINTS_PER_SECOND(18),
             DECOMPOSE_VALUE(19),
-            UNKNOWN_20(20), // FIXME
+            TRAP_DISARM_FAILURE_CHANCE(20),
             SPEED_TILES_PER_SECOND(21),
             RUN_SPEED_TILES_PER_SECOND(22),
             UNKNOWN_23(23), // FIXME
