@@ -116,7 +116,7 @@ public final class ShotsController implements IShotsController {
     /**
      * The effect of a dead body that rises, "Prisoner to Skel Effect"
      */
-    private static final int RAISE_DEAD_EFFECT_ID = 324;
+    public static final int RAISE_DEAD_EFFECT_ID = 324;
 
     /**
      * The earth that bursts open where a shot creates a Skeleton, "Rising Earth
