@@ -248,6 +248,20 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         return false;
     }
 
+    /**
+     * Stops looking around and walking while the game is paused
+     *
+     * @param paused true when the game is paused
+     */
+    public void setPaused(boolean paused) {
+        if (paused) {
+            unregisterInput();
+            releaseKeys();
+        } else if (isEnabled()) {
+            registerInput();
+        }
+    }
+
     @Override
     public void onAction(String name, boolean isPressed, float tpf) {
         if (!isEnabled()) {
@@ -391,7 +405,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     private void updateZoom(float tpf) {
         PossessedAbility possessedAbility = watchedTarget != null ? watchedTarget.get(PossessedAbility.class) : null;
         camera.zoom(FIELD_OF_VIEW, possessedAbility != null && possessedAbility.ability == Creature.SpecialAbility.SNIPER_MODE
-                ? creature.getUnk6() >> 12 : 1, tpf);
+                ? (int) creature.getSniperZoomMultiplier() : 1, tpf);
     }
 
     /**
@@ -486,13 +500,17 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         return FastMath.asin(FastMath.clamp(app.getCamera().getDirection().y, -1, 1));
     }
 
-    private void resetMovement() {
+    private void releaseKeys() {
         moveForward = false;
         moveBackward = false;
         moveLeft = false;
         moveRight = false;
         run = false;
         creep = false;
+    }
+
+    private void resetMovement() {
+        releaseKeys();
         sentDirection.set(0, 0);
         sentSpeedMode = PossessedMovement.SPEED_WALK;
         timeSinceSend = 0;
