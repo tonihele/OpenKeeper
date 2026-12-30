@@ -842,7 +842,22 @@ public final class MainMenuState extends AbstractAppState {
         @Override
         public void showError(String title, String message, Throwable e, boolean fatal) {
             app.enqueue(() -> {
-                screen.showConnectionError(title, message);
+                GameClientState gameClientState = stateManager.getState(GameClientState.class);
+                if (gameClientState == null || !gameClientState.isInitialized()) {
+                    screen.showConnectionError(title, message);
+                    return;
+                }
+
+                // There is no game without its host
+                PlayerState playerState = stateManager.getState(PlayerState.class);
+                EndGameState endGameState = stateManager.getState(EndGameState.class);
+                if (endGameState != null) {
+                    stateManager.detach(endGameState);
+                    playerState.quitToDebriefing();
+                } else {
+                    screen.showErrorOnStartScreen(title, message);
+                    playerState.quitToMainMenu();
+                }
             });
         }
 
@@ -925,6 +940,11 @@ public final class MainMenuState extends AbstractAppState {
 
         @Override
         public void showMessage(int textId, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void showMentorMessage(int speechId, Vector3f position, short playerId) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
 
