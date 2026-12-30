@@ -1163,6 +1163,23 @@ class CreatureControllerTest {
         });
     }
 
+    @Test
+    void aCreatureIsScaredTheSameHoweverMuchHealthItHasLeft() {
+        for (int health : new int[]{1000, 50}) {
+            try (Fixture f = new Fixture(9)) {
+                EntityId hero = f.data.createEntity();
+                f.data.setComponents(hero, new Owner((short) 1, (short) 1), new Health(1000, 1000), new Threat(100));
+                f.data.setComponents(f.entity, new Health(health, 1000), new Threat(150));
+                f.data.removeComponent(f.entity, Fearless.class);
+                f.sensed = Set.of(hero);
+                f.roomHere = null;
+
+                assertTrue(f.controller.shouldFleeOrAttack());
+                assertEquals(CreatureState.FLEE, f.state());
+            }
+        }
+    }
+
     private static CreatureState stateWhenThreatenedInHeart(short heartOwner, boolean destroyed) {
         try (Fixture f = new Fixture(9)) {
             EntityId hero = f.data.createEntity();
@@ -1505,6 +1522,19 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void creatureCarriedToItsLairComesRoundWithTheDyingTimeItHadLeft() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponents(f.entity, new Health(0, 1000), new Unconscious(-47.5));
+            f.controller.getStateMachine().changeState(CreatureState.UNCONSCIOUS);
+            f.controller.sleep();
+
+            assertEquals(CreatureState.SLEEPING, f.controller.getStateMachine().getCurrentState());
+            assertEquals(50, f.health());
+            assertNull(f.data.getComponent(f.entity, Unconscious.class));
+        }
+    }
+
     private static CreatureComponent workerComponent() {
         CreatureComponent component = new CreatureComponent();
         component.creatureId = 6;
@@ -1524,6 +1554,28 @@ class CreatureControllerTest {
 
             f.workPosition = new Vector2f(3.9f, 4.6f);
             assertTrue(f.controller.isAtAssignedTaskTarget());
+        }
+    }
+
+    @Test
+    void droppedOnTheFurnitureWalksToTheSpotNextToIt() {
+        try (Fixture f = new Fixture(9)) {
+
+            // A Troll works 0.367 tiles from the middle of an Anvil, half the width of both. It is dropped on the anvil,
+            // less than a quarter of a tile from there
+            f.workPosition = new Vector2f(3.26f, 4.26f);
+            f.faceTarget = new Point(3, 4);
+            f.data.setComponent(f.entity, new Position(0, new Vector3f(3.1f, WorldUtils.FLOOR_HEIGHT, 4.1f)));
+            f.startWork(TaskType.MANUFACTURE);
+
+            Navigation walk = f.data.getComponent(f.entity, Navigation.class);
+            assertEquals(new Vector2(3.26f, 4.26f), walk.navigationPath.getLast());
+
+            // Where such a walk ends it only turns to the anvil
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.data.setComponent(f.entity, new Position(0, new Vector3f(3.2f, WorldUtils.FLOOR_HEIGHT, 4.2f)));
+            f.controller.navigateToAssignedTask();
+            assertTrue(f.data.getComponent(f.entity, Navigation.class).navigationPath.isEmpty());
         }
     }
 
@@ -1657,8 +1709,6 @@ class CreatureControllerTest {
             });
             roomHere = lair;
             Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
-            settings.put(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
-                    CreatureSleepFixtures.variable(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX, 10));
             settings.put(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS,
                     CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60));
             settings.put(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND,
