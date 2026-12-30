@@ -1140,20 +1140,18 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             handleTorch(tile, pageNode, roomInstance);
         }
 
+        // A bridge shines with its own light too, not with that of the liquid under it (DKII.EXE 0x441CD0)
+        handleTerrainLight(tile, terrain, isRoomTile, roomInstance);
+
         if (isRoomTile) {
 
             // Swap the terrain if this is a bridge
             Terrain bridgeTerrain = kwdFile.getTerrainBridge(tile.getBridgeTerrainType(), room);
             if (bridgeTerrain == null) {
-                // Ordinary room on land: the room constructor builds the geometry,
-                // but the tile still carries the room terrain's own light
-                handleTerrainLight(tile, terrain, true, roomInstance);
-                return;
+                return; // Ordinary room on land: the room constructor builds the geometry
             }
             terrain = bridgeTerrain;
         }
-
-        handleTerrainLight(tile, terrain, isRoomTile, roomInstance);
 
         handleTop(tile, terrain, pageNode);
         if (terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {

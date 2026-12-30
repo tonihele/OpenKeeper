@@ -30,6 +30,7 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -41,13 +42,17 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
+import toniarts.openkeeper.utils.Color;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
+import toniarts.openkeeper.view.lighting.LightSource;
 import toniarts.openkeeper.view.map.MapViewController;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -67,6 +72,7 @@ class MapTileUpdateTest {
     private static final short ROCK_ID = 2;
     private static final short PATH_ID = 3;
     private static final short LAVA_ID = 4;
+    private static final short WATER_ID = 5;
     private static final short CLAIMED_PATH_ID = 8;
     private static final short WALL_ID = 9;
     private static final short ROOM_ID = 10;
@@ -82,6 +88,9 @@ class MapTileUpdateTest {
     private int health = 100;
 
     private Terrain roomTerrain;
+    private Terrain lava;
+    private Terrain water;
+    private Terrain bridged; // What the room is a bridge over
     private MapViewController view;
     private Node map;
 
@@ -105,8 +114,12 @@ class MapTileUpdateTest {
         Terrain rock = TerrainFixtures.terrain(ROCK_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID), 0, 0, 0, ROCK_ID);
         rock.setName("Rock");
         Terrain path = TerrainFixtures.terrain(PATH_ID, TerrainFixtures.flags(), 0, 0, 0, PATH_ID);
-        Terrain lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
-                Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
+        lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
+                Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER, Terrain.TerrainFlag.TERRAIN_LIGHT), 0, 0, 0, LAVA_ID);
+        lava.setTerrainLight(new Color(44, 100, 20));
+        water = TerrainFixtures.terrain(WATER_ID, TerrainFixtures.flags(Terrain.TerrainFlag.WATER,
+                Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER, Terrain.TerrainFlag.TERRAIN_LIGHT), 0, 0, 0, WATER_ID);
+        water.setTerrainLight(new Color(10, 60, 50));
         Terrain claimedPath = TerrainFixtures.terrain(CLAIMED_PATH_ID, TerrainFixtures.flags(), 0, 0, 0, CLAIMED_PATH_ID);
         claimedPath.setWibbleH((short) 100);
         Terrain wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
@@ -118,11 +131,14 @@ class MapTileUpdateTest {
         }
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
         room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
-        for (Terrain terrain : List.of(rock, path, lava, claimedPath, wall)) {
+        for (Terrain terrain : List.of(rock, path, lava, water, claimedPath, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
             terrain.setSideResource(model);
         }
+        ArtResource waterSurface = new ArtResource("MapTileUpdateTestWater", ArtResource.ArtResourceType.ALPHA);
+        waterSurface.setFlags(EnumSet.of(ArtResource.ArtResourceFlag.ANIMATING_TEXTURE));
+        water.setTopResource(waterSurface);
         IKwdFile kwdFile = proxy(IKwdFile.class, (proxy, method, args) -> switch (method.getName()) {
             case "getTerrain" ->
                 switch ((short) args[0]) {
@@ -130,6 +146,8 @@ class MapTileUpdateTest {
                         rock;
                     case LAVA_ID ->
                         lava;
+                    case WATER_ID ->
+                        water;
                     case CLAIMED_PATH_ID ->
                         claimedPath;
                     case WALL_ID ->
@@ -146,7 +164,7 @@ class MapTileUpdateTest {
             case "getDungeonHeart", "getEffect" ->
                 null;
             case "getTerrainBridge" ->
-                null;
+                args[1] instanceof Room || args[1] == roomTerrain ? bridged : null;
             case "getThings" ->
                 List.of();
             case "getGameLevel" ->
@@ -387,6 +405,44 @@ class MapTileUpdateTest {
 
         assertEquals(1, rooms().size());
         assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @ParameterizedTest
+    @ValueSource(shorts = {LAVA_ID, WATER_ID})
+    void theMiddleOfABridgeShinesLikeTheBridgeUntilTheLiquidIsBack(short liquid) {
+        bridged = liquid == LAVA_ID ? lava : water;
+        roomTerrain.setFlags(TerrainFixtures.flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.TERRAIN_LIGHT));
+        roomTerrain.setTerrainLight(new Color(100, 95, 90));
+        List<Integer> liquidLight = List.of(bridged.getTerrainLight().getRed(), bridged.getTerrainLight().getGreen(),
+                bridged.getTerrainLight().getBlue());
+        Point edge = new Point(TILE.x + 1, TILE.y);
+        Point middle = new Point(TILE.x + 2, TILE.y + 1);
+
+        buildRoom();
+        assertEquals(List.of(100, 95, 90), light(middle));
+        assertEquals(List.of(), light(edge));
+
+        terrainIds[edge.x][edge.y] = liquid;
+        view.updateTiles(edge);
+        assertEquals(List.of(), light(middle));
+        assertEquals(liquidLight, light(edge));
+
+        terrainIds[middle.x][middle.y] = liquid;
+        view.updateTiles(middle);
+        assertEquals(liquidLight, light(middle));
+    }
+
+    /**
+     * The colours of the lights the tile has of its own
+     */
+    private List<Integer> light(Point tile) {
+        List<Integer> colours = new ArrayList<>();
+        for (LightSource light : view.getLightRules().getLightsNear(new Vector3f(tile.x, 0, tile.y), 1)) {
+            if (tile.equals(light.getOwner())) {
+                colours.addAll(List.of(light.getRed(), light.getGreen(), light.getBlue()));
+            }
+        }
+        return colours;
     }
 
     /**
