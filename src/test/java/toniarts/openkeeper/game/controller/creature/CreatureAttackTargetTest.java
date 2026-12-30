@@ -104,7 +104,7 @@ class CreatureAttackTargetTest {
     }
 
     private CreatureController createController(EntityId entity, boolean pathExists) {
-        Creature creature = ShotFixtures.creature((short) 14, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature creature = ShotFixtures.creature((short) 14, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         INavigationService navigationService = stub(INavigationService.class,
                 (name, args) -> "isReachable".equals(name) ? pathExists : null);
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {

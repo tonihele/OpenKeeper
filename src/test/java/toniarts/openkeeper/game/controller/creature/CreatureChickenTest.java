@@ -205,7 +205,7 @@ class CreatureChickenTest {
     private static Creature creature(Creature.CreatureFlag... flags) {
         EnumSet<Creature.CreatureFlag> set = EnumSet.noneOf(Creature.CreatureFlag.class);
         set.addAll(List.of(flags));
-        return ShotFixtures.creature((short) 1, set, EnumSet.noneOf(Creature.CreatureFlag3.class));
+        return ShotFixtures.creature((short) 1, set, EnumSet.noneOf(Creature.CreatureFlag2.class));
     }
 
     private CreatureController controller(Creature creature) {

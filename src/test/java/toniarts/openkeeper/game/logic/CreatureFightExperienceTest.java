@@ -69,7 +69,7 @@ class CreatureFightExperienceTest {
                 CreatureSleepFixtures.variable(Variable.MiscVariable.MiscType.IMP_EXPERIENCE_GAIN_PER_SECOND, IMP_EXPERIENCE_GAIN_PER_SECOND));
 
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
-            case "getImp" -> ShotFixtures.creature(IMP, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+            case "getImp" -> ShotFixtures.creature(IMP, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
             case "getGameLevel" -> CreatureSleepFixtures.level(TICKS_PER_SECOND);
             default -> throw new UnsupportedOperationException(method.getName());
         });

@@ -76,7 +76,7 @@ class ShotSystemTest {
             ShotFixtures.GAS_MISSILE_CLOUD_ID, ShotFixtures.gasCloud(ShotFixtures.GAS_MISSILE_CLOUD_ID));
     private final Shot guidedBolt = ShotFixtures.guidedBolt();
     private final Creature imp = ShotFixtures.creature(IMP_ID, EnumSet.noneOf(Creature.CreatureFlag.class),
-            EnumSet.noneOf(Creature.CreatureFlag3.class));
+            EnumSet.noneOf(Creature.CreatureFlag2.class));
     private final List<EntityId> creatures = new ArrayList<>();
     private final Set<Point> solidTiles = new HashSet<>();
     private final List<EntityId[]> hits = new ArrayList<>();

@@ -160,7 +160,7 @@ class HealthSystemDyingTest {
 
     private HealthSystem createHealthSystem() {
         Creature dwarf = ShotFixtures.creature(CREATURE_ID, EnumSet.of(Creature.CreatureFlag.GENERATE_DEAD_BODY),
-                EnumSet.noneOf(Creature.CreatureFlag3.class));
+                EnumSet.noneOf(Creature.CreatureFlag2.class));
         IKwdFile kwdFile = proxy(IKwdFile.class, method -> switch (method) { case "getCreature" -> dwarf; case "getGameLevel" -> CreatureSleepFixtures.level(4); default -> null; });
         ILevelInfo levelInfo = proxy(ILevelInfo.class, method -> method.equals("getLevelData") ? kwdFile : null);
 

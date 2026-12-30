@@ -150,35 +150,17 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     };
 
     /**
-     * Creature flags, extended
+     * Secondary creature flags at 0x1545 in stock records and 0x1599 in extended records.
      */
     public enum CreatureFlag2 implements IFlagEnum {
 
-        IS_IMMUNE_TO_LIGHTNING(1),
+        IS_IMMUNE_TO_LIGHTNING(1), // Lightning shot at 0x4AF1E0
         IS_STONE_KNIGHT(2),
-        IS_EMOTIONLESS(4),
+        IS_EMOTIONLESS(4), // Immune to anger changes at 0x478B80, 0x478C30 and 0x478CE0
         AVAILABLE_VIA_HERO_PORTAL(8);
         private final long flagValue;
 
         private CreatureFlag2(long flagValue) {
-            this.flagValue = flagValue;
-        }
-
-        @Override
-        public long getFlagValue() {
-            return flagValue;
-        }
-    };
-
-    public enum CreatureFlag3 implements IFlagEnum {
-        IS_IMMUNE_TO_LIGHTNING(1), // King Reginald, Stone Knight and Jack, the lightning shot (0x4AF1E0) leaves them alone
-        UNK_2(2), // Only in stone knight
-        IS_IMMUNE_TO_ANGER(4), // Skeleton and Jack, the anger changes (0x478B80, 0x478C30, 0x478CE0) leave them alone
-        UNK_8(8);
-
-        private final long flagValue;
-
-        private CreatureFlag3(long flagValue) {
             this.flagValue = flagValue;
         }
 
@@ -572,10 +554,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private int firstPersonSpecialAbility1Count; // 14e9, available uses or something, not really sure
     private int firstPersonSpecialAbility2Count;
     private ArtResource uniqueResource; // 14f1
-    private EnumSet<CreatureFlag3> flags3;
-    // When the file is embedded in the globals, there is some extra stuff
-    private short unknownExtraBytes[]; // 80
-    private EnumSet<CreatureFlag2> flags2; // ???
+    private short unknownExtraBytes[]; // 84 bytes before the flags in extended records
+    private EnumSet<CreatureFlag2> flags2 = EnumSet.noneOf(CreatureFlag2.class);
     private int unknown;
     private float unknown_1;
 
@@ -1522,14 +1502,6 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
 
     protected void setUniqueResource(ArtResource uniqueResource) {
         this.uniqueResource = uniqueResource;
-    }
-
-    public EnumSet<CreatureFlag3> getFlags3() {
-        return flags3;
-    }
-
-    protected void setFlags3(EnumSet<CreatureFlag3> flags3) {
-        this.flags3 = flags3;
     }
 
     public short[] getUnknownExtraBytes() {

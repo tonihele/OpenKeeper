@@ -337,7 +337,7 @@ class JailBreakTest {
         entityData.setComponents(entity, new Owner(owner, control), new Position(0, new Vector3f(tile.x, 0, tile.y)),
                 new CreatureAi(0, state, (short) 1), new CreatureComponent(), new Fearless(), new Gold(0, 0));
         Creature creature = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class),
-                EnumSet.noneOf(Creature.CreatureFlag3.class));
+                EnumSet.noneOf(Creature.CreatureFlag2.class));
         CreatureController controller = new CreatureController(entity, entityData, creature,
                 stub(INavigationService.class, (name, args) -> "findPath".equals(name) ? new DefaultGraphPath<>() : null),
                 stub(ITaskManager.class, (name, args) -> null), () -> 0, SETTINGS,

@@ -527,7 +527,7 @@ class CreatureSupportSpellTest {
      * The shots there are, any other shot is the first of them
      */
     private IKwdFile createKwdFile(Shot... shots) {
-        Creature creature = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag3.class));
+        Creature creature = ShotFixtures.creature((short) 1, EnumSet.noneOf(Creature.CreatureFlag.class), EnumSet.noneOf(Creature.CreatureFlag2.class));
         return stub(IKwdFile.class, (name, args) -> switch (name) {
             case "getShotById" ->
                 Stream.of(shots).filter(candidate -> candidate.getShotId() == (short) args[0]).findFirst().orElse(shots[0]);
