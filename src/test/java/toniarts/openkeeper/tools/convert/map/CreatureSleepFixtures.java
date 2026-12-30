@@ -27,6 +27,7 @@ public final class CreatureSleepFixtures {
     public static GameLevel level(int ticksPerSecond) {
         GameLevel level = new GameLevel();
         level.setTicksPerSec(ticksPerSecond);
+        level.setLvlFlags(java.util.EnumSet.noneOf(GameLevel.LevFlag.class));
         return level;
     }
 

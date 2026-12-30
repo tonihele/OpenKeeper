@@ -20,6 +20,8 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
@@ -47,6 +49,8 @@ class CollectWinningsTest {
     private EntityId creatureId;
     private ICreatureController creature;
     private CollectWinnings collectWinnings;
+    private final List<Boolean> collectionNotifications = new ArrayList<>();
+    private final List<Integer> receipts = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -102,6 +106,13 @@ class CollectWinningsTest {
         assertNull(entityData.getComponent(creatureId, CasinoBigWinner.class));
     }
 
+    @Test
+    void zeroWithdrawalDisplaysNothing() {
+        keeperGold = 0;
+        collectWinnings.executeTask(creature, 0);
+        assertTrue(receipts.isEmpty());
+    }
+
     private IRoomController room() {
         return (IRoomController) Proxy.newProxyInstance(IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> {
             return switch (method.getName()) {
@@ -117,6 +128,16 @@ class CollectWinningsTest {
 
     private IGameWorldController gameWorldController() {
         return (IGameWorldController) Proxy.newProxyInstance(IGameWorldController.class.getClassLoader(), new Class<?>[]{IGameWorldController.class}, (proxy, method, args) -> {
+            if ("onCreatureGoldCollected".equals(method.getName())) {
+                assertEquals(creatureId, args[0]);
+                collectionNotifications.add((Boolean) args[1]);
+                return null;
+            }
+            if ("showGoldCollected".equals(method.getName())) {
+                assertEquals(creatureId, args[0]);
+                receipts.add((Integer) args[1]);
+                return null;
+            }
             if ("substractGold".equals(method.getName())) {
                 int amount = (int) args[0];
                 int paid = Math.min(amount, keeperGold);

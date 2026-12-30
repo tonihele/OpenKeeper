@@ -209,6 +209,9 @@ class NavigationServiceReachabilityTest {
             if ("getBlockingDoor".equals(name)) {
                 return map[(int) args[1]][(int) args[0]] == 'D' && (short) args[2] != KEEPER ? DOOR : null;
             }
+            if ("isDoorKnown".equals(name)) {
+                return true;
+            }
             return null;
         });
 

@@ -23,11 +23,14 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Tests reading the two known formats of the hiscore file
@@ -57,6 +60,20 @@ class HiScoresFileTest {
             assertEquals("Keeper " + (10 - i), entries.get(i).getName());
             assertEquals((10 - i) + "a", entries.get(i).getLevel());
         }
+    }
+
+    @Test
+    void emptyFileHasNoEntries() throws IOException {
+        Path file = Files.write(folder.resolve("HiScores.dat"), new byte[0]);
+
+        assertTrue(new HiScoresFile(file).getHiScoresEntries().isEmpty());
+    }
+
+    @Test
+    void missingFileFails() {
+        Path file = folder.resolve("none");
+
+        assertThrows(RuntimeException.class, () -> new HiScoresFile(file));
     }
 
     private static void putText(ByteBuffer data, String text, int length) {

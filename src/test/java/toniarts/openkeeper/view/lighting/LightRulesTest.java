@@ -122,4 +122,91 @@ class LightRulesTest {
         // A second clear must be a harmless no-op
         rules.clearTileLights(tile);
     }
+
+    @Test
+    void cheapLightingStopsTheFlickerOfEveryLightAndOnlyOnce() {
+        LightRules rules = new LightRules();
+        LightSource torch = rules.addTorchLight(new Point(1, 1), new Vector3f(1, 1, 1), 255, 200, 100, 1f, 3f);
+        LightSource thing = rules.addThingLight("candle", Vector3f.ZERO, Vector3f.ZERO, 200, 200, 200,
+                false, false, false, false, null, 1f, 1f, false, true);
+        LightSource portal = rules.addPortalLight("portal", Vector3f.ZERO);
+        assertTrue(torch.isFlickering());
+        assertTrue(thing.isFlickering());
+
+        rules.setCheapLighting(true);
+        assertFalse(torch.isFlickering());
+        assertFalse(thing.isFlickering());
+        assertFalse(portal.isFlickering());
+        rules.setCheapLighting(true);
+
+        rules.setCheapLighting(false);
+        assertTrue(thing.isFlickering());
+    }
+
+    @Test
+    void aSwitchedOffGroupLightsNothing() {
+        LightRules rules = new LightRules();
+        rules.addThingLight("imp", Vector3f.ZERO, Vector3f.ZERO, 255, 0, 0,
+                false, false, false, false, null, 1f, 1f, false, false);
+        LightSource lamp = rules.addThingLight("lamp", Vector3f.ZERO, Vector3f.ZERO, 0, 0, 255,
+                false, false, false, false, null, 1f, 1f, false, false);
+        lamp.setObjectLight(true);
+        assertTrue(rules.computeFlatLight(Vector3f.ZERO).r > 0);
+        assertEquals(0f, rules.computeFlatLight(Vector3f.ZERO, true).b);
+
+        rules.setGroupEnabled(LightSource.Group.CREATURE, false);
+        rules.setGroupEnabled(LightSource.Group.CREATURE, false);
+        assertFalse(rules.isGroupEnabled(LightSource.Group.CREATURE));
+        assertTrue(rules.isGroupEnabled(LightSource.Group.OBJECT));
+        assertEquals(0f, rules.computeFlatLight(Vector3f.ZERO).r);
+        assertTrue(rules.computeFlatLight(Vector3f.ZERO).b > 0, "The object lamp still shines");
+        rules.update(0.05f, null);
+
+        rules.setGroupEnabled(LightSource.Group.CREATURE, true);
+        rules.setGroupEnabled(LightSource.Group.CREATURE, true);
+        assertTrue(rules.computeFlatLight(Vector3f.ZERO).r > 0);
+    }
+
+    @Test
+    void aThingHasOneLightAtATime() {
+        LightRules rules = new LightRules();
+        LightSource first = rules.addThingLight("imp", Vector3f.ZERO, Vector3f.ZERO, 255, 0, 0,
+                false, false, false, false, null, 1f, 1f, false, false);
+        LightSource second = rules.addThingLight("imp", Vector3f.ZERO, Vector3f.ZERO, 0, 255, 0,
+                false, false, false, false, null, 1f, 1f, false, false);
+        first.setPosition(new Vector3f(100, 0, 100));
+
+        assertEquals(second, rules.getThingLight("imp"));
+        assertEquals(0f, rules.computeFlatLight(Vector3f.ZERO).r, "The first light is gone");
+        assertTrue(rules.computeFlatLight(Vector3f.ZERO).g > 0);
+    }
+
+    @Test
+    void theCursorLightIsWhiteOverExploredGroundAndBlackOverTheFog() {
+        LightRules rules = new LightRules();
+        rules.updateCursorLight(true, Vector3f.ZERO, true);
+        assertEquals(0f, rules.computeFlatLight(Vector3f.ZERO).r, "No cursor light yet");
+
+        rules.createCursorLight();
+        Vector3f under = new Vector3f(3, 0, 3);
+        rules.updateCursorLight(true, under, true);
+        assertTrue(rules.computeFlatLight(under).r > 0);
+
+        rules.updateCursorLight(true, under, false);
+        assertEquals(0f, rules.computeFlatLight(under).r);
+
+        rules.updateCursorLight(true, under, true);
+        rules.updateCursorLight(false, Vector3f.ZERO, true);
+        assertEquals(0f, rules.computeFlatLight(under).r, "A hidden cursor doesn't light");
+    }
+
+    @Test
+    void terrainLightsHaveTheirOwnIntensityByDefault() {
+        LightRules rules = new LightRules();
+
+        LightSource light = rules.addTerrainLight(new Point(2, 2), Vector3f.ZERO, 10, 20, 30);
+
+        assertEquals(LightConstants.TERRAIN_LIGHT_INTENSITY, light.getIntensity());
+        assertEquals(toniarts.openkeeper.view.fogofwar.IFogOfWarInformation.ALWAYS_VISIBLE, rules.getFogOfWar());
+    }
 }
