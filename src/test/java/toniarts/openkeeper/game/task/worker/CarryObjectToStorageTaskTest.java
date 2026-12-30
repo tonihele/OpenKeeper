@@ -38,6 +38,7 @@ class CarryObjectToStorageTaskTest {
     private TaskManager manager;
     private IObjectController object;
     private boolean alreadyStored;
+    private boolean removed;
     private short owner = 3;
 
     @Test
@@ -71,6 +72,18 @@ class CarryObjectToStorageTaskTest {
         full = false;
         owner = 4;
         task().executeTask(worker(), 0);
+        assertTrue(actions.isEmpty());
+    }
+
+    /** The keeper clicks a special box while an Imp brings it to the Library */
+    @Test
+    void anObjectThatIsGoneEndsTheTask() {
+        type = ObjectType.SPECIAL;
+        CarryObjectToStorageTask task = task();
+        assertTrue(task.isValid(worker()));
+        removed = true;
+        assertFalse(task.isValid(worker()));
+        task.executeTask(worker(), 0);
         assertTrue(actions.isEmpty());
     }
 
@@ -166,7 +179,11 @@ class CarryObjectToStorageTaskTest {
             default -> throw new UnsupportedOperationException(method);
         });
         object = proxy(IObjectController.class, (method, args) -> switch (method) {
-            case "getType" -> type;
+            case "getType" -> {
+                assertFalse(removed, "a removed object has no type");
+                yield type;
+            }
+            case "isRemoved" -> removed;
             case "getEntityId" -> item;
             case "setHaulable" -> {
                 actions.add(args[0] == null ? "end haul" : "haul");
