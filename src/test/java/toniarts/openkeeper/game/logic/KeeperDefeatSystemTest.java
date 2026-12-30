@@ -168,7 +168,9 @@ class KeeperDefeatSystemTest {
         EntityId fighter = creature(RIVAL, false);
         EntityId humansImp = creature(HUMAN, true);
         EntityId prisoner = creature(RIVAL, true);
-        entityData.setComponent(prisoner, new CreatureImprisoned(0, 0));
+        entityData.setComponents(prisoner, new Owner(RIVAL, HUMAN), new CreatureImprisoned(0, 0));
+        EntityId ownPrisoner = creature(RIVAL, false);
+        entityData.setComponent(ownPrisoner, new CreatureImprisoned(0, 0));
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
 
         defeat(system, RIVAL);
@@ -183,6 +185,9 @@ class KeeperDefeatSystemTest {
         assertNull(entityData.getComponent(humansImp, Damage.class));
         assertNull(entityData.getComponent(prisoner, Damage.class));
 
+        // Nor do the creatures it locked up itself outlive it (DKII.EXE 0x4DAA10)
+        assertEquals(300, entityData.getComponent(ownPrisoner, Damage.class).damage);
+
         // An imp the keeper gets later dies on the next turn
         EntityId newImp = creature(RIVAL, true);
         turn(system);
@@ -195,7 +200,7 @@ class KeeperDefeatSystemTest {
         EntityId walledIn = creature(RIVAL, false);
         noWayOut.add(walledIn);
         EntityId prisoner = creature(RIVAL, false);
-        entityData.setComponent(prisoner, new CreatureImprisoned(0, 0));
+        entityData.setComponents(prisoner, new Owner(RIVAL, HUMAN), new CreatureImprisoned(0, 0));
         EntityId imp = creature(RIVAL, true);
         EntityId humans = creature(HUMAN, false);
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
