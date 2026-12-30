@@ -768,7 +768,7 @@ public final class CreatureController extends EntityController implements ICreat
 
             // Waiting in the pit is no work, DK II adds the no work anger each time too (0x478B80)
             addNoWorkAnger();
-            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(), null);
+            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(getCreatureCoordinates()), null);
         }
     }
 
@@ -1541,7 +1541,19 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isCombatPitOpponent(EntityId entity, EntityId pit) {
         CombatPitFighter pitFighter = entityData.getComponent(entity, CombatPitFighter.class);
         return !entity.equals(entityId) && pitFighter != null && pit.equals(pitFighter.pit)
-                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity);
+                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity) && isInSameCombatPit(entity, pit);
+    }
+
+    /**
+     * A Combat Pit room can have several pits in it, the fighters of one don't
+     * get to those of another
+     */
+    private boolean isInSameCombatPit(EntityId entity, EntityId pit) {
+        Vector3f ourPosition = getPosition();
+        Vector3f theirPosition = getPosition(entityData, entity);
+        return ourPosition != null && theirPosition != null
+                && mapController.getRoomController(pit) instanceof CombatPitController pitController
+                && pitController.isSameInside(WorldUtils.vectorToPoint(ourPosition), WorldUtils.vectorToPoint(theirPosition));
     }
 
     /**
@@ -1637,6 +1649,22 @@ public final class CreatureController extends EntityController implements ICreat
 
     private float getMeleeRange() {
         return entityData.getComponent(entityId, CreatureMeleeAttack.class).range;
+    }
+
+    /**
+     * How far the creature reaches a target in melee. DK II adds half the
+     * width of a creature target to the melee range (0x45A550) and measures
+     * from centre to centre (0x45E8F0).
+     *
+     * @param target the target
+     * @return the reach
+     */
+    private float getMeleeReach(EntityId target) {
+        CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
+        if (creatureComponent == null) {
+            return getMeleeRange();
+        }
+        return getMeleeRange() + levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getAttributes().getWidth() / 2;
     }
 
     private boolean isHeartToAttack(EntityId heart) {
@@ -1840,7 +1868,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)) {
             return DungeonHeartTarget.isInReach(WorldUtils.vector3fToVector2f(getPosition()), getHeartTile(attackTarget), getMeleeRange());
         }
-        float distanceNeeded = Math.max(getPreferredAttackDistance(), getPossibleAttackDistance());
+        float distanceNeeded = Math.max(getMeleeReach(attackTarget), Math.max(getPreferredAttackDistance(), getPossibleAttackDistance()));
 
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
         return isInRange(distanceNeeded, attackTarget);
@@ -1945,7 +1973,7 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Optional<CreatureSpell> spellToCast = getPreferredAttackSpell(attackTarget);
         if ((DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
-                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget))
+                ? isWithinAttackDistance(attackTarget) : isInRange(getMeleeReach(attackTarget), attackTarget))
                 && CombatRules.shouldMelee(spellToCast.isPresent(), spellToCast.isPresent() && levelInfo.getLevelData().getCreatureSpellById(spellToCast.get().creatureSpellId).getFlags().contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES) && entityData.getComponent(attackTarget, CreatureComponent.class) == null, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle())) {
             if (isAttackRecharged(creatureMeleeAttack)) {
                 // Half of the swings play the second melee animation, if the first one is flagged for it (0x4B37D0)
@@ -3321,6 +3349,34 @@ public final class CreatureController extends EntityController implements ICreat
                 entityData.getComponent(entityId, CreatureAi.class).getTargetState()));
     }
 
+    @Override
+    public void leaveCaptivity() {
+        if (!isImprisoned() && !isTortured()) {
+            return;
+        }
+
+        // Its captor keeps its hold on it until it is idle again
+        removeFromRoomStrorage();
+        entityData.removeComponent(entityId, CreatureImprisoned.class);
+        entityData.removeComponent(entityId, PrisonEscape.class);
+        entityData.removeComponent(entityId, FoodHunt.class);
+        entityData.removeComponent(entityId, CreatureTortured.class);
+
+        // Written here and not at the end of the tick. The Torture Chamber lets a victim that is still in the tortured
+        // state without a device go idle, and a frozen one would be up before it thaws
+        CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
+        entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), stateMachine.getCurrentState(), creature.getId(),
+                creatureAi != null ? creatureAi.getTargetState() : null));
+    }
+
+    @Override
+    public void returnToOwner() {
+        Owner owner = entityData.getComponent(entityId, Owner.class);
+        if (owner != null && owner.controlId != owner.ownerId && !isCaptive(entityId)) {
+            entityData.setComponent(entityId, new Owner(owner.ownerId, owner.ownerId));
+        }
+    }
+
     private boolean isAlly(EntityId entity) {
         Owner otherOwner = entityData.getComponent(entity, Owner.class);
         if (otherOwner != null) {
@@ -3683,6 +3739,11 @@ public final class CreatureController extends EntityController implements ICreat
             createNavigation(tile, tile.equals(belowDoor) ? door : belowDoor, null);
         }
         return true;
+    }
+
+    @Override
+    public boolean isEscapingPrison() {
+        return entityData.getComponent(entityId, PrisonEscape.class) != null;
     }
 
     private boolean isFleeing(EntityId entity) {
