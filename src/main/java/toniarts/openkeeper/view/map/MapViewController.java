@@ -601,6 +601,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      * @param points tile coordinates to update
      */
     public void updateTiles(Point... points) {
+        Set<RoomInstance> oldRooms = new HashSet<>(roomNodes.keySet());
         Map<RoomInstance, Point> oldAlignments = new HashMap<>();
         roomNodes.keySet().forEach(room -> oldAlignments.put(room, room.getWallAlignment()));
         Set<Point> pointsToUpdate = new HashSet<>();
@@ -690,6 +691,18 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         Node terrainNode = (Node) map.getChild(TERRAIN_NODE);
         for (Point point : pointsToUpdate) {
             rebuildTile(point, terrainNode, nodesNeedBatching);
+        }
+
+        // A removed room comes back with any of its explored tiles, but the ones that were
+        // rebuilt above may all be unexplored
+        oldRooms.removeAll(roomNodes.keySet());
+        for (RoomInstance roomInstance : oldRooms) {
+            for (Point point : roomInstance.getCoordinates()) {
+                Terrain terrain = getTerrain(getMapData().getTile(point));
+                if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
+                    handleRoom(point, kwdFile.getRoomByTerrain(terrain.getTerrainId()), null);
+                }
+            }
         }
 
         // A room that is lined up another way now gets other pieces on all of its walls, and its
