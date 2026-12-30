@@ -208,19 +208,13 @@ public final class AssetUtils {
         return (CameraSweepData) asset;
     }
 
-    static void assignMapsToMaterial(Spatial model, AssetManager assetManager) {
+    private static void assignMapsToMaterial(Spatial model, AssetManager assetManager) {
         model.depthFirstTraversal(new SceneGraphVisitor() {
             @Override
             public void visit(Spatial spatial) {
                 if (spatial instanceof Geometry) {
                     Material material = ((Geometry) spatial).getMaterial();
                     assignMapsToMaterial(assetManager, material);
-                    if (material.getParam("EnvironmentMap") != null) {
-                        // The gem has every facet twice, once facing inwards.
-                        // Only the one facing the camera is drawn, the other
-                        // reflects something else
-                        material.getAdditionalRenderState().setFaceCullMode(RenderState.FaceCullMode.Back);
-                    }
                 }
             }
 
@@ -228,10 +222,6 @@ public final class AssetUtils {
     }
 
     public static final String VERTEX_MATDEF = "MatDefs/DkLighting/Vertex.j3md";
-    /** The Portal Gem's texture, on the ground and in the Horned Reaper's hand */
-    private static final String PORTAL_GEM_TEXTURE = AssetsConverter.TEXTURES_FOLDER + "/128gem1.png";
-    /** What the Portal Gem reflects, only used by the gem */
-    private static final String PORTAL_GEM_ENVIRONMENT = AssetsConverter.TEXTURES_FOLDER + "/EnvmapK.png";
 
     /**
      * Builds a {@code Vertex} material carrying {@code original}'s
@@ -415,11 +405,6 @@ public final class AssetUtils {
         assignMapToMaterial(assetManager, material, "NormalMap", getNormalMapName(diffuseTexture));
         assignMapToMaterial(assetManager, material, "SpecularMap", getSpecularMapName(diffuseTexture));
         assignMapToMaterial(assetManager, material, "ParallaxMap", getDisplacementMapName(diffuseTexture));
-
-        // The converted materials don't have their environment map
-        if (PORTAL_GEM_TEXTURE.equals(diffuseTexture)) {
-            assignMapToMaterial(assetManager, material, "EnvironmentMap", PORTAL_GEM_ENVIRONMENT);
-        }
     }
 
     private static void assignMapToMaterial(AssetManager assetManager, Material material, String paramName, String textureName) {
