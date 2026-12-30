@@ -2482,6 +2482,13 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public boolean answerCallToArms(EntityId banner) {
+
+        // One that breaks an enemy door next to it goes on with that until the door is gone. DK II's banner doesn't call
+        // a creature that fights, and a door is a target of its fight state like any other (0x4BDDA0, 0x481400)
+        if (stateMachine.isInState(CreatureState.IDLE) && attackAdjacentDoor()) {
+            return false;
+        }
+
         Position bannerPosition = entityData.getComponent(banner, Position.class);
         if (bannerPosition == null) {
             return false;
@@ -2525,6 +2532,15 @@ public final class CreatureController extends EntityController implements ICreat
                 return false;
             }
             return true;
+        }
+
+        // An enemy door it could step onto is broken down. In DK II the creature keeps a door it walked into as its
+        // target until the door is gone (0x4769D0, 0x45F030)
+        for (Point offset : NEIGHBOUR_TILES) {
+            Point next = new Point(ourPosition.x + offset.x, ourPosition.y + offset.y);
+            if (tiles.contains(next) && isDoorToBreak(next)) {
+                return !createNavigation(ourPosition, next, null);
+            }
         }
 
         // DK II goes on to a tile next to the creature, trying the four of them from a random one. With none free it

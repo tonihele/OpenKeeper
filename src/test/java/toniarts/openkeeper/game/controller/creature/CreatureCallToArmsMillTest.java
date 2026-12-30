@@ -29,6 +29,8 @@ import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Health;
@@ -36,11 +38,15 @@ import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.ILevelInfo;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.DoorFixtures;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -68,13 +74,16 @@ class CreatureCallToArmsMillTest {
     };
     private static final Point BANNER = new Point(4, 4);
     private static final Point DOORWAY = new Point(5, 2);
+    private static final Point BY_THE_DOOR = new Point(4, 2);
     private static final Point NEXT_ROOM = new Point(6, 2);
 
     private final EntityData entityData = new DefaultEntityData();
     private final Map<Point, IMapTileInformation> tiles = new HashMap<>();
     private final Set<Point> blocked = new HashSet<>();
     private final EntityId entityId = entityData.createEntity();
+    private final EntityId banner = entityData.createEntity();
     private final CreatureController creature = creature();
+    private EntityId door;
 
     @Test
     void goesRoundTheEndOfAWallNextToTheBanner() {
@@ -115,6 +124,45 @@ class CreatureCallToArmsMillTest {
         assertFalse(creature.heedCallToArms());
     }
 
+    @Test
+    void breaksADoorNextToItInsteadOfWalkingOn() {
+        door = door();
+
+        for (int i = 0; i < 50; i++) {
+            stand(BY_THE_DOOR);
+            assertTrue(creature.heedCallToArms());
+            assertStaysByTheDoor();
+        }
+    }
+
+    @Test
+    void isNotCalledAwayFromADoorItBreaks() {
+        stand(BY_THE_DOOR);
+        door = door();
+        creature.getStateMachine().setInitialState(CreatureState.IDLE);
+
+        assertFalse(creature.answerCallToArms(banner));
+        assertStaysByTheDoor();
+
+        entityData.removeEntity(door);
+        door = null;
+        stand(BY_THE_DOOR);
+        assertTrue(creature.answerCallToArms(banner));
+        assertEquals(BANNER, entityData.getComponent(entityId, Navigation.class).target);
+    }
+
+    private void assertStaysByTheDoor() {
+        Navigation navigation = entityData.getComponent(entityId, Navigation.class);
+        assertTrue(navigation == null || BY_THE_DOOR.equals(navigation.target), "Left the door");
+    }
+
+    private EntityId door() {
+        EntityId id = entityData.createEntity();
+        entityData.setComponents(id, new DoorComponent((short) 1, false, false), new Owner(Player.KEEPER2_ID, Player.KEEPER2_ID),
+                new Health(100, 100), new Position(0, WorldUtils.pointToVector3f(DOORWAY)));
+        return id;
+    }
+
     private void stand(Point tile) {
         entityData.removeComponent(entityId, Navigation.class);
         entityData.setComponent(entityId, new Position(0, WorldUtils.pointToVector3f(tile)));
@@ -125,10 +173,10 @@ class CreatureCallToArmsMillTest {
     }
 
     private CreatureController creature() {
-        EntityId banner = entityData.createEntity();
         entityData.setComponents(banner, new CallToArms(0, 0, 0, 0, CallToArms.UP), new Position(0, WorldUtils.pointToVector3f(BANNER)));
         entityData.setComponents(entityId, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID), new FollowTarget(banner),
-                new CreatureComponent(), new Health(100, 100), new Fearless());
+                new CreatureComponent(), new Health(100, 100), new Fearless(),
+                new CreatureMeleeAttack(new CreatureMeleeAttack(0, 1, 10, 1), 0));
 
         IMapDataInformation<?> mapData = (IMapDataInformation<?>) Proxy.newProxyInstance(getClass().getClassLoader(),
                 new Class<?>[]{IMapDataInformation.class}, (proxy, method, args) -> switch (method.getName()) {
@@ -156,11 +204,23 @@ class CreatureCallToArmsMillTest {
                 new Class<?>[]{IEntityPositionLookup.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getSensedEntities" -> Set.of();
             case "getEntitiesInLocation" -> List.of();
-            case "getBlockingDoor" -> null;
+            case "hasLineOfSight" -> true;
+            case "getBlockingDoor" -> new Point((int) args[0], (int) args[1]).equals(DOORWAY) ? door : null;
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getDoorById" -> DoorFixtures.door(((Integer) args[0]).shortValue(), 0);
+            default -> throw new UnsupportedOperationException(method.getName());
+        });
+        ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "getLevelData" -> kwdFile;
+            case "getPlayer" -> new Keeper(false, (short) args[0]);
             default -> throw new UnsupportedOperationException(method.getName());
         });
         return new CreatureController(entityId, entityData, CreatureSleepFixtures.sleeper(9), navigationService, null, () -> 0, Map.of(),
-                null, positionLookup, mapController, null, null, null, null);
+                null, positionLookup, mapController, levelInfo, null, null, null);
     }
 
     private IMapTileInformation tile(Point point) {
