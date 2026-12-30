@@ -305,8 +305,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     /**
      * Our Dungeon Heart calls us to an enemy near it. We run there when we are
      * idle, working, eating or on our way to bed, will fight, have more than a
-     * quarter of our health and can get there. The Horned Reaper never answers
-     * (DK II 0x4D9690)
+     * quarter of our health and can get there. The Horned Reaper never answers,
+     * and nobody does while our keeper has a Call to Arms banner up (DK II
+     * 0x4D9690, 0x4888C0)
      *
      * @param enemyPosition where the enemy stands
      * @return true if we set off

@@ -28,6 +28,7 @@ import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
@@ -121,6 +122,20 @@ class CreatureHeartCallTest {
         assertFalse(controller(CreatureState.FLEE, new Health(100, 100)).answerHeartCall(ENEMY));
         assertFalse(controller(CreatureState.SLEEPING, new Health(100, 100)).answerHeartCall(ENEMY));
         assertFalse(controller(CreatureState.HEART_CALL, new Health(100, 100)).answerHeartCall(ENEMY));
+    }
+
+    @Test
+    void nobodyGoesWhileTheKeeperHasACallToArmsBannerUp() {
+        CreatureController controller = controller(CreatureState.IDLE, new Health(100, 100));
+        EntityId banner = entityData.createEntity();
+        entityData.setComponents(banner, new CallToArms(0, 0, 0, 0, CallToArms.UP), new Owner((short) 3, (short) 3));
+
+        assertFalse(controller.answerHeartCall(ENEMY));
+
+        // Neither one that sinks back into the ground nor another keeper's counts
+        entityData.setComponent(banner, new CallToArms(0, 0, 0, 0, 10));
+        entityData.setComponents(entityData.createEntity(), new CallToArms(0, 0, 0, 0, CallToArms.UP), new Owner((short) 4, (short) 4));
+        assertTrue(controller.answerHeartCall(ENEMY));
     }
 
     @Test

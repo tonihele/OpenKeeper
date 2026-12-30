@@ -27,7 +27,6 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
@@ -122,35 +121,6 @@ class DungeonHeartCallSystemTest {
         tick();
 
         assertTrue(called.isEmpty());
-    }
-
-    @Test
-    void nobodyIsCalledWhileTheKeepersBannerIsUp() {
-        createHeart(false);
-        createCreature(ENEMY, 22, 20, new Health(100, 100));
-        EntityId goblin = createCreature(KEEPER, 21, 21, new Health(100, 100));
-        EntityId banner = entityData.createEntity();
-        entityData.setComponents(banner, new CallToArms(0, 0, 0, 0, CallToArms.UP), new Owner(KEEPER, KEEPER));
-
-        tick();
-        assertTrue(called.isEmpty());
-
-        // Sinking back into the ground it doesn't count any more
-        entityData.setComponent(banner, new CallToArms(0, 0, 0, 0, 10));
-        tick();
-        assertEquals(Map.of(goblin, new Vector2f(22, 20)), called);
-    }
-
-    @Test
-    void anotherKeepersBannerDoesNotMatter() {
-        createHeart(false);
-        createCreature(ENEMY, 22, 20, new Health(100, 100));
-        EntityId goblin = createCreature(KEEPER, 21, 21, new Health(100, 100));
-        entityData.setComponents(entityData.createEntity(), new CallToArms(0, 0, 0, 0, CallToArms.UP), new Owner(ENEMY, ENEMY));
-
-        tick();
-
-        assertEquals(Map.of(goblin, new Vector2f(22, 20)), called);
     }
 
     @Test

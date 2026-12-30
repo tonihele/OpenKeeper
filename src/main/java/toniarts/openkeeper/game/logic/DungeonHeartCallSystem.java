@@ -25,7 +25,6 @@ import com.simsilica.es.EntitySet;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureTortured;
@@ -51,9 +50,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * 4 tiles in the original levels, and sends its keeper's creatures within the
  * heart's creature gathering distance, 7 tiles, to where that enemy is. Imps
  * go too (DKII.EXE 0x4D9690). A captive in a Prison or a Torture Chamber is no
- * enemy to report (0x45A8B0). A keeper with a Call to Arms banner up has its
- * creatures at the banner, the heart calls none of them (0x4888C0). Which
- * creatures answer is up to
+ * enemy to report (0x45A8B0). Which creatures answer is up to
  * {@link toniarts.openkeeper.game.controller.creature.ICreatureController#answerHeartCall(Vector2f)}.
  */
 public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
@@ -68,7 +65,6 @@ public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
     private final int reportingDistance;
     private final int gatheringDistance;
     private final EntitySet hearts;
-    private final EntitySet banners;
 
     /**
      * The Dungeon Heart's call for help
@@ -91,27 +87,20 @@ public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
         gatheringDistance = (int) gameSettings.get(MiscType.DUNGEON_HEART_CREATURE_GATHERING_DISTANCE_TILES).getValue();
 
         hearts = entityData.getEntities(DungeonHeart.class, RoomComponent.class, Owner.class);
-        banners = entityData.getEntities(CallToArms.class, Owner.class);
     }
 
     @Override
     public void processTick(float tpf) {
         hearts.applyChanges();
-        banners.applyChanges();
 
         // The hearts take turns by their id, like the original's rooms
         long tick = Math.round(gameTimer.getGameTime() * levelInfo.getLevelData().getGameLevel().getTicksPerSec());
         for (Entity heart : hearts) {
             RoomComponent room = heart.get(RoomComponent.class);
-            short ownerId = heart.get(Owner.class).ownerId;
-            if (!room.destroyed && (tick + heart.getId().getId()) % CALL_INTERVAL_TICKS == 0 && !hasBannerUp(ownerId)) {
-                call(room.location, ownerId);
+            if (!room.destroyed && (tick + heart.getId().getId()) % CALL_INTERVAL_TICKS == 0) {
+                call(room.location, heart.get(Owner.class).ownerId);
             }
         }
-    }
-
-    private boolean hasBannerUp(short ownerId) {
-        return banners.stream().anyMatch(banner -> banner.get(Owner.class).ownerId == ownerId && banner.get(CallToArms.class).isUp());
     }
 
     private void call(Point centre, short ownerId) {
@@ -168,7 +157,6 @@ public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         hearts.release();
-        banners.release();
     }
 
 }

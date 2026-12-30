@@ -2784,7 +2784,8 @@ public final class CreatureController extends EntityController implements ICreat
                 || isIncapacitated()
                 || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
                 || entityData.getComponent(entityId, Peaceful.class) != null
-                || health.health <= health.maxHealth / 4) {
+                || health.health <= health.maxHealth / 4
+                || CreatureMoodSystem.isHeldByCallToArms(entityData, entityId)) {
             return false;
         }
         Point enemyTile = WorldUtils.vectorToPoint(enemyPosition);
