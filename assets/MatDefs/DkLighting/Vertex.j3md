@@ -8,6 +8,9 @@ MaterialDef DK Terrain Lighting {
         // must be declared here or that call throws.
         Float AlphaDiscardThreshold
 
+        // Scales the alpha of a model that fades in. Unset = as it is
+        Float Opacity
+
         // Vertex ambient: a per-terrain-type constant, 0..1,
         // already converted from the file's 0..511 channel + over-bright
         // bits by the Java side. Only used until the AmbientMap below is
@@ -66,6 +69,11 @@ MaterialDef DK Terrain Lighting {
         // object / creature meshes, instead of per vertex. Models only.
         Vector3 MeshCenter
 
+        // A second picture of the surface's surroundings, added over the lit
+        // texture at full strength, e.g. what makes the Portal Gem shine.
+        // Unset = no reflection
+        Texture2D EnvironmentMap
+
         // Animated texture (water): DiffuseMap is a strip of NumberOfTiles
         // equally wide frames, stepped Speed times a second. Unset = static.
         Int NumberOfTiles
@@ -80,16 +88,19 @@ MaterialDef DK Terrain Lighting {
             WorldViewProjectionMatrix
             WorldMatrix
             WorldNormalMatrix
+            ViewMatrix
             Time
         }
 
         Defines {
             ANIMATED_TILES : NumberOfTiles
             DISCARD_ALPHA : AlphaDiscardThreshold
+            OPACITY : Opacity
             AMBIENT_MAP : AmbientMap
             LIGHT_DATA : LightData
             IGNORE_OBJECT_LIGHTS : IgnoreObjectLights
             MESH_CENTER : MeshCenter
+            ENVIRONMENT_MAP : EnvironmentMap
         }
     }
 }
