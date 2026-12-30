@@ -56,6 +56,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.Trigger;
@@ -286,9 +287,7 @@ public final class CreaturesController implements ICreaturesController {
         EntityId entityId = loadCreature(creatureId, ownerId, level, position.getX(), position.getY(), 0f, healthPercentage, money,
                 triggerId, spawnType, objective, objectiveTargetPlayerId, objectiveTargetActionPointId, diesInstantly);
         if (destroysRooms) {
-            CreatureComponent creatureComponent = new CreatureComponent(entityData.getComponent(entityId, CreatureComponent.class));
-            creatureComponent.destroysRooms = true;
-            entityData.setComponent(entityId, creatureComponent);
+            entityData.setComponent(entityId, new RoomDestroyer());
         }
         if (ownerId == Player.GOOD_PLAYER_ID && flags != null && flags.contains(Thing.Creature.CreatureFlag.FREE_FRIENDS_ON_JAIL_BREAK)) {
             entityData.setComponent(entityId, new JailBreaker());
@@ -311,7 +310,7 @@ public final class CreaturesController implements ICreaturesController {
     }
 
     /**
-     * Does the hero wreck the keepers' rooms on his way, i.e. has he the
+     * Does the hero wreck the keepers' rooms on its way, i.e. has it the
      * DESTROY_ROOMS flag
      *
      * @param creature the creature placed on the map or in a hero party

@@ -1423,19 +1423,23 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
                         gameWorldController.getGameEventService());
             }
             case WORSHIPPER -> {
-                return new Pray(navigationService, mapController, target, creature.getOwnerId(), room, this, entityData, gameSettings, playerControllers.get(creature.getOwnerId()).getManaControl());
+                return new Pray(navigationService, mapController, target, creature.getOwnerId(), room, this, entityData, gameSettings, playerControllers.get(creature.getOwnerId()).getManaControl(),
+                        levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
+                        FastMath.rand);
             }
             case GUARD -> {
                 return new Guard(navigationService, mapController, target, creature.getOwnerId(), room, this, entityData,
-                        levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
+                        levelInfo.getLevelData(), levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
                         (int) gameSettings.get(Variable.MiscVariable.MiscType.MAX_TIME_IN_GUARD_ROOM_BEFORE_WANDERING_TO_GUARD_POST_SECONDS).getValue(),
+                        // DK II's guard reads this variable when the room has no furniture (0x462D00), maybe by mistake
+                        (int) gameSettings.get(Variable.MiscVariable.MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS).getValue(),
                         FastMath.rand);
             }
             case GAMBLER -> {
                 return new Gamble(navigationService, mapController, entityPositionLookup, target, creature.getOwnerId(), room, this, entityData,
                         gameWorldController, objectsController, gameSettings, gameTimer,
                         room instanceof CasinoController casino ? casino::getPayOut : () -> Casino.PayOut.SMILES,
-                        FastMath.rand);
+                        FastMath.rand, levelInfo.getLevelData().getGameLevel().getTicksPerSec());
             }
             default -> {
                 logger.log(Level.DEBUG, "No task defined for " + objectType);
