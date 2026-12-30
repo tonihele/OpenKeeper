@@ -55,6 +55,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -228,6 +229,17 @@ class CreatureCombatTest {
         createController(us).executeAttack(thing);
 
         assertEquals(100, entityData.getComponent(thing, Damage.class).damage);
+    }
+
+    @Test
+    void meleeReachesACreatureHalfItsWidthFurther() {
+        CombatCreatureFixtures.withWidth(creatures.get(FIGHTER), 0.5f);
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(6.7f, 0, 4), 0);
+
+        // DK II reaches 1.5 + 0.25 tiles from centre to centre
+        assertTrue(createController(us).isWithinAttackDistance(target));
+        createController(us).executeAttack(target);
+        assertNotNull(entityData.getComponent(target, Damage.class));
     }
 
     @Test
