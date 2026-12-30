@@ -86,6 +86,7 @@ import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
@@ -216,7 +217,6 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final float POSSESSED_BACKWARD_SPEED_FACTOR = 0.5f;
     private static final float POSSESSED_STRAFE_SPEED_FACTOR = 0.667f;
-    private static final float SPEED_MULTIPLIER = 2f;
     // DK II's 0xD000, under 13 square tiles from the heart's centre
     private static final float NEAR_OWN_HEART_DISTANCE_SQUARED = 13 * WorldUtils.TILE_WIDTH * WorldUtils.TILE_WIDTH;
     /**
@@ -2948,6 +2948,8 @@ public final class CreatureController extends EntityController implements ICreat
             motionless = 0;
         }
 
+        destroyRoomOnTheWay();
+
         // Task timer
         TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
         if (taskComponent != null && taskComponent.taskStarted) {
@@ -2963,13 +2965,54 @@ public final class CreatureController extends EntityController implements ICreat
 
         pickUpLooseGold();
 
+        // A state given to us since the last tick starts now, or it would be timed from the start of the old one
+        updateCreatureAi();
         stateMachine.update();
+        updateCreatureAi();
+    }
 
-        // Also change our state component
+    /**
+     * Also change our state component, a new state starts now
+     */
+    private void updateCreatureAi() {
         CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
         if (creatureAi == null || stateMachine.getCurrentState() != creatureAi.getCreatureState()) {
             entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), stateMachine.getCurrentState(), creature.getId(),
                     creatureAi == null ? null : creatureAi.getTargetState()));
+        }
+    }
+
+    /**
+     * A hero with the DESTROY_ROOMS flag wrecks the keeper's room tiles it
+     * steps on, on its way to wherever it is going (DKII.EXE 0x488930). It
+     * looks once per tile, and only while it is free to take on work
+     */
+    private void destroyRoomOnTheWay() {
+        RoomDestroyer roomDestroyer = entityData.getComponent(entityId, RoomDestroyer.class);
+        if (roomDestroyer == null) {
+            return;
+        }
+        Position position = entityData.getComponent(entityId, Position.class);
+        Point tile = position != null ? WorldUtils.vectorToPoint(position.position) : null;
+        if (Objects.equals(tile, roomDestroyer.lastTile)) {
+            return;
+        }
+        entityData.setComponent(entityId, new RoomDestroyer(tile));
+
+        // Being placed on a tile is not stepping on it
+        if (tile == null || roomDestroyer.lastTile == null || getOwnerId() != Player.GOOD_PLAYER_ID
+                || !stateMachine.isInState(CreatureState.IDLE) && !stateMachine.isInState(CreatureState.WORK) && !stateMachine.isInState(CreatureState.FOLLOW)
+                || entityData.getComponent(entityId, Possessed.class) != null
+                || !taskManager.assignDestroyRoomTask(this, tile)) {
+            return;
+        }
+
+        // Stop on the tile and swing at it
+        if (stateMachine.isInState(CreatureState.WORK)) {
+            stopCreature();
+            navigateToAssignedTask();
+        } else {
+            stateMachine.changeState(CreatureState.WORK);
         }
     }
 
@@ -4198,7 +4241,8 @@ public final class CreatureController extends EntityController implements ICreat
             speed *= new Vector2f(forward * (forward < 0 ? POSSESSED_BACKWARD_SPEED_FACTOR : 1f),
                     sideways * POSSESSED_STRAFE_SPEED_FACTOR).length();
         }
-        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, pitch, speed * SPEED_MULTIPLIER));
+        speed *= getFirstPersonPercentage(Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100f;
+        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, pitch, speed));
     }
 
     @Override

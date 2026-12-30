@@ -69,6 +69,11 @@ MaterialDef DK Terrain Lighting {
         // object / creature meshes, instead of per vertex. Models only.
         Vector3 MeshCenter
 
+        // A second picture of the surface's surroundings, added over the lit
+        // texture at full strength, e.g. what makes the Portal Gem shine.
+        // Unset = no reflection
+        Texture2D EnvironmentMap
+
         // Animated texture (water): DiffuseMap is a strip of NumberOfTiles
         // equally wide frames, stepped Speed times a second. Unset = static.
         Int NumberOfTiles
@@ -83,6 +88,7 @@ MaterialDef DK Terrain Lighting {
             WorldViewProjectionMatrix
             WorldMatrix
             WorldNormalMatrix
+            ViewMatrix
             Time
         }
 
@@ -94,6 +100,7 @@ MaterialDef DK Terrain Lighting {
             LIGHT_DATA : LightData
             IGNORE_OBJECT_LIGHTS : IgnoreObjectLights
             MESH_CENTER : MeshCenter
+            ENVIRONMENT_MAP : EnvironmentMap
         }
     }
 }
