@@ -60,7 +60,17 @@ public class SoundEvent {
         return Collections.unmodifiableList(groups);
     }
 
+    boolean isSpeechPreview() {
+        return id == GlobalType.OPTIONS_SPEECH.getId() && hasPropertyLinks()
+                && flags.contains(SoundEventFlag.REPEATING);
+    }
+
     public Behaviour getBehaviour() {
+        // Each speech preview group links to the next at every volume, with the last linking back to the first.
+        if (isSpeechPreview()) {
+            return Behaviour.LINEAR_SEQUENCE_LOOP;
+        }
+
         // Preserve the legacy backend-event override until its native semantics are established.
         if (flags.contains(SoundEventFlag.BACKEND_EVENT)) {
             return Behaviour.BACKEND_EVENT;
