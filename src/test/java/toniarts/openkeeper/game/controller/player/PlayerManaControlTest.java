@@ -36,7 +36,7 @@ class PlayerManaControlTest {
     @Test
     void spentManaIsTakenAtOnceAndShowsWithTheLoss() {
         keeper.setMana(1000);
-        manaControl.updateMana(20, 5);
+        manaControl.updateMana(20, 5, 1);
 
         manaControl.spendMana(250);
 
@@ -50,7 +50,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
         manaControl.spendMana(250);
 
-        manaControl.updateMana(20, 5);
+        manaControl.updateMana(20, 5, 1);
 
         assertEquals(5, keeper.getManaLoose());
 
