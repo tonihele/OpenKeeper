@@ -72,6 +72,11 @@ public enum GameEventType {
      * The subject is the attacker's creature type, the target is the victim
      */
     MELEE_HIT,
+    /**
+     * The Horned Reaper is done picking up the Portal Gem at the end of a won
+     * level, the entity is the Reaper
+     */
+    REAPER_GEM_TAKEN,
 
     // Hand, the subject is the creature or object type
     PICKED_UP,
@@ -210,6 +215,9 @@ public enum GameEventType {
     /** A special was successfully activated; the subject is its object type. */
     SPECIAL_ACTIVATED,
 
+    /** A keeper's Dungeon Heart was destroyed, at the Heart's tile. */
+    DUNGEON_HEART_DESTROYED,
+
     /** Terrain reached full health and changed type; the subject is its original terrain type. */
     TERRAIN_CONVERTED,
 
@@ -237,6 +245,22 @@ public enum GameEventType {
     /** A worker reacted to gas at its position. */
     CREATURE_REACTED_TO_GAS,
 
+    // Alliances
+    /**
+     * A keeper offered an alliance, only the keeper it was offered to gets
+     * this. The subject id is the offering keeper
+     */
+    ALLIANCE_OFFERED,
+    /**
+     * Two keepers became allies, every keeper gets this. The subject id is the
+     * keeper who accepted and the target id the keeper who offered
+     */
+    ALLIANCE_FORMED,
+    /**
+     * An alliance ended, only its two keepers get this. The subject id is the
+     * keeper who broke it and the target id the other keeper
+     */
+    ALLIANCE_BROKEN,
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
     RAISE_DEAD_HIT,
 

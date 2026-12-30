@@ -1,0 +1,10 @@
+// Where a vertex looks into its environment map, as in the original: the
+// normal in the world against the direction from the camera, so the reflection
+// stays with the model and only slides a little as the camera moves.
+vec2 environmentTexCoord(vec3 worldPos, vec3 worldNormal, mat4 viewMatrix) {
+    vec3 view = normalize((viewMatrix * vec4(worldPos, 1.0)).xyz);
+    // The original's axes: up is the third one, the camera looks along +z
+    vec3 direction = vec3(view.x, -view.y, -view.z);
+    vec3 normal = vec3(worldNormal.x, worldNormal.z, -worldNormal.y);
+    return (normal.z * direction.xy - normal.xy * direction.z) * 0.5 + 0.5;
+}
