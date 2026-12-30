@@ -17,13 +17,9 @@
 package toniarts.openkeeper.game.controller;
 
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.ThreadLocalRandom;
-import com.simsilica.es.EntityData;
-import com.simsilica.es.EntityId;
-import com.simsilica.es.filter.AndFilter;
-import com.simsilica.es.filter.FieldFilter;
-import toniarts.openkeeper.game.component.RoomMessageShown;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
@@ -114,20 +110,29 @@ public final class RoomAttackMessages {
 
     }
 
-    private final EntityData entityData;
+    /**
+     * A message about a room type to a keeper, room 0 when it is about the heart
+     */
+    private record Shown(short playerId, Message message, short roomId) {
+
+    }
+
+    /**
+     * When each message was last shown. Not saved with the game, after loading
+     * one a message may only be repeated a little early
+     */
+    private final Map<Shown, Double> shownAt = new HashMap<>();
     private final PlayerService playerService;
     private final IGameTimer gameTimer;
 
     /**
      * Create the room messages
      *
-     * @param entityData the entity data, keeps when each message was shown
      * @param playerService the players to tell, may be {@code null} when there
      * is nobody to tell
      * @param gameTimer the game time
      */
-    public RoomAttackMessages(EntityData entityData, PlayerService playerService, IGameTimer gameTimer) {
-        this.entityData = entityData;
+    public RoomAttackMessages(PlayerService playerService, IGameTimer gameTimer) {
         this.playerService = playerService;
         this.gameTimer = gameTimer;
     }
@@ -219,17 +224,12 @@ public final class RoomAttackMessages {
             return;
         }
         double now = gameTimer.getGameTime();
-        EntityId shown = entityData.findEntity(AndFilter.create(RoomMessageShown.class,
-                new FieldFilter<>(RoomMessageShown.class, "playerId", ownerId),
-                new FieldFilter<>(RoomMessageShown.class, "message", message.ordinal()),
-                new FieldFilter<>(RoomMessageShown.class, "roomId", roomId)), RoomMessageShown.class);
-        if (shown != null && now - entityData.getComponent(shown, RoomMessageShown.class).shownAt < message.duration) {
+        Shown shown = new Shown(ownerId, message, roomId);
+        Double lastShownAt = shownAt.get(shown);
+        if (lastShownAt != null && now - lastShownAt < message.duration) {
             return;
         }
-        if (shown == null) {
-            shown = entityData.createEntity();
-        }
-        entityData.setComponent(shown, new RoomMessageShown(ownerId, message.ordinal(), roomId, now));
+        shownAt.put(shown, now);
         playerService.showMentorMessage(speechId, tile != null ? WorldUtils.pointToVector3f(tile) : null, namedPlayerId, ownerId);
     }
 
