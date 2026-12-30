@@ -21,12 +21,14 @@ import com.badlogic.gdx.ai.pfa.GraphPath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Random;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
@@ -42,24 +44,34 @@ import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IDoorsController;
+import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.ObjectsController;
+import toniarts.openkeeper.game.controller.chicken.ChickenState;
+import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
  * What a summoned Horned Reaper does, as in DK II. Whenever he is free he
- * decides again: one time in three he roams about. Otherwise he goes for the
+ * decides again. One time in three he roams about, checking for a nearby
+ * chicken to stamp on half of those times. Otherwise he goes for the
  * nearest enemy creature he can reach. With no such creature he attacks the
  * nearest enemy Dungeon Heart he can get to, and with no heart either he has
  * nothing left to do and leaves (DKII.EXE 0x4748E0, the search at 0x45E1B0).
@@ -72,6 +84,7 @@ import toniarts.openkeeper.utils.WorldUtils;
 final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
 
     private static final int WANDER_CHANCE = 3;
+    private static final int[][] DIRECTIONS = {{1, 0}, {0, 1}, {-1, 0}, {0, -1}};
 
     private final EntityData entityData;
     private final Map<Short, Keeper> keepers;
@@ -79,16 +92,21 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
     private final IDoorsController doorsController;
     private final INavigationService navigationService;
     private final IEntityPositionLookup entityPositionLookup;
+    private final IGameTimer gameTimer;
+    private final GameEventService gameEventService;
     private final Random random;
 
     ReaperAi(EntityData entityData, Map<Short, Keeper> keepers, ICreaturesController creaturesController,
-            IDoorsController doorsController, INavigationService navigationService, IEntityPositionLookup entityPositionLookup, Random random) {
+            IDoorsController doorsController, INavigationService navigationService, IEntityPositionLookup entityPositionLookup,
+            IGameTimer gameTimer, GameEventService gameEventService, Random random) {
         this.entityData = entityData;
         this.keepers = keepers;
         this.creaturesController = creaturesController;
         this.doorsController = doorsController;
         this.navigationService = navigationService;
         this.entityPositionLookup = entityPositionLookup;
+        this.gameTimer = gameTimer;
+        this.gameEventService = gameEventService;
         this.random = random;
     }
 
@@ -96,6 +114,13 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
     public boolean think(EntityId reaper, short ownerId) {
         Keeper keeper = keepers.get(ownerId);
         ICreatureController reaperController = creaturesController.createController(reaper);
+        ReaperStamp stamp = entityData.getComponent(reaper, ReaperStamp.class);
+        if (stamp != null) {
+            if (continueStamp(reaper, reaperController, stamp)) {
+                return true;
+            }
+            entityData.removeComponent(reaper, ReaperStamp.class);
+        }
         if (keeper == null || isBusy(reaper, reaperController, keeper)) {
             return true;
         }
@@ -103,7 +128,9 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
         StateMachine<ICreatureController, CreatureState> stateMachine = reaperController.getStateMachine();
         if (random.nextInt(WANDER_CHANCE) == 0) {
             stateMachine.changeState(CreatureState.WANDER);
-            reaperController.navigateToRandomPoint();
+            if (random.nextInt(2) == 0 || !approachChicken(reaper, reaperController)) {
+                reaperController.navigateToRandomPoint();
+            }
             return true;
         }
 
@@ -115,6 +142,75 @@ final class ReaperAi implements SummonedReaperSystem.ReaperDecisions {
         }
 
         return attackNearestEnemyHeart(reaper, reaperController, keeper);
+    }
+
+    private boolean approachChicken(EntityId reaper, ICreatureController controller) {
+        Point from = WorldUtils.vectorToPoint(entityData.getComponent(reaper, Position.class).position);
+        Point tile = from;
+        // DKII 0x453840 spirals clockwise, taking 1, 1, 2, 2, ... 7, 7 steps.
+        for (int leg = 0; leg < 14; leg++) {
+            int[] direction = DIRECTIONS[leg % DIRECTIONS.length];
+            for (int step = 0; step <= leg / 2; step++) {
+                tile = new Point(tile.x + direction[0], tile.y + direction[1]);
+                for (EntityId chicken : entityPositionLookup.getEntitiesInLocation(tile)) {
+                    if (!isChickenAt(chicken, tile) || entityData.findEntity(
+                            new FieldFilter<>(ReaperStamp.class, "chicken", chicken), ReaperStamp.class) != null) {
+                        continue;
+                    }
+                    GraphPath<IMapTileInformation> path = navigationService.findPath(from, tile, controller);
+                    if (path == null || controller.getCreature().getAnimation(Creature.AnimationType.STAMP_ON_CHICKEN) == null) {
+                        return false;
+                    }
+                    entityData.removeComponent(chicken, Navigation.class);
+                    entityData.setComponent(chicken, new ChickenAi(gameTimer.getGameTime(), ChickenState.PECKING));
+                    entityData.setComponent(reaper, new ReaperStamp(chicken, tile, 0));
+                    entityData.setComponent(reaper, new Navigation(tile, null, SteeringUtils.pathToList(path)));
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
+    private boolean isChickenAt(EntityId id, Point tile) {
+        ObjectComponent object = entityData.getComponent(id, ObjectComponent.class);
+        Position position = entityData.getComponent(id, Position.class);
+        return object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID
+                && position != null && tile.equals(WorldUtils.vectorToPoint(position.position))
+                && entityData.getComponent(id, InHand.class) == null;
+    }
+
+    private boolean continueStamp(EntityId reaper, ICreatureController controller, ReaperStamp stamp) {
+        if (controller.getStateMachine().getCurrentState() != CreatureState.WANDER) {
+            return false;
+        }
+        double now = gameTimer.getGameTime();
+        if (stamp.isStamping()) {
+            return now < stamp.endTime;
+        }
+        Navigation navigation = entityData.getComponent(reaper, Navigation.class);
+        if (!isChickenAt(stamp.chicken, stamp.tile)) {
+            if (navigation != null && stamp.tile.equals(navigation.target)) {
+                entityData.removeComponent(reaper, Navigation.class);
+            }
+            return false;
+        }
+        if (navigation != null) {
+            return stamp.tile.equals(navigation.target);
+        }
+        if (!stamp.tile.equals(WorldUtils.vectorToPoint(entityData.getComponent(reaper, Position.class).position))) {
+            return false;
+        }
+
+        // Snapshot both sound categories before removing the chicken (DKII 0x474B6D).
+        Creature creature = controller.getCreature();
+        Position chicken = entityData.getComponent(stamp.chicken, Position.class);
+        gameEventService.emitAt(GameEventType.REAPER_STAMPED_CHICKEN, ThingFlag.CREATURE,
+                creature.getCreatureId(), stamp.chicken, chicken.position);
+        entityPositionLookup.getEntityController(stamp.chicken).remove();
+        double duration = CreatureController.getAnimationTime(creature, Creature.AnimationType.STAMP_ON_CHICKEN);
+        entityData.setComponent(reaper, new ReaperStamp(stamp.chicken, stamp.tile, now + duration));
+        return true;
     }
 
     @Override

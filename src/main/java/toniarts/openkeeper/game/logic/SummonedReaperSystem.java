@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.controller.ICreaturesController;
@@ -38,6 +39,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.navigation.INavigationService;
 
 /**
@@ -118,9 +120,10 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
             ICreaturesController creaturesController, IGameTimer gameTimer, INavigationService navigationService,
-            IEntityPositionLookup entityPositionLookup, IDoorsController doorsController) {
+            IEntityPositionLookup entityPositionLookup, IDoorsController doorsController, GameEventService gameEventService) {
         this(entityData, playerControllers, creaturesController, gameTimer,
-                keepers -> new ReaperAi(entityData, keepers, creaturesController, doorsController, navigationService, entityPositionLookup, new Random()));
+                keepers -> new ReaperAi(entityData, keepers, creaturesController, doorsController, navigationService,
+                        entityPositionLookup, gameTimer, gameEventService, new Random()));
     }
 
     SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
@@ -231,6 +234,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         // He's done, nothing more to do or go to
         ICreatureController creatureController = creaturesController.createController(entityId);
         creatureController.unassingCurrentTask();
+        entityData.removeComponent(entityId, ReaperStamp.class);
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, Navigation.class);
     }

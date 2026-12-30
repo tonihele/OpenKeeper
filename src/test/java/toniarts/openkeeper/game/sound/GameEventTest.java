@@ -434,6 +434,21 @@ class GameEventTest {
     }
 
     @Test
+    void stampPlaysTheReaperSquishAndChickenSquawkAtTheSameTile() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
+                (proxy, method, args) -> switch (method.getName()) {
+                    case "getCreature" -> SoundFixtures.creature("REAPER_BANK");
+                    case "getObject" -> SoundFixtures.object("CHICKEN_BANK");
+                    default -> null;
+                });
+        Point tile = new Point(3, 5);
+        GameEvent event = new GameEvent(GameEventType.REAPER_STAMPED_CHICKEN, ThingFlag.CREATURE, 1,
+                ThingFlag.OBJECT, 9, null, tile);
+        assertEquals(List.of(new GameEventSounds.Sound("REAPER_BANK", 803, tile),
+                new GameEventSounds.Sound("CHICKEN_BANK", 273, tile)), GameEventSounds.getSounds(event, level));
+    }
+
+    @Test
     void shockOnTheElectricChairZapsTheChairAndTheVictimCries() {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {

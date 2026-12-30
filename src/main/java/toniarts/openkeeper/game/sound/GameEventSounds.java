@@ -151,6 +151,10 @@ public final class GameEventSounds {
                 add(sounds, subject, ThingSounds.PICK_UP, event.position);
             case DROPPED ->
                 add(sounds, subject, ThingSounds.DROP, event.position);
+            case REAPER_STAMPED_CHICKEN -> {
+                add(sounds, subject, ThingSounds.REAPER_STAMP, event.position);
+                add(sounds, getCategory(kwdFile, event.targetKind, event.targetId), ThingSounds.OBJECT_SLAPPED, event.position);
+            }
             case SLAPPED -> {
                 add(sounds, subject, ThingSounds.SLAP, event.position);
 

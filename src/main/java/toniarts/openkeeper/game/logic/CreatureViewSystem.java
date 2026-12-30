@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
+import toniarts.openkeeper.game.component.ReaperStamp;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -138,7 +139,10 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 targetState = getPossessedAnimation(entityId, state);
             } else {
                 TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
-                if (taskComponent != null && taskComponent.taskType == TaskType.GAMBLE) {
+                ReaperStamp stamp = entityData.getComponent(entityId, ReaperStamp.class);
+                if (stamp != null && stamp.isStamping()) {
+                    targetState = Creature.AnimationType.STAMP_ON_CHICKEN;
+                } else if (taskComponent != null && taskComponent.taskType == TaskType.GAMBLE) {
 
                     // A gambler plays an animation three times, then picks the next one, which can be the same.
                     // The target of its task is the Alcove Barrels when it stands at them, there it drinks

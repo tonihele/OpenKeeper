@@ -269,5 +269,8 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    /** The summoned Reaper stamps on a chicken at its tile. */
+    REAPER_STAMPED_CHICKEN
 }
