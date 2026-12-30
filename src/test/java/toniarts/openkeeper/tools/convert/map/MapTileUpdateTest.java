@@ -42,8 +42,6 @@ import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
@@ -88,11 +86,11 @@ class MapTileUpdateTest {
     private int health = 100;
 
     private Terrain roomTerrain;
+    private MapViewController view;
+    private Node map;
     private Terrain lava;
     private Terrain water;
     private Terrain bridged; // What the room is a bridge over
-    private MapViewController view;
-    private Node map;
 
     @BeforeAll
     static void silenceMissingModels() {
@@ -316,6 +314,52 @@ class MapTileUpdateTest {
     }
 
     @Test
+    void theMiddleOfABridgeShinesLikeTheBridgeUntilTheLavaIsBack() {
+        bridgeShinesUntilItIsGone(lava);
+    }
+
+    @Test
+    void theMiddleOfABridgeShinesLikeTheBridgeUntilTheWaterIsBack() {
+        bridgeShinesUntilItIsGone(water);
+    }
+
+    private void bridgeShinesUntilItIsGone(Terrain liquid) {
+        bridged = liquid;
+        roomTerrain.setFlags(TerrainFixtures.flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.TERRAIN_LIGHT));
+        roomTerrain.setTerrainLight(new Color(100, 95, 90));
+        List<Integer> liquidLight = List.of(liquid.getTerrainLight().getRed(), liquid.getTerrainLight().getGreen(),
+                liquid.getTerrainLight().getBlue());
+        Point edge = new Point(TILE.x + 1, TILE.y);
+        Point middle = new Point(TILE.x + 2, TILE.y + 1);
+
+        buildRoom();
+        assertEquals(List.of(100, 95, 90), light(middle));
+        assertEquals(List.of(), light(edge));
+
+        terrainIds[edge.x][edge.y] = liquid.getTerrainId();
+        view.updateTiles(edge);
+        assertEquals(List.of(), light(middle));
+        assertEquals(liquidLight, light(edge));
+
+        terrainIds[middle.x][middle.y] = liquid.getTerrainId();
+        view.updateTiles(middle);
+        assertEquals(liquidLight, light(middle));
+    }
+
+    /**
+     * The colours of the lights the tile has of its own
+     */
+    private List<Integer> light(Point tile) {
+        List<Integer> colours = new ArrayList<>();
+        for (LightSource light : view.getLightRules().getLightsNear(new Vector3f(tile.x, 0, tile.y), 1)) {
+            if (tile.equals(light.getOwner())) {
+                colours.addAll(List.of(light.getRed(), light.getGreen(), light.getBlue()));
+            }
+        }
+        return colours;
+    }
+
+    @Test
     void theShownCeilingIsBuiltAgainOnlyWhenTheTerrainChanges() {
         view.setCeilingVisible(true);
         Spatial ceiling = ceiling();
@@ -405,44 +449,6 @@ class MapTileUpdateTest {
 
         assertEquals(1, rooms().size());
         assertNotSame(rooms.getFirst(), rooms().getFirst());
-    }
-
-    @ParameterizedTest
-    @ValueSource(shorts = {LAVA_ID, WATER_ID})
-    void theMiddleOfABridgeShinesLikeTheBridgeUntilTheLiquidIsBack(short liquid) {
-        bridged = liquid == LAVA_ID ? lava : water;
-        roomTerrain.setFlags(TerrainFixtures.flags(Terrain.TerrainFlag.ROOM, Terrain.TerrainFlag.TERRAIN_LIGHT));
-        roomTerrain.setTerrainLight(new Color(100, 95, 90));
-        List<Integer> liquidLight = List.of(bridged.getTerrainLight().getRed(), bridged.getTerrainLight().getGreen(),
-                bridged.getTerrainLight().getBlue());
-        Point edge = new Point(TILE.x + 1, TILE.y);
-        Point middle = new Point(TILE.x + 2, TILE.y + 1);
-
-        buildRoom();
-        assertEquals(List.of(100, 95, 90), light(middle));
-        assertEquals(List.of(), light(edge));
-
-        terrainIds[edge.x][edge.y] = liquid;
-        view.updateTiles(edge);
-        assertEquals(List.of(), light(middle));
-        assertEquals(liquidLight, light(edge));
-
-        terrainIds[middle.x][middle.y] = liquid;
-        view.updateTiles(middle);
-        assertEquals(liquidLight, light(middle));
-    }
-
-    /**
-     * The colours of the lights the tile has of its own
-     */
-    private List<Integer> light(Point tile) {
-        List<Integer> colours = new ArrayList<>();
-        for (LightSource light : view.getLightRules().getLightsNear(new Vector3f(tile.x, 0, tile.y), 1)) {
-            if (tile.equals(light.getOwner())) {
-                colours.addAll(List.of(light.getRed(), light.getGreen(), light.getBlue()));
-            }
-        }
-        return colours;
     }
 
     /**
