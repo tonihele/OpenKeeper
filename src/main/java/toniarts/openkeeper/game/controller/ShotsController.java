@@ -200,7 +200,7 @@ public final class ShotsController implements IShotsController {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
         });
-        result.put(POSSESS_CREATURE, this::possess);
+        result.put(POSSESS_CREATURE, this::possessTarget);
         result.put(MODIFY_HEALTH, request -> {
 
             // Healing does nothing without a creature to heal, or to a Horned Reaper (0x4ADB30)
@@ -569,7 +569,7 @@ public final class ShotsController implements IShotsController {
      *
      * @param request the shot
      */
-    private void possess(ShotRequest request) {
+    private void possessTarget(ShotRequest request) {
         CreatureComponent creature = entityData.getComponent(request.target(), CreatureComponent.class);
         if (creaturesController.getPossessedCreature(request.playerId()) == null
                 && (creature == null || creature.creatureId != CREATURE_JACK_ID)) {
