@@ -237,6 +237,7 @@ public abstract class KeeperHandState extends AbstractAppState {
 
     private void removeFromHand(KeeperHandItem item) {
         queue.remove(item);
+        item.item.cleanup();
     }
 
     public boolean isFull() {

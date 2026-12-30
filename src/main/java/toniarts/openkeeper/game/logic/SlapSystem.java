@@ -189,17 +189,11 @@ public final class SlapSystem extends GameTimeCounter {
 
     private void handleCreatureSlap(Entity entity, short creatureId, short ownerId) {
 
-        // Stats and health
+        // Stats, the slap has already hurt it
         Creature creature = kwdFile.getCreature(creatureId);
 
         // Stat
         statControls.get(ownerId).creatureSlapped(creature);
-
-        // Damage
-        int damage = creature.getAttributes().getSlapDamage();
-        if (damage != 0) {
-            EntityController.setDamage(entityData, entity.getId(), damage);
-        }
 
         // Mood
         short moodChange = creature.getAttributes().getAngerSlap();
