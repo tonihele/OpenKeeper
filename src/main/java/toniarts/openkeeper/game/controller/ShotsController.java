@@ -113,7 +113,19 @@ public final class ShotsController implements IShotsController {
     /**
      * The effect of a dead body that rises, "Prisoner to Skel Effect"
      */
-    private static final int RAISE_DEAD_EFFECT_ID = 324;
+    public static final int RAISE_DEAD_EFFECT_ID = 324;
+
+    /**
+     * The effect of the gold the Create Gold spell makes, "Create Gold Effect"
+     */
+    private static final int CREATE_GOLD_EFFECT_ID = 104;
+
+    /**
+     * The earth that bursts open where a shot creates a Skeleton, "Rising Earth
+     * Effect". DKII.EXE names both by number (0x4AD7A0, 0x4AFE50)
+     */
+    private static final int RISING_EARTH_EFFECT_ID = 147;
+    private static final short SKELETON_CREATURE_ID = 9;
 
     /**
      * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
@@ -181,14 +193,12 @@ public final class ShotsController implements IShotsController {
 
             // The shot's second value is how many creatures to create, each at level 1 (0x4AD7A0)
             for (int i = 0; i < request.shotData2(); i++) {
-                creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), 1,
-                        WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+                createCreature(request, 1);
             }
         });
 
         // One creature of type data 1 at level data 2 (0x4AFE50), the upgraded Create Imp's Imp at level 4
-        result.put(CREATE_SINGLE_CREATURE, request -> creaturesController.spawnCreature((short) request.shotData1(), request.playerId(),
-                request.shotData2(), WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE));
+        result.put(CREATE_SINGLE_CREATURE, request -> createCreature(request, request.shotData2()));
         result.put(CREATE_OBJECT, request -> {
             GameObject object = kwdFile.getObject(request.shotData1());
             if (object != null && object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_GOLD)) {
@@ -196,6 +206,9 @@ public final class ShotsController implements IShotsController {
                 // Create Gold: the shot's second value is the amount of gold
                 Point tile = WorldUtils.vectorToPoint(request.position());
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), tile.x, tile.y, request.shotData2(), null, null);
+
+                // Like in DK II (0x4ADE10), the new gold appears with an effect of its own
+                gameEventService.emitEffect(CREATE_GOLD_EFFECT_ID, WorldUtils.pointToVector3f(tile).setY(WorldUtils.FLOOR_HEIGHT), 0);
             } else {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
@@ -307,6 +320,14 @@ public final class ShotsController implements IShotsController {
                     }
                 }
             }
+        }
+    }
+
+    private void createCreature(ShotRequest request, int level) {
+        EntityId creature = creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), level,
+                WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+        if (creature != null && request.shotData1() == SKELETON_CREATURE_ID) {
+            gameEventService.emitEffect(RISING_EARTH_EFFECT_ID, request.position(), 0);
         }
     }
 
