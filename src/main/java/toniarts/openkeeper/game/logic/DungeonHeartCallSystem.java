@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -50,7 +51,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * heart's creature gathering distance, 7 tiles, to where that enemy is. Imps
  * go too (DKII.EXE 0x4D9690). A captive in a Prison or a Torture Chamber is no
  * enemy to report (0x45A8B0). Which creatures answer is up to
- * {@link toniarts.openkeeper.game.controller.creature.ICreatureController#answerHeartCall(Point)}.
+ * {@link toniarts.openkeeper.game.controller.creature.ICreatureController#answerHeartCall(Vector2f)}.
  */
 public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
 
@@ -104,7 +105,7 @@ public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
 
     private void call(Point centre, short ownerId) {
         Keeper keeper = levelInfo.getPlayer(ownerId);
-        Point enemyTile = null;
+        Vector2f enemyPosition = null;
         for (EntityId creature : getCreaturesWithin(centre, reportingDistance)) {
             Owner owner = entityData.getComponent(creature, Owner.class);
             Health health = entityData.getComponent(creature, Health.class);
@@ -113,18 +114,18 @@ public final class DungeonHeartCallSystem implements IGameLogicUpdatable {
                     && entityData.getComponent(creature, InHand.class) == null
                     && entityData.getComponent(creature, CreatureImprisoned.class) == null
                     && entityData.getComponent(creature, CreatureTortured.class) == null) {
-                enemyTile = WorldUtils.vectorToPoint(entityData.getComponent(creature, Position.class).position);
+                enemyPosition = WorldUtils.vector3fToVector2f(entityData.getComponent(creature, Position.class).position);
                 break;
             }
         }
-        if (enemyTile == null) {
+        if (enemyPosition == null) {
             return;
         }
 
         for (EntityId creature : getCreaturesWithin(centre, gatheringDistance)) {
             Owner owner = entityData.getComponent(creature, Owner.class);
             if (owner != null && owner.ownerId == ownerId && owner.controlId == ownerId) {
-                creaturesController.createController(creature).answerHeartCall(enemyTile);
+                creaturesController.createController(creature).answerHeartCall(enemyPosition);
             }
         }
     }

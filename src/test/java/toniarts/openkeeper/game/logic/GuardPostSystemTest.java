@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -334,7 +335,7 @@ class GuardPostSystemTest {
                 new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> Proxy.newProxyInstance(
                         ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (controller, controllerMethod, controllerArgs) -> {
                             if (controllerMethod.getName().equals("answerHeartCall")) {
-                                assertEquals(ENEMY_TILE, controllerArgs[0]);
+                                assertEquals(new Vector2f(ENEMY_TILE.x, ENEMY_TILE.y), controllerArgs[0]);
                                 sent.add((EntityId) args[0]);
                                 return true;
                             }

@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -62,7 +63,7 @@ class DungeonHeartCallSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final Map<Point, List<EntityId>> entitiesByTile = new HashMap<>();
-    private final Map<EntityId, Point> called = new HashMap<>();
+    private final Map<EntityId, Vector2f> called = new HashMap<>();
     private double gameTime;
 
     @Test
@@ -77,7 +78,7 @@ class DungeonHeartCallSystemTest {
         tick();
 
         // Within 7 tiles of the heart's centre, measured in a circle
-        assertEquals(Map.of(goblin, new Point(23, 20), imp, new Point(23, 20)), called);
+        assertEquals(Map.of(goblin, new Vector2f(23, 20), imp, new Vector2f(23, 20)), called);
     }
 
     @Test
@@ -107,7 +108,7 @@ class DungeonHeartCallSystemTest {
         // One that is free is still reported
         createCreature(ENEMY, 22, 20, new Health(100, 100));
         tick();
-        assertEquals(Map.of(goblin, new Point(22, 20)), called);
+        assertEquals(Map.of(goblin, new Vector2f(22, 20)), called);
     }
 
     @Test
@@ -190,7 +191,7 @@ class DungeonHeartCallSystemTest {
         ICreaturesController creaturesController = proxy(ICreaturesController.class,
                 (method, args) -> proxy(ICreatureController.class, (controllerMethod, controllerArgs) -> {
                     if (controllerMethod.equals("answerHeartCall")) {
-                        called.put((EntityId) args[0], (Point) controllerArgs[0]);
+                        called.put((EntityId) args[0], (Vector2f) controllerArgs[0]);
                         return true;
                     }
                     return null;
