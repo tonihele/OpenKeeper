@@ -218,6 +218,16 @@ class GameEventTest {
     }
 
     @Test
+    void reportUsesTheScoutsOwnSoundBankAtTheGuardRoom() {
+        Point room = new Point(8, 4);
+        GameEvent event = new GameEvent(GameEventType.CREATURE_REPORTED_THREAT, ThingFlag.CREATURE, 1, null, 0, null, room);
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getCreature")
+                        ? SoundFixtures.creature("IMP") : null);
+        assertEquals(List.of(new GameEventSounds.Sound("IMP", 762, room)), GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
     void guardStandingCueUsesTheGuardCreatureCategoryAndPosition() {
         Point post = new Point(4, 7);
         service.emit(GameEventType.CREATURE_STANDING_GUARD, ThingFlag.CREATURE, 13, post);

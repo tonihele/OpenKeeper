@@ -98,6 +98,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * tiles (0x5A3AA0)
      */
     private static final float FIRE_STEP_HEIGHT = 0.01f;
+
+    // The Imp's report uses three meshes present in the archives but absent from its animation table.
+    private static final ArtResource IMP_HORN = new ArtResource("IMP_Horn", ArtResource.ArtResourceType.ANIMATING_MESH);
+    static {
+        IMP_HORN.getFlags().add(ArtResource.ArtResourceFlag.HAS_START_ANIMATION);
+        IMP_HORN.getFlags().add(ArtResource.ArtResourceFlag.HAS_END_ANIMATION);
+    }
+
     /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
@@ -777,6 +785,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         // but it dies with its own animations (0x48BE50)
         if (drawnAsChicken && state != Creature.AnimationType.DIE && state != Creature.AnimationType.DEATH_POSE) {
             return state == Creature.AnimationType.IN_HAND ? chickenObject.getInHandMeshResource() : chickenObject.getMeshResource();
+        }
+        if (state == Creature.AnimationType.IMP_HORN) {
+            return IMP_HORN;
         }
         ArtResource animation = getDataObject().getAnimation(state);
         if (animation == null && state == Creature.AnimationType.TORTURED_CHAIR_SKELETON) {
