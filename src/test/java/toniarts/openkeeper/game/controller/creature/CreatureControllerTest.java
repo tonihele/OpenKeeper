@@ -211,6 +211,28 @@ class CreatureControllerTest {
     }
 
     @Test
+    void workerAlreadyInPlaceTurnsToItsTargetBeforeItStarts() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, workerComponent());
+            f.faceTarget = new Point(3, 5);
+            f.startWork(TaskType.DIG_TILE);
+
+            // Dropped where it can dig, it turns on the spot first (DK II 0x4654F0)
+            Navigation turn = f.data.getComponent(f.entity, Navigation.class);
+            assertEquals(new Point(3, 5), turn.faceTarget);
+            assertTrue(turn.navigationPath.isEmpty());
+            f.tick();
+            assertEquals(0, f.executions);
+
+            // The steering ends the turn once it faces the tile, then it digs
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.tick();
+            assertEquals(1, f.executions);
+            assertNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    @Test
     void workerPicksUpTheLooseGoldAtItsFeet() {
         try (Fixture f = new Fixture(9)) {
             f.data.setComponent(f.entity, workerComponent());
@@ -577,6 +599,15 @@ class CreatureControllerTest {
     }
 
     @Test
+    void creatureGivesUpATaskTheTaskManagerDoesNotKnow() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new TaskComponent(-3, null, null, TaskType.CARRY_CREATURE_TO_LAIR, 0, false));
+            f.controller.unassingCurrentTask();
+            assertNull(f.data.getComponent(f.entity, TaskComponent.class));
+        }
+    }
+
+    @Test
     void needsClockPausesDuringEatingCaptivityAndActiveLairClaiming() {
         try (Fixture f = new Fixture(9)) {
             f.time = 50;
@@ -674,6 +705,30 @@ class CreatureControllerTest {
         assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BODY, Material.METAL1));
         assertEquals(List.of(237, 313), meleeHitEffects(Creature.AttackType.MELEE_SCYTHE, Material.METAL2));
         assertEquals(List.of(), meleeHitEffects(Creature.AttackType.NONE, Material.METAL1));
+    }
+
+    @Test
+    void hornedReaperHitDripsBloodFromItsScytheTip() {
+
+        // DK II has the scythe tip point (10000) and the blood drip (280) in its data but never starts it
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_SCYTHE, Material.FLESH);
+            f.definition.getFlags().add(Creature.CreatureFlag.IS_HORNY);
+            hitWithMelee(f);
+            assertEquals(2, f.effects.size());
+            assertArrayEquals(new Object[]{280, f.entity, 10000, new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 4.5f), 0f},
+                    f.effects.get(1));
+        }
+
+        // Only a hit on a creature draws blood, not one on a door, trap or object
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_SCYTHE, Material.FLESH);
+            f.definition.getFlags().add(Creature.CreatureFlag.IS_HORNY);
+            f.controller.executeAttack(f.meleeTarget());
+            f.controller.getStateMachine().update();
+            assertTrue(f.events.contains(GameEventType.MELEE_HIT));
+            assertEquals(List.of(237), f.effects.stream().map(effect -> (Integer) effect[0]).toList());
+        }
     }
 
     /**
@@ -1461,7 +1516,9 @@ class CreatureControllerTest {
         int lairSearches;
         int oldJobUnassignments;
         int targetQueries;
+        int executions;
         Vector2f workPosition;
+        Point faceTarget;
         double time;
 
         Fixture(int timeSleep) {
@@ -1504,7 +1561,7 @@ class CreatureControllerTest {
                     objectiveAttempts.add(time);
                     yield false;
                 }
-                case "isTaskAvailable", "assignGoldToTreasuryTask" -> false;
+                case "isTaskAvailable", "assignGoldToTreasuryTask", "assignDugFloorOnTheWay" -> false;
                 case "assignClosestRoomTask" -> {
                     lairSearches++;
                     yield false;
@@ -1636,7 +1693,13 @@ class CreatureControllerTest {
                     yield new Vector2f(3, 4);
                 }
                 case "getWorkPosition" -> workPosition;
-                case "getTaskTarget", "getTaskLocation", "executeTask" -> null;
+                case "isFaceTarget" -> faceTarget != null;
+                case "getFaceLocation" -> faceTarget;
+                case "executeTask" -> {
+                    executions++;
+                    yield null;
+                }
+                case "getTaskTarget", "getTaskLocation" -> null;
                 case "unassign" -> { oldJobUnassignments++; yield null; }
                 default -> throw new UnsupportedOperationException(method);
             });

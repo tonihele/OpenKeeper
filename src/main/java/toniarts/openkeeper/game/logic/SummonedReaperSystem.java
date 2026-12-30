@@ -37,6 +37,8 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 
@@ -107,16 +109,18 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
     private final IGameTimer gameTimer;
     private final double leaveFadeSeconds;
     private final PortalGemFetch portalGemFetch;
+    private final GameEventService gameEventService;
 
     public SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
             ICreaturesController creaturesController, IGameTimer gameTimer, int ticksPerSec, INavigationService navigationService,
-            IEntityPositionLookup entityPositionLookup, IDoorsController doorsController) {
-        this(entityData, playerControllers, creaturesController, gameTimer, ticksPerSec,
+            IEntityPositionLookup entityPositionLookup, IDoorsController doorsController, GameEventService gameEventService) {
+        this(entityData, playerControllers, creaturesController, gameTimer, ticksPerSec, gameEventService,
                 new ReaperGemWalk(entityData, creaturesController, doorsController, navigationService, entityPositionLookup));
     }
 
     SummonedReaperSystem(EntityData entityData, Collection<IPlayerController> playerControllers,
-            ICreaturesController creaturesController, IGameTimer gameTimer, int ticksPerSec, PortalGemFetch portalGemFetch) {
+            ICreaturesController creaturesController, IGameTimer gameTimer, int ticksPerSec, GameEventService gameEventService,
+            PortalGemFetch portalGemFetch) {
         this.entityData = entityData;
         this.creaturesController = creaturesController;
         this.gameTimer = gameTimer;
@@ -128,6 +132,7 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
         }
 
         this.portalGemFetch = portalGemFetch;
+        this.gameEventService = gameEventService;
 
         reapers = entityData.getEntities(SummonedReaper.class, Owner.class);
     }
@@ -154,6 +159,11 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
                 }
                 if (!summonedReaper.complete && isDoneWithGem(summonedReaper, gameTime)) {
                     setGemTime(entityId, summonedReaper, summonedReaper.gemTime, true);
+
+                    // The gem's beams go up, once, if he got the gem (DKII.EXE 0x4744F0)
+                    if (summonedReaper.gemTime != SummonedReaper.NOT_YET) {
+                        gameEventService.emit(GameEventType.REAPER_GEM_TAKEN, entityId);
+                    }
                 }
             } else if (summonedReaper.isLeaving()) {
                 if (gameTime >= summonedReaper.leaveTime + LEAVE_DURATION_SECONDS + leaveFadeSeconds) {

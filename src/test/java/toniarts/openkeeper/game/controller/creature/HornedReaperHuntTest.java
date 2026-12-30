@@ -357,6 +357,7 @@ class HornedReaperHuntTest {
             case "getPlayer" -> keepers.get((Short) args[0]);
             case "getLevelData" -> proxy(IKwdFile.class, (kwdMethod, kwdArgs) -> switch (kwdMethod) {
                 case "getGameLevel" -> PayDayFixtures.gameLevel(4);
+                case "getCreature" -> reaperDefinition;
                 default -> throw new UnsupportedOperationException(kwdMethod);
             });
             default -> throw new UnsupportedOperationException(method);

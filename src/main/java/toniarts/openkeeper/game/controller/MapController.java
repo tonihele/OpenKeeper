@@ -22,6 +22,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
@@ -70,6 +71,9 @@ import java.util.function.Consumer;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class MapController extends Container implements IMapController {
+
+    private static final short GOLD_TERRAIN_ID = 6;
+    private static final short CLAIMED_MANA_VAULT = 32;
 
     private final IMapData mapData;
     private final IKwdFile kwdFile;
@@ -552,7 +556,7 @@ public final class MapController extends Container implements IMapController {
                 tileDestroyed = false;
                 returnedGold = (int) getLevelVariable(Variable.MiscVariable.MiscType.GOLD_MINED_FROM_GEMS);
             } else {
-                TileWork.Mining mining = TileWork.mine(terrain.getGoldValue(), tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
+                TileWork.Mining mining = TileWork.mine(entityData.getComponent(tile.getEntityId(), Gold.class).maxGold, tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
                 tile.setHealth(mining.health());
                 tile.setGold(mining.gold());
                 returnedGold = mining.released();
@@ -718,8 +722,7 @@ public final class MapController extends Container implements IMapController {
             // The tile is upgraded; the claim effect (terrain.getMaxHealthEffectId()) is
             // triggered client-side, see PlayerMapViewState.updateTiles()
             if (TileWork.convertsAtFullHealth(terrain)) {
-                changeTerrain(tile, terrain.getMaxHealthTypeTerrainId());
-                tile.setOwnerId(playerId);
+                changeTerrain(tile, terrain.getMaxHealthTypeTerrainId(), playerId);
                 gameEventService.emit(GameEventType.TERRAIN_CONVERTED, ThingFlag.TERRAIN,
                         terrain.getTerrainId(), point);
             }
@@ -877,6 +880,11 @@ public final class MapController extends Container implements IMapController {
     }
 
     private void changeTerrain(IMapTileController tile, short terrainId) {
+        changeTerrain(tile, terrainId, (short) 0);
+    }
+
+    private void changeTerrain(IMapTileController tile, short terrainId, short playerId) {
+        short previousKeeper = manaVaultKeeper(tile);
         tile.setTerrainId(terrainId);
         Terrain terrain = getTerrain(tile);
         MapTileController.setAttributesFromTerrain(entityData, tile, terrain);
@@ -885,6 +893,8 @@ public final class MapController extends Container implements IMapController {
         // (DKII.EXE 0x44FC40)
         if (!terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE)) {
             tile.setOwnerId(Player.NEUTRAL_PLAYER_ID);
+        } else if (playerId != 0) {
+            tile.setOwnerId(playerId);
         }
 
         // If the terrain is not taggable anymore, reset the tagging data
@@ -906,6 +916,23 @@ public final class MapController extends Container implements IMapController {
         }
 
         updateRoomWalls(tile.getLocation());
+
+        // Attacking a vault first leaves it neutral. A later claim can be finished by any keeper.
+        short keeper = manaVaultKeeper(tile);
+        if (previousKeeper != keeper) {
+            if (previousKeeper != 0) {
+                gameEventService.emitToPlayer(GameEventType.MANA_VAULT_LOST, previousKeeper);
+            }
+            if (keeper != 0) {
+                gameEventService.emitToPlayer(GameEventType.MANA_VAULT_CLAIMED, keeper);
+            }
+        }
+    }
+
+    private static short manaVaultKeeper(IMapTileInformation tile) {
+        short owner = tile.getOwnerId();
+        return tile.getTerrainId() == CLAIMED_MANA_VAULT
+                && owner >= Player.KEEPER1_ID && owner <= Player.KEEPER5_ID ? owner : 0;
     }
 
     @Override
@@ -915,13 +942,7 @@ public final class MapController extends Container implements IMapController {
             return;
         }
 
-        // Set owner
-        if (playerId != 0) {
-            tile.setOwnerId(playerId);
-        }
-
-        // Alter
-        changeTerrain(tile, terrainId);
+        changeTerrain(tile, terrainId, playerId);
 
         notifyTileChange(tile.getLocation());
     }
@@ -1020,9 +1041,37 @@ public final class MapController extends Container implements IMapController {
     }
 
     @Override
+    public void setFogOfWar(boolean fogOfWar) {
+
+        // DK II (0x50C800) reveals the whole map when the option is off, like the Reveal Map special does (0x451EF0)
+        if (!fogOfWar) {
+            for (short playerId : levelInfo.getPlayers().keySet()) {
+                if (playerId >= Player.KEEPER1_ID) {
+                    disableFogOfWar(playerId);
+                }
+            }
+        }
+    }
+
+    @Override
     public void resetFogOfWar(short playerId) {
         for (MapListener mapListener : mapListeners.getArray()) {
             mapListener.onFogOfWarReset(playerId);
+        }
+    }
+
+    @Override
+    public void setGoldDensity(int goldDensity) {
+        if (goldDensity != 0 && goldDensity != 2) {
+            return; // The normal gold, a mined seam keeps its maximum
+        }
+
+        // DK II (0x50C800) changes the gold of the Gold terrain alone, the gems stay as they are
+        for (IMapTileController tile : mapData) {
+            if (tile.getTerrainId() == GOLD_TERRAIN_ID) {
+                int gold = goldDensity == 0 ? tile.getGold() / 2 : tile.getGold() * 2;
+                entityData.setComponent(tile.getEntityId(), new Gold(gold, gold));
+            }
         }
     }
 

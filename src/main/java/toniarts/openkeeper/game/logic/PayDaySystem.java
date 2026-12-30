@@ -33,6 +33,8 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PayDayClock;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -50,7 +52,8 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
  * level, on top of what it is still owed. Prisoners and the tortured are left
  * out, and so is a creature that joined less than the pay day cut off time
  * before the pay day. While the keeper's Call to Arms is up nobody gets a
- * wage, the pay day still counts (DKII.EXE 0x4BE1A0).</li>
+ * wage, the pay day still counts (DKII.EXE 0x4BE1A0). The keeper is told that
+ * it is pay day first.</li>
  * <li>A creature that is owed walks to one of the keeper's gold rooms to
  * collect it, see {@link toniarts.openkeeper.game.task.creature.CollectPay}.
  * After two tries that got nothing it waits for the next pay day.</li>
@@ -68,6 +71,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     private final EntityData entityData;
     private final IKwdFile kwdFile;
     private final IGameTimer gameTimer;
+    private final GameEventService gameEventService;
     private final Map<Short, IPlayerController> keepers = new HashMap<>();
     // Concurrent, the pay day can be called for from the cheat thread
     private final Map<Short, Double> nextPayDays = new ConcurrentHashMap<>();
@@ -87,12 +91,15 @@ public final class PayDaySystem implements IGameLogicUpdatable {
      * @param gameTimer the game time
      * @param playerControllers the players, only the keepers have pay days
      * @param gameSettings the level variables
+     * @param gameEventService tells the keeper that it is pay day
      */
     public PayDaySystem(EntityData entityData, IKwdFile kwdFile, IGameTimer gameTimer,
-            Collection<IPlayerController> playerControllers, Map<MiscType, MiscVariable> gameSettings) {
+            Collection<IPlayerController> playerControllers, Map<MiscType, MiscVariable> gameSettings,
+            GameEventService gameEventService) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.gameTimer = gameTimer;
+        this.gameEventService = gameEventService;
         for (IPlayerController playerController : playerControllers) {
             short playerId = playerController.getKeeper().getId();
             if (playerId >= Player.KEEPER1_ID) {
@@ -158,7 +165,7 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     private int getPayDayCost(short keeperId) {
         int cost = 0;
         for (Entity entity : creatureEntities) {
-            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity.getId())) {
+            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity)) {
                 CreaturePay pay = entityData.getComponent(entity.getId(), CreaturePay.class);
                 if (pay == null || !pay.skipNextPayDay) {
                     cost += entity.get(CreatureComponent.class).pay;
@@ -192,8 +199,9 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     }
 
     private void payDay(short keeperId, IPlayerController keeper, double gameTime) {
+        gameEventService.emitToPlayer(GameEventType.PAY_DAY, keeperId);
         for (Entity entity : creatureEntities) {
-            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity.getId())
+            if (entity.get(Owner.class).ownerId == keeperId && isPaid(entity)
                     && !CreatureMoodSystem.isHeldByCallToArms(entityData, entity.getId())) {
                 addWage(entity, gameTime);
             }
@@ -205,11 +213,13 @@ public final class PayDaySystem implements IGameLogicUpdatable {
     }
 
     /**
-     * Prisoners and the tortured don't get paid
+     * Prisoners and the tortured don't get paid, unless it is their own keeper
+     * that holds them (DKII.EXE 0x491A70)
      */
-    private boolean isPaid(EntityId entityId) {
-        return entityData.getComponent(entityId, CreatureImprisoned.class) == null
-                && entityData.getComponent(entityId, CreatureTortured.class) == null;
+    private boolean isPaid(Entity entity) {
+        Owner owner = entity.get(Owner.class);
+        return owner.ownerId == owner.controlId || (entityData.getComponent(entity.getId(), CreatureImprisoned.class) == null
+                && entityData.getComponent(entity.getId(), CreatureTortured.class) == null);
     }
 
     private void addWage(Entity entity, double gameTime) {
