@@ -31,6 +31,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.server.EntityDataHostedService;
 import com.simsilica.ethereal.EtherealHost;
 import toniarts.openkeeper.game.component.Alarm;
+import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.Attack;
@@ -140,6 +141,7 @@ import toniarts.openkeeper.game.component.PrisonStatus;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomComponent;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.ShotFlight;
@@ -255,6 +257,7 @@ public final class NetworkServer {
 
             // Our entity components
             Serializer.registerClass(Alarm.class, new FieldSerializer());
+            Serializer.registerClass(AllianceOffer.class, new FieldSerializer());
             Serializer.registerClass(AngrySpecialTimer.class, new FieldSerializer());
             Serializer.registerClass(Armour.class, new FieldSerializer());
             Serializer.registerClass(Attack.class, new FieldSerializer());
@@ -365,6 +368,7 @@ public final class NetworkServer {
             Serializer.registerClass(Regeneration.class, new FieldSerializer());
             Serializer.registerClass(ReturnToHeroLair.class, new FieldSerializer());
             Serializer.registerClass(RoomComponent.class, new FieldSerializer());
+            Serializer.registerClass(RoomDestroyer.class, new FieldSerializer());
             Serializer.registerClass(RoomEffect.class, new FieldSerializer());
             Serializer.registerClass(StolenGold.class, new FieldSerializer());
             Serializer.registerClass(Storage.class, new FieldSerializer());

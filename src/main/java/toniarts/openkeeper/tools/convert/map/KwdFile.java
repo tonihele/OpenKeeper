@@ -138,6 +138,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     private List<Sacrifice> sacrifices;
     private Set<PlayerAlliance> playerAlliances;
     private Set<Variable.Unknown> unknownVariables;
+    private final List<CreatureStatOverride> creatureStatOverrides = new ArrayList<>();
     //
     private volatile boolean loaded = false;
     private Creature imp;
@@ -309,6 +310,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                             readFilePath(path);
                         }
                     }
+                    // A level can supply its own creature catalog after the variables.
+                    for (CreatureStatOverride override : creatureStatOverrides) {
+                        override.applyTo(creatures);
+                    }
+                    creatureStatOverrides.clear();
                     loaded = true;
                 }
             }
@@ -1263,6 +1269,14 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     }
 
     /**
+     * Reads the unsigned 20.12 fixed-point sniper zoom multiplier without truncating
+     * its fractional part. The native sniper mode later truncates it for gameplay.
+     */
+    static float readSniperZoomMultiplier(IResourceChunkReader reader) {
+        return reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT;
+    }
+
+    /**
      * Reads the Creatures.kwd
      *
      * @param header Kwd header data
@@ -1326,10 +1340,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
 
             creature.setIcon1Resource(readArtResource(reader));
             creature.setIcon2Resource(readArtResource(reader));
-            //
-            creature.setUnkcec(reader.readUnsignedShort());
-            creature.setUnkcee(reader.readUnsignedInteger());
-            creature.setUnkcf2(reader.readUnsignedInteger());
+            creature.setSwipeSpeed(reader.readUnsignedShort());
+            creature.setWorkModifierDefault(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
+            creature.setWorkModifierLevelIncrease(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
             creature.setOrderInEditor(reader.readUnsignedByte());
             creature.setAngerStringIdGeneral(reader.readUnsignedShort());
             creature.setShotDelay(reader.readIntegerAsFloat());
@@ -1502,7 +1515,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setUnkf48(unkf48);
             creature.setCreatureId(reader.readUnsignedByte());
             creature.setPowerRating(reader.readUnsignedByte());
-            creature.setUnkf4d(reader.readUnsignedByte());
+            creature.setRoomCapacityCost(reader.readUnsignedByte());
             creature.getAttributes().setHungerFill(reader.readUnsignedByte());
             creature.getAttributes().setUnhappyThreshold(reader.readUnsignedByte());
             creature.setMeleeAttackType(reader.readByteAsEnum(Creature.AttackType.class));
@@ -1521,7 +1534,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setSpecial1Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setSpecial2Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setFirstPersonMeleeResource(readArtResource(reader));
-            creature.setUnk6(reader.readUnsignedInteger());
+            creature.setSniperZoomMultiplier(readSniperZoomMultiplier(reader));
             creature.getAttributes().setTortureHpChange(reader.readShort());
             creature.getAttributes().setTortureMoodChange(reader.readShort());
             creature.setAnimation(AnimationType.SWIPE, readArtResource(reader));
@@ -3107,8 +3120,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                     playerAlliances.add(playerAlliance);
                     break;
 
-                case Variable.UNKNOWN_0: // FIXME unknownn value
-                case Variable.UNKNOWN_77: // FIXME unknown value
+                case Variable.MODIFY_CREATURE_STATS:
+                    creatureStatOverrides.add(CreatureStatOverride.read(reader));
+                    break;
+
+                case Variable.UNKNOWN_0:
                     Variable.Unknown unknown = new Variable.Unknown();
                     unknown.setVariableId(id);
                     unknown.setValue(reader.readInteger());
@@ -3130,6 +3146,41 @@ public final class KwdFile implements IKwdFile, IKwdMap {
                     // Add
                     variables.put(miscVariable.getVariableId(), miscVariable);
                     break;
+            }
+        }
+    }
+
+    // DK II's 0x51DD10 and 0x494A70 replace base stats before level scaling.
+    record CreatureStatOverride(int creatureId, StatType stat, int value) {
+
+        static CreatureStatOverride read(IResourceChunkReader reader) {
+            int creatureId = reader.readInteger();
+            StatType stat = ConversionUtils.parseEnum(reader.readInteger() & 0xff, StatType.class);
+            return new CreatureStatOverride(creatureId, stat, reader.readInteger());
+        }
+
+        void applyTo(Map<Short, Creature> creatures) {
+            if (creatures == null || creatureId < 0 || creatureId > 255 || stat == null) {
+                return;
+            }
+            Creature creature = creatures.get((short) creatureId);
+            if (creature == null) {
+                return;
+            }
+
+            Creature.Attributes attributes = creature.getAttributes();
+            switch (stat) {
+                case HEALTH -> attributes.setHp(value & 0xffff);
+                case FEAR -> attributes.setFear(value & 0xffff);
+                case THREAT -> attributes.setThreat(value & 0xffff);
+                case MELEE_DAMAGE -> creature.setMeleeDamage(value & 0xffff);
+                case SPEED_TILES_PER_SECOND -> attributes.setSpeed(value / ConversionUtils.FLOAT);
+                case RUN_SPEED_TILES_PER_SECOND -> attributes.setRunSpeed(value / ConversionUtils.FLOAT);
+                // The override is already in whole tiles (0x494C56).
+                case DISTANCE_CAN_HEAR_TILES -> attributes.setDistanceCanHear(value);
+                default -> {
+                    // No other stats are overridden by the shipped levels.
+                }
             }
         }
     }
