@@ -55,10 +55,13 @@ public final class PortalGemEffectFixtures {
             each.setMaxScale(0.15f);
             each.setScaleRatio(0.5f);
         }
+
+        // The Horned Reaper's eye glow (241) is made the same way, under its own name so a test can tell its emitter apart
+        Effect eyeGlow = effect("Horney Eye Glow Effect");
         return (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
                     // The fire on a burning creature (262) is made the same way
-                    case "getEffect" -> effects.get((int) args[0]);
+                    case "getEffect" -> (int) args[0] == 241 ? eyeGlow : effects.get((int) args[0]);
 
                     // The spells cast the shots they have in the data: 1 Warlock Fireball, 3 Mistress Freeze,
                     // 4 Mistress Lightning, 10 Drain and 13 Haste Creature

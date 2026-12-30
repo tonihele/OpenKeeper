@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -128,6 +129,17 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private static final int LIGHTNING_CHARGE_UP_EFFECT_ID = 283;
     private static final float LIGHTNING_CHARGE_UP_SIZE_FACTOR = 0.1f;
     /**
+     * The "Horney Eye Glow Effect" at the Horned Reaper's head point
+     */
+    private static final int EYE_GLOW_EFFECT_ID = 241;
+    /**
+     * How long the Horned Reaper's eyes glow when it goes into a fight, and
+     * how long it has to be without an attack target before the next fight
+     * makes them glow again, in seconds
+     */
+    private static final float EYE_GLOW_SECONDS = 3;
+    private static final float EYE_GLOW_REST_SECONDS = 5;
+    /**
      * The Horned Reaper's "firey feet effect", and its "steaming feet" on water
      */
     private static final int FIERY_FEET_EFFECT_ID = 268;
@@ -162,6 +174,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private PortalGemEffect chargeUpEffect;
     private short chargeUpSpellId;
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
+    private PortalGemEffect eyeGlowEffect;
+    private float eyeGlowLeft;
+    private float timeWithoutTarget = EYE_GLOW_REST_SECONDS;
     private boolean markersRendered;
     private boolean unfinishedExtras;
 
@@ -215,6 +230,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(PortalGem.class);
         components.add(OnFire.class);
         components.add(CastShot.class);
+        components.add(AttackTarget.class);
         components.add(Death.class);
         components.add(Health.class);
         return components;
@@ -244,6 +260,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         clearFireEffect();
         clearFieryFeet();
         clearChargeUpEffect();
+        clearEyeGlow();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -260,6 +277,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         clearFireEffect();
         clearFieryFeet();
         clearChargeUpEffect();
+        clearEyeGlow();
         super.cleanup();
     }
 
@@ -377,6 +395,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         updateFireEffect(tpf);
         updateFieryFeet(tpf);
         updateChargeUpEffect(tpf);
+        updateEyeGlow(tpf);
 
         // The Chicken spell changes the look, and back again when it wears off
         boolean nowChicken = isDrawnAsChicken();
@@ -473,12 +492,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
 
-    /** Supplies the level definitions for the carried portal gem's sparkles, the fire, the fiery feet and the charge up. */
+    /** Supplies the level definitions for the carried portal gem's sparkles, the fire, the fiery feet, the charge up and the eye glow. */
     public void setEffectManager(EffectManagerState effectManager) {
         clearPortalGemEffect();
         clearFireEffect();
         clearFieryFeet();
         clearChargeUpEffect();
+        clearEyeGlow();
         this.effectManager = effectManager;
     }
 
@@ -680,6 +700,49 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    /**
+     * The Horned Reaper's eyes glow for a moment when it goes into a fight, that
+     * is when it gets an attack target after a while without one. A new target
+     * in the same fight doesn't start the glow again. DK II has the head point
+     * (7000) and the effect in its data but never starts it, so it only shows
+     * with the unfinished extras on
+     */
+    private void updateEyeGlow(float tpf) {
+        if (!unfinishedExtras || !(spatial instanceof Node node) || effectManager == null
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
+            clearEyeGlow();
+            return;
+        }
+        boolean fighting = getEntity().get(AttackTarget.class) != null;
+        if (fighting && timeWithoutTarget >= EYE_GLOW_REST_SECONDS) {
+            eyeGlowLeft = EYE_GLOW_SECONDS;
+        }
+        timeWithoutTarget = fighting ? 0 : timeWithoutTarget + tpf;
+        eyeGlowLeft = Math.max(0, eyeGlowLeft - tpf);
+        if (eyeGlowLeft <= 0 || getEntity().get(Death.class) != null) {
+            clearEyeGlow();
+            return;
+        }
+        if (eyeGlowEffect == null) {
+            if (effectManager.getKwdFile().getEffect(EYE_GLOW_EFFECT_ID) == null) {
+                return;
+            }
+            eyeGlowEffect = new PortalGemEffect(effectManager, EYE_GLOW_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            eyeGlowEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(eyeGlowEffect);
+        }
+        eyeGlowEffect.advance(tpf);
+    }
+
+    private void clearEyeGlow() {
+        if (eyeGlowEffect != null) {
+            eyeGlowEffect.clear();
+            eyeGlowEffect.removeFromParent();
+            eyeGlowEffect = null;
+        }
+    }
+
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
         if (markersRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
@@ -707,6 +770,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                 ? AnimationLoader.getControlPoint(root, ControlPointType.LAUNCH_POINT.getFirstId(), new Vector3f()) : null;
         if (hand != null) {
             chargeUpEffect.follow(root.localToWorld(hand, hand));
+        }
+
+        Vector3f eyes = eyeGlowEffect != null
+                ? AnimationLoader.getControlPoint(root, ControlPointType.REAPER_HEAD.getFirstId(), new Vector3f()) : null;
+        if (eyes != null) {
+            eyeGlowEffect.request(root.localToWorld(eyes, eyes));
         }
         if (portalGemEffect == null) {
             return;
