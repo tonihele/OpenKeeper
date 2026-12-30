@@ -48,6 +48,11 @@ public final class CombatCreatureFixtures {
         return creature;
     }
 
+    public static Creature withWidth(Creature creature, float width) {
+        creature.getAttributes().setWidth(width);
+        return creature;
+    }
+
     public static CreatureSpell attackSpell() {
         CreatureSpell spell = new CreatureSpell();
         spell.setFlags(EnumSet.of(CreatureSpell.CreatureSpellFlag.IS_ATTACKING));
