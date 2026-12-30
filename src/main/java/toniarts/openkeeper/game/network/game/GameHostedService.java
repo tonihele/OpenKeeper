@@ -131,6 +131,7 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         logger.log(Level.DEBUG, "startHostingOnConnection({0})", conn);
 
         GameSessionImpl session = new GameSessionImpl(conn, clientInfo);
+        conn.setAttribute(ATTRIBUTE_SESSION, session);
         players.put(clientInfo, session);
         playersByConnection.put(conn, clientInfo);
         playersInTransition.put(clientInfo, false);
@@ -270,6 +271,16 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
             if (gameSession.getKey().getKeeper().getId() == playerId) {
                 gameSession.getValue().onShowMessage(textId);
+                break;
+            }
+        }
+    }
+
+    @Override
+    public void showMentorMessage(int speechId, Vector3f position, short playerId) {
+        for (Map.Entry<ClientInfo, GameSessionImpl> gameSession : players.entrySet()) {
+            if (gameSession.getKey().getKeeper().getId() == playerId) {
+                gameSession.getValue().onShowMentorMessage(speechId, position);
                 break;
             }
         }
@@ -852,6 +863,11 @@ public final class GameHostedService extends AbstractHostedConnectionService imp
         @Override
         public void onShowMessage(int textId) {
             getCallback().onShowMessage(textId);
+        }
+
+        @Override
+        public void onShowMentorMessage(int speechId, Vector3f position) {
+            getCallback().onShowMentorMessage(speechId, position);
         }
 
         @Override

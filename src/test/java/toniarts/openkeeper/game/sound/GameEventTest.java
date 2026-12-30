@@ -94,6 +94,17 @@ class GameEventTest {
                 GameEventSounds.getSounds(event, level));
     }
 
+    @Test
+    void aBounceOfAShotPlaysTheBounceFromTheShotsOwnBank() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> method.getName().equals("getShotById")
+                        ? ShotFixtures.withSoundCategory(ShotFixtures.grenade(), "SPELL_GRENADE") : null);
+        GameEvent event = new GameEvent(GameEventType.SHOT_BOUNCE, ThingFlag.SHOT, ShotFixtures.GRENADE_ID,
+                null, 0, null, new Point(2, 3));
+        assertEquals(List.of(new GameEventSounds.Sound("SPELL_GRENADE", 340, new Point(2, 3))),
+                GameEventSounds.getSounds(event, level));
+    }
+
     @BeforeEach
     void setUp() {
         entityData = new DefaultEntityData();
@@ -195,6 +206,16 @@ class GameEventTest {
                     default -> null;
                 });
         assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", ThingSounds.OBJECT_CREATE, centre)),
+                GameEventSounds.getSounds(event, kwdFile));
+    }
+
+    @Test
+    void destroyedHeartExplodesFromTheRoomBank() {
+        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, values) -> method.getName().equals("getDungeonHeart")
+                        ? SoundFixtures.room("HEART_ROOM_BANK") : null);
+        GameEvent event = new GameEvent(GameEventType.DUNGEON_HEART_DESTROYED, null, 0, null, 0, null, new Point(3, 4));
+        assertEquals(List.of(new GameEventSounds.Sound("HEART_ROOM_BANK", 0xF4, new Point(3, 4))),
                 GameEventSounds.getSounds(event, kwdFile));
     }
 
