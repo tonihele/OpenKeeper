@@ -549,7 +549,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private short unkf48[]; // f48
     private short creatureId; // f4b
     private short powerRating; // f4c
-    private short unkf4d; // f4d
+    private short roomCapacityCost; // f4d
     private AttackType meleeAttackType; // f50
     private short unk3eb2;
     private short lairObjectId; // f52
@@ -1339,12 +1339,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.powerRating = powerRating;
     }
 
-    public short getUnkf4d() {
-        return unkf4d;
+    public short getRoomCapacityCost() {
+        return roomCapacityCost;
     }
 
-    protected void setUnkf4d(short unkf4d) {
-        this.unkf4d = unkf4d;
+    protected void setRoomCapacityCost(short roomCapacityCost) {
+        this.roomCapacityCost = roomCapacityCost;
     }
 
     public AttackType getMeleeAttackType() {
