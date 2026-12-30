@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.creature;
 import com.badlogic.gdx.ai.fsm.StateMachine;
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
+import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.utils.Point;
 import java.util.function.Consumer;
@@ -273,6 +274,17 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if we are on our way there
      */
     public boolean reportThreat();
+
+    /**
+     * Sets off at a run on a guard call, to the Guard Room as a scout or to the
+     * reported enemy as a guard, with the ordinary walk (DK II 0x4752B0,
+     * 0x475660)
+     *
+     * @param destination where to go
+     * @param call the call
+     * @return true if there is a way there and we set off
+     */
+    public boolean goOnGuardCall(Point destination, GuardCall call);
 
     /** Deliver a scout's report on arrival or finish a guard's response. */
     public void updateGuardCall();

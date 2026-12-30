@@ -3130,7 +3130,7 @@ public final class CreatureController extends EntityController implements ICreat
             }
         }
         int strength = reinforcementStrength(entityData.getComponent(attacker, Owner.class).ownerId);
-        return strength >= 0 && sendOnGuardCall(this, nearest.getRoomInstance().getReferenceTile(),
+        return strength >= 0 && goOnGuardCall(nearest.getRoomInstance().getReferenceTile(),
                 new GuardCall(getOwnerId(), threat, nearest.getEntityId(), strength));
     }
 
@@ -3160,14 +3160,16 @@ public final class CreatureController extends EntityController implements ICreat
         return theirs == 0 ? -1 : (theirs - 3 * ours / 4) * 3 / 2;
     }
 
-    private boolean sendOnGuardCall(ICreatureController creature, Point destination, GuardCall call) {
-        GraphPath<IMapTileInformation> path = navigationService.findPath(creature.getCreatureCoordinates(), destination, creature);
-        if (path == null) {
+    @Override
+    public boolean goOnGuardCall(Point destination, GuardCall call) {
+        if (navigationService.findPath(getCreatureCoordinates(), destination, this) == null) {
             return false;
         }
-        creature.getStateMachine().changeState(CreatureState.GUARD_CALL);
-        creature.setMovementSpeed(true);
-        entityData.setComponents(creature.getEntityId(), call, new Navigation(destination, null, SteeringUtils.pathToList(path)));
+
+        stateMachine.changeState(CreatureState.GUARD_CALL);
+        setMovementSpeed(true);
+        entityData.setComponent(entityId, call);
+        createNavigation(getCreatureCoordinates(), destination, null);
         return true;
     }
 
@@ -3231,7 +3233,7 @@ public final class CreatureController extends EntityController implements ICreat
             ICreatureController guard = creaturesController.createController(id);
             if (!guard.isWorker() && guard.getCreature().getFightStyle() != Creature.FightStyle.NON_FIGHTER
                     && !guard.getCreature().getFlags().contains(Creature.CreatureFlag.IS_HORNY)
-                    && sendOnGuardCall(guard, call.threat, new GuardCall(call.ownerId, call.threat, null, 0))) {
+                    && guard.goOnGuardCall(call.threat, new GuardCall(call.ownerId, call.threat, null, 0))) {
                 needed -= getThreat(id);
             }
         }

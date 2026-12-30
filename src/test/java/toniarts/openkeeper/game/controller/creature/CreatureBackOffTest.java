@@ -37,6 +37,8 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMeleeAttack;
+import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.GuardCall;
 import toniarts.openkeeper.game.component.Health;
@@ -51,9 +53,11 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.DoorFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -75,6 +79,7 @@ class CreatureBackOffTest {
 
     private static final int GOBLIN_FEAR = 50;
     private static final int GIANT_THREAT = 160;
+    private static final short WOODEN_DOOR = 1;
 
     private final EntityData data = new DefaultEntityData();
     private final Set<EntityId> creatures = new HashSet<>();
@@ -87,6 +92,8 @@ class CreatureBackOffTest {
     private final AtomicReference<Boolean> withdraws = new AtomicReference<>(false);
     private final AtomicReference<Boolean> findsSomewhereToWithdrawTo = new AtomicReference<>(true);
     private final Set<Point> walkable = new HashSet<>();
+    private final DefaultGraphPath<IMapTileInformation> path = new DefaultGraphPath<>();
+    private EntityId door;
     private double time;
 
     CreatureBackOffTest() {
@@ -573,6 +580,34 @@ class CreatureBackOffTest {
         return entity;
     }
 
+    @Test
+    void scoutOnItsWayToTheGuardRoomStopsAtAnEnemyDoorToBreakIt() {
+        settings.put(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, CreatureSleepFixtures.variable(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, 10));
+        EntityId firefly = creature(Player.KEEPER1_ID, 10, 5, 2, 1.84f);
+        EntityId giant = creature(Player.GOOD_PLAYER_ID, 11, 400, GIANT_THREAT, 0.9f);
+        data.setComponents(firefly, new CreatureAi(0, CreatureState.BACK_OFF, (short) 6),
+                new Mobile(false, false, false, 1.84f, false), new CreatureMeleeAttack(0, 10, 1, 0.5f));
+        fight(firefly, giant);
+        guardRoom(new Point(20, 10));
+        walkable.add(new Point(20, 10));
+        for (int x = 10; x <= 20; x++) {
+            Point location = new Point(x, 10);
+            path.add(proxy(IMapTileInformation.class, (method, args) -> switch (method) {
+                case "getLocation" -> location;
+                default -> throw new UnsupportedOperationException(method);
+            }));
+        }
+        door = data.createEntity();
+        data.setComponents(door, new DoorComponent(WOODEN_DOOR, false, false), new Health(100, 100),
+                new Owner(Player.GOOD_PLAYER_ID, Player.GOOD_PLAYER_ID), new Position(0, new Vector3f(15, WorldUtils.FLOOR_HEIGHT, 10)));
+
+        assertTrue(controller(firefly, CreatureSleepFixtures.scout(CreatureSleepFixtures.sleeper(1))).reportThreat());
+
+        Navigation navigation = data.getComponent(firefly, Navigation.class);
+        assertEquals(new Point(14, 10), navigation.target);
+        assertEquals(new Point(15, 10), navigation.faceTarget);
+    }
+
     private void fight(EntityId attacker, EntityId target) {
         data.setComponent(attacker, new AttackTarget(target));
     }
@@ -602,16 +637,20 @@ class CreatureBackOffTest {
             case "getEntitiesInLocation" -> creatures.stream()
                     .filter(creature -> WorldUtils.vectorToPoint(data.getComponent(creature, Position.class).position)
                             .equals(args.length == 2 ? new Point((int) args[0], (int) args[1]) : args[0])).toList();
+            case "getBlockingDoor" -> door != null
+                    && WorldUtils.vectorToPoint(data.getComponent(door, Position.class).position).equals(new Point((int) args[0], (int) args[1])) ? door : null;
+            case "hasLineOfSight" -> true;
             default -> throw new UnsupportedOperationException(method);
         });
         INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
-            case "findPath" -> walkable.contains((Point) args[1]) ? new DefaultGraphPath<>() : null;
+            case "findPath" -> walkable.contains((Point) args[1]) ? path : null;
             case "isReachable" -> walkable.contains((Point) args[1]);
             default -> throw new UnsupportedOperationException(method);
         });
         IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
             case "getImp" -> CreatureSleepFixtures.worker();
+            case "getDoorById" -> DoorFixtures.door(WOODEN_DOOR, 0);
             case "getCreature" -> (Short) args[0] == 1 ? CreatureSleepFixtures.worker() : CreatureSleepFixtures.sleeper(1);
             default -> throw new UnsupportedOperationException(method);
         });
