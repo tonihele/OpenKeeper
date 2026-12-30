@@ -27,6 +27,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.utils.Color;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.VisualEffect;
+import toniarts.openkeeper.view.lighting.LightRules;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -49,11 +50,11 @@ class EffectElementFadeTest {
 
         // 89.5 of the 128 steps: 38.5 left, the fade starts under 128 - 128 * 70 / 100 = 39
         advance(root, 4.475f);
-        assertColor(emitter, 52, new ColorRGBA(1, 1, 1, 1));
+        assertColor(emitter, 52, new ColorRGBA(10 / 255f, 10 / 255f, 10 / 255f, 1));
 
         // 37.5 left
         advance(root, 0.05f);
-        assertColor(emitter, 52, new ColorRGBA(1, 1, 1, (38 * 255 / 39) / 255f));
+        assertColor(emitter, 52, new ColorRGBA(10 / 255f, 10 / 255f, 10 / 255f, (38 * 255 / 39) / 255f));
 
         // Last step, the colour has gone too
         advance(root, 1.85f);
@@ -69,13 +70,13 @@ class EffectElementFadeTest {
     void drainShotFadesToBlackAndStaysOpaque() {
         Node root = new Node();
         ParticleEmitter emitter = emitter(root, element("Vapire's Drain Shot Element 1", 100, new Color(75, 2, 65), 24), 4);
-        assertColor(emitter, 4, new ColorRGBA(1, 2 / 75f, 65 / 75f, 1));
+        assertColor(emitter, 4, new ColorRGBA(75 / 255f, 2 / 255f, 65 / 255f, 1));
 
         // Each step multiplies the channels by (remaining - 1) / remaining
         for (int step = 0; step < 12; step++) {
             advance(root, 0.05f);
         }
-        assertColor(emitter, 4, new ColorRGBA(33 / 75f, 0, 29 / 75f, 1));
+        assertColor(emitter, 4, new ColorRGBA(33 / 255f, 0, 29 / 255f, 1));
 
         for (int step = 12; step < 23; step++) {
             advance(root, 0.05f);
@@ -87,7 +88,7 @@ class EffectElementFadeTest {
     void additiveParticlesKeepAuthoredBrightnessAndFadeRgbWithOpaqueAlpha() {
         EffectElement element = element("Additive sparkle", 100, new Color(120, 60, 30), 24);
         element.getArtResource().setType(ArtResource.ArtResourceType.ADDITIVE_ALPHA);
-        ColorRGBA authored = new ColorRGBA(120 / 255f, 60 / 255f, 30 / 255f, 1);
+        ColorRGBA authored = new ColorRGBA().setAsSrgb(120 / 255f, 60 / 255f, 30 / 255f, 1);
         Node fadingRoot = new Node();
         ParticleEmitter fading = emitter(fadingRoot, element, 1);
         assertColor(fading, 1, authored);
@@ -132,8 +133,11 @@ class EffectElementFadeTest {
                     case "getEffectElement" -> element;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        VisualEffect visualEffect = new VisualEffect(new EffectManagerState(kwdFile, PortalGemEffectFixtures.assets()),
-                root, effect);
+        EffectManagerState manager = new EffectManagerState(kwdFile, PortalGemEffectFixtures.assets());
+        manager.setLightRulesSupplier(LightRules::new);
+        VisualEffect visualEffect = new VisualEffect(manager, root, effect);
+        // In the dark, so the particles show their own colour
+        visualEffect.update(0);
         return (ParticleEmitter) visualEffect.getEffectNode().getChild(0);
     }
 
