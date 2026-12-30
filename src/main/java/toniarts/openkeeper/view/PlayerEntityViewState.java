@@ -141,6 +141,11 @@ public class PlayerEntityViewState extends AbstractAppState {
     private static final int CALL_TO_ARMS_EFFECT_ID = 330;
 
     /**
+     * "Horny End of level", the beams of the Portal Gem the Horned Reaper picked up
+     */
+    private static final int REAPER_GEM_EFFECT_ID = 258;
+
+    /**
      * "Reaper Blood Drip Effect", the drip from the Horned Reaper's scythe.
      * DK II has it in its data but never starts it
      */
@@ -715,6 +720,7 @@ public class PlayerEntityViewState extends AbstractAppState {
                 control.setFloorHeight(this::getFloorHeight);
                 control.setFirstPersonCheck(model -> model == hiddenSpatial);
                 control.setEffectManager(stateManager.getState(EffectManagerState.class));
+                control.setUnfinishedExtras(unfinishedExtras);
                 control.setTicksPerSecond(kwdFile.getGameLevel().getTicksPerSec());
                 result.addControl(control);
 
@@ -1088,6 +1094,24 @@ public class PlayerEntityViewState extends AbstractAppState {
             stateManager.getApplication().enqueue(() -> showCallToArmsEffect(event.entity));
         } else if (event.type == GameEventType.SHOT_HIT && event.subjectKind == GameEvent.ThingFlag.SHOT) {
             stateManager.getApplication().enqueue(() -> showPossessionEffect(event));
+        } else if (event.type == GameEventType.REAPER_GEM_TAKEN && event.entity != null) {
+            stateManager.getApplication().enqueue(() -> showReaperGemEffect(event.entity));
+        }
+    }
+
+    /**
+     * Like the original (DKII.EXE 0x4744F0), the gem's beams start once at the gem pick-up control point of the
+     * Reaper's animation and don't follow him. Without the point there are no beams.
+     */
+    private void showReaperGemEffect(EntityId entityId) {
+        Spatial reaper = isInitialized() ? getEntitySpatial(entityId) : null;
+        if (!(reaper instanceof Node reaperNode)) {
+            return;
+        }
+        Vector3f point = AnimationLoader.getControlPoint(reaperNode, ControlPointType.GEM_PICKUP.getFirstId(), new Vector3f());
+        if (point != null) {
+            Vector3f location = nodeCreatures.worldToLocal(reaperNode.localToWorld(point, point), null);
+            stateManager.getState(EffectManagerState.class).load(nodeCreatures, location, REAPER_GEM_EFFECT_ID, false);
         }
     }
 
