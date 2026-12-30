@@ -141,6 +141,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private CursorIcon.Price cursorPrice;
     private final Vector2f mousePosition = new Vector2f(Vector2f.ZERO);
     private final InteractionState interactionState = new InteractionState();
+    private final HoverSoundTimer hoverSoundTimer = new HoverSoundTimer();
     private float timeFromLastUpdate = CURSOR_UPDATE_INTERVAL;
     private boolean refreshCursor;
     private Element view;
@@ -321,6 +322,33 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             refreshCursor = false;
         }
         fogHint.update(isPointedTileUnexplored(), tpf);
+
+        if (hoverSoundTimer.update(tpf) && isOnMap && !isOnGui && !isTaggable && !isPointedTileUnexplored()
+                && !selectionHandler.isActive() && reactionCursor == null
+                && interactionState.getType() == Type.NONE && keeperHandState.getItem() == null
+                && interactiveControl instanceof CreatureViewControl creature && creature.getSpatial() != null) {
+            Point position = WorldUtils.vectorToPoint(creature.getSpatial().getWorldTranslation());
+            IMapTileInformation tile = mapInformation.getMapData().getTile(position);
+            if (tile != null) {
+                creature.playHoverSound(player.getPlayerId(), tile.getRoomId() != null);
+            }
+        }
+    }
+
+    // DK II samples the current pick every three seconds (0x40C290).
+    // Moving the pointer or switching creatures does not restart the clock.
+    static final class HoverSoundTimer {
+        private static final float INTERVAL = 3f;
+        private float elapsed;
+
+        boolean update(float tpf) {
+            elapsed += tpf;
+            if (elapsed < INTERVAL) {
+                return false;
+            }
+            elapsed %= INTERVAL;
+            return true;
+        }
     }
 
     @Override

@@ -37,6 +37,7 @@ import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
@@ -48,6 +49,7 @@ import toniarts.openkeeper.game.controller.SlapRules;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.FootstepSounds;
+import toniarts.openkeeper.game.sound.GlobalType;
 import toniarts.openkeeper.game.sound.SoundEngine;
 import toniarts.openkeeper.game.sound.SoundManager;
 import toniarts.openkeeper.game.sound.ThingSounds;
@@ -121,6 +123,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private Creature.AnimationType interruptedBySlap;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
+    private int voiceSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
     private long nextDigSound;
     private static final Logger LOGGER = System.getLogger(CreatureViewControl.class.getName());
@@ -163,6 +166,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         Collection<Class<? extends EntityComponent>> components = super.getWatchedComponents();
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
+        components.add(CreatureMood.class);
         components.add(CreatureComponent.class);
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
@@ -728,21 +732,67 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             super.controlUpdate(0);
             playAnimation(state);
             if (isHeard()) {
-                // Dummy training shares the melee animation, but has its own voice.
-                TaskComponent task = getEntity().get(TaskComponent.class);
-                Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
-                        && task != null && task.taskType == TaskType.TRAIN && task.taskStarted && task.targetEntity == null
-                        ? Creature.AnimationType.TRAINING : state;
-                // Prisoners share the angry animation, but have their own reaction voice.
-                int handle = state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null
-                        ? ThingSounds.play(getDataObject().getSoundCategory(), ThingSounds.CREATURE_IMPRISONED,
-                                spatial.getWorldTranslation())
-                        : ThingSounds.playCreature(getDataObject(), soundAnimation, spatial.getWorldTranslation());
+                int handle = playVoice(getActionSound(state));
                 digSound = state == Creature.AnimationType.DIG ? handle : SoundEngine.NO_HANDLE;
                 nextDigSound = System.currentTimeMillis() + DIG_SOUND_RETRY_MS;
                 playResearchSound(state);
             }
         }
+    }
+
+    private int getActionSound(Creature.AnimationType state) {
+        // Dummy training shares the melee animation, prisoners share the angry animation.
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (state == Creature.AnimationType.MELEE_ATTACK && task != null && task.taskType == TaskType.TRAIN
+                && task.taskStarted && task.targetEntity == null) {
+            return ThingSounds.CREATURE_TRAIN;
+        }
+        if (state == Creature.AnimationType.ANGRY && getEntity().get(CreatureImprisoned.class) != null) {
+            return ThingSounds.CREATURE_IMPRISONED;
+        }
+        return ThingSounds.getCreatureEvent(state);
+    }
+
+    private int playVoice(int event) {
+        if (event < 0) {
+            return SoundEngine.NO_HANDLE;
+        }
+        int handle = ThingSounds.play(getDataObject().getSoundCategory(), event, spatial.getWorldTranslation());
+        if (handle != SoundEngine.NO_HANDLE) {
+            voiceSound = handle;
+        }
+        return handle;
+    }
+
+    public void playHoverSound(short playerId, boolean inRoom) {
+        if (spatial == null || spatial.getCullHint() == Spatial.CullHint.Always
+                || (voiceSound != SoundEngine.NO_HANDLE && SoundManager.isPlaying(voiceSound))) {
+            return;
+        }
+        playVoice(getHoverSound(playerId, inRoom));
+    }
+
+    int getHoverSound(short playerId, boolean inRoom) {
+        // Digging already repeats for the duration of the action in playDigSound().
+        if (!isSlappable(playerId) || !isPickable(playerId) || drawnAsChicken || currentState == null
+                || currentState == Creature.AnimationType.IN_HAND || currentState == Creature.AnimationType.DIG
+                || currentState == Creature.AnimationType.DIE || currentState == Creature.AnimationType.DEATH_POSE) {
+            return -1;
+        }
+        int action = getActionSound(currentState);
+        if (action >= 0 || inRoom) {
+            return action;
+        }
+        CreatureMood mood = getEntity().get(CreatureMood.class);
+        if (mood == null) {
+            return -1;
+        }
+        int threshold = CreatureMood.toRuntimeThreshold(getDataObject().getAttributes().getUnhappyThreshold());
+        return switch (mood.getState(threshold)) {
+            case 1 -> GlobalType.CREATURE_UNHAPPY.getId();
+            case 2 -> ThingSounds.CREATURE_ANGRY;
+            default -> ThingSounds.CREATURE_HAPPY;
+        };
     }
 
     @Override
