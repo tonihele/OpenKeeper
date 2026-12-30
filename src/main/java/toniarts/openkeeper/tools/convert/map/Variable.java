@@ -508,6 +508,7 @@ public class Variable {
             MPD_SCORE_GOLD_SLABS_MINED(230), // value=1
             MPD_SCORE_ITEM_MANUFACTURED(231), // value=10
             MPD_SCORE_CREATURE_ENTERED(232), // value=20
+            MPD_SCORE_CREATURE_CONVERTED(233), // value=40
             TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED(234), // value=0
             MAXIMUM_MANA_GAIN_PER_SECOND(235), // value=500
             CLAIM_SCAN_LIGHT_RED(236), // value=200
@@ -521,7 +522,6 @@ public class Variable {
             WORKER_FULL_GOLD_MARGIN(74), // value=340
             LEVEL_RATING(241),
             AVERAGE_TIME(242),
-            UNKNOWN_233(233), // value=40
             UNKNOWN_61(61), // value=305493641, unknown_1=-1413218304, unknown_2=0}
             UNKNOWN_62(62), // value=-377003726, unknown_1=1420541952, unknown_2=0}
             UNKNOWN_63(63); // value=305498471, unknown_1=-878624768, unknown_2=0}
