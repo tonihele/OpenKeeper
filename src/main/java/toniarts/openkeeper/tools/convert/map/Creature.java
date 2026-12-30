@@ -496,9 +496,9 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private final Attributes attributes = new Attributes();
     private ArtResource icon1Resource;
     private ArtResource icon2Resource;
-    private int unkcec; // cec
-    private int unkcee; // cee
-    private int unkcf2; // cf2
+    private int swipeSpeed; // cec, frames per second
+    private float workModifierDefault; // cee, unsigned fixed point
+    private float workModifierLevelIncrease; // cf2, unsigned fixed point
     private short orderInEditor; // cf6
     private int angerStringIdGeneral; // cf7
     private float shotDelay; // cf9
@@ -561,7 +561,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private short unkf48[]; // f48
     private short creatureId; // f4b
     private short powerRating; // f4c
-    private short unkf4d; // f4d
+    private short roomCapacityCost; // f4d
     private AttackType meleeAttackType; // f50
     private short unk3eb2;
     private short lairObjectId; // f52
@@ -576,7 +576,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private Swipe special1Swipe; // 1025
     private Swipe special2Swipe;
     private ArtResource firstPersonMeleeResource; // 1027
-    private int unk6; // 107b
+    private float sniperZoomMultiplier; // 107b
     private final Map<OffsetType, Vector3f> animationOffsets = HashMap.newHashMap(8);
     private Footstep footstepFrames[];
     private int uniqueNameTextId;
@@ -819,28 +819,28 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.icon2Resource = icon2Resource;
     }
 
-    public int getUnkcec() {
-        return unkcec;
+    public int getSwipeSpeed() {
+        return swipeSpeed;
     }
 
-    protected void setUnkcec(int unkcec) {
-        this.unkcec = unkcec;
+    protected void setSwipeSpeed(int swipeSpeed) {
+        this.swipeSpeed = swipeSpeed;
     }
 
-    public int getUnkcee() {
-        return unkcee;
+    public float getWorkModifierDefault() {
+        return workModifierDefault;
     }
 
-    protected void setUnkcee(int unkcee) {
-        this.unkcee = unkcee;
+    protected void setWorkModifierDefault(float workModifierDefault) {
+        this.workModifierDefault = workModifierDefault;
     }
 
-    public int getUnkcf2() {
-        return unkcf2;
+    public float getWorkModifierLevelIncrease() {
+        return workModifierLevelIncrease;
     }
 
-    protected void setUnkcf2(int unkcf2) {
-        this.unkcf2 = unkcf2;
+    protected void setWorkModifierLevelIncrease(float workModifierLevelIncrease) {
+        this.workModifierLevelIncrease = workModifierLevelIncrease;
     }
 
     public short getOrderInEditor() {
@@ -1351,12 +1351,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.powerRating = powerRating;
     }
 
-    public short getUnkf4d() {
-        return unkf4d;
+    public short getRoomCapacityCost() {
+        return roomCapacityCost;
     }
 
-    protected void setUnkf4d(short unkf4d) {
-        this.unkf4d = unkf4d;
+    protected void setRoomCapacityCost(short roomCapacityCost) {
+        this.roomCapacityCost = roomCapacityCost;
     }
 
     public AttackType getMeleeAttackType() {
@@ -1472,12 +1472,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.firstPersonMeleeResource = firstPersonMeleeResource;
     }
 
-    public int getUnk6() {
-        return unk6;
+    public float getSniperZoomMultiplier() {
+        return sniperZoomMultiplier;
     }
 
-    protected void setUnk6(int unk6) {
-        this.unk6 = unk6;
+    protected void setSniperZoomMultiplier(float sniperZoomMultiplier) {
+        this.sniperZoomMultiplier = sniperZoomMultiplier;
     }
 
     public Vector3f getAnimationOffsets(OffsetType type) {
