@@ -1642,6 +1642,23 @@ class KeeperAiSystemTest {
         assertEquals(Map.of(prisoner, new Point(5, 4)), dropped);
     }
 
+    /**
+     * DK II's computer player takes them out at once (DKII.EXE 0x5006D0)
+     */
+    @Test
+    void takesItsOwnPrisonerToTheLair() {
+        KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
+        roomControl.onBuild(createRoom(PRISON, new Point(1, 4)));
+        roomControl.onBuild(createRoom(LAIR, new Point(5, 4)));
+        EntityId prisoner = createCreature(PLAYER_ID, new Point(1, 4), 100, 100, CreatureState.IMPRISONED);
+        entityData.setComponent(prisoner, new CreatureImprisoned(0, 0));
+        for (int tick = 0; tick < 5 && dropped.isEmpty(); tick++) {
+            system.processTick(0.25f);
+        }
+
+        assertEquals(Map.of(prisoner, new Point(5, 4)), dropped);
+    }
+
     @Test
     void dropsAnEnemyPrisonerIntoTheCombatPitToFight() {
         KeeperAiSystem system = createSystem(withPrisonerFate(ai(0, 0, 9, 1, 50, 0, List.of()), AI.ImprisonedCreatureFatePolicy.PLACE_IN_PIT), 1000);
