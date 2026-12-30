@@ -109,7 +109,13 @@ public final class NetworkClient implements ChatSession {
         logger.log(Level.INFO, "Network: closing client connection");
 
         if (client != null && client.isConnected()) {
-            client.close();
+            try {
+                client.close();
+            } catch (RuntimeException ex) {
+
+                // jME throws when its reader thread closes the same socket at this very moment
+                logger.log(Level.WARNING, "The client connection was already closing", ex);
+            }
         }
     }
 
@@ -124,6 +130,16 @@ public final class NetworkClient implements ChatSession {
     @Override
     public void sendMessage(String message) {
         client.getServices().getService(ChatClientService.class).sendMessage(message);
+    }
+
+    @Override
+    public void sendMessageToAllies(String message) {
+        client.getServices().getService(ChatClientService.class).sendMessageToAllies(message);
+    }
+
+    @Override
+    public void sendMessageToPlayer(String message, short keeperId) {
+        client.getServices().getService(ChatClientService.class).sendMessageToPlayer(message, keeperId);
     }
 
     @Override
