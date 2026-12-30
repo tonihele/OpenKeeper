@@ -57,8 +57,13 @@ public final class ArtResource {
         DOESNT_LOOP(0x0080), // if ANIMATING_TEXTURE but in all ArtResourceType
         FLAT(0x0100),
         DOESNT_USE_PROGRESSIVE_MESH(0x0200),
-        RANDOM_SWIPE(0x0400), // Half the time the creature's swipe (second melee) animation plays instead (0x4B37D0)
-        UNKNOWN_2(0x8000), // FIXME unknown flag. In creature Imp (animMelee1)
+        // The editor selects one of six creature resources (0x41C460), starting at 0x1083 in Creatures.kwd.
+        ALTERNATIVE_ANIMATION_1(0x0400), // SWIPE
+        ALTERNATIVE_ANIMATION_2(0x0800), // IDLE_3
+        ALTERNATIVE_ANIMATION_3(0x1000), // IDLE_4
+        ALTERNATIVE_ANIMATION_4(0x2000), // IDLE_3_1
+        ALTERNATIVE_ANIMATION_5(0x4000), // IDLE_4_1
+        ALTERNATIVE_ANIMATION_6(0x8000), // DIG
         USE_ANIMATING_TEXTURE_FOR_SELECTION(0x10000),
         PRELOAD(0x20000),
         BLOOD(0x40000);

@@ -33,6 +33,7 @@ import java.util.HashMap;
 import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -118,6 +119,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
     private boolean markersRendered;
 
+    private ArtResource playingAnimation;
     private Creature.AnimationType interruptedBySlap;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
@@ -306,9 +308,28 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    // Resolve the visual once per start. Keep the action for sounds, looping and interruptions.
+    static Creature.AnimationType playbackSlot(Creature creature, Creature.AnimationType action, BooleanSupplier chooseAlternative) {
+        if (action == Creature.AnimationType.DIG) {
+            // Dig action 2 requests slot 5 (0x4951B6), the same swing timed by DigTileTask.
+            ArtResource swing = creature.getAnimation(Creature.AnimationType.MELEE_ATTACK);
+            if (swing != null && swing.getType() != ArtResource.ArtResourceType.NONE) {
+                return Creature.AnimationType.MELEE_ATTACK;
+            }
+        }
+        // Combat already chose its swing on the server. Only roll here for the idle clips.
+        if ((action == Creature.AnimationType.IDLE_1 || action == Creature.AnimationType.IDLE_2)
+                && creature.hasFirstAlternative(action) && chooseAlternative.getAsBoolean()) {
+            return Creature.AnimationType.SWIPE;
+        }
+        return action;
+    }
+
     private void playAnimation(Creature.AnimationType animation) {
-        AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
-        if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
+        Creature.AnimationType slot = playbackSlot(getDataObject(), animation, ThreadLocalRandom.current()::nextBoolean);
+        playingAnimation = getAnimationData(slot);
+        AnimationLoader.playAnimation(getSpatial(), playingAnimation, assetManager);
+        if (playingAnimation == getDataObject().getAnimation(slot) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
         isAnimationPlaying = true;
@@ -357,13 +378,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
         playDigSound();
         playFootsteps();
-        playWalk(tpf);
+        updateAnimationSpeed(tpf);
     }
 
     /**
-     * The walk and run play as fast as the creature walks
+     * Walk and run follow movement. Digging follows the swing timed by DigTileTask.
      */
-    private void playWalk(float tpf) {
+    private void updateAnimationSpeed(float tpf) {
         if (spatial == null) {
             return;
         }
@@ -375,10 +396,35 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         walkedFrom.set(position);
         for (Spatial child : ((Node) spatial).getChildren()) {
             AnimComposer animComposer = child.getControl(AnimComposer.class);
-            if (animComposer != null && animComposer.getGlobalSpeed() != speed) {
-                animComposer.setGlobalSpeed(speed);
+            if (animComposer == null) {
+                continue;
+            }
+            float childSpeed = speed;
+            if (currentState == Creature.AnimationType.DIG && !drawnAsChicken && playingAnimation != null) {
+                var clip = animComposer.getAnimClip(KmfModelLoader.DUMMY_ANIM_CLIP_NAME);
+                if (clip != null) {
+                    childSpeed = digSpeed(playingAnimation, child.getName(), clip.getLength());
+                }
+            }
+            if (animComposer.getGlobalSpeed() != childSpeed) {
+                animComposer.setGlobalSpeed(childSpeed);
             }
         }
+    }
+
+    // Converted start, loop and end clips can have different lengths from the catalog.
+    static float digSpeed(ArtResource swing, String phase, double clipSeconds) {
+        String key = switch (phase) {
+            case "Start" -> ArtResource.KEY_START_AF;
+            case "End" -> ArtResource.KEY_END_AF;
+            default -> ArtResource.KEY_FRAMES;
+        };
+        Number frames = swing.getData(key);
+        Number fps = swing.getData(ArtResource.KEY_FPS);
+        if (frames == null || fps == null || frames.intValue() <= 0 || fps.intValue() <= 0 || clipSeconds <= 0) {
+            return 1;
+        }
+        return (float) (clipSeconds * fps.intValue() / frames.intValue());
     }
 
     /**
@@ -688,11 +734,10 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     private AnimComposer getAnimComposer() {
-        ArtResource animation = getDataObject().getAnimation(currentState);
-        if (animation == null || !(spatial instanceof Node node)) {
+        if (playingAnimation == null || !(spatial instanceof Node node)) {
             return null;
         }
-        Spatial animNode = node.getChild(animation.getName());
+        Spatial animNode = node.getChild(playingAnimation.getName());
         return animNode != null ? animNode.getControl(AnimComposer.class) : null;
     }
 

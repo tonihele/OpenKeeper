@@ -603,6 +603,19 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         return animation.get(type);
     }
 
+    /**
+     * DK II's random animation substitution (0x4B38D3) only accepts the first
+     * alternative. That slot holds a second swing for the Knight and an idle
+     * for the Imp.
+     */
+    public boolean hasFirstAlternative(AnimationType type) {
+        ArtResource primary = getAnimation(type);
+        ArtResource alternative = getAnimation(AnimationType.SWIPE);
+        return primary != null && primary.getFlags() != null
+                && primary.getFlags().contains(ArtResource.ArtResourceFlag.ALTERNATIVE_ANIMATION_1)
+                && alternative != null && alternative.getType() != ArtResource.ArtResourceType.NONE;
+    }
+
     public Map<AnimationType, ArtResource> getAnimations() {
         return animation;
     }
