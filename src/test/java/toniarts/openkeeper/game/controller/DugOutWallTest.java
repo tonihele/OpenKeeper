@@ -227,7 +227,7 @@ class DugOutWallTest {
         DefaultEntityData entityData = new DefaultEntityData();
         MapController mapController = new MapController(kwdFile, null,
                 Map.of(MiscType.MINE_GOLD_HEALTH, CreatureSleepFixtures.variable(MiscType.MINE_GOLD_HEALTH, 1320)),
-                null, entityData, levelInfo, proxy(GameEventService.class, (name, args) -> null));
+                null, entityData, levelInfo, proxy(GameEventService.class, (name, args) -> null), null);
 
         mapController.setGoldDensity(goldDensity);
 
