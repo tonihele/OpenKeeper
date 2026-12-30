@@ -40,7 +40,8 @@ import java.util.Set;
 
 /**
  * Burns the wooden bridges over lava away. As in DK II (DKII.EXE 0x4D5FA0) each tile has its own stage, and all tiles of a
- * room go up one every 5 seconds. Of the tiles that have reached the last one, a room loses one per game tick.
+ * room go up one every 5 seconds. Of the tiles that have reached the last one, a room loses one per game tick. DK II starts
+ * the rest of the bridge again from 0 when it loses a tile (0x4ED7B0). That looks like a bug, so here they keep their stage.
  */
 public final class WoodenBridgeDecaySystem implements IGameLogicUpdatable {
 
