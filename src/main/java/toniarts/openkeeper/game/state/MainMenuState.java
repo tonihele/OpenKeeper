@@ -320,6 +320,7 @@ public final class MainMenuState extends AbstractAppState {
 
         // Clear sound
         frontEndSounds.stop();
+        clearCampaignTransitionNarration();
         clearLevelBriefingNarration();
 
         // Detach our start menu
@@ -419,6 +420,7 @@ public final class MainMenuState extends AbstractAppState {
                 initializeMainMenu();
             }
         } else {
+            clearCampaignTransitionNarration();
             frontEndSounds.stop();
 
             // Save the camera position so that we can restore it (e.g. for the debriefing screen) when re-enabling the menu
@@ -687,6 +689,41 @@ public final class MainMenuState extends AbstractAppState {
                     HeroGateFrontEndConstructor.stopHighlightBlink(mapNode, assetManager);
                 }
             });
+        }
+    }
+
+    /**
+     * Plays the news and general briefing associated with the last completed
+     * campaign level, before the next mission is selected.
+     */
+    protected void playCampaignTransitionNarration() {
+        Settings settings = Main.getUserSettings();
+        int nextLevel = settings.getNextPlayableLevel();
+
+        if (nextLevel <= 1 || nextLevel > 20) {
+            return;
+        }
+
+        CampaignLevel completedLevel =
+                settings.getCompletedCampaignLevel(nextLevel - 1);
+        if (completedLevel == null) {
+            return;
+        }
+
+        var gameLevel = completedLevel.getKwdMap().getGameLevel();
+        stateManager.getState(SoundState.class).attachCampaignTransitionSpeech(
+                gameLevel.getSpeechPostlvlNews(),
+                gameLevel.getSpeechPrelvlGenr());
+    }
+
+    /**
+     * Cancels only the campaign transition narration, leaving the front-end
+     * level's ambient sounds and other audio intact.
+     */
+    protected void clearCampaignTransitionNarration() {
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.clearCampaignTransitionSpeech();
         }
     }
 
