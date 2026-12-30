@@ -16,7 +16,7 @@
  */
 package toniarts.openkeeper.game.controller;
 
-import com.jme3.math.FastMath;
+import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -62,7 +62,10 @@ class LibraryFurnitureTest {
         assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_3, furniture.get(new Point(3, 2)).model());
         assertEquals(GameObjectAnimState.ADDITIONAL_RESOURCE_2, furniture.get(new Point(3, 3)).model());
         for (var entry : furniture.entrySet()) {
-            assertEquals((entry.getKey().y & 1) * FastMath.PI, entry.getValue().rotation());
+
+            // The model looks south at rotation 0. The researcher stands north of it on an even row, south on an odd one
+            Vector3f front = new Quaternion().fromAngles(0, entry.getValue().rotation(), 0).mult(Vector3f.UNIT_Z);
+            assertEquals((entry.getKey().y & 1) == 0 ? -1 : 1, front.z, 0.001f);
             assertTrue(List.of(GameObjectAnimState.ADDITIONAL_RESOURCE_1,
                     GameObjectAnimState.ADDITIONAL_RESOURCE_2,
                     GameObjectAnimState.ADDITIONAL_RESOURCE_3).contains(entry.getValue().model()));

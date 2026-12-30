@@ -150,7 +150,7 @@ class CreatureAttackTargetTest {
         });
         IKwdFile kwdFile = stub(IKwdFile.class, (name, args) -> "getCreature".equals(name) ? creature : null);
         ILevelInfo levelInfo = stub(ILevelInfo.class, (name, args) -> switch (name) {
-            case "getPlayer" -> new Keeper(false, (short) args[0]);
+            case "getPlayer" -> new Keeper(false, (Short) args[0]);
             case "getLevelData" -> kwdFile;
             default -> null;
         });
