@@ -22,7 +22,6 @@ import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
-import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -75,10 +74,12 @@ import toniarts.openkeeper.game.logic.TremorSystem;
 import toniarts.openkeeper.game.logic.TrapSystem;
 import toniarts.openkeeper.game.logic.TurncoatSystem;
 import toniarts.openkeeper.game.logic.VerminSystem;
+import toniarts.openkeeper.game.logic.WallDeteriorationSystem;
 import toniarts.openkeeper.game.logic.WoodenBridgeDecaySystem;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameLoop;
 
@@ -123,7 +124,7 @@ public final class GameLoopManager {
         final GameEventService gameEventService = gameController.getGameEventService();
 
         payDaySystem = new PayDaySystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(),
-                playerControllers.values(), gameSettings);
+                playerControllers.values(), gameSettings, gameEventService);
 
         // Game logic
         gameLogicThread = new GameLogicManager(
@@ -134,7 +135,9 @@ public final class GameLoopManager {
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS)),
                 new VerminSystem(entityData, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), playerControllers.values()),
-                new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings),
+                new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings,
+                        gameEventService),
+                new WallDeteriorationSystem(gameWorldController.getMapController(), playerControllers.values(), gameSettings),
                 new CreatureExperienceSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getCreaturesController()),
                 new CreatureSleepSystem(entityData, levelInfo.getLevelData(),
@@ -157,11 +160,12 @@ public final class GameLoopManager {
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
                 new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings),
                 new KeeperDefeatSystem(entityData, levelInfo, gameController, gameWorldController.getMapController(),
-                        gameWorldController.getObjectsController(), players != null && !players.isEmpty()),
+                        gameWorldController.getObjectsController(), gameEventService, players != null && !players.isEmpty()),
                 new DeathSystem(entityData, gameSettings, positionSystem),
                 new GraveyardSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
-                new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values()),
+                new PlayerSpellbookSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
+                        gameWorldController.getObjectsController()),
                 new PlayerManufactureSystem(entityData, levelInfo.getLevelData(), playerControllers.values(),
                         gameController.getGameTimer()),
                 (IGameLogicUpdatable) gameController,
@@ -174,12 +178,16 @@ public final class GameLoopManager {
                         gameSettings, levelInfo, gameWorldController.getMapController(), gameEventService),
                 new ChickenSpawnSystem(entityData, gameWorldController.getObjectsController(),
                         playerControllers.values(), gameSettings, gameWorldController.getMapController()),
-                new ManaCalculatorLogic(playerControllers.values(), entityData),
+                // Like DK II (0x4C10E0), the mana regeneration option counts in multiplayer games only. The players of a
+                // loaded game include the good and the neutral player
+                new ManaCalculatorLogic(playerControllers.values(), entityData,
+                        players != null && players.stream().filter(player -> !player.isAi() && player.getId() >= Player.KEEPER1_ID).count() > 1
+                        ? Settings.getInstance().getInteger(Settings.Setting.MANA_REGENERATION) : 1),
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController()),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
                         gameController.getGameTimer(), gameController.getNavigationService(), positionSystem,
-                        gameWorldController.getDoorsController()),
+                        gameWorldController.getDoorsController(), gameEventService),
                 new CallToArmsSystem(entityData, level, playerControllers.values(),
                         gameWorldController.getCreaturesController(), gameController.getGameTimer(), gameEventService),
                 new CreatureAiSystem(entityData, gameWorldController.getCreaturesController(), taskManager),
@@ -187,7 +195,7 @@ public final class GameLoopManager {
                         gameWorldController.getMapController(), positionSystem, gameController.getGameTimer(), gameEventService, gameSettings),
                 new ChickenAiSystem(entityData, gameWorldController.getObjectsController()),
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
-                        gameController.getGameTimer()),
+                        gameController.getGameTimer(), gameEventService),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
                 new CreatureViewSystem(entityData, levelInfo.getLevelData()),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
@@ -212,14 +220,13 @@ public final class GameLoopManager {
                 new DungeonHeartConstruction(
                         entityData,
                         gameController.getLevelVariable(Variable.MiscVariable.MiscType.TIME_BEFORE_DUNGEON_HEART_CONSTRUCTION_BEGINS),
-                        levelInfo.getLevelData().getObject(FiveByFiveRotatedController.OBJECT_PLUG_ID).getMiscEffectId(),
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec(), gameEventService),
                 new CreatureFallSystem(entityData, gameController.getGameTimer(), gameEventService,
                         gameWorldController.getCreaturesController()));
         loops.add(new GameLoop(gameAnimationThread, GameLoop.INTERVAL_FPS_60, "Animation"));
 
         // Steering
-        loops.add(new GameLoop(new GameLogicManager(new MovementSystem(entityData, gameWorldController.getMapController()),
+        loops.add(new GameLoop(new GameLogicManager(new MovementSystem(entityData, gameWorldController.getMapController(), level),
                 new PossessedMovementSystem(entityData, gameWorldController.getMapController(),
                         positionSystem, gameWorldController.getCreaturesController())), GameLoop.INTERVAL_FPS_60, "Steering"));
     }

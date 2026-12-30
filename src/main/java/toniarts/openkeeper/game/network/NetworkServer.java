@@ -31,6 +31,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.server.EntityDataHostedService;
 import com.simsilica.ethereal.EtherealHost;
 import toniarts.openkeeper.game.component.Alarm;
+import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.Attack;
@@ -45,7 +46,9 @@ import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CastShot;
 import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.ChickenGenerator;
+import toniarts.openkeeper.game.component.CombatPitFight;
 import toniarts.openkeeper.game.component.CombatPitFighter;
+import toniarts.openkeeper.game.component.CombatPitSpectator;
 import toniarts.openkeeper.game.component.Crate;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -79,6 +82,7 @@ import toniarts.openkeeper.game.component.DungeonHeart;
 import toniarts.openkeeper.game.component.Fearless;
 import toniarts.openkeeper.game.component.FollowTarget;
 import toniarts.openkeeper.game.component.Food;
+import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.GamblingAfterPay;
 import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.Frozen;
@@ -135,6 +139,7 @@ import toniarts.openkeeper.game.component.PrisonStatus;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomComponent;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.ShotFlight;
@@ -179,10 +184,13 @@ import toniarts.openkeeper.game.network.message.GameLoadProgressData;
 import toniarts.openkeeper.game.network.message.StreamedMessage;
 import toniarts.openkeeper.game.network.session.AccountHostedService;
 import toniarts.openkeeper.game.network.streaming.StreamingHostedService;
+import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Tile;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
 
 import java.io.IOException;
@@ -236,6 +244,10 @@ public final class NetworkServer {
             Serializer.registerClass(ResearchableType.class, new EnumSerializer());
             Serializer.registerClass(Casino.PayOut.class, new EnumSerializer());
             Serializer.registerClass(CreatureFall.FallType.class, new EnumSerializer());
+            Serializer.registerClass(Creature.AnimationType.class, new EnumSerializer());
+            Serializer.registerClass(CheatState.CheatType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.MakeType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.ButtonType.class, new EnumSerializer());
 
             // Events
             Serializer.registerClass(GameEventType.class, new EnumSerializer());
@@ -243,6 +255,7 @@ public final class NetworkServer {
 
             // Our entity components
             Serializer.registerClass(Alarm.class, new FieldSerializer());
+            Serializer.registerClass(AllianceOffer.class, new FieldSerializer());
             Serializer.registerClass(AngrySpecialTimer.class, new FieldSerializer());
             Serializer.registerClass(Armour.class, new FieldSerializer());
             Serializer.registerClass(Attack.class, new FieldSerializer());
@@ -266,7 +279,9 @@ public final class NetworkServer {
             Serializer.registerClass(CasinoDisco.class, new FieldSerializer());
             Serializer.registerClass(ChickenAi.class, new FieldSerializer());
             Serializer.registerClass(ChickenGenerator.class, new FieldSerializer());
+            Serializer.registerClass(CombatPitFight.class, new FieldSerializer());
             Serializer.registerClass(CombatPitFighter.class, new FieldSerializer());
+            Serializer.registerClass(CombatPitSpectator.class, new FieldSerializer());
             Serializer.registerClass(Crate.class, new FieldSerializer());
             Serializer.registerClass(CreatureAi.class, new FieldSerializer());
             Serializer.registerClass(CreatureComponent.class, new FieldSerializer());
@@ -294,6 +309,7 @@ public final class NetworkServer {
             Serializer.registerClass(Fearless.class, new FieldSerializer());
             Serializer.registerClass(FollowTarget.class, new FieldSerializer());
             Serializer.registerClass(Food.class, new FieldSerializer());
+            Serializer.registerClass(FoodHunt.class, new FieldSerializer());
             Serializer.registerClass(GamblingAfterPay.class, new FieldSerializer());
             Serializer.registerClass(GamblingFearless.class, new FieldSerializer());
             Serializer.registerClass(Frozen.class, new FieldSerializer());
@@ -347,6 +363,7 @@ public final class NetworkServer {
             Serializer.registerClass(Regeneration.class, new FieldSerializer());
             Serializer.registerClass(ReturnToHeroLair.class, new FieldSerializer());
             Serializer.registerClass(RoomComponent.class, new FieldSerializer());
+            Serializer.registerClass(RoomDestroyer.class, new FieldSerializer());
             Serializer.registerClass(RoomEffect.class, new FieldSerializer());
             Serializer.registerClass(StolenGold.class, new FieldSerializer());
             Serializer.registerClass(Storage.class, new FieldSerializer());

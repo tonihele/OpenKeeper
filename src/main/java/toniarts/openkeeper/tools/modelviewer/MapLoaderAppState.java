@@ -243,6 +243,11 @@ public final class MapLoaderAppState extends AbstractAppState {
         }
 
         @Override
+        public void showMentorMessage(int speechId, Vector3f position, short playerId) {
+            throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
         public void goldGiven(short giverId, short receiverId, int amount) {
             throw new UnsupportedOperationException("Not supported yet.");
         }
@@ -265,6 +270,11 @@ public final class MapLoaderAppState extends AbstractAppState {
         @Override
         public void setGamePaused(boolean paused) {
             throw new UnsupportedOperationException("Not supported yet.");
+        }
+
+        @Override
+        public void setSystemMessagesEnabled(boolean enabled) {
+            // The model viewer has no system messages
         }
 
         @Override

@@ -39,6 +39,8 @@ import toniarts.openkeeper.game.navigation.steering.EntitySteeringFactory;
 import toniarts.openkeeper.game.navigation.steering.ISteerableEntity;
 import toniarts.openkeeper.game.navigation.steering.SteerableEntity;
 import toniarts.openkeeper.game.navigation.steering.SteeringUtils;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
@@ -47,8 +49,6 @@ import toniarts.openkeeper.utils.WorldUtils;
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class MovementSystem implements IGameLogicUpdatable {
-    
-    private final static boolean INDEPENDENT_FACING = false;
     
     private final SafeArrayList<EntitySteeringBehavior> steeringBehaviors = new SafeArrayList<>(EntitySteeringBehavior.class);
     private final Map<EntityId, ISteerableEntity> steerableEntitiesByEntityId = new HashMap<>();
@@ -67,7 +67,14 @@ public final class MovementSystem implements IGameLogicUpdatable {
     private final EntityData entityData;
     private final IMapInformation mapInformation;
 
+    private final IKwdFile level;
+
     public MovementSystem(EntityData entityData, IMapInformation mapInformation) {
+        this(entityData, mapInformation, null);
+    }
+
+    public MovementSystem(EntityData entityData, IMapInformation mapInformation, IKwdFile level) {
+        this.level = level;
         this.entityData = entityData;
         this.mapInformation = mapInformation;
         movableEntities = entityData.getEntities(Position.class, Mobile.class, Navigation.class);
@@ -95,15 +102,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
             SteeringAcceleration<Vector2> steeringOutput = steeringOutputsBySteeringBehaviors.get(steeringBehavior);
             steeringBehavior.calculateSteering(steeringOutput);
 
-            /*
-             * Here you might want to add a motor control layer filtering steering accelerations.
-             *
-             * For instance, a car in a driving game has physical constraints on its movement: it cannot turn while stationary; the
-             * faster it moves, the slower it can turn (without going into a skid); it can brake much more quickly than it can
-             * accelerate; and it only moves in the direction it is facing (ignoring power slides).
-             */
-            // Apply steering acceleration
-            applySteering(entityId, steerableEntity, steeringOutput, tpf);
+            applySteering(entityId, steerableEntity, steeringBehavior, steeringOutput, tpf);
         }
     }
 
@@ -148,6 +147,11 @@ public final class MovementSystem implements IGameLogicUpdatable {
 
         // Steering orientation is the rotation negated, as applySteering writes it back
         ISteerableEntity steerableEntity = new SteerableEntity(entity.getId(), mobile.maxSpeed, 0.25f, position.position.x, position.position.z, -position.rotation);
+        CreatureComponent creature = entityData.getComponent(entity.getId(), CreatureComponent.class);
+        if (level != null && creature != null) {
+            Creature definition = level.getCreature(creature.creatureId);
+            steerableEntity.setMaxAngularSpeed(SteeringUtils.angularSpeed(definition.getTurningRate(), level.getGameLevel().getTicksPerSec()));
+        }
         EntitySteeringBehavior steeringBehavior = EntitySteeringFactory.navigateToPoint(navigation.navigationPath, navigation.faceTarget, steerableEntity, navigation.target);
         if (steeringBehavior == null) {
 
@@ -204,44 +208,19 @@ public final class MovementSystem implements IGameLogicUpdatable {
         }
     }
 
-    private void applySteering(EntityId entityId, ISteerableEntity steerableEntity, SteeringAcceleration<Vector2> steering, float tpf) {
-
-        // We are done
-        if (steering.isZero()
-                && steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold())
-                && isZeroAngular(steerableEntity.getAngularVelocity(), steerableEntity.getZeroLinearSpeedThreshold())) {
-            entityData.removeComponent(entityId, Navigation.class);
-            return;
-        }
-
-        // trim speed if have no forces
-        if (steering.linear.isZero() && !steerableEntity.getLinearVelocity().isZero()) {
-            steerableEntity.getLinearVelocity().scl(0.8f);
-        }
-        // apply linear
-        steerableEntity.getLinearVelocity().mulAdd(steering.linear, tpf).limit(steerableEntity.getMaxLinearSpeed());
-        steerableEntity.getPosition().add(steerableEntity.getLinearVelocity().x * tpf, steerableEntity.getLinearVelocity().y * tpf);
-
-        // Update orientation and angular velocity
-        if (INDEPENDENT_FACING
-                || steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold())) {
-            // trim speed if have no forces
-            if (steering.angular == 0 && steerableEntity.getAngularVelocity() != 0) {
-                steerableEntity.setAngularVelocity(steerableEntity.getAngularVelocity() * 0.7f);
+    private void applySteering(EntityId entityId, ISteerableEntity steerableEntity, EntitySteeringBehavior behavior,
+            SteeringAcceleration<Vector2> steering, float tpf) {
+        boolean arrived = steering.linear.isZero()
+                && steerableEntity.getLinearVelocity().isZero(steerableEntity.getZeroLinearSpeedThreshold());
+        if (!arrived) {
+            if (steering.linear.isZero() && !steerableEntity.getLinearVelocity().isZero()) {
+                steerableEntity.getLinearVelocity().scl(0.8f);
             }
-            // Update angular velocity. Velocity is trimmed to maximum speed
-            steerableEntity.setAngularVelocity(steerableEntity.getAngularVelocity()
-                    + limitAngular(steering.angular, steerableEntity.getMaxAngularAcceleration()) * tpf);
-            steerableEntity.setAngularVelocity(limitAngular(steerableEntity.getAngularVelocity(), steerableEntity.getMaxAngularSpeed()));
-            // apply
-            if (!isZeroAngular(steerableEntity.getAngularVelocity(), steerableEntity.getZeroLinearSpeedThreshold())) {
-                steerableEntity.setOrientation(steerableEntity.getOrientation() + steerableEntity.getAngularVelocity() * tpf);
-            }
-        } else {
-            float newOrientation = SteeringUtils.calculateVectorToAngle(steerableEntity.getLinearVelocity());
-            steerableEntity.setAngularVelocity(newOrientation - steerableEntity.getOrientation());
-            steerableEntity.setOrientation(newOrientation);
+            steerableEntity.getLinearVelocity().mulAdd(steering.linear, tpf).limit(steerableEntity.getMaxLinearSpeed());
+            steerableEntity.getPosition().add(steerableEntity.getLinearVelocity().x * tpf, steerableEntity.getLinearVelocity().y * tpf);
         }
+
+        boolean aligned = behavior.updateOrientation(tpf, arrived);
 
         // Also update the real components
         Position oldPosition = entityData.getComponent(entityId, Position.class);
@@ -252,21 +231,9 @@ public final class MovementSystem implements IGameLogicUpdatable {
             oldPosition.position.z = steerableEntity.getPosition().y;
             entityData.setComponent(entityId, new Position(-steerableEntity.getOrientation(), oldPosition.position));
         }
-    }
-
-    /**
-     * Limit angular speed or acceleration
-     *
-     * @param angular
-     * @param limit
-     * @return
-     */
-    public float limitAngular(float angular, float limit) {
-        return (Math.abs(angular) > limit) ? Math.copySign(limit, angular) : angular;
-    }
-
-    public boolean isZeroAngular(float angular, float threshold) {
-        return Math.abs(angular) < threshold;
+        if (arrived && aligned) {
+            entityData.removeComponent(entityId, Navigation.class);
+        }
     }
 
     @Override

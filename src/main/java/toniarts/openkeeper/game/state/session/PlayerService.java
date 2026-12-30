@@ -100,6 +100,16 @@ public interface PlayerService {
     public void showMessage(int textId, short playerId);
 
     /**
+     * Show a system message with its mentor speech, e.g. "Your Lair is under
+     * attack"
+     *
+     * @param speechId the mentor speech ID, the text is the speech text
+     * @param position the place the message is about
+     * @param playerId the player ID who should get the message
+     */
+    public void showMentorMessage(int speechId, Vector3f position, short playerId);
+
+    /**
      * Tell the two keepers involved that one gave gold to the other
      *
      * @param giverId the keeper who gave the gold
@@ -139,6 +149,14 @@ public interface PlayerService {
      * @param paused true is paused
      */
     public void setGamePaused(boolean paused);
+
+    /**
+     * Turn the automatic system messages on or off for all the players. The
+     * scripted speeches and texts are still shown when they are off.
+     *
+     * @param enabled true if the system messages are shown
+     */
+    public void setSystemMessagesEnabled(boolean enabled);
 
     /**
      * Show unit flower of an entity
