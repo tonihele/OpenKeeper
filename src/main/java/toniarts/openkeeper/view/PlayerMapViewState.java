@@ -298,6 +298,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapRoomContainer.update();
         mapTileContainer.update();
         fogOfWarController.update(tpf);
+        mapLoader.updateQueuedTiles(app.getCamera().getLocation());
 
         // Lighting: pick up live settings changes, advance modulators
         // (pulse/fade/flicker) and re-upload the terrain materials they
@@ -470,7 +471,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                 return;
             }
             tileEffects.update(points);
-            mapLoader.updateTiles(points);
+            mapLoader.queueTiles(points);
         });
     }
 

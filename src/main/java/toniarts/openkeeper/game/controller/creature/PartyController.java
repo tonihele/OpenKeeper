@@ -144,27 +144,37 @@ public final class PartyController implements IPartyController {
     }
 
     /**
-     * The party leader is incapacitated. The first member in party order that
-     * has the follower flag and is still standing takes over the duties and
-     * objectives (DKII.EXE 0x4B2CE0). Without such a member the party stays
-     * leaderless.
+     * The party leader is incapacitated or has left the party. The first member
+     * in party order that has the follower flag and is still standing takes
+     * over the duties and objectives (DKII.EXE 0x4B2CE0). Without such a member
+     * the party stays leaderless.
      */
     private void checkPartyLeader() {
-        if (leader != null && leader.isIncapacitated()) {
+        if (leader != null && !isStanding(leader)) {
             for (Map.Entry<Thing.GoodCreature, ICreatureController> member : members.entrySet()) {
                 ICreatureController candidate = member.getValue();
                 if (candidate != null && member.getKey().getFlags().contains(Thing.Creature.CreatureFlag.FOLLOWER)
-                        && !candidate.isIncapacitated()) {
+                        && isStanding(candidate)) {
 
-                    // Swap duties
+                    // Swap duties. A leader that has left has none to hand over, the new one keeps its own
                     // TODO: this works only when the old leader hasn't already died, so need to signal this somehow (PartySystem?)
-                    candidate.setObjectiveTargetActionPointId(leader.getObjectiveTargetActionPointId());
-                    candidate.setObjective(leader.getObjective());
+                    if (leader.getParty() != null) {
+                        candidate.setObjectiveTargetActionPointId(leader.getObjectiveTargetActionPointId());
+                        candidate.setObjective(leader.getObjective());
+                    }
                     leader = candidate;
                     return;
                 }
             }
         }
+    }
+
+    /**
+     * Whether the member can act for the party. One that was converted has left
+     * it for good, even if it returns to the heroes later (DKII.EXE 0x48D050)
+     */
+    private static boolean isStanding(ICreatureController member) {
+        return !member.isIncapacitated() && member.getParty() != null;
     }
 
     /**
@@ -176,7 +186,7 @@ public final class PartyController implements IPartyController {
     @Override
     public boolean isWorkersAvailable() {
         for (ICreatureController creature : getActualMembers()) {
-            if (!creature.isIncapacitated() && creature.isWorker()) {
+            if (isStanding(creature) && creature.isWorker()) {
                 return true;
             }
         }
@@ -191,7 +201,7 @@ public final class PartyController implements IPartyController {
     @Override
     public boolean canFly() {
         for (ICreatureController creature : getActualMembers()) {
-            if (!creature.isIncapacitated() && !creature.canFly()) {
+            if (isStanding(creature) && !creature.canFly()) {
                 return false;
             }
         }
@@ -201,7 +211,7 @@ public final class PartyController implements IPartyController {
     @Override
     public boolean canWalkOnWater() {
         for (ICreatureController creature : getActualMembers()) {
-            if (!creature.isIncapacitated() && !creature.canWalkOnWater()) {
+            if (isStanding(creature) && !creature.canWalkOnWater()) {
                 return false;
             }
         }
@@ -211,7 +221,7 @@ public final class PartyController implements IPartyController {
     @Override
     public boolean canWalkOnLava() {
         for (ICreatureController creature : getActualMembers()) {
-            if (!creature.isIncapacitated() && !creature.canWalkOnLava()) {
+            if (isStanding(creature) && !creature.canWalkOnLava()) {
                 return false;
             }
         }

@@ -266,8 +266,10 @@ class ShotsControllerTest {
                     switch (method.getName()) {
                         case "turnCreatureIntoAnother" ->
                             raised.add(args);
-                        case "spawnCreature" ->
+                        case "spawnCreature" -> {
                             spawnedCreatures.add(args);
+                            return entityData.createEntity();
+                        }
                         default ->
                             throw new UnsupportedOperationException(method.getName());
                     }
@@ -427,6 +429,11 @@ class ShotsControllerTest {
         assertEquals(4, args[2]);
         assertEquals(7, args[3]);
         assertEquals(1000, args[4]);
+
+        // The gold appears with the Create Gold effect
+        assertEquals(1, effects.size());
+        assertEquals(104, effects.get(0)[0]);
+        assertEquals(WorldUtils.pointToVector3f(4, 7).setY(WorldUtils.FLOOR_HEIGHT), effects.get(0)[1]);
     }
 
     @Test
@@ -455,6 +462,19 @@ class ShotsControllerTest {
             assertEquals(1, args[2]);
             assertEquals(new Vector2f(4.5f, 7.5f), args[3]);
             assertEquals(ICreaturesController.SpawnType.CONJURE, args[4]);
+        }
+        assertTrue(effects.isEmpty());
+    }
+
+    @Test
+    void earthBurstsOpenForEverySkeleton() {
+        Vector3f position = new Vector3f(4.5f, 1f, 7.5f);
+
+        shotsController.createShot(CREATE_CREATURE_ID, SKELETON_ID, 3, PLAYER_ID, position, null, null);
+
+        assertEquals(3, effects.size());
+        for (Object[] args : effects) {
+            assertArrayEquals(new Object[]{147, position, 0f}, args);
         }
     }
 
