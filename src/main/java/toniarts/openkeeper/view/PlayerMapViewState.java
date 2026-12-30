@@ -208,17 +208,22 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         flashTileControl = new FlashTileViewState(mapLoader);
 
         gameEventSoundPlayer = new GameEventSoundPlayer(kwdFile,
-                speech -> stateManager.getState(SoundState.class)
-                        .attachMentorSpeech(speech, () -> {
-                            SystemMessageState messages = stateManager.getState(SystemMessageState.class);
-                            if (messages != null) {
-                                messages.addMessage(SystemMessageState.MessageType.INFO,
-                                        String.format("${speech.%d}", speech - 1));
-                            }
-                        }), () -> {
-                            GameClientState gameState = stateManager.getState(GameClientState.class);
-                            return gameState != null && gameState.isSystemMessagesEnabled();
-                        });
+                speech -> {
+
+                    // Dropped, not kept for later. DK II still says the level's own speeches, which don't come through
+                    // here, and the lines about specials, which we don't have (0x4C4600)
+                    GameClientState gameState = stateManager.getState(GameClientState.class);
+                    if (gameState == null || !gameState.isSystemMessagesEnabled()) {
+                        return;
+                    }
+                    stateManager.getState(SoundState.class).attachMentorSpeech(speech, () -> {
+                        SystemMessageState messages = stateManager.getState(SystemMessageState.class);
+                        if (messages != null) {
+                            messages.addMessage(SystemMessageState.MessageType.INFO,
+                                    String.format("${speech.%d}", speech - 1));
+                        }
+                    });
+                });
         discoViewState = new DiscoViewState(kwdFile, fogOfWarController::isExplored);
 
         // Start collecting the map entities. In a local game the whole map is
