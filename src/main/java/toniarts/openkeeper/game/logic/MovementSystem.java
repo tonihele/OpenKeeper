@@ -66,8 +66,9 @@ import toniarts.openkeeper.utils.WorldUtils;
 public final class MovementSystem implements IGameLogicUpdatable {
     
     /**
-     * A creature pushed away from a taken end point stops this close to it.
-     * DK II plans the walk again when it makes no headway (0x4D3C40).
+     * A creature pushed away from a taken end point stops this close to it. In
+     * DK II no push ends a walk, the creature keeps going for the end
+     * (0x4D3C40, 0x4D2DF0).
      */
     public static final float END_TOLERANCE = 0x6148 / 65536f;
 
@@ -697,7 +698,9 @@ public final class MovementSystem implements IGameLogicUpdatable {
      * Adds the separation push the logic tick worked out (see
      * {@link SeparationSystem}) to the path following. Near the end of its path
      * a pushed creature stops where it is, since the end point is taken. In a
-     * piece of furniture it goes on, or it would work standing in it.
+     * piece of furniture it goes on, or it would work standing in it. So does a
+     * creature whose whole walk is that short, like the step up to a door: it
+     * would never get any nearer.
      *
      * @param entityId the creature
      * @param steerable its steering state
@@ -714,6 +717,7 @@ public final class MovementSystem implements IGameLogicUpdatable {
         Navigation navigation = entityData.getComponent(entityId, Navigation.class);
         if (navigation != null && !navigation.navigationPath.isEmpty()
                 && steerable.getPosition().dst(navigation.navigationPath.getLast()) <= END_TOLERANCE
+                && navigation.navigationPath.getFirst().dst(navigation.navigationPath.getLast()) > END_TOLERANCE
                 && (furnitureCollision == null || !furnitureCollision.isInsideOnTheWayOut(steerable, navigation.navigationPath.getLast()))) {
             linear.setZero();
             steerable.getLinearVelocity().setZero();

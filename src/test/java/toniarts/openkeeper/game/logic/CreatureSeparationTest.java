@@ -100,6 +100,23 @@ class CreatureSeparationTest {
         assertEquals(KNIGHT_WIDTH, distance, 0.08f, "DK II keeps them apart by the sum of their radii");
     }
 
+    /**
+     * Two fighters a little short of a door take a step up to it. The step is
+     * shorter than what a pushed creature may stop short of its end by
+     */
+    @Test
+    void creaturesNextToEachOtherTakeAShortStep() {
+        EntityId first = creature(KNIGHT, new Point(4, 5));
+        EntityId second = creature(KNIGHT, new Point(4, 5));
+        step(first, new Vector2(4.02f, 4.9f), new Vector2(4.25f, 5));
+        step(second, new Vector2(4.02f, 5.1f), new Vector2(4.25f, 5));
+
+        run(20, tick -> {});
+
+        assertTrue(position(first).x > 4.15f, "The first one stands still at " + position(first));
+        assertTrue(position(second).x > 4.15f, "The second one stands still at " + position(second));
+    }
+
     @Test
     void separationDoesNotPushIntoAWall() {
         CreatureComponent standing = new CreatureComponent();
@@ -341,6 +358,11 @@ class CreatureSeparationTest {
                 new Mobile(false, false, false, KNIGHT_SPEED),
                 new Navigation(path[path.length - 1], null, navigationPath));
         return entityId;
+    }
+
+    private void step(EntityId entityId, Vector2 from, Vector2 to) {
+        entityData.setComponents(entityId, new Position(0, new Vector3f(from.x, 0, from.y)),
+                new Navigation(WorldUtils.vectorToPoint(to), null, List.of(from, to)));
     }
 
     /**
