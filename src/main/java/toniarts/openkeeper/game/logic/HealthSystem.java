@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.component.ChickenAi;
 import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureMood;
@@ -59,15 +60,19 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
 import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.PlayerCreature;
+import toniarts.openkeeper.game.event.ServerEvents;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 
@@ -89,6 +94,7 @@ public final class HealthSystem extends GameTimeCounter {
      * it by number where a frozen creature is removed (0x487C70)
      */
     private static final int FROZEN_BODY_EXPLODE_EFFECT_ID = 260;
+    private static final short JACK_EXPLOSION_SHOT_ID = 65;
 
     /**
      * The Hero Lair terrain, DK II tells it by its id (DKII.EXE 0x488930)
@@ -341,6 +347,8 @@ public final class HealthSystem extends GameTimeCounter {
             Owner owner = entityData.getComponent(entityId, Owner.class);
             Short creatureId = getRoomCreatureId(entityId);
             if (creatureId != null && !damageEntities.containsId(entityId) && canRiseAsSkeleton(owner, creatureId)) {
+                Position position = entityData.getComponent(entityId, Position.class);
+                gameEventService.emitEffect(ShotsController.RAISE_DEAD_EFFECT_ID, position.position, position.rotation);
                 creaturesController.turnCreatureIntoAnother(entityId, owner.controlId, creatureId);
 
                 // The mentor tells the keeper of the Prison, like DK II (CRoom_sub_4E30F0, message 0x41)
@@ -420,6 +428,19 @@ public final class HealthSystem extends GameTimeCounter {
      */
     private void triggerDestroyedEffect(EntityId entityId) {
         Position position = entityData.getComponent(entityId, Position.class);
+        CreatureComponent creature = entityData.getComponent(entityId, CreatureComponent.class);
+        if (creature != null && creature.creatureId == ShotsController.CREATURE_JACK_ID) {
+            // DK II (0x4B3108) plays Jack's fireworks only after spawning the explosion
+            // shot. This shot has no processing, just its creation effect.
+            var level = levelInfo.getLevelData();
+            var shot = level.getShotById(JACK_EXPLOSION_SHOT_ID);
+            if (position != null && shot != null && shot.getCreationEffectId() != 0
+                    && level.getEffect(shot.getCreationEffectId()) != null) {
+                gameEventService.emitEffect(shot.getCreationEffectId(), position.position, 0);
+                gameEventService.emit(GameEventType.JACK_EXPLODED, entityId);
+            }
+            return;
+        }
         int effectId = getDestroyedEffectId(entityId);
         if (position != null && effectId != 0) {
             gameEventService.emitEffect(effectId, position.position, 0);
@@ -510,6 +531,12 @@ public final class HealthSystem extends GameTimeCounter {
         // A hero on the Hero Lair heals every turn, instead of regenerating on its own land (DK II 0x488930)
         int heroLairHealing = health.health != health.maxHealth ? getHeroLairHealing(entityId) : 0;
         delta += heroLairHealing;
+
+        // The terrain under a creature hurts or heals it every turn. The Horned Reaper can't be hurt (DK II 0x4B2CE0)
+        int terrainDamage = getTerrainDamage(entityId);
+        if ((terrainDamage < 0 && health.health != health.maxHealth) || (terrainDamage > 0 && !isHorny(entityId))) {
+            delta -= terrainDamage;
+        }
 
         // Regeneration (with little bit optimization if already at full health). A Dungeon Heart doesn't heal until
         // its opening sequence is over (DK II 0x4D9A60)
@@ -629,6 +656,36 @@ public final class HealthSystem extends GameTimeCounter {
         return -(short) levelInfo.getLevelData().getTerrain(HERO_LAIR_TERRAIN_ID).getDamage();
     }
 
+    /**
+     * Gets the damage the terrain under a creature does to it in a turn (DK II
+     * 0x488930). Water and lava spare the creatures that can walk on them, a
+     * flying creature is out of reach and a creature still falling takes half.
+     * The Hero Lair's damage is negative, it heals whoever stands on it, on
+     * top of what a hero gets there
+     *
+     * @param entityId the entity
+     * @return the damage, negative for healing, 0 if the terrain does nothing
+     */
+    private int getTerrainDamage(EntityId entityId) {
+        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        if (creatureComponent == null || entityData.getComponent(entityId, Position.class) == null) {
+            return 0;
+        }
+        IMapTileInformation tile = entityPositionLookup.getEntityLocation(entityId);
+        Terrain terrain = tile != null ? levelInfo.getLevelData().getTerrain(tile.getTerrainId()) : null;
+        int damage = terrain != null ? (short) terrain.getDamage() : 0;
+        if (damage == 0 || entityData.getComponent(entityId, InHand.class) != null) {
+            return 0;
+        }
+        Set<Creature.CreatureFlag> flags = levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getFlags();
+        if (flags.contains(Creature.CreatureFlag.CAN_FLY)
+                || (terrain.getFlags().contains(Terrain.TerrainFlag.LAVA) && flags.contains(Creature.CreatureFlag.CAN_WALK_ON_LAVA))
+                || (terrain.getFlags().contains(Terrain.TerrainFlag.WATER) && flags.contains(Creature.CreatureFlag.CAN_WALK_ON_WATER))) {
+            return 0;
+        }
+        return entityData.getComponent(entityId, CreatureFall.class) != null ? damage / 2 : damage;
+    }
+
     private void processDeath(EntityId entityId) {
         if (entityData.getComponent(entityId, Death.class) == null
                 && entityData.getComponent(entityId, CreatureComponent.class) != null) {
@@ -638,6 +695,7 @@ public final class HealthSystem extends GameTimeCounter {
             entityPositionLookup.getEntityController(entityId).remove();
             return;
         }
+        PlayerCreature.publish(ServerEvents.PLAYER_CREATURE_REMOVED, entityData, entityId);
         entityData.removeComponent(entityId, Health.class);
         entityData.removeComponent(entityId, CreatureAi.class);
         entityData.removeComponent(entityId, ChickenAi.class);

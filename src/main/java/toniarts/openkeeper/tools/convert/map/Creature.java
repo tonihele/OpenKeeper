@@ -531,7 +531,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private FightStyle fightStyle;
     private int meleeDamage; // f14
     private int unk3cb; // f1a
-    private float unk3cc; // f20
+    private int turningRate; // f20
     private int nameStringId;
     private int tooltipStringId;
     private int entranceEffectId; // f36
@@ -548,7 +548,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private SpecialAbility firstPersonSpecialAbility2;
     private short unkf48[]; // f48
     private short creatureId; // f4b
-    private short unk3ea[]; // f4c
+    private short powerRating; // f4c
+    private short unkf4d; // f4d
     private AttackType meleeAttackType; // f50
     private short unk3eb2;
     private short lairObjectId; // f52
@@ -1182,12 +1183,15 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.unk3cb = unk3cb;
     }
 
-    public float getUnk3cc() {
-        return unk3cc;
+    /**
+     * Unsigned turning rate at 0xF20, in units per second (2048 units per revolution).
+     */
+    public int getTurningRate() {
+        return turningRate;
     }
 
-    protected void setUnk3cc(float unk3cc) {
-        this.unk3cc = unk3cc;
+    protected void setTurningRate(int turningRate) {
+        this.turningRate = turningRate;
     }
 
     public int getNameStringId() {
@@ -1318,12 +1322,29 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.creatureId = creatureId;
     }
 
-    public short[] getUnk3ea() {
-        return unk3ea;
+    /**
+     * How much the creature is worth to its keeper, from Imp 10 and Dwarf 15
+     * up to Horny 130 and Dark Angel 232. DK II sums it over a keeper's
+     * creatures, and heroes with no target keeper go for the keeper with the
+     * highest sum. The computer player throws out the creature with the
+     * lowest one at its Portal.
+     *
+     * @return the power rating
+     */
+    public short getPowerRating() {
+        return powerRating;
     }
 
-    protected void setUnk3ea(short[] unk3ea) {
-        this.unk3ea = unk3ea;
+    protected void setPowerRating(short powerRating) {
+        this.powerRating = powerRating;
+    }
+
+    public short getUnkf4d() {
+        return unkf4d;
+    }
+
+    protected void setUnkf4d(short unkf4d) {
+        this.unkf4d = unkf4d;
     }
 
     public AttackType getMeleeAttackType() {

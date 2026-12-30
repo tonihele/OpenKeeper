@@ -92,7 +92,7 @@ public abstract class DKFolderSelector extends javax.swing.JFrame {
 
         statusIcon.setIcon(new ImageIcon(Main.class.getResource("/Interface/Images/Action-ok-icon.png")));
 
-        hdTexturesCheckBox.setText("Make HD textures (needs a Vulkan GPU, about 6 minutes)");
+        hdTexturesCheckBox.setText("Make HD textures (needs a Vulkan GPU, can take up to 30 minutes)");
 
         javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
         getContentPane().setLayout(layout);

@@ -19,6 +19,7 @@ package toniarts.openkeeper.tools.hdtextures;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
@@ -199,7 +200,8 @@ class HdTexturesTest {
         manifest.setProperty("T_Lava.png", "settings");
         HdTextures.saveManifest(folder, manifest);
 
-        assertFalse(HdTextures.convert(false, folder.resolve("Converted"), folder, folder.resolve("tools")));
+        assertFalse(HdTextures.convert(false, folder.resolve("Converted"), folder, folder.resolve("tools"), (done, total) -> {
+        }));
         assertFalse(Files.exists(hd));
         assertFalse(Files.exists(folder.resolve("tools")));
     }
@@ -216,8 +218,25 @@ class HdTexturesTest {
         // A file where the tools folder should be: setup fails before any download
         Path tools = folder.resolve("tools");
         Files.writeString(tools, "x");
-        assertFalse(HdTextures.convert(true, folder.resolve("Converted"), hd.getParent(), tools));
+        assertFalse(HdTextures.convert(true, folder.resolve("Converted"), hd.getParent(), tools, (done, total) -> {
+        }));
         assertFalse(Files.exists(hd));
+    }
+
+    @Test
+    void upscaleReportsProgressUpToTheTotal() throws IOException, InterruptedException {
+        // Flat textures need no Real-ESRGAN, so a stand-in file is enough for it to be found
+        Path tools = Files.createDirectories(folder.resolve("tools"));
+        Files.writeString(tools.resolve(System.getProperty("os.name").toLowerCase().contains("win")
+                ? "realesrgan-ncnn-vulkan.exe" : "realesrgan-ncnn-vulkan"), "x");
+        write("T_One.png", new Planes(8, 8, new float[][]{new float[64], new float[64], new float[64]}));
+        write("T_Two.png", new Planes(8, 8, new float[][]{new float[64], new float[64], new float[64]}));
+        List<List<Integer>> reports = new ArrayList<>();
+
+        HdTextures.upscale(Map.of("--source", folder.toString(), "--3d", ""), tools, folder.resolve("dest"),
+                (done, total) -> reports.add(List.of(done, total)));
+
+        assertEquals(List.of(List.of(0, 2), List.of(0, 2), List.of(1, 2), List.of(2, 2)), reports);
     }
 
     @Test

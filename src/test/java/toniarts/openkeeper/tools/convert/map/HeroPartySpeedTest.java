@@ -51,6 +51,7 @@ class HeroPartySpeedTest {
             case "getThings" -> args[0] == Thing.HeroParty.class ? List.of(party) : List.of();
             case "getCreature" -> ((Short) args[0]) == 14 ? dwarf : thief;
             case "getImp" -> new Creature();
+            case "getGameLevel" -> new GameLevel();
             default -> null;
         });
         DefaultEntityData entities = new DefaultEntityData();

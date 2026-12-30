@@ -191,8 +191,8 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         effectManager = new EffectManagerState(kwdFile, assetManager);
 
         // Create the actual map
-        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController, playerId,
-                Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
+        mapLoader = new MapViewController(assetManager, kwdFile, mapInformation, fogOfWarController,
+                effectManager, playerId, Main.getUserSettings().getBoolean(Settings.Setting.TORCHES_ENABLED), ceilingEnabled) {
 
             @Override
             protected void updateProgress(float progress) {
@@ -298,6 +298,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
         mapRoomContainer.update();
         mapTileContainer.update();
         fogOfWarController.update(tpf);
+        mapLoader.updateQueuedTiles(app.getCamera().getLocation());
 
         // Lighting: pick up live settings changes, advance modulators
         // (pulse/fade/flicker) and re-upload the terrain materials they
@@ -379,12 +380,19 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void onTilesChange(List<Point> updatedTiles) {
-        fogOfWarController.onTileOwnerChanged(updatedTiles);
+
+        // We are called from the game logic (or network) thread, the fog of
+        // war belongs to the render thread. In single player the list can be
+        // the room's own, which the logic thread may change before the render
+        // thread gets to it, so it is copied here
+        List<Point> tiles = List.copyOf(updatedTiles);
+        app.enqueue(() -> fogOfWarController.onTileOwnerChanged(tiles));
     }
 
     @Override
     public void onBuild(short keeperId, List<Point> tiles) {
-        fogOfWarController.onRoomBuilt(keeperId, tiles);
+        List<Point> built = List.copyOf(tiles);
+        app.enqueue(() -> fogOfWarController.onRoomBuilt(keeperId, built));
     }
 
     @Override
@@ -401,23 +409,26 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
 
     @Override
     public void onFogOfWarDisabled(short keeperId) {
-        fogOfWarController.disableFogOfWar();
+        app.enqueue(() -> fogOfWarController.disableFogOfWar());
     }
 
     @Override
     public void onFogOfWarReset(short keeperId) {
-        fogOfWarController.resetToLevelStart();
+        app.enqueue(() -> fogOfWarController.resetToLevelStart());
     }
 
     @Override
     public void onTilesReveal(List<Point> points, boolean explore, short keeperId) {
-        synchronized (fogSeedLock) {
-            if (!fogSeeded) {
-                pendingFogChanges.add(() -> fogOfWarController.revealActionPointTiles(points, explore));
-                return;
+        List<Point> revealed = List.copyOf(points);
+        app.enqueue(() -> {
+            synchronized (fogSeedLock) {
+                if (!fogSeeded) {
+                    pendingFogChanges.add(() -> fogOfWarController.revealActionPointTiles(revealed, explore));
+                    return;
+                }
             }
-        }
-        fogOfWarController.revealActionPointTiles(points, explore);
+            fogOfWarController.revealActionPointTiles(revealed, explore);
+        });
     }
 
     @Override
@@ -460,7 +471,7 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
                 return;
             }
             tileEffects.update(points);
-            mapLoader.updateTiles(points);
+            mapLoader.queueTiles(points);
         });
     }
 
