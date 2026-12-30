@@ -227,6 +227,15 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     @Override
+    public void stateDetached(AppStateManager stateManager) {
+
+        // The game is gone already, and there is still input before our cleanup
+        stateManager.detach(possessionState);
+
+        super.stateDetached(stateManager);
+    }
+
+    @Override
     public void cleanup() {
         unregisterPauseKey();
         releaseCameraTargetCycler();

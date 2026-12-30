@@ -185,6 +185,15 @@ public abstract class PossessionInteractionState extends AbstractPauseAwareState
     }
 
     @Override
+    public void stateDetached(AppStateManager stateManager) {
+        if (isInitialized()) {
+            app.getInputManager().removeRawInputListener(inputListener);
+        }
+
+        super.stateDetached(stateManager);
+    }
+
+    @Override
     public void cleanup() {
         cancelCameraTransition();
         app.getInputManager().removeRawInputListener(inputListener);
