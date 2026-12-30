@@ -135,6 +135,24 @@ public abstract class RoomTortureeControl extends AbstractRoomObjectControl<Enti
         }
     }
 
+    /**
+     * Takes the victims of a Torture Chamber that is joined to this one. They
+     * get their new devices when the joined room is constructed
+     *
+     * @param source the victims of the other chamber
+     */
+    public void takeVictims(RoomTortureeControl source) {
+        Map<Point, Collection<EntityId>> victims = new HashMap<>(source.objectsByCoordinate);
+        source.detachAllItems();
+        objectsByCoordinate.putAll(victims);
+        for (Collection<EntityId> tileVictims : victims.values()) {
+            for (EntityId victim : tileVictims) {
+                setRoomStorageToItem(victim, false);
+                addCurrentCapacity(1);
+            }
+        }
+    }
+
     private void setDevice(EntityId victim, EntityId device) {
         CreatureTortured tortured = entityData.getComponent(victim, CreatureTortured.class);
         if (tortured != null) {
