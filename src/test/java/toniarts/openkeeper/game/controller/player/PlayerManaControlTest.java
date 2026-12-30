@@ -73,7 +73,7 @@ class PlayerManaControlTest {
     @Test
     void updateAddsTheGainAndTakesTheLoose() {
         manaControl.addMana(500);
-        manaControl.updateMana(100, 30);
+        manaControl.updateMana(100, 30, 1);
 
         PlayerMana mana = entityData.getComponent(playerEntity, PlayerMana.class);
         assertEquals(570, mana.mana);
@@ -96,7 +96,7 @@ class PlayerManaControlTest {
     @Test
     void clientWatchingThePlayerEntitySeesTheMana() {
         EntitySet keeperEntity = entityData.getEntities(new FieldFilter(KeeperComponent.class, "playerId", PLAYER_ID), KeeperComponent.class, PlayerMana.class);
-        manaControl.updateMana(50, 20);
+        manaControl.updateMana(50, 20, 1);
 
         assertTrue(keeperEntity.applyChanges());
         assertEquals(1, keeperEntity.size());

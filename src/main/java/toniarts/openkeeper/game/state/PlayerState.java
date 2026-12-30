@@ -124,6 +124,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final ActionListener pauseKeyListener = this::onPauseKey;
     private static final String ZOOM_TO_NEXT_FIGHT_KEY_MAPPING = Settings.Setting.ZOOM_TO_NEXT_FIGHT.name();
     private final ActionListener zoomToNextFightKeyListener = this::onZoomToNextFightKey;
+    private static final String ZOOM_TO_DUNGEON_HEART_KEY_MAPPING = Settings.Setting.ZOOM_TO_DUNGEON_HEART.name();
+    private static final String ZOOM_TO_PORTAL_KEY_MAPPING = Settings.Setting.ZOOM_TO_PORTAL.name();
+    private final ActionListener zoomKeyListener = this::onZoomKey;
 
     public PlayerState(int playerId, IKwdFile kwdFile, EntityData entityData, boolean enabled, Main app, @Nullable CampaignLevel campaignLevel) {
         this.playerId = (short) playerId;
@@ -334,8 +337,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     /**
      * The pause key opens and closes the game menu. This state stays enabled
-     * during the pause, so the same key also resumes. The zoom to next fight
-     * key is registered with it.
+     * during the pause, so the same key also resumes. The zoom keys are
+     * registered with it.
      */
     private void registerPauseKey() {
         if (!pauseKeyRegistered) {
@@ -345,6 +348,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             app.getInputManager().addMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING,
                     new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_NEXT_FIGHT)));
             app.getInputManager().addListener(zoomToNextFightKeyListener, ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
+            app.getInputManager().addMapping(ZOOM_TO_DUNGEON_HEART_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_DUNGEON_HEART)));
+            app.getInputManager().addMapping(ZOOM_TO_PORTAL_KEY_MAPPING,
+                    new KeyTrigger(Main.getUserSettings().getInteger(Settings.Setting.ZOOM_TO_PORTAL)));
+            app.getInputManager().addListener(zoomKeyListener, ZOOM_TO_DUNGEON_HEART_KEY_MAPPING, ZOOM_TO_PORTAL_KEY_MAPPING);
             pauseKeyRegistered = true;
         }
     }
@@ -355,9 +363,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
             return;
         }
 
-        // Only from the regular game view, not e.g. while possessing or in the end screens
-        if (isPressed && screen != null
-                && PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
+        // From the regular game view or, once the camera is in the creature, while possessing, not e.g. in the end screens
+        String screenId = app.getNifty().getCurrentScreen().getScreenId();
+        if (isPressed && screen != null && (PlayerScreenController.SCREEN_HUD_ID.equals(screenId)
+                || (PlayerScreenController.SCREEN_POSSESSION_ID.equals(screenId) && possessionCameraState.isEnabled()))) {
             screen.pauseMenu();
         }
     }
@@ -370,12 +379,32 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         }
     }
 
+    private void onZoomKey(String name, boolean isPressed, float tpf) {
+        // Like DK II (0x405010) from the regular game view only, not in the menu or while typing in the console
+        ConsoleState console = stateManager.getState(ConsoleState.class);
+        if (!isPressed || screen == null || paused || (console != null && console.isEnabled())
+                || !PlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId())) {
+            return;
+        }
+
+        if (ZOOM_TO_DUNGEON_HEART_KEY_MAPPING.equals(name)) {
+            // Same as the right click on the Dungeon Heart's health (0x416680)
+            zoomToDungeon();
+        } else if (kwdFile.getPortal() != null) {
+            // Same as the right click on the Portal's icon, each press goes to the next Portal (0x415F00)
+            cycleRoom(kwdFile.getPortal().getRoomId());
+        }
+    }
+
     private void unregisterPauseKey() {
         if (pauseKeyRegistered) {
             app.getInputManager().deleteMapping(PAUSE_KEY_MAPPING);
             app.getInputManager().removeListener(pauseKeyListener);
             app.getInputManager().deleteMapping(ZOOM_TO_NEXT_FIGHT_KEY_MAPPING);
             app.getInputManager().removeListener(zoomToNextFightKeyListener);
+            app.getInputManager().deleteMapping(ZOOM_TO_DUNGEON_HEART_KEY_MAPPING);
+            app.getInputManager().deleteMapping(ZOOM_TO_PORTAL_KEY_MAPPING);
+            app.getInputManager().removeListener(zoomKeyListener);
             pauseKeyRegistered = false;
         }
     }
@@ -558,11 +587,18 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         // Delegate to the screen
         screen.onPaused(paused);
 
-        for (AbstractPauseAwareState state : appStates) {
-            if (state.isPauseable()) {
-                state.setEnabled(!paused);
+        if (possessionState != null && possessionState.isEnabled()) {
+
+            // The keeper's own states stay disabled until the possession ends
+            possessionState.setPaused(paused);
+        } else {
+            for (AbstractPauseAwareState state : appStates) {
+                if (state.isPauseable()) {
+                    state.setEnabled(!paused);
+                }
             }
         }
+
         // Disabling gameplay interaction resets its cursor. The menu owns it after that.
         if (paused) {
             app.getInputManager().setMouseCursor(Main.getUserSettings().getBoolean(Settings.Setting.USE_CURSORS)
@@ -651,6 +687,19 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     /**
+     * Get the current position of an entity
+     *
+     * @param entityId the entity
+     * @return the position, or {@code null} if the entity has no model to
+     * show
+     */
+    public Vector3f getEntityPosition(EntityId entityId) {
+        PlayerEntityViewState entityViewState = stateManager.getState(GameClientState.class).getEntityViewState();
+        Spatial spatial = entityViewState != null ? entityViewState.getEntitySpatial(entityId) : null;
+        return spatial != null ? spatial.getLocalTranslation().clone() : null;
+    }
+
+    /**
      * Pick up an entity
      *
      * @param entityId entity
@@ -685,7 +734,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     protected InteractionState getInteractionState() {
-        return interactionState.getInteractionState();
+
+        // The HUD builds its tabs before the player can interact
+        return interactionState != null ? interactionState.getInteractionState() : new InteractionState();
     }
 
     public void startTransition(short pathId, Vector3f start, Runnable onTransitionEnd) {
