@@ -22,6 +22,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CombatPitFight;
@@ -48,7 +49,6 @@ public final class CombatPitController extends DoubleQuadController {
     private static final int WATCH_SECONDS_AFTER_FIGHT = 4;
 
     private final IGameTimer gameTimer;
-    private Point door;
 
     public CombatPitController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
             RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
@@ -58,27 +58,13 @@ public final class CombatPitController extends DoubleQuadController {
     }
 
     @Override
-    public void construct() {
-        super.construct();
-
-        // Store the door position for spawning the creatures in
-        door = null;
-        for (Point p : roomInstance.getCoordinates()) {
-            if (door == null && insideCoordinates.contains(new Point(p.x, p.y + 1))) {
-                door = p;
-                break;
-            }
-        }
-    }
-
-    @Override
     public boolean isTileAccessible(Integer fromX, Integer fromY, int toX, int toY) {
 
         // The pit's door is the way in and out, for the imps that carry the knocked out fighters off too
-        if (door != null && fromX != null && fromY != null) {
+        if (fromX != null && fromY != null) {
             Point from = new Point(fromX, fromY);
             Point to = new Point(toX, toY);
-            if ((insideCoordinates.contains(from) && to.equals(door)) || (insideCoordinates.contains(to) && from.equals(door))) {
+            if (to.equals(getDoor(from)) || from.equals(getDoor(to))) {
                 return true;
             }
         }
@@ -100,10 +86,12 @@ public final class CombatPitController extends DoubleQuadController {
      * Picks a tile in the pit itself, where a fighter without an opponent
      * walks to wait for one
      *
-     * @return a random tile the creatures fight on
+     * @param from the tile the fighter is on
+     * @return a random tile of the same pit
      */
-    public Point getRandomFightingTile() {
-        return insideCoordinates.stream().skip(FastMath.nextRandomInt(0, insideCoordinates.size() - 1)).findFirst().orElseThrow();
+    public Point getRandomFightingTile(Point from) {
+        List<Point> tiles = insideCoordinates.stream().filter(tile -> isSameInside(tile, from)).toList();
+        return tiles.get(FastMath.nextRandomInt(0, tiles.size() - 1));
     }
 
     /**
@@ -125,7 +113,7 @@ public final class CombatPitController extends DoubleQuadController {
      * @return true if a fight is on
      */
     public boolean isFightOn() {
-        for (EntityId fighter : entityData.findEntities(new FieldFilter<>(CombatPitFighter.class, "pit", getEntityId()), CombatPitFighter.class)) {
+        for (EntityId fighter : getFighters()) {
             if (entityData.getComponent(fighter, Unconscious.class) == null && entityData.getComponent(fighter, InHand.class) == null) {
 
                 // Written once a tick at most, the component is sent to the clients
@@ -180,10 +168,31 @@ public final class CombatPitController extends DoubleQuadController {
         super.remove();
     }
 
+    /**
+     * Like in DK II, the creatures in a captured pit fight on, held by its new
+     * owner (DKII.EXE 0x4D8000, 0x458270, 0x457A70)
+     */
     @Override
     public void captured(short playerId) {
-        releaseFighters();
         super.captured(playerId);
+        for (EntityId fighter : getFighters()) {
+            entityData.setComponent(fighter, new Owner(entityData.getComponent(fighter, Owner.class).ownerId, playerId));
+        }
+    }
+
+    /**
+     * Lets the fighters go on in another pit, the one this pit is joined to
+     *
+     * @param pit the other pit
+     */
+    public void moveFighters(CombatPitController pit) {
+        for (EntityId fighter : getFighters()) {
+            entityData.setComponent(fighter, new CombatPitFighter(pit.getEntityId()));
+        }
+    }
+
+    private Set<EntityId> getFighters() {
+        return entityData.findEntities(new FieldFilter<>(CombatPitFighter.class, "pit", getEntityId()), CombatPitFighter.class);
     }
 
     /**
@@ -191,7 +200,7 @@ public final class CombatPitController extends DoubleQuadController {
      * in the control of their owner, so they walk free
      */
     private void releaseFighters() {
-        for (EntityId fighter : entityData.findEntities(new FieldFilter<>(CombatPitFighter.class, "pit", getEntityId()), CombatPitFighter.class)) {
+        for (EntityId fighter : getFighters()) {
             entityData.removeComponent(fighter, CombatPitFighter.class);
             Owner owner = entityData.getComponent(fighter, Owner.class);
             entityData.setComponent(fighter, new Owner(owner.ownerId, owner.ownerId));

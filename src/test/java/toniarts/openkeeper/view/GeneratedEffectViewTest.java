@@ -88,6 +88,52 @@ class GeneratedEffectViewTest {
     }
 
     @Test
+    void scytheBloodDripShowsOnlyWithTheUnfinishedExtrasOn() throws Exception {
+        var data = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (p, m, a) -> switch (m.getName()) {
+                    case "getEffect" -> new Effect();
+                    case "getGameLevel" -> new GameLevel();
+                    default -> null;
+                });
+        var fog = (IFogOfWarInformation) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IFogOfWarInformation.class}, (p, m, a) -> true);
+        var shown = new ArrayList<Integer>();
+        var effects = new EffectManagerState(data, null) {
+            @Override public VisualEffect load(Node parent, Vector3f position, int id, boolean infinite) {
+                shown.add(id);
+                return null;
+            }
+        };
+        var app = new SimpleApplication() {
+            @Override public void simpleInitApp() { }
+        };
+        var states = new AppStateManager(app);
+        states.attach(effects);
+        var entities = new DefaultEntityData();
+        try {
+            var view = new PlayerEntityViewState(data, null, entities, (short) 3, null, new Node(), null, fog);
+            view.initialize(states, app);
+            try {
+                var show = PlayerEntityViewState.class.getDeclaredMethod("showGeneratedEffect", GeneratedEffect.class);
+                show.setAccessible(true);
+
+                // Off by default: the drip (280) is left out, the melee hit effect (237) isn't
+                show.invoke(view, new GeneratedEffect(280, new Vector3f(10, 0, 20), 0));
+                show.invoke(view, new GeneratedEffect(237, new Vector3f(10, 0, 20), 0));
+                assertEquals(java.util.List.of(237), shown);
+
+                view.setUnfinishedExtras(true);
+                show.invoke(view, new GeneratedEffect(280, new Vector3f(10, 0, 20), 0));
+                assertEquals(java.util.List.of(237, 280), shown);
+            } finally {
+                view.cleanup();
+            }
+        } finally {
+            entities.close();
+        }
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void effectOnAnEntityIsAtItsControlPointOrElseAtItsOwnPosition() throws Exception {
         var data = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
