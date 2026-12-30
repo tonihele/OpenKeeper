@@ -44,6 +44,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
@@ -52,6 +54,7 @@ import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.PossessionInteractionState;
+import toniarts.openkeeper.view.minimap.FullscreenMapState;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -158,6 +161,33 @@ class LeaveMultiplayerTest {
         click(input);
 
         assertEquals(2, commands.size());
+    }
+
+    @Test
+    void theFullscreenMapTakesNoInputWhenTheHostIsGone() throws Exception {
+        startPlayer();
+        var mapData = stub(IMapDataInformation.class);
+        FullscreenMapState map = new FullscreenMapState(app, stub(IMapInformation.class, (proxy, method, args) -> mapData),
+                null, null, null, level, List.of(), null);
+        stateManager.attach(map);
+        field(GameClientState.class, "fullscreenMapState").set(client, map);
+        List<String> clicks = new ArrayList<>();
+        RawInputListener listener = stub(RawInputListener.class, (proxy, method, args) -> {
+            if (method.getName().equals("onMouseButtonEvent")) {
+                clicks.add(method.getName());
+            }
+            return method.getName().equals("equals") ? proxy == args[0] : null;
+        });
+        field(FullscreenMapState.class, "inputListener").set(map, listener);
+        InputManager input = app.getInputManager();
+        input.addRawInputListener(listener);
+        click(input);
+        assertEquals(2, clicks.size());
+
+        loseHost();
+        click(input);
+
+        assertEquals(2, clicks.size());
     }
 
     @Test
