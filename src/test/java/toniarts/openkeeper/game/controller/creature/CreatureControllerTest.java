@@ -33,6 +33,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
@@ -74,6 +75,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.game.logic.CasinoSystem;
 import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureFallSystem;
 import toniarts.openkeeper.game.logic.CreatureMoodSystem;
@@ -600,6 +602,15 @@ class CreatureControllerTest {
     }
 
     @Test
+    void creatureGivesUpATaskTheTaskManagerDoesNotKnow() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new TaskComponent(-3, null, null, TaskType.CARRY_CREATURE_TO_LAIR, 0, false));
+            f.controller.unassingCurrentTask();
+            assertNull(f.data.getComponent(f.entity, TaskComponent.class));
+        }
+    }
+
+    @Test
     void needsClockPausesDuringEatingCaptivityAndActiveLairClaiming() {
         try (Fixture f = new Fixture(9)) {
             f.time = 50;
@@ -697,6 +708,30 @@ class CreatureControllerTest {
         assertEquals(List.of(237), meleeHitEffects(Creature.AttackType.MELEE_BODY, Material.METAL1));
         assertEquals(List.of(237, 313), meleeHitEffects(Creature.AttackType.MELEE_SCYTHE, Material.METAL2));
         assertEquals(List.of(), meleeHitEffects(Creature.AttackType.NONE, Material.METAL1));
+    }
+
+    @Test
+    void hornedReaperHitDripsBloodFromItsScytheTip() {
+
+        // DK II has the scythe tip point (10000) and the blood drip (280) in its data but never starts it
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_SCYTHE, Material.FLESH);
+            f.definition.getFlags().add(Creature.CreatureFlag.IS_HORNY);
+            hitWithMelee(f);
+            assertEquals(2, f.effects.size());
+            assertArrayEquals(new Object[]{280, f.entity, 10000, new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 4.5f), 0f},
+                    f.effects.get(1));
+        }
+
+        // Only a hit on a creature draws blood, not one on a door, trap or object
+        try (Fixture f = new Fixture(9)) {
+            CreatureSleepFixtures.setMelee(f.definition, Creature.AttackType.MELEE_SCYTHE, Material.FLESH);
+            f.definition.getFlags().add(Creature.CreatureFlag.IS_HORNY);
+            f.controller.executeAttack(f.meleeTarget());
+            f.controller.getStateMachine().update();
+            assertTrue(f.events.contains(GameEventType.MELEE_HIT));
+            assertEquals(List.of(237), f.effects.stream().map(effect -> (Integer) effect[0]).toList());
+        }
     }
 
     /**
@@ -1132,6 +1167,23 @@ class CreatureControllerTest {
         });
     }
 
+    @Test
+    void aCreatureIsScaredTheSameHoweverMuchHealthItHasLeft() {
+        for (int health : new int[]{1000, 50}) {
+            try (Fixture f = new Fixture(9)) {
+                EntityId hero = f.data.createEntity();
+                f.data.setComponents(hero, new Owner((short) 1, (short) 1), new Health(1000, 1000), new Threat(100));
+                f.data.setComponents(f.entity, new Health(health, 1000), new Threat(150));
+                f.data.removeComponent(f.entity, Fearless.class);
+                f.sensed = Set.of(hero);
+                f.roomHere = null;
+
+                assertTrue(f.controller.shouldFleeOrAttack());
+                assertEquals(CreatureState.FLEE, f.state());
+            }
+        }
+    }
+
     private static CreatureState stateWhenThreatenedInHeart(short heartOwner, boolean destroyed) {
         try (Fixture f = new Fixture(9)) {
             EntityId hero = f.data.createEntity();
@@ -1233,6 +1285,70 @@ class CreatureControllerTest {
             f.time = 3;
             f.controller.getStateMachine().update();
             assertEquals(CreatureState.FIGHT, f.state());
+        }
+    }
+
+    @Test
+    void theJackpotIsCelebratedFor10SecondsHoweverLongTheWinnerGambled() {
+        try (Fixture f = new Fixture(9)) {
+            CasinoSystem casinoSystem = new CasinoSystem(f.data,
+                    proxy(ICreaturesController.class, (method, args) -> f.controller),
+                    proxy(IMapController.class, (method, args) -> null), null, () -> f.time, f.eventService,
+                    Map.of(MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT_MISSED_ANGER_PERCENTAGE_MODIFIER,
+                            CreatureSleepFixtures.variable(MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT_MISSED_ANGER_PERCENTAGE_MODIFIER, 100)));
+            f.startWork(TaskType.GAMBLE);
+            f.time = 60;
+            f.data.setComponent(f.entity, new CasinoBigWinner(240, 1000, 0));
+
+            // Its tick can come before the disco starts, then it is on its way to its winnings already
+            f.data.setComponent(f.entity, new Navigation(new Point(8, 4), null, List.of()));
+            casinoSystem.processTick(.25f);
+            assertEquals(CreatureState.CELEBRATING, f.state());
+            assertTrue(f.controller.isStopped());
+
+            f.tick();
+            assertEquals(CreatureState.CELEBRATING, f.state());
+            f.time += 9.5;
+            f.tick();
+            assertEquals(CreatureState.CELEBRATING, f.state());
+            f.time += .25;
+            f.tick();
+            assertEquals(CreatureState.WORK, f.state()); // Off to collect the winnings
+        }
+    }
+
+    @Test
+    void aStateGivenBetweenTheTicksLastsItsWholeTime() {
+        for (Creature.AnimationType animation : List.of(Creature.AnimationType.MELEE_ATTACK, Creature.AnimationType.EATING)) {
+            Creature definition = CreatureSleepFixtures.sleeper(9);
+            CreatureSleepFixtures.setSwing(definition, animation, 30, 15, 0, 0);
+            try (Fixture f = new Fixture(definition)) {
+                f.startWork(TaskType.TRAIN);
+                f.time = 60;
+                CreatureState state;
+                if (animation == Creature.AnimationType.EATING) {
+
+                    // A chicken dropped on it
+                    EntityId chicken = f.data.createEntity();
+                    f.data.setComponent(chicken, new Health(1, 1));
+                    f.controller.eat(proxy(IEntityController.class, (method, args) -> method.equals("getEntityId") ? chicken : null));
+                    state = CreatureState.EATING;
+                } else {
+
+                    // Disturbed at its work
+                    state = CreatureState.TELLING_OFF;
+                    f.controller.getStateMachine().changeState(state);
+                }
+
+                f.tick();
+                assertEquals(state, f.state());
+                f.time += 1.5;
+                f.tick();
+                assertEquals(state, f.state());
+                f.time += .25;
+                f.tick();
+                assertNotEquals(state, f.state());
+            }
         }
     }
 
@@ -1461,6 +1577,19 @@ class CreatureControllerTest {
         }
     }
 
+    @Test
+    void creatureCarriedToItsLairComesRoundWithTheDyingTimeItHadLeft() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponents(f.entity, new Health(0, 1000), new Unconscious(-47.5));
+            f.controller.getStateMachine().changeState(CreatureState.UNCONSCIOUS);
+            f.controller.sleep();
+
+            assertEquals(CreatureState.SLEEPING, f.controller.getStateMachine().getCurrentState());
+            assertEquals(50, f.health());
+            assertNull(f.data.getComponent(f.entity, Unconscious.class));
+        }
+    }
+
     private static CreatureComponent workerComponent() {
         CreatureComponent component = new CreatureComponent();
         component.creatureId = 6;
@@ -1487,13 +1616,13 @@ class CreatureControllerTest {
     void droppedOnTheFurnitureWalksToTheSpotNextToIt() {
         try (Fixture f = new Fixture(9)) {
 
-            // A Troll works 0.367 tiles from the middle of an Anvil, half the width of both. It is dropped on the middle
+            // A Troll works 0.367 tiles from the middle of an Anvil, half the width of both. It is dropped on the anvil,
+            // less than a quarter of a tile from there
             f.workPosition = new Vector2f(3.26f, 4.26f);
             f.faceTarget = new Point(3, 4);
-            f.data.setComponent(f.entity, new Position(0, new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 4)));
+            f.data.setComponent(f.entity, new Position(0, new Vector3f(3.1f, WorldUtils.FLOOR_HEIGHT, 4.1f)));
             f.startWork(TaskType.MANUFACTURE);
 
-            // It is held off the furniture up to the end of its walk
             Navigation walk = f.data.getComponent(f.entity, Navigation.class);
             assertEquals(new Vector2(3.26f, 4.26f), walk.navigationPath.getLast());
             assertFalse(walk.endInObstacle);
@@ -1602,6 +1731,7 @@ class CreatureControllerTest {
             ITaskManager taskManager = proxy(ITaskManager.class, (method, args) -> switch (method) {
                 case "getTaskById" -> tasks.get((Long) args[0]);
                 case "addToUnemployedWorkerQueue" -> null;
+                case "assignCollectWinningsTask" -> true;
                 case "assignObjectiveTask" -> {
                     objectiveAttempts.add(time);
                     yield false;
@@ -1635,8 +1765,6 @@ class CreatureControllerTest {
             });
             roomHere = lair;
             Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
-            settings.put(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX,
-                    CreatureSleepFixtures.variable(MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX, 10));
             settings.put(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS,
                     CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60));
             settings.put(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND,

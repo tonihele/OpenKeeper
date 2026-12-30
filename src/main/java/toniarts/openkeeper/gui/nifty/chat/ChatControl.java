@@ -22,10 +22,13 @@ import de.lessvoid.nifty.controls.ListBox;
 import de.lessvoid.nifty.controls.Parameters;
 import de.lessvoid.nifty.controls.TextField;
 import de.lessvoid.nifty.elements.Element;
+import de.lessvoid.nifty.elements.render.TextRenderer;
+import de.lessvoid.nifty.elements.tools.TextBreak;
 import de.lessvoid.nifty.input.NiftyInputEvent;
 import de.lessvoid.nifty.input.NiftyStandardInputEvent;
 import de.lessvoid.nifty.screen.KeyInputHandler;
 import de.lessvoid.nifty.screen.Screen;
+import de.lessvoid.nifty.spi.render.RenderFont;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayDeque;
@@ -75,9 +78,7 @@ public final class ChatControl extends AbstractController implements KeyInputHan
         } else {
             while (!linesBuffer.isEmpty()) {
                 ChatEntry line = linesBuffer.poll();
-                logger.log(Level.DEBUG, "adding message {0}", (chatBox.itemCount() + 1));
-                chatBox.addItem(line);
-                chatBox.showItemByIndex(chatBox.itemCount() - 1);
+                addMessage(chatBox, line);
             }
         }
     }
@@ -159,15 +160,37 @@ public final class ChatControl extends AbstractController implements KeyInputHan
         if (linesBuffer.isEmpty()) {
             final ListBox<ChatEntry> chatBox = getListBox(CHAT_BOX);
             if (chatBox != null) {
-                logger.log(Level.DEBUG, "adding message {0}", (chatBox.itemCount() + 1));
-                chatBox.addItem(new ChatEntry(text, playerId, keeperId));
-                chatBox.showItemByIndex(chatBox.itemCount() - 1);
+                addMessage(chatBox, new ChatEntry(text, playerId, keeperId));
             } else {
                 linesBuffer.add(new ChatEntry(text, playerId, keeperId));
             }
         } else {
             linesBuffer.add(new ChatEntry(text, playerId, keeperId));
         }
+    }
+
+    /**
+     * Adds the message to the chat box. All the lines of the box are equally
+     * high, so a message that is too long for one line takes several
+     */
+    private void addMessage(ListBox<ChatEntry> chatBox, ChatEntry message) {
+        logger.log(Level.DEBUG, "adding message {0}", (chatBox.itemCount() + 1));
+        for (String line : splitToLines(chatBox, message.label())) {
+            chatBox.addItem(new ChatEntry(line, message.playerId(), message.keeperId()));
+        }
+        chatBox.showItemByIndex(chatBox.itemCount() - 1);
+    }
+
+    private static List<String> splitToLines(ListBox<ChatEntry> chatBox, String text) {
+        Element line = chatBox.getElement().findElementById(ChatBoxViewConverter.CHAT_LINE_TEXT);
+        RenderFont font = line == null ? null : line.getRenderer(TextRenderer.class).getFont();
+
+        // Before the first layout there is no width to split to
+        int width = line == null ? 0 : line.getParent().getWidth();
+        if (font == null || width <= 0) {
+            return List.of(text);
+        }
+        return new TextBreak(text, width, font).split();
     }
 
     @Override

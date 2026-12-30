@@ -86,6 +86,7 @@ import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
@@ -211,12 +212,14 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int OWN_LAND_WANDER_DISTANCE = 10;
 
+    private static final int IMP_TELEPORT_OUT_EFFECT = 321;
+    private static final int IMP_TELEPORT_IN_EFFECT = 322;
+
     /**
      * Possessed movement speed relative to walking forward
      */
     private static final float POSSESSED_BACKWARD_SPEED_FACTOR = 0.5f;
     private static final float POSSESSED_STRAFE_SPEED_FACTOR = 0.667f;
-    private static final float SPEED_MULTIPLIER = 2f;
     // DK II's 0xD000, under 13 square tiles from the heart's centre
     private static final float NEAR_OWN_HEART_DISTANCE_SQUARED = 13 * WorldUtils.TILE_WIDTH * WorldUtils.TILE_WIDTH;
     /**
@@ -260,6 +263,10 @@ public final class CreatureController extends EntityController implements ICreat
      * Where the melee hit effects appear on the attacker's model, the first point of its attack trail (0x498E30)
      */
     private static final int STRIKE_POINT = ControlPointType.ATTACK_TRAIL.getFirstId();
+    /**
+     * The "Reaper Blood Drip Effect" that falls from the tip of the Horned Reaper's scythe after a hit
+     */
+    private static final int BLOOD_DRIP_EFFECT_ID = 280;
 
     /**
      * Every creature's work modifier, which the attack recharges are divided
@@ -537,8 +544,7 @@ public final class CreatureController extends EntityController implements ICreat
         int threat = threatComponent != null ? threatComponent.threat : 0;
         int fear = entityData.getComponent(entityId, CreatureComponent.class).fear;
         int threatToUs = getEnemyThreat();
-        int threatCaused = creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE)
-                || isHealthAtCriticalLevel() ? threat : getOurThreat();
+        int threatCaused = creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE) ? threat : getOurThreat();
         return threatToUs - threatCaused > fear && (getFellowFighters() == 0
                 || creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE));
     }
@@ -627,15 +633,6 @@ public final class CreatureController extends EntityController implements ICreat
         return false;
     }
 
-    /**
-     * Checks if we should fear death
-     *
-     * @return true if we have critically low health level
-     */
-    private boolean isHealthAtCriticalLevel() {
-        return gameSettings.get(Variable.MiscVariable.MiscType.CREATURE_CRITICAL_HEALTH_PERCENTAGE_OF_MAX).getValue() > getHealthPercentage();
-    }
-
     private int getFellowFighters() {
         int fellowFighters = 0;
         for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
@@ -708,11 +705,13 @@ public final class CreatureController extends EntityController implements ICreat
         Task assignedTask = getAssignedTask();
         if (assignedTask != null) {
             assignedTask.unassign(this);
-            entityData.removeComponent(entityId, TaskComponent.class);
 
             // The blow at a Training Dummy belongs to the task, so the next Train task can swing again
             entityData.removeComponent(entityId, TrainingBlow.class);
         }
+
+        // Also when the task manager doesn't know the task, a worker would keep hold of what it hauls
+        entityData.removeComponent(entityId, TaskComponent.class);
     }
 
     @Override
@@ -770,7 +769,7 @@ public final class CreatureController extends EntityController implements ICreat
 
             // Waiting in the pit is no work, DK II adds the no work anger each time too (0x478B80)
             addNoWorkAnger();
-            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(), null);
+            createNavigation(getCreatureCoordinates(), pit.getRandomFightingTile(getCreatureCoordinates()), null);
         }
     }
 
@@ -778,17 +777,20 @@ public final class CreatureController extends EntityController implements ICreat
      * Like in DK II (DKII.EXE 0x473350, 0x4731F0, 0x4E50F0), an idle prisoner
      * rolls 100 every tick. One in ten it moves on: starting from a random
      * one, it takes the first of the four tiles next to it that is in the cage
-     * with it and walks there. Another one in ten goes to an animation DK II
-     * plays two to four times, which is not built: OpenKeeper's prisoners show
-     * that animation all the time they stand.
+     * with it and walks there. Another one in ten, if it has the animation, it
+     * is angry instead, three to five times over, and rolls for nothing until
+     * that is done: DK II asks for two to four times, and an animation it
+     * repeats plays once more than asked for (0x496AA0). A creature without
+     * the animation moves on then too.
      * <br>
      * A hungry prisoner goes after food instead of moving on, no more often
      * than a free creature tries to eat (0x4731F0), and so does every
      * prisoner when food is dropped into the cage. A prisoner after food
      * walks to the nearest food in the Prison (0x473550) and eats it when it
      * stands on its tile: one chicken fills a prisoner, gives it the health a
-     * chicken gives and takes its anger about food away (0x473750). Then it
-     * goes for the next one, and when no food is left it gets its anger for
+     * chicken gives and takes its anger about food away (0x473750). Full, it
+     * plays its eating animation once and waits for it to end (0x473730),
+     * then it goes for the next one, and when no food is left it gets its anger for
      * having no food and is idle again
      */
     @Override
@@ -797,13 +799,28 @@ public final class CreatureController extends EntityController implements ICreat
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
             return;
         }
-        if (entityData.getComponent(entityId, FoodHunt.class) != null) {
-            huntFoodInPrison(prison, tile);
+        FoodHunt foodHunt = entityData.getComponent(entityId, FoodHunt.class);
+        if (foodHunt != null) {
+            if (gameTimer.getGameTime() >= foodHunt.eatingUntil) {
+                huntFoodInPrison(prison, tile);
+            }
             return;
         }
 
+        // The state lasts as long as the animation plays
+        CreatureAi ai = entityData.getComponent(entityId, CreatureAi.class);
+        double gameTime = gameTimer.getGameTime();
+        if (ai != null && gameTime < ai.stateStartTime + ai.stateDuration) {
+            return;
+        }
         int roll = Utils.getRandom().nextInt(100);
-        if (roll < PRISONER_ANIMATION_ROLL || roll >= PRISONER_MOVE_ROLL) {
+        ArtResource angry = creature.getAnimation(Creature.AnimationType.ANGRY);
+        if (roll < PRISONER_ANIMATION_ROLL && ai != null && angry != null && angry.getType() != ArtResource.ArtResourceType.NONE) {
+            entityData.setComponent(entityId, new CreatureAi(gameTime, CreatureState.IMPRISONED, ai.creatureId, ai.getTargetState(),
+                    (3 + Utils.getRandom().nextInt(3)) * getAnimationTime(creature, Creature.AnimationType.ANGRY)));
+            return;
+        }
+        if (roll >= PRISONER_MOVE_ROLL) {
             return;
         }
         if (isHungry() && startEatAttempt()) {
@@ -825,7 +842,7 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private void huntFoodInPrison(IRoomController prison, Point tile) {
+    private void huntFoodInPrison(PrisonController prison, Point tile) {
         CreatureMood mood = entityData.getComponent(entityId, CreatureMood.class);
         EntityId food = getFood(tile);
         if (food != null) {
@@ -835,6 +852,12 @@ public final class CreatureController extends EntityController implements ICreat
             if (mood != null) {
                 entityData.setComponent(entityId, mood.clear(CreatureMood.REASON_NO_FOOD));
             }
+
+            // Full, it plays its eating animation once before it looks for more food
+            ArtResource eating = creature.getAnimation(Creature.AnimationType.EATING);
+            double eatingTime = eating != null && eating.getType() != ArtResource.ArtResourceType.NONE
+                    ? getAnimationTime(creature, Creature.AnimationType.EATING) : 0;
+            entityData.setComponent(entityId, new FoodHunt(gameTimer.getGameTime() + eatingTime));
             return;
         }
 
@@ -846,6 +869,12 @@ public final class CreatureController extends EntityController implements ICreat
                 nearest = p;
                 nearestDistance = distance;
             }
+        }
+
+        // Like in DK II, it doesn't go over the edge of its cage. It gives up then, also with other food in the cage (0x4C8BD0)
+        if (nearest != null && (prison.isCageTile(nearest) != prison.isCageTile(tile) || !prison.isSameInside(tile, nearest))) {
+            entityData.removeComponent(entityId, FoodHunt.class);
+            return;
         }
         if (nearest != null && !createNavigation(tile, nearest, null)) {
             return;
@@ -871,7 +900,7 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public IPartyController getParty() {
         Party party = entityData.getComponent(entityId, Party.class);
-        if (party != null) {
+        if (party != null && party.activeMember) {
             return creaturesController.getPartyById(party.partyId);
         }
         return null;
@@ -995,22 +1024,22 @@ public final class CreatureController extends EntityController implements ICreat
         JobPicked jobPicked = entityData.getComponent(entityId, JobPicked.class);
         boolean pickedLately = jobPicked != null && gameTimer.getGameTime() - jobPicked.time < JOB_PICK_INTERVAL_SECONDS;
 
-        // See that is there a prefered job for us
+        // A job of its own: like DK II, roll 0 to 99 against the chances of all of its jobs, and when the job rolled
+        // can't be started, take the first one of the list that can (0x4780E0)
         // FIXME: moods
-        List<Creature.JobPreference> jobs = new ArrayList<>();
-        if (!pickedLately && creature.getHappyJobs() != null) {
-            for (Creature.JobPreference jobPreference : creature.getHappyJobs()) {
-                if (taskManager.isTaskAvailable(this, jobPreference.getJobType())) {
-                    jobs.add(jobPreference);
-                }
-            }
-        }
-
-        // Choose
-        if (!jobs.isEmpty() && taskManager.assignTask(this, chooseOnWeight(jobs).getJobType())) {
+        Creature.JobPreference[] jobs = !pickedLately && creature.getHappyJobs() != null ? creature.getHappyJobs() : new Creature.JobPreference[0];
+        Creature.JobPreference rolled = rollJob(jobs);
+        if (rolled != null && taskManager.isTaskAvailable(this, rolled.getJobType()) && taskManager.assignTask(this, rolled.getJobType())) {
             entityData.setComponent(entityId, new JobPicked(gameTimer.getGameTime()));
             workResult.accept(true);
             return;
+        }
+        for (Creature.JobPreference job : jobs) {
+            if (job != rolled && taskManager.isTaskAvailable(this, job.getJobType()) && taskManager.assignTask(this, job.getJobType())) {
+                entityData.setComponent(entityId, new JobPicked(gameTimer.getGameTime()));
+                workResult.accept(true);
+                return;
+            }
         }
 
         // DKII angers a creature each time it looks for a job and finds none, before it goes on to its other
@@ -1027,9 +1056,15 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
 
-        // Then it watches a fight in the Combat Pit. The Casino comes after this
+        // Then it watches a fight in the Combat Pit
         if (taskManager.isTaskAvailable(this, Creature.JobType.COMBAT_PIT_SPECTATE)
                 && taskManager.assignTask(this, Creature.JobType.COMBAT_PIT_SPECTATE)) {
+            workResult.accept(true);
+            return;
+        }
+
+        // Then it gambles in the Casino (job 9)
+        if (taskManager.isTaskAvailable(this, Creature.JobType.DRINK) && taskManager.assignTask(this, Creature.JobType.DRINK)) {
             workResult.accept(true);
             return;
         }
@@ -1105,17 +1140,21 @@ public final class CreatureController extends EntityController implements ICreat
         }
     }
 
-    private static Creature.JobPreference chooseOnWeight(List<Creature.JobPreference> items) {
-        double completeWeight = 0.0;
-        for (Creature.JobPreference item : items) {
-            completeWeight += item.getChance();
-        }
-        double r = FastMath.rand.nextDouble() * completeWeight;
-        double countWeight = 0.0;
-        for (Creature.JobPreference item : items) {
-            countWeight += item.getChance();
-            if (countWeight >= r) {
-                return item;
+    /**
+     * Rolls 0 to 99 against the jobs' chances laid end to end. A range takes
+     * both of its ends, so a roll on the border goes to the earlier job. With
+     * chances adding up to less than 100 the roll can miss them all
+     *
+     * @param jobs the creature's jobs
+     * @return the job rolled, {@code null} for none
+     */
+    private static Creature.JobPreference rollJob(Creature.JobPreference[] jobs) {
+        int roll = FastMath.rand.nextInt(100);
+        int end = 0;
+        for (Creature.JobPreference job : jobs) {
+            end += job.getChance();
+            if (roll <= end) {
+                return job;
             }
         }
         return null;
@@ -1556,7 +1595,19 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isCombatPitOpponent(EntityId entity, EntityId pit) {
         CombatPitFighter pitFighter = entityData.getComponent(entity, CombatPitFighter.class);
         return !entity.equals(entityId) && pitFighter != null && pit.equals(pitFighter.pit)
-                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity);
+                && !isIncapacitated(entity) && !isAtTopCombatPitLevel(entity) && isInSameCombatPit(entity, pit);
+    }
+
+    /**
+     * A Combat Pit room can have several pits in it, the fighters of one don't
+     * get to those of another
+     */
+    private boolean isInSameCombatPit(EntityId entity, EntityId pit) {
+        Vector3f ourPosition = getPosition();
+        Vector3f theirPosition = getPosition(entityData, entity);
+        return ourPosition != null && theirPosition != null
+                && mapController.getRoomController(pit) instanceof CombatPitController pitController
+                && pitController.isSameInside(WorldUtils.vectorToPoint(ourPosition), WorldUtils.vectorToPoint(theirPosition));
     }
 
     /**
@@ -1652,6 +1703,22 @@ public final class CreatureController extends EntityController implements ICreat
 
     private float getMeleeRange() {
         return entityData.getComponent(entityId, CreatureMeleeAttack.class).range;
+    }
+
+    /**
+     * How far the creature reaches a target in melee. DK II adds half the
+     * width of a creature target to the melee range (0x45A550) and measures
+     * from centre to centre (0x45E8F0).
+     *
+     * @param target the target
+     * @return the reach
+     */
+    private float getMeleeReach(EntityId target) {
+        CreatureComponent creatureComponent = entityData.getComponent(target, CreatureComponent.class);
+        if (creatureComponent == null) {
+            return getMeleeRange();
+        }
+        return getMeleeRange() + levelInfo.getLevelData().getCreature(creatureComponent.creatureId).getAttributes().getWidth() / 2;
     }
 
     private boolean isHeartToAttack(EntityId heart) {
@@ -1855,7 +1922,7 @@ public final class CreatureController extends EntityController implements ICreat
         if (DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)) {
             return DungeonHeartTarget.isInReach(WorldUtils.vector3fToVector2f(getPosition()), getHeartTile(attackTarget), getMeleeRange());
         }
-        float distanceNeeded = Math.max(getPreferredAttackDistance(), getPossibleAttackDistance());
+        float distanceNeeded = Math.max(getMeleeReach(attackTarget), Math.max(getPreferredAttackDistance(), getPossibleAttackDistance()));
 
         // TODO: currently we move only with a tile precision, so accept attack if on the same tile already
         return isInRange(distanceNeeded, attackTarget);
@@ -1960,7 +2027,7 @@ public final class CreatureController extends EntityController implements ICreat
         CreatureMeleeAttack creatureMeleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
         Optional<CreatureSpell> spellToCast = getPreferredAttackSpell(attackTarget);
         if ((DungeonHeartTarget.isDungeonHeart(entityData, attackTarget)
-                ? isWithinAttackDistance(attackTarget) : isInRange(creatureMeleeAttack.range, attackTarget))
+                ? isWithinAttackDistance(attackTarget) : isInRange(getMeleeReach(attackTarget), attackTarget))
                 && CombatRules.shouldMelee(spellToCast.isPresent(), spellToCast.isPresent() && levelInfo.getLevelData().getCreatureSpellById(spellToCast.get().creatureSpellId).getFlags().contains(CreatureSpellFlag.CAST_ONLY_ON_CREATURES) && entityData.getComponent(attackTarget, CreatureComponent.class) == null, getPlanarDistanceToCreature(attackTarget), creature.getFightStyle())) {
             if (isAttackRecharged(creatureMeleeAttack)) {
                 // Half of the swings play the second melee animation, if the first one is flagged for it (0x4B37D0)
@@ -2254,7 +2321,9 @@ public final class CreatureController extends EntityController implements ICreat
     /**
      * Shows the effects of our melee hit at our strike point, or on the target when our model has no strike point
      * (0x498E30). Every blade, blunt, body and scythe hit makes the physical hit effect, and a blade or scythe on
-     * metal also makes sparks (0x4998A0, with its table at 0x69DA38). The other attack types show nothing.
+     * metal also makes sparks (0x4998A0, with its table at 0x69DA38). The other attack types show nothing. Blood
+     * drips from the Horned Reaper's scythe tip after each hit on a creature: DK II has the point and the effect in
+     * its data but never starts it.
      *
      * @param attackTarget the target we hit
      */
@@ -2272,6 +2341,11 @@ public final class CreatureController extends EntityController implements ICreat
         Material material = getMaterial(attackTarget);
         if (blade && (material == Material.METAL1 || material == Material.METAL2)) {
             gameEventService.emitEffect(SPARK_SHOWER_EFFECT_ID, entityId, STRIKE_POINT, targetPosition, yaw);
+        }
+        if (creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                && entityData.getComponent(attackTarget, CreatureComponent.class) != null) {
+            gameEventService.emitEffect(BLOOD_DRIP_EFFECT_ID, entityId, ControlPointType.SCYTHE_TIP.getFirstId(),
+                    targetPosition, yaw);
         }
     }
 
@@ -2932,6 +3006,8 @@ public final class CreatureController extends EntityController implements ICreat
             motionless = 0;
         }
 
+        destroyRoomOnTheWay();
+
         // Task timer
         TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
         if (taskComponent != null && taskComponent.taskStarted) {
@@ -2947,13 +3023,54 @@ public final class CreatureController extends EntityController implements ICreat
 
         pickUpLooseGold();
 
+        // A state given to us since the last tick starts now, or it would be timed from the start of the old one
+        updateCreatureAi();
         stateMachine.update();
+        updateCreatureAi();
+    }
 
-        // Also change our state component
+    /**
+     * Also change our state component, a new state starts now
+     */
+    private void updateCreatureAi() {
         CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
         if (creatureAi == null || stateMachine.getCurrentState() != creatureAi.getCreatureState()) {
             entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), stateMachine.getCurrentState(), creature.getId(),
                     creatureAi == null ? null : creatureAi.getTargetState()));
+        }
+    }
+
+    /**
+     * A hero with the DESTROY_ROOMS flag wrecks the keeper's room tiles it
+     * steps on, on its way to wherever it is going (DKII.EXE 0x488930). It
+     * looks once per tile, and only while it is free to take on work
+     */
+    private void destroyRoomOnTheWay() {
+        RoomDestroyer roomDestroyer = entityData.getComponent(entityId, RoomDestroyer.class);
+        if (roomDestroyer == null) {
+            return;
+        }
+        Position position = entityData.getComponent(entityId, Position.class);
+        Point tile = position != null ? WorldUtils.vectorToPoint(position.position) : null;
+        if (Objects.equals(tile, roomDestroyer.lastTile)) {
+            return;
+        }
+        entityData.setComponent(entityId, new RoomDestroyer(tile));
+
+        // Being placed on a tile is not stepping on it
+        if (tile == null || roomDestroyer.lastTile == null || getOwnerId() != Player.GOOD_PLAYER_ID
+                || !stateMachine.isInState(CreatureState.IDLE) && !stateMachine.isInState(CreatureState.WORK) && !stateMachine.isInState(CreatureState.FOLLOW)
+                || entityData.getComponent(entityId, Possessed.class) != null
+                || !taskManager.assignDestroyRoomTask(this, tile)) {
+            return;
+        }
+
+        // Stop on the tile and swing at it
+        if (stateMachine.isInState(CreatureState.WORK)) {
+            stopCreature();
+            navigateToAssignedTask();
+        } else {
+            stateMachine.changeState(CreatureState.WORK);
         }
     }
 
@@ -3092,20 +3209,31 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void wakeUp() {
+        if (regainConsciousness()) {
+            stateMachine.changeState(CreatureState.IDLE);
+        }
+    }
+
+    /**
+     * In DK II the health of a knocked out creature is its dying time in ticks,
+     * one is lost every tick (DKII.EXE 0x4B2CE0, 0x4599D0). It comes round with
+     * what is left, in its lair too (0x468420)
+     *
+     * @return false if the creature isn't knocked out
+     */
+    private boolean regainConsciousness() {
         Unconscious unconscious = entityData.getComponent(entityId, Unconscious.class);
         Health health = entityData.getComponent(entityId, Health.class);
         if (unconscious == null || health == null) {
-            return;
+            return false;
         }
 
-        // In DK II the health of a knocked out creature is its dying time in ticks, one is lost every tick
-        // (DKII.EXE 0x4B2CE0, 0x4599D0). It wakes up with what is left (0x468420)
         double timeLeft = gameSettings.get(Variable.MiscVariable.MiscType.CREATURE_DYING_STATE_DURATION_SECONDS).getValue()
                 - (gameTimer.getGameTime() - unconscious.startTime);
         int healthLeft = (int) (timeLeft * levelInfo.getLevelData().getGameLevel().getTicksPerSec());
         entityData.setComponent(entityId, new Health(Math.clamp(healthLeft, 1, health.maxHealth), health.maxHealth));
         entityData.removeComponent(entityId, Unconscious.class);
-        stateMachine.changeState(CreatureState.IDLE);
+        return true;
     }
 
     @Override
@@ -3272,6 +3400,7 @@ public final class CreatureController extends EntityController implements ICreat
 
     @Override
     public void sleep() {
+        regainConsciousness();
         double gameTime = gameTimer.getGameTime();
         // Native lair recovery uses global second boundaries, not a full second after entry.
         double recoveryTime = Math.floor(gameTime);
@@ -3328,6 +3457,34 @@ public final class CreatureController extends EntityController implements ICreat
         // was down already. That keeps a creature that is struck over and over down
         entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.FALLEN, creature.getId(),
                 entityData.getComponent(entityId, CreatureAi.class).getTargetState()));
+    }
+
+    @Override
+    public void leaveCaptivity() {
+        if (!isImprisoned() && !isTortured()) {
+            return;
+        }
+
+        // Its captor keeps its hold on it until it is idle again
+        removeFromRoomStrorage();
+        entityData.removeComponent(entityId, CreatureImprisoned.class);
+        entityData.removeComponent(entityId, PrisonEscape.class);
+        entityData.removeComponent(entityId, FoodHunt.class);
+        entityData.removeComponent(entityId, CreatureTortured.class);
+
+        // Written here and not at the end of the tick. The Torture Chamber lets a victim that is still in the tortured
+        // state without a device go idle, and a frozen one would be up before it thaws
+        CreatureAi creatureAi = entityData.getComponent(entityId, CreatureAi.class);
+        entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), stateMachine.getCurrentState(), creature.getId(),
+                creatureAi != null ? creatureAi.getTargetState() : null));
+    }
+
+    @Override
+    public void returnToOwner() {
+        Owner owner = entityData.getComponent(entityId, Owner.class);
+        if (owner != null && owner.controlId != owner.ownerId && !isCaptive(entityId)) {
+            entityData.setComponent(entityId, new Owner(owner.ownerId, owner.ownerId));
+        }
     }
 
     private boolean isAlly(EntityId entity) {
@@ -3677,13 +3834,14 @@ public final class CreatureController extends EntityController implements ICreat
             return false;
         }
 
-        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0)
+        // To the tile of the cage below the door, from there onto the door, and free once on it (DK II 0x4739E0).
+        // Each cage of a Prison has a door of its own
         Point tile = getCreatureCoordinates();
         if (!(mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison)) {
             return false;
         }
-        Point door = prison.getDoor();
-        if (door == null || tile.equals(door)) {
+        Point door = prison.getDoor(tile);
+        if (door == null) {
             prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).free(entityId);
             stateMachine.changeState(CreatureState.IDLE);
         } else if (isStopped()) {
@@ -3691,6 +3849,11 @@ public final class CreatureController extends EntityController implements ICreat
             createNavigation(tile, tile.equals(belowDoor) ? door : belowDoor, null);
         }
         return true;
+    }
+
+    @Override
+    public boolean isEscapingPrison() {
+        return entityData.getComponent(entityId, PrisonEscape.class) != null;
     }
 
     private boolean isFleeing(EntityId entity) {
@@ -4148,7 +4311,8 @@ public final class CreatureController extends EntityController implements ICreat
             speed *= new Vector2f(forward * (forward < 0 ? POSSESSED_BACKWARD_SPEED_FACTOR : 1f),
                     sideways * POSSESSED_STRAFE_SPEED_FACTOR).length();
         }
-        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, pitch, speed * SPEED_MULTIPLIER));
+        speed *= getFirstPersonPercentage(Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100f;
+        entityData.setComponent(entityId, new PossessedMovement(normalizedDirection, rotation, pitch, speed));
     }
 
     @Override
@@ -4223,7 +4387,10 @@ public final class CreatureController extends EntityController implements ICreat
         } else {
             return;
         }
-        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.MELEE_ATTACK));
+
+        // The dig is an action of its own, with its own sound (0x514830)
+        entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(),
+                target != null ? Creature.AnimationType.MELEE_ATTACK : Creature.AnimationType.DIG));
     }
 
     /**
@@ -4249,7 +4416,14 @@ public final class CreatureController extends EntityController implements ICreat
         firstPersonAttack.attactStartTime = attack.attactStartTime;
         toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(attack.creatureSpellId);
         Set<CreatureSpellFlag> flags = creatureSpell.getFlags();
-        if (!isAttackRecharged(firstPersonAttack) || flags.contains(CreatureSpellFlag.IMP_TELEPORT) || flags.contains(CreatureSpellFlag.IMP_HASTE)) {
+        if (!isAttackRecharged(firstPersonAttack) || flags.contains(CreatureSpellFlag.IMP_HASTE)) {
+            return;
+        }
+
+        // The Imp's teleport is no cast, and it recharges even with no heart to go to
+        if (flags.contains(CreatureSpellFlag.IMP_TELEPORT)) {
+            teleportToDungeonHeart(position);
+            entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
             return;
         }
 
@@ -4271,6 +4445,26 @@ public final class CreatureController extends EntityController implements ICreat
         }
         entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.CAST_SPELL));
+    }
+
+    /**
+     * Teleports the possessed Imp to the first tile of its keeper's dungeon
+     * heart, its top left corner, which can always be walked on. In DK II it's
+     * the heart closest to it (0x514830, 0x4C61C0). Where it looks doesn't
+     * matter.
+     *
+     * @param position the position of the Imp
+     */
+    private void teleportToDungeonHeart(Position position) {
+        Keeper keeper = levelInfo.getPlayer(getOwnerId());
+        Point heart = keeper != null ? keeper.getDungeonHeartLocation() : null;
+        if (heart != null) {
+            Point corner = mapController.getRoomControllerByCoordinates(heart).getRoomInstance().getCoordinates().getFirst();
+            Vector3f destination = WorldUtils.pointToVector3f(corner).setY(WorldUtils.FLOOR_HEIGHT);
+            gameEventService.emitEffect(IMP_TELEPORT_OUT_EFFECT, position.position, 0);
+            gameEventService.emitEffect(IMP_TELEPORT_IN_EFFECT, destination, 0);
+            entityData.setComponent(entityId, new Position(position.rotation, destination));
+        }
     }
 
     /**
@@ -4537,8 +4731,12 @@ public final class CreatureController extends EntityController implements ICreat
         // Set new owner
         changeOwner(entityId, playerId);
 
-        // Remove good player stuff
+        // Remove good player stuff. It leaves its hero party too (DKII.EXE 0x48D050)
         entityData.removeComponent(entityId, Objective.class);
+        Party party = entityData.getComponent(entityId, Party.class);
+        if (party != null) {
+            entityData.setComponent(entityId, new Party(party.partyId, false));
+        }
 
         // Reset AI
         getStateMachine().changeState(CreatureState.IDLE);
