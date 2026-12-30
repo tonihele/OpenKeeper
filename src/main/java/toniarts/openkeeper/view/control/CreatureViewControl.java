@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
@@ -46,6 +47,7 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
+import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -86,6 +88,17 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      */
     private static final int FIRE_EFFECT_ID = 262;
     /**
+     * The "Horney Eye Glow Effect" at the Horned Reaper's head point
+     */
+    private static final int EYE_GLOW_EFFECT_ID = 241;
+    /**
+     * How long the Horned Reaper's eyes glow when it goes into a fight, and
+     * how long it has to be without an attack target before the next fight
+     * makes them glow again, in seconds
+     */
+    private static final float EYE_GLOW_SECONDS = 3;
+    private static final float EYE_GLOW_REST_SECONDS = 5;
+    /**
      * The Horned Reaper's "firey feet effect", and its "steaming feet" on water
      */
     private static final int FIERY_FEET_EFFECT_ID = 268;
@@ -118,7 +131,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private PortalGemEffect portalGemEffect;
     private PortalGemEffect fireEffect;
     private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
+    private PortalGemEffect eyeGlowEffect;
+    private float eyeGlowLeft;
+    private float timeWithoutTarget = EYE_GLOW_REST_SECONDS;
     private boolean markersRendered;
+    private boolean unfinishedExtras;
 
     private double pickedAnimationTime;
     private Creature.AnimationType interruptedBySlap;
@@ -130,6 +147,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private float previousStepTime = -1;
     private boolean stepWarningLogged;
+    private double angryStartTime;
     private Predicate<Spatial> firstPersonCheck = model -> false;
     private Predicate<Vector3f> waterCheck = position -> false;
     private final GameObject chickenObject;
@@ -172,6 +190,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
         components.add(OnFire.class);
+        components.add(AttackTarget.class);
         components.add(Death.class);
         components.add(Health.class);
         return components;
@@ -200,6 +219,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         clearPortalGemEffect();
         clearFireEffect();
         clearFieryFeet();
+        clearEyeGlow();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -215,6 +235,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         clearPortalGemEffect();
         clearFireEffect();
         clearFieryFeet();
+        clearEyeGlow();
         super.cleanup();
     }
 
@@ -258,7 +279,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public boolean isStopAnimation() {
         return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
-                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
+                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation() && !isAngryAgain());
     }
 
     /**
@@ -318,6 +339,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        angryStartTime = creatureAi != null ? creatureAi.stateStartTime : 0;
         isAnimationPlaying = true;
         currentState = animation;
         previousStepTime = -1;
@@ -339,6 +362,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         updatePortalGemEffect(tpf);
         updateFireEffect(tpf);
         updateFieryFeet(tpf);
+        updateEyeGlow(tpf);
 
         // A gambler can pick the same animation again, and lash follows lash
         CreatureViewState viewState = getEntity().get(CreatureViewState.class);
@@ -358,6 +382,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             if (currentState != null && before != getAnimationData(currentState)) {
                 playAnimation(currentState);
             }
+        }
+
+        // A prisoner can get angry again on the very tick it was done with it
+        if (targetState == currentState && isAngryPrisoner() && getEntity().get(CreatureAi.class).stateStartTime != angryStartTime) {
+            playAnimation(currentState);
         }
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
@@ -441,12 +470,23 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
 
-    /** Supplies the level definitions for the carried portal gem's sparkles, the fire and the fiery feet. */
+    /** Supplies the level definitions for the carried portal gem's sparkles, the fire, the fiery feet and the eye glow. */
     public void setEffectManager(EffectManagerState effectManager) {
         clearPortalGemEffect();
         clearFireEffect();
         clearFieryFeet();
+        clearEyeGlow();
         this.effectManager = effectManager;
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     private void updatePortalGemEffect(float tpf) {
@@ -567,6 +607,49 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
     }
 
+    /**
+     * The Horned Reaper's eyes glow for a moment when it goes into a fight, that
+     * is when it gets an attack target after a while without one. A new target
+     * in the same fight doesn't start the glow again. DK II has the head point
+     * (7000) and the effect in its data but never starts it, so it only shows
+     * with the unfinished extras on
+     */
+    private void updateEyeGlow(float tpf) {
+        if (!unfinishedExtras || !(spatial instanceof Node node) || effectManager == null
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
+            clearEyeGlow();
+            return;
+        }
+        boolean fighting = getEntity().get(AttackTarget.class) != null;
+        if (fighting && timeWithoutTarget >= EYE_GLOW_REST_SECONDS) {
+            eyeGlowLeft = EYE_GLOW_SECONDS;
+        }
+        timeWithoutTarget = fighting ? 0 : timeWithoutTarget + tpf;
+        eyeGlowLeft = Math.max(0, eyeGlowLeft - tpf);
+        if (eyeGlowLeft <= 0 || getEntity().get(Death.class) != null) {
+            clearEyeGlow();
+            return;
+        }
+        if (eyeGlowEffect == null) {
+            if (effectManager.getKwdFile().getEffect(EYE_GLOW_EFFECT_ID) == null) {
+                return;
+            }
+            eyeGlowEffect = new PortalGemEffect(effectManager, EYE_GLOW_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            eyeGlowEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(eyeGlowEffect);
+        }
+        eyeGlowEffect.advance(tpf);
+    }
+
+    private void clearEyeGlow() {
+        if (eyeGlowEffect != null) {
+            eyeGlowEffect.clear();
+            eyeGlowEffect.removeFromParent();
+            eyeGlowEffect = null;
+        }
+    }
+
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
         if (markersRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
@@ -587,6 +670,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         }
         if (!fieryFeetEffects.isEmpty()) {
             requestFieryFeet(root);
+        }
+        Vector3f eyes = eyeGlowEffect != null
+                ? AnimationLoader.getControlPoint(root, ControlPointType.REAPER_HEAD.getFirstId(), new Vector3f()) : null;
+        if (eyes != null) {
+            eyeGlowEffect.request(root.localToWorld(eyes, eyes));
         }
         if (portalGemEffect == null) {
             return;
@@ -812,6 +900,22 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public boolean isChicken() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+    }
+
+    /**
+     * An angry prisoner plays the animation as many times as its state is
+     * long, and then stays on the last frame until the state is over (DKII.EXE
+     * 0x496AA0)
+     */
+    private boolean isAngryAgain() {
+        return isAngryPrisoner() && playsDone < Math.round(getEntity().get(CreatureAi.class).stateDuration
+                / CreatureController.getAnimationTime(getDataObject(), Creature.AnimationType.ANGRY));
+    }
+
+    private boolean isAngryPrisoner() {
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.ANGRY && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.IMPRISONED;
     }
 
     /**

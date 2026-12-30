@@ -176,6 +176,8 @@ public final class GameEventSounds {
             }
             case SHOT_HIT ->
                 addShotHit(sounds, event, kwdFile, subject);
+            case SHOT_BOUNCE -> // From the shot's own bank (0x4B5020)
+                add(sounds, subject, GlobalType.SPELL_GRENADE_BOUNCE.getId(), event.position);
             case RAISE_DEAD_HIT ->
                 add(sounds, subject, GlobalType.SPELL_HIT_CORPSE.getId(), event.position);
             case TRAP_FIRED -> // From the trap's own bank, the Magic Door's trap's too (0x4A80E0, 0x4A55F0)
@@ -225,6 +227,12 @@ public final class GameEventSounds {
                 var heart = kwdFile.getDungeonHeart();
                 if (heart != null) {
                     add(sounds, heart.getSoundCategory(), ThingSounds.OBJECT_CREATE, event.position);
+                }
+            }
+            case DUNGEON_HEART_DESTROYED -> { // The explosion (0x4DAA10)
+                var heart = kwdFile.getDungeonHeart();
+                if (heart != null) {
+                    add(sounds, heart.getSoundCategory(), GlobalType.ROOM_DUNGEON_HEART_DESTROY.getId(), event.position);
                 }
             }
             case ROOM_SOLD ->
