@@ -1263,6 +1263,14 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     }
 
     /**
+     * Reads the unsigned 20.12 fixed-point sniper zoom multiplier without truncating
+     * its fractional part. The native sniper mode later truncates it for gameplay.
+     */
+    static float readSniperZoomMultiplier(IResourceChunkReader reader) {
+        return reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT;
+    }
+
+    /**
      * Reads the Creatures.kwd
      *
      * @param header Kwd header data
@@ -1521,7 +1529,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setSpecial1Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setSpecial2Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setFirstPersonMeleeResource(readArtResource(reader));
-            creature.setUnk6(reader.readUnsignedInteger());
+            creature.setSniperZoomMultiplier(readSniperZoomMultiplier(reader));
             creature.getAttributes().setTortureHpChange(reader.readShort());
             creature.getAttributes().setTortureMoodChange(reader.readShort());
             creature.setAnimation(AnimationType.SWIPE, readArtResource(reader));
