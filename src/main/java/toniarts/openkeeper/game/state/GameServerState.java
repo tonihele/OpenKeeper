@@ -180,6 +180,12 @@ public final class GameServerState extends AbstractAppState {
 
             gameWorldController = game.getGameController().getGameWorldController();
             mapController = gameWorldController.getMapController();
+
+            // Like DK II (0x50C800), the gold density option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setGoldDensity(Settings.getInstance().getInteger(Settings.Setting.GOLD_DENSITY));
+            }
+
             gameWorldController.addListener(playerActionListener);
             gameWorldController.addSpecialListener(specialListener);
             cheatController = multiplayer ? new NoopCheatController() : new CheatController(kwdFile, game.getGameController(), gameService.getServerEntityData(), game.getPayDaySystem());
