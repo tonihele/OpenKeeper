@@ -1263,6 +1263,14 @@ public final class KwdFile implements IKwdFile, IKwdMap {
     }
 
     /**
+     * Reads the unsigned 20.12 fixed-point sniper zoom multiplier without truncating
+     * its fractional part. The native sniper mode later truncates it for gameplay.
+     */
+    static float readSniperZoomMultiplier(IResourceChunkReader reader) {
+        return reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT;
+    }
+
+    /**
      * Reads the Creatures.kwd
      *
      * @param header Kwd header data
@@ -1326,10 +1334,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
 
             creature.setIcon1Resource(readArtResource(reader));
             creature.setIcon2Resource(readArtResource(reader));
-            //
-            creature.setUnkcec(reader.readUnsignedShort());
-            creature.setUnkcee(reader.readUnsignedInteger());
-            creature.setUnkcf2(reader.readUnsignedInteger());
+            creature.setSwipeSpeed(reader.readUnsignedShort());
+            creature.setWorkModifierDefault(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
+            creature.setWorkModifierLevelIncrease(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
             creature.setOrderInEditor(reader.readUnsignedByte());
             creature.setAngerStringIdGeneral(reader.readUnsignedShort());
             creature.setShotDelay(reader.readIntegerAsFloat());
@@ -1502,7 +1509,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setUnkf48(unkf48);
             creature.setCreatureId(reader.readUnsignedByte());
             creature.setPowerRating(reader.readUnsignedByte());
-            creature.setUnkf4d(reader.readUnsignedByte());
+            creature.setRoomCapacityCost(reader.readUnsignedByte());
             creature.getAttributes().setHungerFill(reader.readUnsignedByte());
             creature.getAttributes().setUnhappyThreshold(reader.readUnsignedByte());
             creature.setMeleeAttackType(reader.readByteAsEnum(Creature.AttackType.class));
@@ -1521,7 +1528,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setSpecial1Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setSpecial2Swipe(reader.readByteAsEnum(Creature.Swipe.class));
             creature.setFirstPersonMeleeResource(readArtResource(reader));
-            creature.setUnk6(reader.readUnsignedInteger());
+            creature.setSniperZoomMultiplier(readSniperZoomMultiplier(reader));
             creature.getAttributes().setTortureHpChange(reader.readShort());
             creature.getAttributes().setTortureMoodChange(reader.readShort());
             creature.setAnimation(AnimationType.SWIPE, readArtResource(reader));
