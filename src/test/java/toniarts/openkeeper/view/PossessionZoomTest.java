@@ -71,7 +71,7 @@ class PossessionZoomTest {
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
         Creature creature = new Creature();
-        set(Creature.class, creature, "unk6", (int) ZOOM << 12);
+        set(Creature.class, creature, "sniperZoomMultiplier", ZOOM);
         set(Creature.class, creature, "flags", EnumSet.noneOf(Creature.CreatureFlag.class));
         EntityId target = entityData.createEntity();
         CreatureViewControl control = new CreatureViewControl(target, entityData, creature, null, null, null, null);

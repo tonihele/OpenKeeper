@@ -59,7 +59,7 @@ public final class PossessionFixtures {
     }
 
     public static void setSniperZoom(Creature creature, int zoom) {
-        creature.setUnk6(zoom << 12);
+        creature.setSniperZoomMultiplier(zoom);
     }
 
     public static Creature.Spell spell(short creatureSpellId, int levelAvailable, float shotDelay) {
