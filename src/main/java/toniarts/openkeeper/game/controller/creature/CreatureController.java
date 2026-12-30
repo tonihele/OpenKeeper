@@ -86,6 +86,7 @@ import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
@@ -322,7 +323,6 @@ public final class CreatureController extends EntityController implements ICreat
     private final ICreaturesController creaturesController;
     private final IEntityPositionLookup entityPositionLookup;
     private final ILevelInfo levelInfo;
-    private final RoomDestructionTrigger roomDestructionTrigger = new RoomDestructionTrigger();
     private final IShotsController shotsController;
     private final GameEventService gameEventService;
     // TODO: All the data is not supposed to be on entities as they become too big, but I don't want these here either
@@ -2977,15 +2977,26 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     /**
-     * A hero with the DESTROY_ROOMS flag wrecks the keeper's room tiles he
-     * steps on, on his way to wherever he is going (DKII.EXE 0x488930)
+     * A hero with the DESTROY_ROOMS flag wrecks the keeper's room tiles it
+     * steps on, on its way to wherever it is going (DKII.EXE 0x488930). It
+     * looks once per tile, and only while it is free to take on work
      */
     private void destroyRoomOnTheWay() {
-        CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        RoomDestroyer roomDestroyer = entityData.getComponent(entityId, RoomDestroyer.class);
+        if (roomDestroyer == null) {
+            return;
+        }
         Position position = entityData.getComponent(entityId, Position.class);
-        Point tile = roomDestructionTrigger.onTheWay(position != null ? position.position : null, stateMachine.getCurrentState(),
-                creatureComponent != null && creatureComponent.destroysRooms, getOwnerId());
-        if (tile == null || entityData.getComponent(entityId, Possessed.class) != null
+        Point tile = position != null ? WorldUtils.vectorToPoint(position.position) : null;
+        if (Objects.equals(tile, roomDestroyer.lastTile)) {
+            return;
+        }
+        entityData.setComponent(entityId, new RoomDestroyer(tile));
+
+        // Being placed on a tile is not stepping on it
+        if (tile == null || roomDestroyer.lastTile == null || getOwnerId() != Player.GOOD_PLAYER_ID
+                || !stateMachine.isInState(CreatureState.IDLE) && !stateMachine.isInState(CreatureState.WORK) && !stateMachine.isInState(CreatureState.FOLLOW)
+                || entityData.getComponent(entityId, Possessed.class) != null
                 || !taskManager.assignDestroyRoomTask(this, tile)) {
             return;
         }
