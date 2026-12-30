@@ -173,6 +173,8 @@ class GoldGivenToKeeperTest {
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
         PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(treasury));
+        roomControl.setTypeAvailable(treasury, true, true);
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
                 levelInfo, new DefaultEntityData(),
@@ -180,7 +182,7 @@ class GoldGivenToKeeperTest {
                         VariableFixtures.miscVariable(Variable.MiscVariable.MiscType.MAX_GOLD_PER_TREASURY_TILE, GOLD_PER_TILE)),
                 Map.of(KEEPER_ID, proxy(IPlayerController.class, (name, args) -> switch (name) {
                     case "getRoomControl" ->
-                        new PlayerRoomControl(keeper, List.of(treasury));
+                        roomControl;
                     case "getGoldControl" ->
                         goldControl;
                     case "getStatsControl" ->
