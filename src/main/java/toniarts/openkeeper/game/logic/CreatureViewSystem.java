@@ -26,6 +26,7 @@ import com.simsilica.es.EntitySet;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
+import toniarts.openkeeper.game.component.CombatPitSpectator;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
@@ -37,6 +38,7 @@ import toniarts.openkeeper.game.component.Drunk;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
@@ -147,6 +149,11 @@ public final class CreatureViewSystem extends GameTimeCounter {
                         Creature creature = kwdFile.getCreature(state.creatureId);
                         targetState = drinking ? getDrinkAnimation(entityId, creature) : getGambleAnimation(creature);
                     }
+                } else if (taskComponent != null && taskComponent.taskType == TaskType.WATCH_COMBAT_PIT) {
+
+                    // The spectator cheers or idles, as its task tells
+                    CombatPitSpectator spectator = entityData.getComponent(entityId, CombatPitSpectator.class);
+                    targetState = spectator != null ? spectator.animation : Creature.AnimationType.STAND_STILL;
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.TORTURE) {
                     targetState = getTorturerAnimation(taskComponent.targetEntity, state);
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.SULK) {
@@ -171,6 +178,11 @@ public final class CreatureViewSystem extends GameTimeCounter {
                         if (aiState.getCreatureState() == MELEE_ATTACK && meleeAttack != null && meleeAttack.swipe) {
                             targetState = Creature.AnimationType.SWIPE;
                         }
+                    } else if (entityData.getComponent(entityId, PortalGem.class) != null) {
+
+                        // The Horned Reaper picks up the Portal Gem. His pick-up animation, REA3_PickUpGem4, is in
+                        // his praying slot. DK II's pick-up state (0x4744F0) plays it for 13 seconds
+                        targetState = Creature.AnimationType.PRAYING;
                     }
                 }
             }
@@ -201,9 +213,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
      */
     private Creature.AnimationType getPossessedAnimation(EntityId entityId, CreatureViewState state) {
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        if (state.state == Creature.AnimationType.MELEE_ATTACK && meleeAttack != null
+        if ((state.state == Creature.AnimationType.MELEE_ATTACK || state.state == Creature.AnimationType.DIG) && meleeAttack != null
                 && timeElapsed < state.stateStartTime + meleeAttack.rechargeTime / 2) {
-            return Creature.AnimationType.MELEE_ATTACK;
+            return state.state;
         }
 
         PossessedMovement movement = entityData.getComponent(entityId, PossessedMovement.class);

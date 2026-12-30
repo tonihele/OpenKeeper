@@ -68,7 +68,7 @@ class CreatureArrivalEventTest {
     private final ServerGameEventService gameEventService = new ServerGameEventService(entityData,
             stub(PlayerService.class, (method, args) -> method.equals("sendEvent") ? sent.add(args) : null));
     private final CreaturesController controller = new CreaturesController(kwdFile, entityData, Collections.emptyMap(),
-            () -> gameTime, stub(IGameController.class, (method, args) -> gameEventService), null, null);
+            () -> gameTime, stub(IGameController.class, (method, args) -> method.equals("getGameEventService") ? gameEventService : null), null, null);
 
     CreatureArrivalEventTest() {
         imp.setSoundCategory("IMP");
