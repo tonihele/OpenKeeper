@@ -34,6 +34,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureFall;
+import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.InHand;
@@ -232,14 +233,15 @@ final class KeeperAiBattles {
     }
 
     /**
-     * The creatures of other players that a player holds in its rooms, its
-     * prisoners, always in the same order
+     * The creatures of other players that a player holds in its rooms and its
+     * own ones in its Prison, its prisoners, always in the same order
      */
     List<Entity> getPrisoners(short playerId) {
         List<Entity> prisoners = new ArrayList<>();
         for (Entity entity : creatures) {
             Owner owner = entity.get(Owner.class);
-            if (owner.ownerId != playerId && owner.controlId == playerId && entityData.getComponent(entity.getId(), InHand.class) == null) {
+            if (owner.controlId == playerId && entityData.getComponent(entity.getId(), InHand.class) == null
+                    && (owner.ownerId != playerId || entityData.getComponent(entity.getId(), CreatureImprisoned.class) != null)) {
                 prisoners.add(entity);
             }
         }
