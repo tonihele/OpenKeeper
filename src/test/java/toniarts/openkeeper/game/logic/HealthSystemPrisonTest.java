@@ -64,6 +64,7 @@ class HealthSystemPrisonTest {
 
     private final EntityData entityData = new DefaultEntityData();
     private final List<Short> skeletonsFor = new ArrayList<>();
+    private final List<List<Object>> effects = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
     private final List<List<Object>> events = new ArrayList<>();
 
@@ -73,7 +74,7 @@ class HealthSystemPrisonTest {
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = PRISONER_ID;
         entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(1, 100),
-                new CreatureImprisoned(0, 0), new Position(0, new Vector3f()));
+                new CreatureImprisoned(0, 0), new Position(2, new Vector3f(3, 1, 4)));
         HealthSystem healthSystem = createHealthSystem();
 
         // The Prison takes its health once a second
@@ -82,6 +83,7 @@ class HealthSystemPrisonTest {
         }
 
         assertEquals(List.of(KEEPER), skeletonsFor);
+        assertEquals(List.of(List.of(324, new Vector3f(3, 1, 4), 2f)), effects);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
 
         // The prisoner dies like any other creature, with its cry (0x487C70)
@@ -109,6 +111,7 @@ class HealthSystemPrisonTest {
         });
         ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> {
             if (method.equals("turnCreatureIntoAnother")) {
+                entityData.removeEntity((EntityId) args[0]);
                 skeletonsFor.add((Short) args[1]);
             }
             return null;
@@ -126,6 +129,9 @@ class HealthSystemPrisonTest {
             }
             if (method.equals("emit")) {
                 events.add(List.of(args));
+            }
+            if (method.equals("emitEffect")) {
+                effects.add(List.of(args));
             }
             return null;
         });
