@@ -249,12 +249,29 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
     public void disableFogOfWar(short playerId);
 
     /**
+     * Sets the fog of war option of a skirmish or multiplayer game: with the
+     * fog of war off, the whole map is revealed to every keeper
+     *
+     * @param fogOfWar whether the game is played with the fog of war
+     */
+    public void setFogOfWar(boolean fogOfWar);
+
+    /**
      * The {@code RESET_FOW} console command: reset fog of war for the given
      * player, as if the level had just started
      *
      * @param playerId the player whose fog of war is affected
      */
     public void resetFogOfWar(short playerId);
+
+    /**
+     * Sets the gold density option of a skirmish or multiplayer game: the
+     * gold seams of the map hold half the gold on 0 and twice the gold on 2,
+     * the other values leave them as they are
+     *
+     * @param goldDensity the gold density option
+     */
+    public void setGoldDensity(int goldDensity);
 
     /**
      * Get the same terrain adjacent (not diagonally) to the stating point(s).
