@@ -30,6 +30,7 @@ import de.lessvoid.nifty.tools.SizeValue;
 import de.lessvoid.nifty.tools.SizeValueType;
 import java.util.ArrayList;
 import java.util.List;
+import javax.annotation.Nullable;
 import toniarts.openkeeper.gui.nifty.PagingButtons;
 
 /**
@@ -160,6 +161,11 @@ public final class CustomScroll extends AbstractController {
         updatePagingControls();
 
         return el;
+    }
+
+    @Nullable
+    Element findElement(String id) {
+        return elements.stream().filter(el -> id.equals(el.getId())).findFirst().orElse(null);
     }
 
     private void resizeRowElement(Element el) {
