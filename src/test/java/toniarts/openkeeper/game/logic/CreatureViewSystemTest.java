@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
@@ -110,6 +111,42 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void prisonerIsAngryOnlyForAsLongAsItsStateSays() {
+        EntityId prisoner = entityData.createEntity();
+        entityData.setComponents(prisoner, new CreatureViewState((short) 4, 0, Creature.AnimationType.IDLE_1),
+                new Position(0, new Vector3f()), new CreatureAi(1, CreatureState.IMPRISONED, (short) 4, null, 2));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        // Angry from 1 to 3 seconds
+        Creature.AnimationType[] seconds = new Creature.AnimationType[4];
+        for (int second = 0; second < seconds.length; second++) {
+            system.processTick(1);
+            seconds[second] = entityData.getComponent(prisoner, CreatureViewState.class).state;
+        }
+
+        assertArrayEquals(new Creature.AnimationType[]{Creature.AnimationType.ANGRY, Creature.AnimationType.ANGRY,
+            Creature.AnimationType.STAND_STILL, Creature.AnimationType.STAND_STILL}, seconds);
+    }
+
+    @Test
+    void prisonerEatsTheChickenItHasCaught() {
+        EntityId prisoner = entityData.createEntity();
+        entityData.setComponents(prisoner, new CreatureViewState((short) 4, 0, Creature.AnimationType.IDLE_1),
+                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.IMPRISONED, (short) 4), new FoodHunt(2));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        // Eating until 2 seconds
+        Creature.AnimationType[] seconds = new Creature.AnimationType[3];
+        for (int second = 0; second < seconds.length; second++) {
+            system.processTick(1);
+            seconds[second] = entityData.getComponent(prisoner, CreatureViewState.class).state;
+        }
+
+        assertArrayEquals(new Creature.AnimationType[]{Creature.AnimationType.EATING, Creature.AnimationType.STAND_STILL,
+            Creature.AnimationType.STAND_STILL}, seconds);
+    }
+
+    @Test
     void victimOnATortureWheelIsOnTheWheel() {
         assertEquals(Creature.AnimationType.TORTURED_WHEEL, tortureAnimation(TORTURE_WHEEL));
     }
@@ -181,6 +218,19 @@ class CreatureViewSystemTest {
         }
         system.processTick(0.25f);
         assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(sulker, CreatureViewState.class).state);
+    }
+
+    @Test
+    void heroWreckingARoomTileSwingsItsMeleeAttack() {
+        EntityId hero = entityData.createEntity();
+        entityData.setComponents(hero, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()),
+                new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, null, TaskType.DESTROY_ROOM_TILE, 0, true));
+
+        new CreatureViewSystem(entityData, null).processTick(0.25f);
+
+        assertEquals(Creature.AnimationType.MELEE_ATTACK, entityData.getComponent(hero, CreatureViewState.class).state);
     }
 
     @Test
