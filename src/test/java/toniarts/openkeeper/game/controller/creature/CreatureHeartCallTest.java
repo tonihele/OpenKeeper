@@ -17,6 +17,8 @@
 package toniarts.openkeeper.game.controller.creature;
 
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
+import com.badlogic.gdx.math.Vector2;
+import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -27,7 +29,9 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Peaceful;
@@ -44,13 +48,16 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A creature called by its Dungeon Heart goes to the enemy when it is idle or
- * working, will fight, has more than a quarter of its health and can walk
- * there. The Horned Reaper never goes (DKII.EXE 0x4D9690)
+ * A creature called by its Dungeon Heart runs to the enemy when it is idle,
+ * working or eating, will fight, has more than a quarter of its health and can
+ * get there. The Horned Reaper never goes (DKII.EXE 0x4D9690)
  */
 class CreatureHeartCallTest {
 
     private static final Point ENEMY_TILE = new Point(8, 5);
+    private static final Vector2f ENEMY = new Vector2f(8.3f, 4.8f);
+    private static final float WALK_SPEED = 0.7f;
+    private static final float RUN_SPEED = 1.26f;
 
     private final EntityData entityData = new DefaultEntityData();
     private final EntityId entity = entityData.createEntity();
@@ -60,15 +67,36 @@ class CreatureHeartCallTest {
     void idleCreatureSetsOffForTheEnemy() {
         CreatureController controller = controller(CreatureState.IDLE, new Health(26, 100));
 
-        assertTrue(controller.answerHeartCall(ENEMY_TILE));
+        assertTrue(controller.answerHeartCall(ENEMY));
 
         assertEquals(CreatureState.HEART_CALL, controller.getStateMachine().getCurrentState());
         assertEquals(ENEMY_TILE, entityData.getComponent(entity, Navigation.class).target);
     }
 
     @Test
-    void workingCreatureGoesToo() {
-        assertTrue(controller(CreatureState.WORK, new Health(100, 100)).answerHeartCall(ENEMY_TILE));
+    void creatureGoesToTheSpotTheEnemyStandsOn() {
+        controller(CreatureState.IDLE, new Health(100, 100)).answerHeartCall(ENEMY);
+
+        assertEquals(new Vector2(ENEMY.x, ENEMY.y), entityData.getComponent(entity, Navigation.class).navigationPath.getLast());
+    }
+
+    @Test
+    void creatureRunsThereAndWalksAgainAfterwards() {
+        CreatureController controller = controller(CreatureState.IDLE, new Health(100, 100));
+
+        controller.answerHeartCall(ENEMY);
+        assertEquals(RUN_SPEED, entityData.getComponent(entity, Mobile.class).maxSpeed);
+        assertTrue(entityData.getComponent(entity, Mobile.class).running);
+
+        controller.getStateMachine().changeState(CreatureState.SLAPPED);
+        assertEquals(WALK_SPEED, entityData.getComponent(entity, Mobile.class).maxSpeed);
+        assertFalse(entityData.getComponent(entity, Mobile.class).running);
+    }
+
+    @Test
+    void workingOrEatingCreatureGoesToo() {
+        assertTrue(controller(CreatureState.WORK, new Health(100, 100)).answerHeartCall(ENEMY));
+        assertTrue(controller(CreatureState.EATING, new Health(100, 100)).answerHeartCall(ENEMY));
     }
 
     @Test
@@ -76,7 +104,7 @@ class CreatureHeartCallTest {
         reachable = false;
         CreatureController controller = controller(CreatureState.WORK, new Health(100, 100));
 
-        assertFalse(controller.answerHeartCall(ENEMY_TILE));
+        assertFalse(controller.answerHeartCall(ENEMY));
 
         assertEquals(CreatureState.WORK, controller.getStateMachine().getCurrentState());
         assertNull(entityData.getComponent(entity, Navigation.class));
@@ -84,15 +112,15 @@ class CreatureHeartCallTest {
 
     @Test
     void creatureWithAQuarterOfItsHealthOrLessStays() {
-        assertFalse(controller(CreatureState.IDLE, new Health(25, 100)).answerHeartCall(ENEMY_TILE));
+        assertFalse(controller(CreatureState.IDLE, new Health(25, 100)).answerHeartCall(ENEMY));
     }
 
     @Test
     void creatureThatIsFightingFleeingOrAsleepStays() {
-        assertFalse(controller(CreatureState.FIGHT, new Health(100, 100)).answerHeartCall(ENEMY_TILE));
-        assertFalse(controller(CreatureState.FLEE, new Health(100, 100)).answerHeartCall(ENEMY_TILE));
-        assertFalse(controller(CreatureState.SLEEPING, new Health(100, 100)).answerHeartCall(ENEMY_TILE));
-        assertFalse(controller(CreatureState.HEART_CALL, new Health(100, 100)).answerHeartCall(ENEMY_TILE));
+        assertFalse(controller(CreatureState.FIGHT, new Health(100, 100)).answerHeartCall(ENEMY));
+        assertFalse(controller(CreatureState.FLEE, new Health(100, 100)).answerHeartCall(ENEMY));
+        assertFalse(controller(CreatureState.SLEEPING, new Health(100, 100)).answerHeartCall(ENEMY));
+        assertFalse(controller(CreatureState.HEART_CALL, new Health(100, 100)).answerHeartCall(ENEMY));
     }
 
     @Test
@@ -100,22 +128,25 @@ class CreatureHeartCallTest {
         CreatureController controller = controller(CreatureState.IDLE, new Health(100, 100));
         entityData.setComponent(entity, new Peaceful());
 
-        assertFalse(controller.answerHeartCall(ENEMY_TILE));
+        assertFalse(controller.answerHeartCall(ENEMY));
     }
 
     @Test
     void hornedReaperNeverAnswers() {
         CreatureController reaper = controller(CreatureState.IDLE, new Health(100, 100), Creature.CreatureFlag.IS_HORNY);
 
-        assertFalse(reaper.answerHeartCall(ENEMY_TILE));
+        assertFalse(reaper.answerHeartCall(ENEMY));
     }
 
     private CreatureController controller(CreatureState state, Health health, Creature.CreatureFlag... flags) {
         EnumSet<Creature.CreatureFlag> flagSet = EnumSet.noneOf(Creature.CreatureFlag.class);
         flagSet.addAll(List.of(flags));
         Creature creature = ShotFixtures.creature((short) 1, flagSet, EnumSet.noneOf(Creature.CreatureFlag3.class));
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.speed = WALK_SPEED;
+        creatureComponent.runSpeed = RUN_SPEED;
         entityData.setComponents(entity, new Owner((short) 3, (short) 3), health, new Position(0, new Vector3f(5, 1, 5)),
-                new CreatureAi(0, state, (short) 1));
+                new CreatureAi(0, state, (short) 1), creatureComponent, new Mobile(false, false, false, WALK_SPEED));
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(),
                 new Class<?>[]{ILevelInfo.class}, (proxy, method, args) -> null);
         INavigationService navigationService = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),

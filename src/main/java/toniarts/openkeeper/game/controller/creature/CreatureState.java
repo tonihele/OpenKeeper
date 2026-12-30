@@ -1104,12 +1104,13 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
             entity.unassingCurrentTask();
+            entity.setMovementSpeed(true);
         }
 
         @Override
         public void update(ICreatureController entity) {
 
-            // Called by its Dungeon Heart it walks to where the enemy was seen, and fights what it
+            // Called by its Dungeon Heart it runs to where the enemy was seen, and fights what it
             // meets on the way (DK II 0x4D9690)
             if (entity.shouldFleeOrAttack()) {
                 return;
@@ -1121,7 +1122,7 @@ public enum CreatureState implements State<ICreatureController> {
 
         @Override
         public void exit(ICreatureController entity) {
-
+            entity.setMovementSpeed(false);
         }
 
         @Override

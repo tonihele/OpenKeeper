@@ -303,14 +303,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean backOff();
 
     /**
-     * Our Dungeon Heart calls us to an enemy near it. We go when we are idle
-     * or working, will fight, have more than a quarter of our health and can
-     * walk there. The Horned Reaper never answers (DK II 0x4D9690)
+     * Our Dungeon Heart calls us to an enemy near it. We run there when we are
+     * idle, working, eating or on our way to bed, will fight, have more than a
+     * quarter of our health and can get there. The Horned Reaper never answers
+     * (DK II 0x4D9690)
      *
-     * @param enemyTile where the enemy is
+     * @param enemyPosition where the enemy stands
      * @return true if we set off
      */
-    public boolean answerHeartCall(Point enemyTile);
+    public boolean answerHeartCall(Vector2f enemyPosition);
 
     /**
      * A hero set to return to the hero lair withdraws there from a fight when
