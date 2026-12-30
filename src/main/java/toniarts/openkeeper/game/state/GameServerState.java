@@ -176,7 +176,7 @@ public final class GameServerState extends AbstractAppState {
         @Override
         public void run() {
             // Create the central game controller
-            game = new GameLoopManager(kwdFile, gameService, players);
+            game = new GameLoopManager(kwdFile, gameService, players, campaign);
 
             gameWorldController = game.getGameController().getGameWorldController();
             mapController = gameWorldController.getMapController();
@@ -240,6 +240,11 @@ public final class GameServerState extends AbstractAppState {
 
             // Start the actual game
             game.start();
+
+            // Like DK II (0x50C800), the fog of war option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setFogOfWar(Settings.getInstance().getBoolean(Settings.Setting.FOG_OF_WAR));
+            }
         }
 
         @Override
@@ -319,8 +324,7 @@ public final class GameServerState extends AbstractAppState {
 
         @Override
         public void onExitGame(short playerId) {
-            // TODO: Close the server and game only when everybody has left
-            stateManager.detach(GameServerState.this);
+            // The others play on, the game ends when the host's own client leaves it
         }
 
         @Override
@@ -374,18 +378,18 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
-        public void onSetPossessedMovement(Vector2f direction, float rotation, byte speedMode, short playerId) {
+        public void onSetPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode, short playerId) {
             EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
             if (possessed != null) {
-                gameWorldController.getCreaturesController().createController(possessed).setPossessedMovement(direction, rotation, speedMode);
+                gameWorldController.getCreaturesController().createController(possessed).setPossessedMovement(direction, rotation, pitch, speedMode);
             }
         }
 
         @Override
-        public void onSetPossessedAttack(boolean attacking, short playerId) {
+        public void onSetPossessedAttack(boolean attacking, int spell, short playerId) {
             EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
             if (possessed != null) {
-                gameWorldController.getCreaturesController().createController(possessed).setPossessedAttack(attacking);
+                gameWorldController.getCreaturesController().createController(possessed).setPossessedAttack(attacking, spell);
             }
         }
 

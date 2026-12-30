@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -23,6 +24,7 @@ import toniarts.openkeeper.game.sound.GameEventSounds;
 import toniarts.openkeeper.game.sound.ThingSounds;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
+import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
@@ -30,19 +32,30 @@ import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.*;
 
-class ChickenDeathSoundTest {
+class DeathSoundTest {
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final List<GameEvent> killed = new ArrayList<>();
+    private Effect explosion = new Effect();
+    private final List<Integer> effects = new ArrayList<>();
     private final IKwdFile level = proxy(IKwdFile.class, (name, args) -> switch (name) {
+        case "getCreature" -> SoundFixtures.jack();
+        case "getShotById" -> (short) args[0] == 65 ? SoundFixtures.jackExplosion() : null;
+        case "getEffect" -> (int) args[0] == 367 ? explosion : null;
         case "getObject" -> SoundFixtures.object("CHICKEN_BANK");
         default -> null;
     });
     private final ServerGameEventService events = new ServerGameEventService(entityData,
             proxy(PlayerService.class, (name, args) -> {
-                if (name.equals("sendEvent") && args[0] == GameEventType.CHICKEN_KILLED) {
+                if (name.equals("sendEffect")) {
+                    effects.add((int) args[0]);
+                    assertEquals(new Vector3f(3, 1, 4), args[3]);
+                }
+                if (name.equals("sendEvent") && args[0] != GameEventType.CREATURE_HURT) {
                     assertNull(args[7]);
-                    assertNotNull(entityData.getComponent((EntityId) args[5], ObjectComponent.class),
-                            "Snapshot the event before the chicken is removed");
+                    assertNotNull(entityData.getComponent((EntityId) args[5], Position.class));
+                    if (args[0] == GameEventType.JACK_EXPLODED) {
+                        assertEquals(List.of(367), effects);
+                    }
                     killed.add(new GameEvent((GameEventType) args[0], (GameEvent.ThingFlag) args[1], (int) args[2],
                             (GameEvent.ThingFlag) args[3], (int) args[4], (EntityId) args[5], (Point) args[6]));
                 }
@@ -75,6 +88,7 @@ class ChickenDeathSoundTest {
         assertNull(entityData.getComponent(chicken, ObjectComponent.class));
         assertEquals(1, killed.size());
         GameEvent event = killed.getFirst();
+        assertEquals(GameEventType.CHICKEN_KILLED, event.type);
         assertEquals(GameEvent.ThingFlag.OBJECT, event.subjectKind);
         assertEquals(ObjectsController.OBJECT_CHICKEN_ID, event.subjectId);
         assertEquals(List.of(new GameEventSounds.Sound("CHICKEN_BANK", ThingSounds.DESTROYED, new Point(3, 4))),
@@ -109,6 +123,55 @@ class ChickenDeathSoundTest {
         system.processTick(0.25f);
         assertNull(entityData.getComponent(object, ObjectComponent.class));
         assertTrue(killed.isEmpty());
+    }
+
+    @Test
+    void jackExplodesOnceAtHisLastPositionOnlyOnLethalDamage() {
+        EntityId jack = creature((short) 46);
+        entityData.setComponent(jack, new Damage(1));
+        system.processTick(0.25f);
+        assertTrue(effects.isEmpty());
+        assertTrue(killed.isEmpty());
+
+        entityData.setComponent(jack, new Damage(9));
+        system.processTick(0.25f);
+        system.processTick(0.25f);
+        assertNull(entityData.getComponent(jack, CreatureComponent.class));
+        assertEquals(List.of(367), effects);
+        assertEquals(1, killed.size());
+        GameEvent event = killed.getFirst();
+        assertEquals(GameEventType.JACK_EXPLODED, event.type);
+        assertEquals(GameEvent.ThingFlag.CREATURE, event.subjectKind);
+        assertEquals(46, event.subjectId);
+        assertEquals(List.of(new GameEventSounds.Sound("JACK_BANK", 844, new Point(3, 4))),
+                GameEventSounds.getSounds(event, level));
+    }
+
+    @Test
+    void missingExplosionEffectLeavesJackSilent() {
+        explosion = null;
+        EntityId jack = creature((short) 46);
+        entityData.setComponent(jack, new Damage(10));
+        system.processTick(0.25f);
+        assertNull(entityData.getComponent(jack, CreatureComponent.class));
+        assertTrue(effects.isEmpty());
+        assertTrue(killed.isEmpty());
+    }
+
+    @Test
+    void anotherCreatureLeavingNoBodyDoesNotExplode() {
+        entityData.setComponent(creature((short) 12), new Damage(10));
+        system.processTick(0.25f);
+        assertTrue(effects.isEmpty());
+        assertTrue(killed.isEmpty());
+    }
+
+    private EntityId creature(short creatureId) {
+        EntityId id = entityData.createEntity();
+        CreatureComponent creature = new CreatureComponent();
+        creature.creatureId = creatureId;
+        entityData.setComponents(id, creature, new Health(10, 10), new Position(0, new Vector3f(3, 1, 4)));
+        return id;
     }
 
     private EntityId object(short objectId) {

@@ -27,7 +27,6 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.lighting.LightRules;
 
-import java.lang.System.Logger;
 import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
@@ -41,8 +40,6 @@ import java.util.function.Supplier;
  */
 public class EffectManagerState extends AbstractAppState {
 
-    private static final Logger logger = System.getLogger(EffectManagerState.class.getName());
-
     private final IKwdFile kwdFile;
     private final AssetManager assetManager;
     private final List<VisualEffect> activeEffects = new ArrayList<>();
@@ -50,8 +47,15 @@ public class EffectManagerState extends AbstractAppState {
     private Supplier<LightRules> lightRulesSupplier;
 
     public EffectManagerState(IKwdFile kwdFile, AssetManager assetManager) {
+        this(kwdFile, assetManager, null);
+    }
+
+    public EffectManagerState(IKwdFile kwdFile, AssetManager assetManager, String id) {
         this.kwdFile = kwdFile;
         this.assetManager = assetManager;
+        if(id != null) {
+            setId(id);
+        }
     }
 
     @Override
@@ -87,6 +91,26 @@ public class EffectManagerState extends AbstractAppState {
         clearActiveEffects();
         // Load the effect
         load(node, location, effectId, infinite);
+    }
+
+    @Override
+    public void cleanup() {
+        clearActiveEffects();
+        super.cleanup();
+    }
+
+    /**
+     * Removes the effects on a model that leaves the scene. Their particles
+     * only age in the scene, so without this they would never end
+     *
+     * @param model the model that leaves
+     */
+    public void removeEffects(Node model) {
+        for (VisualEffect visualEffect : activeEffects) {
+            if (visualEffect.getEffectNode().hasAncestor(model)) {
+                visualEffect.removeEffect();
+            }
+        }
     }
 
     public void clearActiveEffects() {

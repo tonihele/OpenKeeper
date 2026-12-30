@@ -16,12 +16,18 @@
  */
 package toniarts.openkeeper.gui.nifty.jme;
 
+import com.jme3.asset.AssetInfo;
+import com.jme3.asset.AssetKey;
+import com.jme3.asset.AssetManager;
 import de.lessvoid.nifty.render.batch.BatchRenderConfiguration;
 import de.lessvoid.nifty.render.batch.BatchRenderImage;
 import de.lessvoid.nifty.render.batch.spi.BatchRenderBackend;
 import de.lessvoid.nifty.spi.render.RenderImage;
 import de.lessvoid.nifty.tools.Color;
+import java.io.ByteArrayInputStream;
+import java.io.InputStream;
 import java.lang.reflect.Proxy;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
@@ -80,6 +86,29 @@ class HdImageNiftyJmeDisplayTest {
 
         assertEquals(((BatchRenderImage) image).getX() + 4, pixel(quad[4]));
         assertEquals(8 - 1, pixel(quad[6]));
+    }
+
+    @Test
+    void atlasIsBiggerOnlyForHdInterfaceImages() {
+        assertEquals(2048, HdImageNiftyJmeDisplay.getAtlasSize(assetsWithHdImages(null), 16384));
+        assertEquals(2048, HdImageNiftyJmeDisplay.getAtlasSize(assetsWithHdImages("T_Wall_0.png=1"), 16384));
+        assertEquals(4096, HdImageNiftyJmeDisplay.getAtlasSize(assetsWithHdImages("GUI/Windows/Bar-00.png=1"), 16384));
+        assertEquals(3000, HdImageNiftyJmeDisplay.getAtlasSize(assetsWithHdImages("GUI/Windows/Bar-00.png=1"), 3000),
+                "no bigger than the graphics card takes");
+    }
+
+    /**
+     * An asset manager with only the HD textures' record, or without it
+     */
+    private AssetManager assetsWithHdImages(String record) {
+        return (AssetManager) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{AssetManager.class}, (proxy, method, args) -> record == null ? null
+                        : new AssetInfo(null, (AssetKey<?>) args[0]) {
+                    @Override
+                    public InputStream openStream() {
+                        return new ByteArrayInputStream(record.getBytes(StandardCharsets.UTF_8));
+                    }
+                });
     }
 
     private float[] draw(RenderImage image, int srcX, int srcY, int srcW, int srcH) {
