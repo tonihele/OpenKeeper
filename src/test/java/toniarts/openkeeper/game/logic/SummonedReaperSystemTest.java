@@ -35,6 +35,8 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -53,6 +55,7 @@ class SummonedReaperSystemTest {
     private final List<EntityId> removedCreatures = new ArrayList<>();
     private final List<EntityId> thinkingReapers = new ArrayList<>();
     private final List<EntityId> fetchedGems = new ArrayList<>();
+    private final List<EntityId> gemsTaken = new ArrayList<>();
     private boolean gemReached;
     private boolean somethingToDo = true;
     private double now = 0;
@@ -249,10 +252,31 @@ class SummonedReaperSystemTest {
     }
 
     @Test
+    void gemBeamsGoUpThirteenSecondsAfterTheReaperPickedUpTheGem() {
+        EntityId reaper = addReaper(0, MANA_DRAIN);
+        SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
+        summonedReaper.gem = entityData.createEntity();
+        entityData.setComponent(reaper, summonedReaper);
+        SummonedReaperSystem system = system();
+        tickAt(system, 10);
+        gemReached = true;
+        tickAt(system, 20);
+
+        tickAt(system, 32.75);
+        assertTrue(gemsTaken.isEmpty());
+        tickAt(system, 33);
+        tickAt(system, 33.25);
+
+        // Once
+        assertEquals(List.of(reaper), gemsTaken);
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+    }
+
+    @Test
     void reaperWhoDoesNotKnowTheWayToTheGemJustStandsThere() {
         EntityId reaper = addReaperAfterTheGem();
         SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now,
-                (SummonedReaperSystem.ReaperDecisions) (reaperId, ownerId) -> true);
+                gameEventService(), (SummonedReaperSystem.ReaperDecisions) (reaperId, ownerId) -> true);
 
         tickAt(system, 10);
         tickAt(system, 20);
@@ -270,7 +294,7 @@ class SummonedReaperSystemTest {
         entityData.setComponent(gem, new Position(0, WorldUtils.pointToVector3f(5, 5)));
         entityData.setComponent(reaper, new Position(0, WorldUtils.pointToVector3f(5, 5)));
         SummonedReaperSystem system = new SummonedReaperSystem(entityData, List.of(playerController()), creaturesController(), () -> now,
-                null, entityPositionLookup(), null);
+                null, entityPositionLookup(), null, gameEventService());
 
         tickAt(system, 10);
 
@@ -395,7 +419,7 @@ class SummonedReaperSystemTest {
                     return keeper;
                 });
         return new SummonedReaperSystem(entityData, List.of(playerController), creaturesController(), () -> now,
-                new SummonedReaperSystem.ReaperDecisions() {
+                gameEventService(), new SummonedReaperSystem.ReaperDecisions() {
             @Override
             public boolean think(EntityId reaper, short ownerId) {
                 return thinkingReapers.add(reaper) && somethingToDo;
@@ -410,6 +434,17 @@ class SummonedReaperSystemTest {
                 }
             }
         });
+    }
+
+    private GameEventService gameEventService() {
+        return (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
+                new Class<?>[]{GameEventService.class}, (proxy, method, args) -> {
+                    if (!method.getName().equals("emit") || args[0] != GameEventType.REAPER_GEM_TAKEN) {
+                        throw new UnsupportedOperationException(method.getName());
+                    }
+                    gemsTaken.add((EntityId) args[1]);
+                    return null;
+                });
     }
 
     private ICreaturesController creaturesController() {
