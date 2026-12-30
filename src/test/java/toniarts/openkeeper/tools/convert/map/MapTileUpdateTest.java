@@ -403,6 +403,19 @@ class MapTileUpdateTest {
     }
 
     @Test
+    void aRoomStaysWhenATileNextToItsUnexploredPartIsExplored() {
+        roomTerrain.setWibbleH((short) 200);
+        hidden.addAll(square(TILE.x, TILE.y, TILE.x + 2, TILE.y + 2));
+        List<Spatial> rooms = buildRoom();
+
+        hidden.remove(TILE); // Bends the edge of the room, so the room is built again
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
     void aBridgeStaysOnTheMapWhenAHiddenTileTurnsBlack() {
         Point tile = new Point(TILE.x + 1, TILE.y);
         hidden.add(tile);
