@@ -116,6 +116,11 @@ public final class ShotsController implements IShotsController {
     public static final int RAISE_DEAD_EFFECT_ID = 324;
 
     /**
+     * The effect of the gold the Create Gold spell makes, "Create Gold Effect"
+     */
+    private static final int CREATE_GOLD_EFFECT_ID = 104;
+
+    /**
      * The earth that bursts open where a shot creates a Skeleton, "Rising Earth
      * Effect". DKII.EXE names both by number (0x4AD7A0, 0x4AFE50)
      */
@@ -201,6 +206,9 @@ public final class ShotsController implements IShotsController {
                 // Create Gold: the shot's second value is the amount of gold
                 Point tile = WorldUtils.vectorToPoint(request.position());
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), tile.x, tile.y, request.shotData2(), null, null);
+
+                // Like in DK II (0x4ADE10), the new gold appears with an effect of its own
+                gameEventService.emitEffect(CREATE_GOLD_EFFECT_ID, WorldUtils.pointToVector3f(tile).setY(WorldUtils.FLOOR_HEIGHT), 0);
             } else {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
