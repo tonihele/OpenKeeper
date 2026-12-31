@@ -134,10 +134,10 @@ class KeeperSpellCastValidatorTest {
         player.setManaLoose(500);
 
         player.setMana(99999);
-        assertFalse(isValidCastOnGround(summonHorny, 1, 1));
+        assertFalse(isValidCast(summonHorny, null, PLAYER_ID, false));
 
         player.setMana(100000);
-        assertTrue(isValidCastOnGround(summonHorny, 1, 1));
+        assertTrue(isValidCast(summonHorny, null, PLAYER_ID, false));
     }
 
     @Test
@@ -226,7 +226,7 @@ class KeeperSpellCastValidatorTest {
     }
 
     private boolean isValidCastOnGround(KeeperSpell keeperSpell, int x, int y) {
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(x, y), player, null, null, false, false, keeperSpell.getManaCost());
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(x, y), player, null, null, false, false, 0);
     }
 
     private boolean isValidCast(KeeperSpell keeperSpell, Creature target, short owner, boolean isChicken) {
