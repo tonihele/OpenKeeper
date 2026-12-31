@@ -695,7 +695,7 @@ final class KeeperAiCreatures {
     private boolean isFree(Entity creature) {
         CreatureState state = creature.get(CreatureAi.class).getCreatureState();
 
-        return !battles.isLeftAlone(creature) && !hasDroppedJob(creature) && !battles.isResting(creature)
+        return !battles.isLeftAlone(creature) && !hasDroppedJob(creature) && !battles.isResting(creature, false)
                 && !KeeperAiBattles.HELPLESS.contains(state) && !KeeperAiBattles.FIGHTING.contains(state);
     }
 
