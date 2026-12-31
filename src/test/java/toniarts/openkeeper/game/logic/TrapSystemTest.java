@@ -77,6 +77,7 @@ class TrapSystemTest {
     private static final short TRIGGER = 9;
     private static final short GUARD_POST = 11;
     private static final short GAS = 1;
+    private static final short ALARM = 4;
     private static final short MAGIC_DOOR_TRAP = 12;
     private static final short MAGIC_DOOR = 4;
     private static final short CANNON_BALL = 44;
@@ -84,6 +85,7 @@ class TrapSystemTest {
     private static final short FEAR_SHOT = 25;
     private static final short TRIGGER_SHOT = 39;
     private static final short GAS_SHOT = 58;
+    private static final short ALARM_SHOT = 13;
     private static final short DOOR_FIREBALL = 57;
     private static final int POWERLESS_EFFECT = 315;
     private static final short IMP = 1;
@@ -123,6 +125,7 @@ class TrapSystemTest {
         traps.put((int) GUARD_POST, TrapFiringFixtures.trap(GUARD_POST, Trap.TriggerType.PRESSURE, 6, 1, (short) 0));
         traps.put((int) GAS, TrapFiringFixtures.trap(GAS, Trap.TriggerType.PRESSURE, 1, 4, GAS_SHOT));
         traps.get((int) GAS).getFlags().addAll(EnumSet.of(Trap.TrapFlag.INVISIBLE, Trap.TrapFlag.REVEAL_WHEN_FIRED));
+        traps.put((int) ALARM, TrapFiringFixtures.trap(ALARM, Trap.TriggerType.LINE_OF_SIGHT, 5, 6, ALARM_SHOT));
         traps.put((int) MAGIC_DOOR_TRAP, TrapFiringFixtures.withPowerlessEffect(TrapFiringFixtures.withShotData(
                 TrapFiringFixtures.withManaCost(TrapFiringFixtures.trap(MAGIC_DOOR_TRAP, Trap.TriggerType.PRESSURE, 4, 8, DOOR_FIREBALL),
                         500), 150, 0), POWERLESS_EFFECT));
@@ -150,6 +153,17 @@ class TrapSystemTest {
         tick();
 
         assertEquals(List.of(List.of(GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) SENTRY)), firedSounds);
+    }
+
+    @Test
+    void onlyTheTwoKeepersInvolvedHearAnAlarmTrapWhereverTheyLook() {
+        addTrap(ALARM, TRAP_TILE);
+        addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+
+        assertEquals(List.of(List.of("emitToPlayer", GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) ALARM, KEEPER),
+                List.of("emitToPlayer", GameEventType.TRAP_FIRED, ThingFlag.TRAP, (int) ALARM, ENEMY)), firedSounds);
     }
 
     @Test
@@ -858,6 +872,8 @@ class TrapSystemTest {
                                     launches.add(new Launch((int) args[2], WorldUtils.vectorToPoint((Vector3f) args[3])));
                                 } else if (method.getName().equals("emit") && args[0] == GameEventType.TRAP_FIRED) {
                                     firedSounds.add(List.of(args[0], args[1], args[2]));
+                                } else if (method.getName().equals("emitToPlayer")) {
+                                    firedSounds.add(List.of(method.getName(), args[0], args[1], args[2], args[3]));
                                 } else {
                                     throw new UnsupportedOperationException(method.getName());
                                 }
