@@ -76,7 +76,7 @@ class PlayerCameraTest {
         playerCamera.setLookAt(20.5f, 30.5f);
         playerCamera.rotateAround(1.234f);
         float yaw = MinimapCoordinates.cameraYawRadians(camera);
-        float height = camera.getLocation().y;
+        assertEquals(10f, zoom(playerCamera), 1e-3f);
 
         playerCamera.switchTo(far, 0f);
 
@@ -85,7 +85,7 @@ class PlayerCameraTest {
         assertEquals(yaw, MinimapCoordinates.cameraYawRadians(camera), 1e-3f);
         assertEquals(FastMath.PI * 240 / 1024, FastMath.acos(-camera.getDirection().y), 1e-3f);
         // Zoom scales with the lens, 2 -> 10
-        assertEquals(height * 5f, camera.getLocation().y, 1e-2f);
+        assertEquals(50f, zoom(playerCamera), 1e-2f);
 
         playerCamera.switchTo(overhead, 0f);
 
@@ -93,8 +93,46 @@ class PlayerCameraTest {
         assertEquals(30.5f, playerCamera.getLookAt().z, 1e-3f);
         assertEquals(0f, playerCamera.getLookAt().y, 1e-6f);
         assertEquals(-1f, camera.getDirection().y, 1e-3f);
-        // 5 * height / 5 back to the original, but the range is 4 - 13
-        assertEquals(Math.min(13f, height), camera.getLocation().y, 1e-2f);
+        // Back to the original, straight above the point now
+        assertEquals(10f, zoom(playerCamera), 1e-2f);
+        assertEquals(10f, camera.getLocation().y, 1e-2f);
+    }
+
+    private static float zoom(PlayerCamera playerCamera) {
+        return playerCamera.getLookAt().distance(playerCamera.getCamera().getLocation());
+    }
+
+    @Test
+    void showsAsMuchAsDk2DoesOnItsOwnScreen() throws ReflectiveOperationException {
+
+        // DKII.EXE 0x598880 on 640 x 480: the zoom is the distance to the point looked at, and the focal length is
+        // 320 times the lens, so at the lens of 2 as many tiles as the zoom fit across the screen at that point
+        Camera camera = new Camera(640, 480);
+        PlayerCamera playerCamera = new PlayerCamera(camera, mode(220, 10f, 4f, 13f, 2f, 1f));
+
+        assertEquals(10f, zoom(playerCamera), 1e-3f);
+        assertEquals(10f, 2 * zoom(playerCamera) * camera.getFrustumRight() / camera.getFrustumNear(), 1e-3f);
+        assertEquals(41.11f, 2 * FastMath.atan(camera.getFrustumTop() / camera.getFrustumNear()) * FastMath.RAD_TO_DEG, 0.01f);
+
+        // A wider screen keeps the height and shows more to the sides
+        camera = new Camera(1920, 1080);
+        playerCamera = new PlayerCamera(camera, mode(220, 10f, 4f, 13f, 2f, 1f));
+        assertEquals(7.5f, 2 * zoom(playerCamera) * camera.getFrustumTop() / camera.getFrustumNear(), 1e-3f);
+    }
+
+    @Test
+    void zoomStopsAtTheDistancesOfTheMode() throws ReflectiveOperationException {
+        PlayerCamera playerCamera = new PlayerCamera(new Camera(640, 480), mode(220, 10f, 4f, 13f, 2f, 1f));
+
+        for (int i = 0; i < 100; i++) {
+            playerCamera.zoom(1f);
+        }
+        assertEquals(4f, zoom(playerCamera), 1e-3f);
+
+        for (int i = 0; i < 100; i++) {
+            playerCamera.zoom(-1f);
+        }
+        assertEquals(13f, zoom(playerCamera), 1e-3f);
     }
 
     @Test
@@ -137,23 +175,23 @@ class PlayerCameraTest {
         Thing.Camera standard = mode(220, 10f, 4f, 13f, 2f, 1f);
         Camera camera = new Camera(800, 600);
         PlayerCamera playerCamera = new PlayerCamera(camera, standard);
-        playerCamera.setHeight(-3f);
-        float zoomed = playerCamera.getHeight();
+        playerCamera.zoom(1f);
+        float zoomed = zoom(playerCamera);
 
         // DK II 0x44ACE0 saves the live zoom when leaving a normal view and restores it on return
         playerCamera.saveZoom();
         camera.setLocation(new Vector3f(5f, 1.5f, 5f));
         playerCamera.initialize();
 
-        assertEquals(zoomed, playerCamera.getHeight(), 1e-3f);
+        assertEquals(zoomed, zoom(playerCamera), 1e-3f);
 
         // The saved zoom is used once, and stays inside the view's range
         playerCamera.initialize();
-        assertEquals(10f, playerCamera.getHeight(), 1e-3f);
+        assertEquals(10f, zoom(playerCamera), 1e-3f);
         playerCamera.setHeight(30f);
         playerCamera.saveZoom();
         playerCamera.initialize();
-        assertEquals(13f, playerCamera.getHeight(), 1e-3f);
+        assertEquals(13f, zoom(playerCamera), 1e-3f);
     }
 
     @Test
