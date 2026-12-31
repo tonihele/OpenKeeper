@@ -45,6 +45,7 @@ import toniarts.openkeeper.Main;
 import toniarts.openkeeper.cinematics.CameraSweepData;
 import toniarts.openkeeper.cinematics.CameraSweepDataEntry;
 import toniarts.openkeeper.cinematics.Cinematic;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -150,7 +151,9 @@ class CameraPathLevelEndTest {
         set(PlayerCameraState.class, cameraState, "inputManager", app.getInputManager());
 
         server.onDoTransition((short) 231, new Vector3f(5, 0, 5));
-        server.onGameEnded(false);
+        GameResult lost = new GameResult();
+        lost.setData(GameResult.ResultType.LEVEL_WON, false);
+        server.onGameEnded(lost);
         runQueuedTasks();
         assertNotNull(stateManager.getState(Cinematic.class));
     }

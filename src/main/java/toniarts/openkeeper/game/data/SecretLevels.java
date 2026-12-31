@@ -21,6 +21,7 @@ import java.util.Optional;
 import java.util.OptionalInt;
 import java.util.function.BiConsumer;
 import java.util.function.Function;
+import java.util.stream.IntStream;
 import toniarts.openkeeper.game.data.CampaignLevel.LevelType;
 import toniarts.openkeeper.game.data.Settings.SecretLevelStatus;
 
@@ -38,6 +39,12 @@ public final class SecretLevels {
      * levels 1 to 4, those are the levels 5, 7, 10 and 13.
      */
     private static final Map<Integer, Integer> LOCATED_SECRET_LEVELS = Map.of(5, 1, 7, 2, 10, 3, 13, 4);
+
+    /**
+     * So many finished secret levels, no more and no less, give the Chicken
+     * spell (DK II 0x50B5B0)
+     */
+    private static final int CHICKEN_SPELL_SECRET_LEVELS = 4;
 
     private SecretLevels() {
     }
@@ -79,5 +86,18 @@ public final class SecretLevels {
         }
         statusWriter.accept(secretLevel, SecretLevelStatus.DISCOVERED);
         return Optional.of(secretLevel);
+    }
+
+    /**
+     * Tells whether the player has the Chicken spell on the campaign levels as
+     * the reward for the finished secret levels
+     *
+     * @param statusReader reads the status of a secret level
+     * @return true if the player has earned the spell
+     */
+    public static boolean isChickenSpellEarned(Function<CampaignLevel, SecretLevelStatus> statusReader) {
+        return IntStream.rangeClosed(1, 5)
+                .filter(number -> statusReader.apply(new CampaignLevel(LevelType.Secret, number)) == SecretLevelStatus.COMPLETED)
+                .count() == CHICKEN_SPELL_SECRET_LEVELS;
     }
 }

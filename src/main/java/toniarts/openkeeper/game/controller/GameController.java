@@ -23,7 +23,11 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.AllianceOffer;
+import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.KeeperResult;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.GameTimer;
@@ -34,6 +38,7 @@ import toniarts.openkeeper.game.event.ServerGameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.logic.PositionSystem;
+import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.NavigationService;
 import toniarts.openkeeper.game.state.session.PlayerService;
@@ -47,6 +52,7 @@ import toniarts.openkeeper.game.trigger.object.ObjectTriggerLogicController;
 import toniarts.openkeeper.game.trigger.party.PartyTriggerLogicController;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -61,6 +67,7 @@ import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -405,6 +412,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         GameResult result = new GameResult();
         result.setData(GameResult.ResultType.LEVEL_WON, win);
         result.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
+        addPlayerStatistics(playerId, result);
 
         // In DK II each keeper's result is kept apart (DKII.EXE 0x4BE630), so a keeper who loses after the win
         // doesn't take the win away
@@ -420,8 +428,91 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             }
         }
 
-        // Enable the end game state on the player (client)
-        playerService.endGame(win, playerId);
+        // Enable the end game state on the player (client), with every result so far for a skirmish's debriefing
+        entityData.setComponent(entityData.createEntity(), new KeeperResult(playerId, result));
+        Map<Short, GameResult> results = new HashMap<>();
+        for (EntityId entity : entityData.findEntities(null, KeeperResult.class)) {
+            KeeperResult keeperResult = entityData.getComponent(entity, KeeperResult.class);
+            results.put(keeperResult.playerId, keeperResult.result);
+        }
+        playerService.endGame(result.withPlayers(results), playerId);
+    }
+
+    /**
+     * Adds the player's statistics and the Evil Rating to the game result
+     *
+     * @param playerId the player whose game ends
+     * @param result the player's game result
+     */
+    private void addPlayerStatistics(short playerId, GameResult result) {
+        IPlayerController player = playerControllers.get(playerId);
+        if (player == null) {
+            return;
+        }
+        PlayerStatsControl stats = player.getStatsControl();
+        result.setData(GameResult.ResultType.ENEMY_CREATURES_KILLED, stats.getEnemyCreaturesKilled());
+        result.setData(GameResult.ResultType.HEROES_DESTROYED, stats.getHeroesDestroyed());
+        result.setData(GameResult.ResultType.ITEMS_MANUFACTURED, stats.getItemsManufactured());
+        result.setData(GameResult.ResultType.CREATURES_CONVERTED, stats.getCreaturesConverted());
+        result.setData(GameResult.ResultType.ROOMS_CAPTURED, player.getRoomControl().getRoomsCaptured());
+        result.setData(GameResult.ResultType.ROOMS_CAPTURED_VALUE, player.getKeeper().getRoomsCapturedValue());
+
+        // The enemy keepers whose Dungeon Heart the player destroyed, as DK II counts them (0x4DA560)
+        int keepersVanquished = 0;
+        for (IPlayerController playerController : playerControllers.values()) {
+            Keeper keeper = playerController.getKeeper();
+            if (keeper.getId() != playerId && keeper.isKilledBy(playerId)) {
+                keepersVanquished++;
+            }
+        }
+        result.setData(GameResult.ResultType.ENEMY_KEEPERS_VANQUISHED, keepersVanquished);
+        result.setData(GameResult.ResultType.GOLD_MINED, player.getKeeper().getGoldMined());
+        result.setData(GameResult.ResultType.MANA_STORED, player.getKeeper().getMana());
+
+        int landOwned = 0;
+        for (IMapTileController tile : gameWorldController.getMapController().getMapData()) {
+            if (tile.getOwnerId() == playerId) {
+                landOwned++;
+            }
+        }
+        result.setData(GameResult.ResultType.LAND_OWNED, landOwned);
+
+        // The creatures at the end, imps included, and their average experience level
+        int creatures = 0;
+        int levels = 0;
+        for (Set<EntityId> entities : player.getCreatureControl().getAllCreatures().values()) {
+            for (EntityId entity : entities) {
+                CreatureExperience experience = entityData.getComponent(entity, CreatureExperience.class);
+                if (experience != null) {
+                    creatures++;
+                    levels += experience.level;
+                }
+            }
+        }
+        result.setData(GameResult.ResultType.CREATURES_COMMANDED, creatures);
+        result.setData(GameResult.ResultType.CREATURE_TRAINING, creatures > 0 ? (float) levels / creatures : 0f);
+
+        // All the specials there were are the ones found by anyone and the ones still left
+        int specials = 0;
+        for (IPlayerController playerController : playerControllers.values()) {
+            specials += playerController.getStatsControl().getSpecialsFound();
+        }
+        for (EntityId entity : entityData.findEntities(null, ObjectComponent.class)) {
+            ObjectComponent object = entityData.getComponent(entity, ObjectComponent.class);
+            if (levelInfo.kwdFile.getObject(object.objectId).getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_SPECIAL)) {
+                specials++;
+            }
+        }
+        result.setData(GameResult.ResultType.SPECIALS_FOUND, stats.getSpecialsFound());
+        result.setData(GameResult.ResultType.SPECIALS_MAX, specials);
+
+        result.setData(GameResult.ResultType.TOTAL_RATING, result.calculateEvilRating());
+
+        result.setData(GameResult.ResultType.OWN_CREATURES_KILLED, stats.getOwnCreaturesKilled());
+        result.setData(GameResult.ResultType.LEVEL_RATING, result.calculateLevelRating(
+                gameSettings.get(Variable.MiscVariable.MiscType.LEVEL_RATING).getValue(),
+                gameSettings.get(Variable.MiscVariable.MiscType.AVERAGE_TIME).getValue(),
+                levelInfo.kwdFile.getGameLevel().getTicksPerSec()));
     }
 
     @Override

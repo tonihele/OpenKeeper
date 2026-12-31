@@ -33,6 +33,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -133,7 +134,9 @@ class PlayerStateLevelEndTest {
         };
         set(PlayerState.class, playerState, "possessionState", possession);
 
-        server.onGameEnded(false);
+        GameResult lost = new GameResult();
+        lost.setData(GameResult.ResultType.LEVEL_WON, false);
+        server.onGameEnded(lost);
         var runQueuedTasks = LegacyApplication.class.getDeclaredMethod("runQueuedTasks");
         runQueuedTasks.setAccessible(true);
         runQueuedTasks.invoke(app);

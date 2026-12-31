@@ -144,7 +144,7 @@ class CaptiveReleaseTest {
         CreatureTorturingSystem torturingSystem = new CreatureTorturingSystem(entityData, creaturesController,
                 proxy(IMapController.class, (method, args) -> method.equals("getRoomControllerByCoordinates") ? chamber : null), null,
                 Map.of(MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED,
-                        CreatureSleepFixtures.variable(MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED, 0)), 4);
+                        CreatureSleepFixtures.variable(MiscType.TORTURE_CHANCE_OF_DYING_WHEN_CONVERTED, 0)), Map.of(), 4);
         torturingSystem.processTick(0.25f);
 
         entityData.setComponent(captive, new Frozen(gameTime, FREEZE_TIME));
