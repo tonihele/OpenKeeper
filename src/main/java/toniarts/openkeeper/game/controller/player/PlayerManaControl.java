@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.player;
 import com.jme3.util.SafeArrayList;
 import java.util.Map;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.listener.PlayerManaListener;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
@@ -58,10 +59,9 @@ public final class PlayerManaControl {
      * @param maxGainIncrease how much the owned mana sources raise the gain
      * limit
      * @param possessionManaDrain the possession cost per second
-     * @param manaRegeneration the mana regeneration option of the game: 0 is
-     * low, 1 normal and 2 high
+     * @param manaRegeneration the mana regeneration option of the game
      */
-    public void updateMana(int gain, int loose, int maxGainIncrease, int possessionManaDrain, int manaRegeneration) {
+    public void updateMana(int gain, int loose, int maxGainIncrease, int possessionManaDrain, OptionLevel manaRegeneration) {
 
         int cappedGain = Math.min(gain + possessionManaDrain, maxManaGain + maxGainIncrease);
 
@@ -70,12 +70,7 @@ public final class PlayerManaControl {
 
         // Like DK II (0x4C10E0), low halves the change of the second, rounding towards zero, and high doubles it. That
         // goes for a loss too
-        int change = cappedGain - loose;
-        addMana(switch (manaRegeneration) {
-            case 0 -> change / 2;
-            case 2 -> change * 2;
-            default -> change;
-        });
+        addMana(manaRegeneration.apply(cappedGain - loose));
 
         updateListerners();
     }
