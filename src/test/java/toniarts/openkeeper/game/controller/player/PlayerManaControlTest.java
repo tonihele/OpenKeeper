@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.player;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
@@ -39,7 +40,7 @@ class PlayerManaControlTest {
 
     @Test
     void gainUnderTheLimitIsKept() {
-        manaControl.updateMana(130, 7, 0, 0, 1);
+        manaControl.updateMana(130, 7, 0, 0, OptionLevel.NORMAL);
 
         assertEquals(130, keeper.getManaGain());
         assertEquals(7, keeper.getManaLoose());
@@ -48,7 +49,7 @@ class PlayerManaControlTest {
 
     @Test
     void gainIsCappedAtTheMaximumManaGain() {
-        manaControl.updateMana(800, 0, 0, 0, 1);
+        manaControl.updateMana(800, 0, 0, 0, OptionLevel.NORMAL);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(500, keeper.getMana());
@@ -56,7 +57,7 @@ class PlayerManaControlTest {
 
     @Test
     void upkeepIsPaidAfterTheCap() {
-        manaControl.updateMana(800, 70, 0, 0, 1);
+        manaControl.updateMana(800, 70, 0, 0, OptionLevel.NORMAL);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(430, keeper.getMana());
@@ -64,7 +65,7 @@ class PlayerManaControlTest {
 
     @Test
     void ownedTilesRaiseTheCap() {
-        manaControl.updateMana(800, 0, 200, 0, 1);
+        manaControl.updateMana(800, 0, 200, 0, OptionLevel.NORMAL);
 
         assertEquals(700, keeper.getManaGain());
         assertEquals(700, keeper.getMana());
@@ -73,7 +74,7 @@ class PlayerManaControlTest {
     @Test
     void spentManaIsTakenAtOnceAndShowsWithTheLoss() {
         keeper.setMana(1000);
-        manaControl.updateMana(20, 5, 0, 0, 1);
+        manaControl.updateMana(20, 5, 0, 0, OptionLevel.NORMAL);
 
         manaControl.spendMana(250);
 
@@ -87,7 +88,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
         manaControl.spendMana(250);
 
-        manaControl.updateMana(20, 5, 0, 0, 1);
+        manaControl.updateMana(20, 5, 0, 0, OptionLevel.NORMAL);
 
         assertEquals(5, keeper.getManaLoose());
 
@@ -100,7 +101,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
 
         // A Bile Demon costs 300 a second, it is in the loss too
-        manaControl.updateMana(130, 300, 0, 300, 1);
+        manaControl.updateMana(130, 300, 0, 300, OptionLevel.NORMAL);
 
         assertEquals(430, keeper.getManaGain());
         assertEquals(300, keeper.getManaLoose());
@@ -112,7 +113,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
 
         // A Vampire costs 600 a second, plus an imp's 7
-        manaControl.updateMana(230, 607, 0, 600, 1);
+        manaControl.updateMana(230, 607, 0, 600, OptionLevel.NORMAL);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(607, keeper.getManaLoose());
@@ -123,7 +124,7 @@ class PlayerManaControlTest {
     void possessionEndsWhenTheManaLessTheImpUpkeepIsBelowTheCost() {
 
         // A Vampire costs 600 a second, plus an imp's 7
-        manaControl.updateMana(230, 607, 0, 600, 1);
+        manaControl.updateMana(230, 607, 0, 600, OptionLevel.NORMAL);
 
         keeper.setMana(607);
         assertTrue(manaControl.hasEnoughMana(600));
@@ -135,7 +136,7 @@ class PlayerManaControlTest {
     @Test
     void manaJustSpentDoesNotEndThePossession() {
         keeper.setMana(2000);
-        manaControl.updateMana(0, 607, 0, 600, 1);
+        manaControl.updateMana(0, 607, 0, 600, OptionLevel.NORMAL);
 
         // The mana just spent shows in the loss until the next update, but it is gone from the mana already
         manaControl.spendMana(1286);
