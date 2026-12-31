@@ -57,7 +57,9 @@ class CreatureFallSystemTest {
 
         assertEquals(CreatureState.FALLEN, entityData.getComponent(creature, CreatureAi.class).getCreatureState());
         assertNull(entityData.getComponent(creature, CreatureFall.class));
-        assertEquals(WorldUtils.FLOOR_HEIGHT, entityData.getComponent(creature, Position.class).position.y);
+        Position landed = entityData.getComponent(creature, Position.class);
+        assertEquals(new Vector3f(1.45f, WorldUtils.FLOOR_HEIGHT, 0.6f), landed.position);
+        assertEquals(1.25f, landed.rotation);
         assertTrue(left.isEmpty(), "it stays");
     }
 
@@ -104,7 +106,7 @@ class CreatureFallSystemTest {
 
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, creatureComponent, creatureFall,
-                new Position(0, new Vector3f(1, WorldUtils.DROP_HEIGHT, 1)));
+                new Position(1.25f, new Vector3f(1.45f, WorldUtils.DROP_HEIGHT, 0.6f)));
 
         return creature;
     }

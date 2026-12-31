@@ -888,7 +888,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                     IMapTileInformation mapTile = gameClientState.getMapClientService().getMapData().getTile(p);
                     if (mapTile != null && !isDropBlocked(entityViewControl, p)
                             && entityViewControl.getDroppableStatus(mapTile, gameClientState.getMapClientService().getTerrain(mapTile), player.getPlayerId()) != IEntityViewControl.DroppableStatus.NOT_DROPPABLE) {
-                        gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p, selectionHandler.getActualPointedPosition(), interactiveControl != null ? interactiveControl.getEntityId() : null);
+                        gameClientState.getGameClientService().drop(entityViewControl.getEntityId(), p,
+                                selectionHandler.getActualPointedPosition(), PlayerCamera.dropYaw(app.getCamera()),
+                                interactiveControl != null ? interactiveControl.getEntityId() : null);
 
                         // Show the hand letting go of it, the updateCursor() call below picks it up
                         CursorFactory.CursorType dropCursor = entityViewControl.getDropCursor();

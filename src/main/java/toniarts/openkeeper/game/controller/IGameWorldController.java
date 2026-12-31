@@ -194,16 +194,22 @@ public interface IGameWorldController {
      */
     public void pickUp(EntityId entity, short playerId);
 
+    /** Drops without a player camera, e.g. by a computer keeper. */
+    default void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId) {
+        drop(entity, tile, coordinates, 0f, dropOnEntity, playerId);
+    }
+
     /**
      * Drop the entity on a tile
      *
      * @param entity the entity to drop
      * @param tile tile to drop to
      * @param coordinates real world coordinates inside
+     * @param rotation camera yaw in radians at the time of the drop
      * @param dropOnEntity if there is already an entity at the position
      * @param playerId the player dropping this entity
      */
-    public void drop(EntityId entity, Point tile, Vector2f coordinates, EntityId dropOnEntity, short playerId);
+    public void drop(EntityId entity, Point tile, Vector2f coordinates, float rotation, EntityId dropOnEntity, short playerId);
 
     /**
      * Get gold, substract the amount of gold and places it to the keeper's hand

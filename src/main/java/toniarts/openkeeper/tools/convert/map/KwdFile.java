@@ -1544,8 +1544,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setAnimation(AnimationType.IDLE_4_1, readArtResource(reader));
             creature.setAnimation(AnimationType.DIG, readArtResource(reader));
 
-            OffsetType[] offsetTypes = new OffsetType[]{OffsetType.FALL_BACK_GET_UP,
-                    OffsetType.PRAYING, OffsetType.CORPSE, OffsetType.OFFSET_5,
+            // DK II 0x493aae loads these into slots 1..7. Get-up (0x481242) reads slot 2.
+            OffsetType[] offsetTypes = new OffsetType[]{OffsetType.PRAYING,
+                    OffsetType.FALL_BACK_GET_UP, OffsetType.CORPSE, OffsetType.OFFSET_5,
                     OffsetType.OFFSET_6, OffsetType.OFFSET_7, OffsetType.OFFSET_8};
             for (OffsetType type : offsetTypes) {
                 creature.setAnimationOffsets(type,
