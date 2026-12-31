@@ -40,6 +40,8 @@ import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.data.CampaignLevel;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -51,6 +53,8 @@ import toniarts.openkeeper.tools.convert.map.Player;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -95,6 +99,27 @@ class LeaveMultiplayerTest {
         stateManager.attach(client);
         field(GameClientState.class, "stateManager").set(client, stateManager);
         field(GameClientState.class, "initialized").set(client, true);
+    }
+
+    @Test
+    void skirmishWinDoesNotReuseAnAbandonedCampaignSelection() throws Exception {
+        MainMenuState menu = new MainMenuState(false, null, app);
+        CampaignLevel campaign = new CampaignLevel(CampaignLevel.LevelType.Level, 1);
+        GameResult win = new GameResult();
+        win.setData(GameResult.ResultType.LEVEL_WON, true);
+        menu.selectedLevel = campaign;
+
+        menu.doDebriefing(win, level, null);
+
+        assertSame(level, menu.getDebriefingLevel());
+        assertTrue(menu.isDebriefingLevelWon());
+        assertFalse(menu.isDebriefingCampaign());
+        assertNull(menu.selectedLevel);
+        assertNull(field(MainMenuState.class, "pendingCutsceneLevel").get(menu));
+
+        menu.doDebriefing(win, level, campaign);
+        assertSame(campaign, menu.selectedLevel);
+        assertSame(campaign, field(MainMenuState.class, "pendingCutsceneLevel").get(menu));
     }
 
     @Test

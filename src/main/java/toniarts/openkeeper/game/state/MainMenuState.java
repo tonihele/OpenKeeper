@@ -559,8 +559,9 @@ public final class MainMenuState extends AbstractAppState {
     public void startLevel(String type) {
         if ("campaign".equalsIgnoreCase(type)) {
             // Create the level state
-            IKwdFile kwdFile =selectedLevel.getKwdMap().load();
-            LocalGameSession.createLocalGame(kwdFile, true, stateManager, app, (CampaignLevel) selectedLevel);
+            CampaignLevel level = (CampaignLevel) selectedLevel;
+            LocalGameSession.createLocalGame(level.getKwdMap().load(), true, stateManager, app, level);
+            selectedLevel = null;
         } else {
             logger.log(Level.WARNING, "Unknown type of Level {0}", type);
             return;
@@ -723,18 +724,17 @@ public final class MainMenuState extends AbstractAppState {
     }
 
     /**
-     * Show the debriefing screen after a game has ended. The level that was played must be supplied for
-     * non-campaign games, while campaign games can fall back to the selected campaign level.
+     * Show the debriefing for the session that just ended.
      *
      * @param result the game result
-     * @param level the level that was just played; may be {@code null} to fall back to
-     * {@link #selectedLevel}
+     * @param level the level that was just played
      * @param campaignLevel the played campaign level, {@code null} if it was not a campaign level
      */
     public void doDebriefing(GameResult result, IKwdFile level, CampaignLevel campaignLevel) {
-        debriefingLevel = level != null ? level : (selectedLevel != null ? selectedLevel.getKwdMap().load() : null);
-        debriefingCampaignLevel = campaignLevel != null ? campaignLevel
-                : (selectedLevel instanceof CampaignLevel lvl ? lvl : null);
+        // The back button uses the selection to return to the correct map screen.
+        selectedLevel = campaignLevel;
+        debriefingLevel = level;
+        debriefingCampaignLevel = campaignLevel;
         pendingDebriefing = result != null;
 
         // Only a won level gets the level-won cutscene and the winning debriefing
