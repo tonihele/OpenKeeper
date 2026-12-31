@@ -252,6 +252,22 @@ class SummonedReaperSystemTest {
     }
 
     @Test
+    void restoringAiAfterGemPickupDoesNotHoldTheEndingOpen() {
+        EntityId reaper = addReaperAfterTheGem();
+        SummonedReaperSystem system = system();
+        gemReached = true;
+        tickAt(system, 10);
+
+        entityData.setComponent(reaper, new CreatureAi(now, CreatureState.IDLE, (short) 27));
+        tickAt(system, 11);
+        tickAt(system, 23);
+
+        assertEquals(10, entityData.getComponent(reaper, SummonedReaper.class).gemTime);
+        assertTrue(entityData.getComponent(reaper, SummonedReaper.class).complete);
+        assertEquals(List.of(reaper), gemsTaken);
+    }
+
+    @Test
     void gemBeamsGoUpThirteenSecondsAfterTheReaperPickedUpTheGem() {
         EntityId reaper = addReaper(0, MANA_DRAIN);
         SummonedReaper summonedReaper = entityData.getComponent(reaper, SummonedReaper.class);
