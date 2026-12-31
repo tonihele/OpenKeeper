@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.player;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
@@ -36,7 +37,7 @@ class PlayerManaControlTest {
     @Test
     void spentManaIsTakenAtOnceAndShowsWithTheLoss() {
         keeper.setMana(1000);
-        manaControl.updateMana(20, 5, 1);
+        manaControl.updateMana(20, 5, OptionLevel.NORMAL);
 
         manaControl.spendMana(250);
 
@@ -50,7 +51,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
         manaControl.spendMana(250);
 
-        manaControl.updateMana(20, 5, 1);
+        manaControl.updateMana(20, 5, OptionLevel.NORMAL);
 
         assertEquals(5, keeper.getManaLoose());
 
