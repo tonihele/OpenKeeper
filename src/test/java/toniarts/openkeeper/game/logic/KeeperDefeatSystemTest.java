@@ -53,6 +53,8 @@ import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -101,6 +103,7 @@ class KeeperDefeatSystemTest {
     private Map<Short, IPlayerController> playerControllers;
     private List<String> endings;
     private List<Point> ruinedHearts;
+    private List<String> events;
     private List<String> createdObjects;
     private GameLevel level;
     private List<IMapTileController> tiles;
@@ -123,6 +126,7 @@ class KeeperDefeatSystemTest {
         playerControllers = new HashMap<>();
         endings = new ArrayList<>();
         ruinedHearts = new ArrayList<>();
+        events = new ArrayList<>();
         createdObjects = new ArrayList<>();
         level = KeeperDefeatFixtures.level();
         tiles = new ArrayList<>();
@@ -168,7 +172,9 @@ class KeeperDefeatSystemTest {
         EntityId fighter = creature(RIVAL, false);
         EntityId humansImp = creature(HUMAN, true);
         EntityId prisoner = creature(RIVAL, true);
-        entityData.setComponent(prisoner, new CreatureImprisoned(0, 0));
+        entityData.setComponents(prisoner, new Owner(RIVAL, HUMAN), new CreatureImprisoned(0, 0));
+        EntityId ownPrisoner = creature(RIVAL, false);
+        entityData.setComponent(ownPrisoner, new CreatureImprisoned(0, 0));
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
 
         defeat(system, RIVAL);
@@ -183,6 +189,9 @@ class KeeperDefeatSystemTest {
         assertNull(entityData.getComponent(humansImp, Damage.class));
         assertNull(entityData.getComponent(prisoner, Damage.class));
 
+        // Nor do the creatures it locked up itself outlive it (DKII.EXE 0x4DAA10)
+        assertEquals(300, entityData.getComponent(ownPrisoner, Damage.class).damage);
+
         // An imp the keeper gets later dies on the next turn
         EntityId newImp = creature(RIVAL, true);
         turn(system);
@@ -195,7 +204,7 @@ class KeeperDefeatSystemTest {
         EntityId walledIn = creature(RIVAL, false);
         noWayOut.add(walledIn);
         EntityId prisoner = creature(RIVAL, false);
-        entityData.setComponent(prisoner, new CreatureImprisoned(0, 0));
+        entityData.setComponents(prisoner, new Owner(RIVAL, HUMAN), new CreatureImprisoned(0, 0));
         EntityId imp = creature(RIVAL, true);
         EntityId humans = creature(HUMAN, false);
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
@@ -246,6 +255,24 @@ class KeeperDefeatSystemTest {
         entityData.removeComponent(held, InHand.class);
         turn(system);
         assertEquals(List.of(held), leaving);
+    }
+
+    @Test
+    void defeatedKeepersImpInAHandDiesOnceItIsDropped() {
+        EntityId held = creature(RIVAL, true);
+        entityData.setComponent(held, new InHand());
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        defeat(system, RIVAL);
+        for (int turn = 1; turn <= 5; turn++) {
+            turn(system);
+        }
+
+        // Dead in the hand, the gold it carries would have no place to drop to
+        assertNull(entityData.getComponent(held, Damage.class));
+
+        entityData.removeComponent(held, InHand.class);
+        turn(system);
+        assertEquals(300, entityData.getComponent(held, Damage.class).damage);
     }
 
     @Test
@@ -484,6 +511,18 @@ class KeeperDefeatSystemTest {
     }
 
     @Test
+    void destroyedHeartIsHeardOnceAtItsTile() {
+        KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
+        assertTrue(events.isEmpty());
+
+        entityData.removeEntity(hearts.get(RIVAL));
+        system.processTick(0.25f);
+        system.processTick(0.25f);
+
+        assertEquals(List.of(GameEventType.DUNGEON_HEART_DESTROYED + " at " + heartTile(RIVAL)), events);
+    }
+
+    @Test
     void campaignIsNotWonJustByDestroyingTheOtherKeepers() {
         KeeperDefeatSystem system = campaign(HUMAN, RIVAL);
 
@@ -600,7 +639,13 @@ class KeeperDefeatSystemTest {
             return null;
         });
 
-        return new KeeperDefeatSystem(entityData, levelInfo, gameController, mapController, objectsController, skirmish);
+        GameEventService gameEventService = stub(GameEventService.class, (name, args) -> {
+            events.add(args[0] + " at " + args[1]);
+            return null;
+        });
+
+        return new KeeperDefeatSystem(entityData, levelInfo, gameController, mapController, objectsController,
+                gameEventService, skirmish);
     }
 
     /**

@@ -31,6 +31,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import com.simsilica.es.server.EntityDataHostedService;
 import com.simsilica.ethereal.EtherealHost;
 import toniarts.openkeeper.game.component.Alarm;
+import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.component.AngrySpecialTimer;
 import toniarts.openkeeper.game.component.Armour;
 import toniarts.openkeeper.game.component.Attack;
@@ -137,6 +138,7 @@ import toniarts.openkeeper.game.component.PrisonStatus;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomComponent;
+import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.RoomEffect;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.ShotFlight;
@@ -182,10 +184,13 @@ import toniarts.openkeeper.game.network.message.GameLoadProgressData;
 import toniarts.openkeeper.game.network.message.StreamedMessage;
 import toniarts.openkeeper.game.network.session.AccountHostedService;
 import toniarts.openkeeper.game.network.streaming.StreamingHostedService;
+import toniarts.openkeeper.game.state.CheatState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.task.TaskType;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Thing;
 import toniarts.openkeeper.tools.convert.map.Tile;
+import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
 
 import java.io.IOException;
@@ -239,6 +244,10 @@ public final class NetworkServer {
             Serializer.registerClass(ResearchableType.class, new EnumSerializer());
             Serializer.registerClass(Casino.PayOut.class, new EnumSerializer());
             Serializer.registerClass(CreatureFall.FallType.class, new EnumSerializer());
+            Serializer.registerClass(Creature.AnimationType.class, new EnumSerializer());
+            Serializer.registerClass(CheatState.CheatType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.MakeType.class, new EnumSerializer());
+            Serializer.registerClass(TriggerAction.ButtonType.class, new EnumSerializer());
 
             // Events
             Serializer.registerClass(GameEventType.class, new EnumSerializer());
@@ -246,6 +255,7 @@ public final class NetworkServer {
 
             // Our entity components
             Serializer.registerClass(Alarm.class, new FieldSerializer());
+            Serializer.registerClass(AllianceOffer.class, new FieldSerializer());
             Serializer.registerClass(AngrySpecialTimer.class, new FieldSerializer());
             Serializer.registerClass(Armour.class, new FieldSerializer());
             Serializer.registerClass(Attack.class, new FieldSerializer());
@@ -352,6 +362,7 @@ public final class NetworkServer {
             Serializer.registerClass(Regeneration.class, new FieldSerializer());
             Serializer.registerClass(ReturnToHeroLair.class, new FieldSerializer());
             Serializer.registerClass(RoomComponent.class, new FieldSerializer());
+            Serializer.registerClass(RoomDestroyer.class, new FieldSerializer());
             Serializer.registerClass(RoomEffect.class, new FieldSerializer());
             Serializer.registerClass(StolenGold.class, new FieldSerializer());
             Serializer.registerClass(Storage.class, new FieldSerializer());
