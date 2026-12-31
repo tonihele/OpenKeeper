@@ -175,12 +175,12 @@ public final class Settings {
         FOG_OF_WAR(Boolean.class, true, SettingCategory.MISCELLANEOUS), // Skirmish and multiplayer games only
         MULTIPLAYER_LAST_IP(String.class, "127.0.0.1", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_PORT(Integer.class, 7575, SettingCategory.MISCELLANEOUS),
-        MANA_REGENERATION(Integer.class, 1, SettingCategory.MISCELLANEOUS), // 0 is low, 1 normal and 2 high
+        MANA_REGENERATION(OptionLevel.class, OptionLevel.NORMAL, SettingCategory.MISCELLANEOUS),
         // Computer players
         COMPUTER_PLAYER(Boolean.class, true, SettingCategory.MISCELLANEOUS),
         COMPUTER_PLAYER_LOG(Boolean.class, false, SettingCategory.MISCELLANEOUS),
         // Skirmish and multiplayer game options
-        GOLD_DENSITY(Integer.class, 1, SettingCategory.MISCELLANEOUS), // 0 is low, 1 normal and 2 high
+        GOLD_DENSITY(OptionLevel.class, OptionLevel.NORMAL, SettingCategory.MISCELLANEOUS),
         // Sound settings
         AUDIO_OUTPUT_MODE(String.class, "AUTO", SettingCategory.SOUND),
         MASTER_VOLUME(Float.class, 1.0f, SettingCategory.SOUND),
