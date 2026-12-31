@@ -153,6 +153,7 @@ class AllianceOfferTest {
         });
         return new GameController(kwdFile, List.copyOf(keepers.values()), false, entityData, Map.of(
                 MiscType.MAXIMUM_MANA_THRESHOLD, VariableFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 0),
+                MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, VariableFixtures.miscVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 0),
                 MiscType.MAX_NUMBER_OF_THINGS_IN_HAND, VariableFixtures.miscVariable(MiscType.MAX_NUMBER_OF_THINGS_IN_HAND, 0)),
                 proxy(PlayerService.class, (name, args) -> name.equals("sendEvent")
                 ? events.add(List.of(args[0], args[2], args[4], args[7])) : null));
