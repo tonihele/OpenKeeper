@@ -32,6 +32,12 @@ import toniarts.openkeeper.tools.convert.FileResourceReader;
  */
 public final class HiScoresFile {
 
+    /**
+     * The size of an entry in the file DK II itself writes, a 4 byte score and
+     * two texts of 32 characters
+     */
+    private static final int ENTRY_SIZE = 132;
+
     private final List<HiScoresEntry> hiScoresEntries;
 
     /**
@@ -48,11 +54,15 @@ public final class HiScoresFile {
             // Read the entries, no header, just entries till the end
             IResourceChunkReader reader = data.readAll();
             hiScoresEntries = new ArrayList<>();
+
+            // The file that comes with the GOG version has shorter texts. DK II only takes the longer format (0x53D8A0),
+            // it replaces the file with its default scores at the first start
+            boolean shortTexts = reader.length() % ENTRY_SIZE != 0;
             while (reader.hasRemaining()) {
                 HiScoresEntry entry = new HiScoresEntry();
                 entry.setScore(reader.readUnsignedInteger());
-                entry.setName(reader.readVaryingLengthStringUtf16(32).trim());
-                entry.setLevel(reader.readVaryingLengthStringUtf16(32).trim());
+                entry.setName(reader.readVaryingLengthStringUtf16(shortTexts ? 31 : 32).trim());
+                entry.setLevel(reader.readVaryingLengthStringUtf16(shortTexts ? 5 : 32).trim());
 
                 hiScoresEntries.add(entry);
             }

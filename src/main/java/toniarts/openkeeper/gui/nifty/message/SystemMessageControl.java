@@ -41,6 +41,7 @@ public final class SystemMessageControl extends AbstractController {
     private String text = "";
     private final Long createdAt = System.currentTimeMillis();
     private Screen hud;
+    private SystemMessageTarget target;
 
     @Override
     public void bind(Nifty nifty, Screen screen, Element element, Parameters parameter) {
@@ -55,6 +56,11 @@ public final class SystemMessageControl extends AbstractController {
 
     @Override
     public void onStartScreen() {
+
+        // Nifty starts the blinking of all the messages each time the screen starts
+        if (!unread) {
+            element.stopEffect(EffectEventId.onActive);
+        }
     }
 
     @Override
@@ -132,5 +138,22 @@ public final class SystemMessageControl extends AbstractController {
      */
     public String getText() {
         return this.text;
+    }
+
+    /**
+     * @return what the message is about, or {@code null} if it is about no
+     * particular place
+     */
+    public SystemMessageTarget getTarget() {
+        return this.target;
+    }
+
+    /**
+     * Set what the message is about, the message box then offers to zoom to it
+     *
+     * @param target the target, or {@code null} if none
+     */
+    public void setTarget(SystemMessageTarget target) {
+        this.target = target;
     }
 }
