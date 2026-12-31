@@ -30,6 +30,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.PlayerController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.data.CampaignLevel;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
@@ -87,6 +88,11 @@ import java.util.stream.Collectors;
 public final class GameClientState extends AbstractPauseAwareState {
 
     private static final Logger logger = System.getLogger(GameClientState.class.getName());
+
+    /**
+     * How long DK II's message queue holds one of the mentor's hints
+     */
+    private static final float HINT_SECONDS = 20;
 
     private final Main app;
 
@@ -444,6 +450,20 @@ public final class GameClientState extends AbstractPauseAwareState {
         return systemMessagesEnabled;
     }
 
+    /**
+     * One of the mentor's hints that this client brings up itself, message 0x59
+     * in DK II's message table (0x6A0B00). It is not given in a multiplayer
+     * game, nor while the level script has the system messages turned off
+     *
+     * @param hint the hint
+     */
+    public void showMentorHint(MentorType hint) {
+        if (!isMultiplayer() && isSystemMessagesEnabled()) {
+            gameSessionListener.onShowMentorMessage(hint.getId(), null, (short) 0, HINT_SECONDS,
+                    Math.min(HINT_SECONDS, RoomAttackMessages.TAB_TICKS / (float) kwdFile.getGameLevel().getTicksPerSec()), 1, null);
+        }
+    }
+
     private final class GameSessionListenerImpl implements GameSessionListener {
 
         private final Object mapDataLoadingObject = new Object();
@@ -649,18 +669,6 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onGoldChange(short keeperId, int gold) {
-            getPlayer(keeperId).setGold(gold);
-
-            // FIXME: See in what thread we are
-            if (playerState != null && playerState.getPlayerId() == keeperId) {
-                app.enqueue(() -> {
-                    playerState.onGoldChange(keeperId, gold);
-                });
-            }
-        }
-
-        @Override
         public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
             Keeper keeper = getPlayer(keeperId);
             keeper.setMana(mana);
@@ -788,14 +796,21 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onShowMentorMessage(int speechId, Vector3f position) {
+        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds, float tabSeconds, int graphic, EntityId entityId) {
             app.enqueue(() -> {
                 SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
                 if (systemMessageState == null || !systemMessageState.isEnabled()) {
                     return;
                 }
-                systemMessageState.addMessage(SystemMessageState.MessageType.FIGHT, String.format("${speech.%d}", speechId - 1),
-                        SystemMessageTarget.ofPosition(position));
+
+                // The speech texts show a keeper's name as %3, e.g. "%3 has been defeated"
+                Keeper namedPlayer = players.get(namedPlayerId);
+                String text = namedPlayer == null ? String.format("${speech.%d}", speechId - 1)
+                        : Main.getResourceBundle("Interface/Texts/Speech").getString(Integer.toString(speechId - 1))
+                                .replace("%3", getPlayerName(namedPlayer));
+                systemMessageState.addMessage(SystemMessageState.MessageType.ofGraphic(graphic), text,
+                        entityId != null ? SystemMessageTarget.ofEntity(entityId) : SystemMessageTarget.ofPosition(position),
+                        seconds, tabSeconds);
                 for (MentorType speech : MentorType.values()) {
                     if (speech.getId() == speechId) {
                         stateManager.getState(SoundState.class).attachMentorSpeech(speech, null);
