@@ -30,6 +30,9 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.ResearchableEntity;
+import toniarts.openkeeper.game.data.ResearchableType;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.AbstractCapacityCriticalRoomTask;
 import toniarts.openkeeper.game.task.TaskManager;
@@ -47,15 +50,18 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
 
     private final PlayerResearchControl researchControl;
     private final IObjectsController objectsController;
+    private final GameEventService gameEventService;
     private final int researchRounds = 7 + Utils.getRandom().nextInt(7);
     private Vector2f workPosition;
 
     public Research(final INavigationService navigationService, final IMapController mapController, Point p, short playerId, IRoomController room,
-            TaskManager taskManager, PlayerResearchControl researchControl, IObjectsController objectsController) {
+            TaskManager taskManager, PlayerResearchControl researchControl, IObjectsController objectsController,
+            GameEventService gameEventService) {
         super(navigationService, mapController, p, playerId, room, taskManager);
 
         this.researchControl = researchControl;
         this.objectsController = objectsController;
+        this.gameEventService = gameEventService;
     }
 
     @Override
@@ -146,6 +152,9 @@ public final class Research extends AbstractCapacityCriticalRoomTask {
                 objectsController.createController(entityId).remove();
             } else {
                 researchControl.completeResearch();
+                if (researchableEntity.getResearchableType() == ResearchableType.SPELL) {
+                    gameEventService.emitToPlayer(GameEventType.SPELL_RESEARCHED, playerId);
+                }
             }
         }
     }

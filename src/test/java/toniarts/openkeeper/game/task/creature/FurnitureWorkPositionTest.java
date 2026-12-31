@@ -175,7 +175,7 @@ class FurnitureWorkPositionTest {
     }
 
     private Research research(int x, int y) {
-        return new Research(null, null, new Point(x, y), (short) 3, room(), null, null, objectsController());
+        return new Research(null, null, new Point(x, y), (short) 3, room(), null, null, objectsController(), null);
     }
 
     private Manufacture manufacture(int x, int y) {

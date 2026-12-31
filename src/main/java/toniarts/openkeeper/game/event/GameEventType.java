@@ -277,5 +277,8 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    /** Sent to the keeper once a newly researched spell book is stored. */
+    SPELL_RESEARCHED
 }

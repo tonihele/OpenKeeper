@@ -70,7 +70,7 @@ class ResearchRateTest {
 
         // Make the door take forever so that it is never completed
         PlayerResearchControl researchControl = new PlayerResearchControl(keeper, kwdFile(ResearchFixtures.door(DOOR_ID, Integer.MAX_VALUE)));
-        Research research = new Research(null, null, new Point(0, 0), keeper.getId(), null, null, researchControl, null);
+        Research research = new Research(null, null, new Point(0, 0), keeper.getId(), null, null, researchControl, null, null);
         ICreatureController creature = creature(researchPerTick);
         research.assign(creature, false);
 
