@@ -23,6 +23,7 @@ import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.BattleSystem;
@@ -184,7 +185,7 @@ public final class GameLoopManager {
                 // loaded game include the good and the neutral player
                 new ManaCalculatorLogic(playerControllers.values(), entityData,
                         players != null && players.stream().filter(player -> !player.isAi() && player.getId() >= Player.KEEPER1_ID).count() > 1
-                        ? Settings.getInstance().getInteger(Settings.Setting.MANA_REGENERATION) : 1),
+                        ? OptionLevel.fromSetting(Settings.getInstance().getSetting(Settings.Setting.MANA_REGENERATION)) : OptionLevel.NORMAL),
                 new LowManaSystem(entityData, level, playerControllers.values(), gameSettings, gameWorldController.getRoomAttackMessages(),
                         gameEventService),
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
