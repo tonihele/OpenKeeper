@@ -203,6 +203,18 @@ class PossessedSystemTest {
     }
 
     @Test
+    void goingIntoAnotherCreatureEndsTheFirstPossessionFirst() {
+        EntityId first = possessed(false, Double.NaN);
+        PossessedSystem system = system(() -> { });
+
+        entityData.removeComponent(first, Possessed.class);
+        EntityId second = possessed(false, Double.NaN);
+        system.processTick(0.1f);
+
+        assertEquals(List.of(first + "/2", "null/2", second + "/2"), possessions);
+    }
+
+    @Test
     void possessionEndsWhenTheOwnerCannotPayTheManaAfterASecond() {
         EntityId creature = entityData.createEntity();
         entityData.setComponents(creature, new Possessed(10, 0), new Owner((short) 2, (short) 2));

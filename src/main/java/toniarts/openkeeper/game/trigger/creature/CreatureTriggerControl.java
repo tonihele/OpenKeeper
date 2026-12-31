@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.trigger.creature;
 
+import com.simsilica.es.EntityId;
 import java.util.EnumMap;
 import java.util.EnumSet;
 import java.util.Set;
@@ -255,8 +256,13 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
                 return true;
 
             case FORCE_FIRST_PERSON:
-                // Possess the creature, for the local player (the one who can possess anything)
-                getPlayerService().setPossession(instanceControl.getEntityId(), getLocalPlayerId());
+                // The creature's own keeper possesses it, and leaves the one possessed until now (0x49AC80 and 0x4BE090).
+                // The PossessedSystem tells the keeper
+                EntityId possessed = creaturesController.getPossessedCreature(instanceControl.getOwnerId());
+                if (possessed != null && !possessed.equals(instanceControl.getEntityId())) {
+                    creaturesController.createController(possessed).setPossession(false);
+                }
+                instanceControl.setPossession(true);
                 return true;
 
             case MAKE_HUNGRY:
