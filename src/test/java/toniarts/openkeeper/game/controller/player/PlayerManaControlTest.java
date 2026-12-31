@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.controller.player;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
@@ -37,7 +38,7 @@ class PlayerManaControlTest {
 
     @Test
     void gainUnderTheLimitIsKept() {
-        manaControl.updateMana(130, 7, 0, 1);
+        manaControl.updateMana(130, 7, 0, OptionLevel.NORMAL);
 
         assertEquals(130, keeper.getManaGain());
         assertEquals(7, keeper.getManaLoose());
@@ -46,7 +47,7 @@ class PlayerManaControlTest {
 
     @Test
     void gainIsCappedAtTheMaximumManaGain() {
-        manaControl.updateMana(800, 0, 0, 1);
+        manaControl.updateMana(800, 0, 0, OptionLevel.NORMAL);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(500, keeper.getMana());
@@ -54,7 +55,7 @@ class PlayerManaControlTest {
 
     @Test
     void upkeepIsPaidAfterTheCap() {
-        manaControl.updateMana(800, 70, 0, 1);
+        manaControl.updateMana(800, 70, 0, OptionLevel.NORMAL);
 
         assertEquals(500, keeper.getManaGain());
         assertEquals(430, keeper.getMana());
@@ -62,7 +63,7 @@ class PlayerManaControlTest {
 
     @Test
     void ownedTilesRaiseTheCap() {
-        manaControl.updateMana(800, 0, 200, 1);
+        manaControl.updateMana(800, 0, 200, OptionLevel.NORMAL);
 
         assertEquals(700, keeper.getManaGain());
         assertEquals(700, keeper.getMana());
@@ -71,7 +72,7 @@ class PlayerManaControlTest {
     @Test
     void spentManaIsTakenAtOnceAndShowsWithTheLoss() {
         keeper.setMana(1000);
-        manaControl.updateMana(20, 5, 0, 1);
+        manaControl.updateMana(20, 5, 0, OptionLevel.NORMAL);
 
         manaControl.spendMana(250);
 
@@ -85,7 +86,7 @@ class PlayerManaControlTest {
         keeper.setMana(1000);
         manaControl.spendMana(250);
 
-        manaControl.updateMana(20, 5, 0, 1);
+        manaControl.updateMana(20, 5, 0, OptionLevel.NORMAL);
 
         assertEquals(5, keeper.getManaLoose());
 
