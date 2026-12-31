@@ -28,6 +28,12 @@ public final class CreatureFixtures {
     private CreatureFixtures() {
     }
 
+    public static Creature creatureWithGetUpOffset(float distance) {
+        Creature creature = new Creature();
+        creature.setAnimationOffsets(Creature.OffsetType.FALL_BACK_GET_UP, 0, distance, 0);
+        return creature;
+    }
+
     public static Creature creature(short creatureId, short tortureMoodChange, Creature.JobClass jobClass, boolean emotionless) {
         Creature creature = new Creature();
         creature.setCreatureId(creatureId);

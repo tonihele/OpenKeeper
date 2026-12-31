@@ -137,7 +137,7 @@ public final class PlayerCamera {
         transitioning = t < 1f;
 
         Vector2f lookAt = getLookAtPoint();
-        float yaw = currentYaw();
+        float yaw = currentYaw(cam);
 
         focusHeight = FastMath.interpolateLinear(t, fromFocusHeight, toFocusHeight);
         setLens(FastMath.interpolateLinear(t, fromLens, toLens));
@@ -153,10 +153,16 @@ public final class PlayerCamera {
         return Math.max(0f, -cam.getDirection().y);
     }
 
+    /** DK II sends the camera yaw in 2048 steps per turn with the drop command. */
+    static float dropYaw(Camera cam) {
+        float step = FastMath.TWO_PI / 2048;
+        return Math.round(currentYaw(cam) / step) * step;
+    }
+
     /**
      * The direction the camera faces on the map plane, as an angle
      */
-    private float currentYaw() {
+    private static float currentYaw(Camera cam) {
         Vector3f facing = cam.getDirection();
         if (facing.x * facing.x + facing.z * facing.z < 1e-4f) {
             // Looking straight down, the top of the screen tells the way
