@@ -22,8 +22,6 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.utils.Point;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.List;
-import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
@@ -96,25 +94,6 @@ public abstract class RoomLairControl extends AbstractRoomObjectControl<EntityId
             setRoomStorageToItem(object, false);
             addCurrentCapacity(1);
         }
-    }
-
-    /**
-     * Detaches all lairs without deleting them. The caller must either attach
-     * them to a resulting room or delete them after rebuilding room topology.
-     *
-     * @return detached lair entities
-     */
-    public Collection<EntityId> detachAllItems() {
-        List<EntityId> objects = new ArrayList<>();
-        for (Collection<EntityId> coordinateObjects : objectsByCoordinate.values()) {
-            objects.addAll(coordinateObjects);
-        }
-        objectsByCoordinate.clear();
-        for (EntityId object : objects) {
-            entityData.removeComponent(object, Stored.class);
-        }
-        addCurrentCapacity(-objects.size());
-        return objects;
     }
 
     @Override

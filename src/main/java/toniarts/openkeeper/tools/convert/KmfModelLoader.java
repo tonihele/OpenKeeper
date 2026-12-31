@@ -148,6 +148,11 @@ public final class KmfModelLoader implements AssetLoader {
      * control point.
      */
     public static final String ANIM_FRONT_POINT = "AnimFrontPoint";
+    /**
+     * What the Portal Gem reflects. Only the models of the gem name this
+     * environment map
+     */
+    private static final String PORTAL_GEM_ENVIRONMENT_MAP = "EnvmapK";
     /* Already saved materials are stored here */
     private static final Map<toniarts.openkeeper.tools.convert.kmf.Material, String> materialCache = new HashMap<>();
     private static final TextureSorter TEXTURE_SORTER = new TextureSorter();
@@ -682,11 +687,17 @@ public final class KmfModelLoader implements AssetLoader {
             material.getAdditionalRenderState().setBlendMode(RenderState.BlendMode.AlphaAdditive);
         }
 
-        if (kmfMaterial.getFlag().contains(MaterialFlag.DOUBLE_SIDED))
+        // The gem has every facet twice, once facing inwards. Only the one facing the camera is drawn, the other
+        // reflects something else
+        if (kmfMaterial.getFlag().contains(MaterialFlag.DOUBLE_SIDED) && !isPortalGem(kmfMaterial))
             material.getAdditionalRenderState().setFaceCullMode(FaceCullMode.Off);
 
         // Shadows thing is just a guess, like, they seem to be small light sources
         material.setReceivesShadows(!kmfMaterial.getFlag().contains(MaterialFlag.ALPHA_ADDITIVE));
+    }
+
+    private static boolean isPortalGem(toniarts.openkeeper.tools.convert.kmf.Material kmfMaterial) {
+        return PORTAL_GEM_ENVIRONMENT_MAP.equals(kmfMaterial.getEnvironmentMappingTexture());
     }
 
     /**
@@ -774,6 +785,9 @@ public final class KmfModelLoader implements AssetLoader {
             //Load up the texture and create the material
             Texture tex = loadTexture(texture, assetInfo);
             material.setTexture("DiffuseMap", tex);
+            if (isPortalGem(mat)) {
+                material.setTexture("EnvironmentMap", loadTexture(PORTAL_GEM_ENVIRONMENT_MAP, assetInfo));
+            }
 
             // Set some flags
             setMaterialFlags(material, mat);
