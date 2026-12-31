@@ -118,6 +118,12 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      */
     private Element popupElement;
 
+    /**
+     * Whether the error message is about the connection, then closing it leaves
+     * the multiplayer game
+     */
+    private boolean connectionError;
+
     static {
         CUTSCENES.add(new Cutscene( 0,"Intro", "INTRO", "${menu.77}", ""));
         CUTSCENES.add(new Cutscene( 1,"000", "CutSceneLevel1", "${speech.1417}", "149"));
@@ -240,8 +246,21 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         nifty.showPopup(nifty.getCurrentScreen(), popupElement.getId(), null);
     }
 
+    /**
+     * Shows a connection error. The multiplayer game is over once the player
+     * closes the message.
+     *
+     * @param title the title
+     * @param message the error
+     */
+    protected void showConnectionError(String title, String message) {
+        showError(title, message);
+        connectionError = true;
+    }
+
     protected void showError(String title, String message) {
         closePopup();
+        connectionError = false;
 
         // Open message
         popupElement = nifty.createPopup("errorMessage");
@@ -252,6 +271,17 @@ public final class MainMenuScreenController implements IMainMenuScreenController
         titleLabel.setText(title);
         Label messageLabel = popupElement.findNiftyControl("message", Label.class);
         messageLabel.setText(message);
+    }
+
+    /**
+     * Shows an error once the start screen is there, a popup goes away with
+     * the screen it was opened on
+     */
+    protected void showErrorOnStartScreen(String title, String message) {
+        screenStartHandlers.put(SCREEN_START_ID, () -> {
+            screenStartHandlers.remove(SCREEN_START_ID);
+            showError(title, message);
+        });
     }
 
     @Override
@@ -1082,8 +1112,9 @@ public final class MainMenuScreenController implements IMainMenuScreenController
     public void closeErrorMessage() {
         closePopup();
 
-        // This is really now just used for MP error messages
-        cancelMultiplayer();
+        if (connectionError) {
+            cancelMultiplayer();
+        }
     }
 
     @Override
@@ -1431,14 +1462,22 @@ public final class MainMenuScreenController implements IMainMenuScreenController
      * @param index 0 for the main objective, 1 for the sub objectives
      */
     private void showObjectiveImage(Element image, GameLevel gameLevel, int index) {
-        String objectiveImage = AssetUtils.getCanonicalAssetKey(
-                String.format(OBJECTIVE_IMAGE_URL, gameLevel.getName(), index), false);
+        String objectiveImage = getObjectiveImage(gameLevel.getName(), index);
         if (state.assetManager.locateAsset(new AssetKey<>(objectiveImage)) == null) {
             image.hide();
             return;
         }
         image.getRenderer(ImageRenderer.class).setImage(nifty.createImage(objectiveImage, true));
         image.show();
+    }
+
+    /**
+     * The name of a level can be the whole path it had in the editor, so it is
+     * cleaned like for the map thumbnails
+     */
+    static String getObjectiveImage(String levelName, int index) {
+        return AssetUtils.getCanonicalAssetKey(
+                String.format(OBJECTIVE_IMAGE_URL, PathUtils.stripFileName(levelName), index), false);
     }
 
     /**

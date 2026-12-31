@@ -54,6 +54,18 @@ public final class GameObjectFixtures {
     }
 
     /**
+     * Gives the object its width, in tiles
+     *
+     * @param object the object
+     * @param width the width
+     * @return the same object
+     */
+    public static GameObject withWidth(GameObject object, float width) {
+        object.setWidth(width);
+        return object;
+    }
+
+    /**
      * An object with an effect of its own
      *
      * @param objectId the object ID
