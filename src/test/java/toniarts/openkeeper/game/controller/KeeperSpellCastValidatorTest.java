@@ -127,6 +127,20 @@ class KeeperSpellCastValidatorTest {
     }
 
     @Test
+    void ongoingUpkeepDoesNotRaiseTheManaNeededForASpell() {
+
+        // Summon Horny costs 100000, whatever the upkeep takes every second (issue #2151)
+        KeeperSpell summonHorny = ShotFixtures.keeperSpell((short) 5, KeeperSpell.CastRule.OWN_LAND, KeeperSpell.TargetRule.LAND, 100000);
+        player.setManaLoose(500);
+
+        player.setMana(99999);
+        assertFalse(isValidCastOnGround(summonHorny, 1, 1));
+
+        player.setMana(100000);
+        assertTrue(isValidCastOnGround(summonHorny, 1, 1));
+    }
+
+    @Test
     void chickenCannotBePossessed() {
         assertTrue(isValidCast(possession, creature, PLAYER_ID, false));
         assertFalse(isValidCast(possession, creature, PLAYER_ID, true));
@@ -212,7 +226,7 @@ class KeeperSpellCastValidatorTest {
     }
 
     private boolean isValidCastOnGround(KeeperSpell keeperSpell, int x, int y) {
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(x, y), player, null, null, false, false, 0);
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(x, y), player, null, null, false, false, keeperSpell.getManaCost());
     }
 
     private boolean isValidCast(KeeperSpell keeperSpell, Creature target, short owner, boolean isChicken) {
