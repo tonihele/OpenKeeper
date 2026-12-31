@@ -26,6 +26,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.tools.convert.map.ChickenSpawnFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
@@ -73,7 +74,7 @@ class PlayerManaControlTest {
     @Test
     void updateAddsTheGainAndTakesTheLoose() {
         manaControl.addMana(500);
-        manaControl.updateMana(100, 30, 1);
+        manaControl.updateMana(100, 30, OptionLevel.NORMAL);
 
         PlayerMana mana = entityData.getComponent(playerEntity, PlayerMana.class);
         assertEquals(570, mana.mana);
@@ -96,7 +97,7 @@ class PlayerManaControlTest {
     @Test
     void clientWatchingThePlayerEntitySeesTheMana() {
         EntitySet keeperEntity = entityData.getEntities(new FieldFilter(KeeperComponent.class, "playerId", PLAYER_ID), KeeperComponent.class, PlayerMana.class);
-        manaControl.updateMana(50, 20, 1);
+        manaControl.updateMana(50, 20, OptionLevel.NORMAL);
 
         assertTrue(keeperEntity.applyChanges());
         assertEquals(1, keeperEntity.size());

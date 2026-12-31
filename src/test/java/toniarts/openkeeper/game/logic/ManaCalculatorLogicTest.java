@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
@@ -37,32 +38,29 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 class ManaCalculatorLogicTest {
 
     private static final short KEEPER = Player.KEEPER1_ID;
-    private static final int LOW = 0;
-    private static final int NORMAL = 1;
-    private static final int HIGH = 2;
 
     @Test
     void manaRegenerationOptionScalesTheChangeOfTheSecond() {
-        assertEquals(1003, manaAfterASecond(NORMAL, 3));
-        assertEquals(997, manaAfterASecond(NORMAL, -3));
+        assertEquals(1003, manaAfterASecond(OptionLevel.NORMAL, 3));
+        assertEquals(997, manaAfterASecond(OptionLevel.NORMAL, -3));
 
         // Half, rounded towards zero
-        assertEquals(1001, manaAfterASecond(LOW, 3));
-        assertEquals(999, manaAfterASecond(LOW, -3));
+        assertEquals(1001, manaAfterASecond(OptionLevel.LOW, 3));
+        assertEquals(999, manaAfterASecond(OptionLevel.LOW, -3));
 
-        assertEquals(1006, manaAfterASecond(HIGH, 3));
-        assertEquals(994, manaAfterASecond(HIGH, -3));
+        assertEquals(1006, manaAfterASecond(OptionLevel.HIGH, 3));
+        assertEquals(994, manaAfterASecond(OptionLevel.HIGH, -3));
     }
 
     @Test
     void manaRegenerationOptionScalesGainsLessLosses() {
 
         // 4 - 1 = 3 halves to 1, halving the gain and the loss apart would give 2
-        assertEquals(1001, manaAfterASecond(LOW, 4, -1));
-        assertEquals(1006, manaAfterASecond(HIGH, 4, -1));
+        assertEquals(1001, manaAfterASecond(OptionLevel.LOW, 4, -1));
+        assertEquals(1006, manaAfterASecond(OptionLevel.HIGH, 4, -1));
     }
 
-    private static int manaAfterASecond(int manaRegeneration, int... manaGenerations) {
+    private static int manaAfterASecond(OptionLevel manaRegeneration, int... manaGenerations) {
         Keeper keeper = new Keeper(false, KEEPER);
         EntityData entityData = new DefaultEntityData();
         entityData.setComponent(entityData.createEntity(), new KeeperComponent(KEEPER));

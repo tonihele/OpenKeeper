@@ -23,6 +23,7 @@ import java.util.Map;
 import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
@@ -50,20 +51,14 @@ public final class PlayerManaControl {
      *
      * @param gain mana gain
      * @param loose mana loose
-     * @param manaRegeneration the mana regeneration option of the game: 0 is
-     * low, 1 normal and 2 high
+     * @param manaRegeneration the mana regeneration option of the game
      */
-    public void updateMana(int gain, int loose, int manaRegeneration) {
+    public void updateMana(int gain, int loose, OptionLevel manaRegeneration) {
         PlayerMana mana = getPlayerMana();
 
         // Like DK II (0x4C10E0), low halves the change of the second, rounding towards zero, and high doubles it. That
         // goes for a loss too
-        int change = switch (manaRegeneration) {
-            case 0 -> (gain - loose) / 2;
-            case 2 -> (gain - loose) * 2;
-            default -> gain - loose;
-        };
-        setMana(new PlayerMana(limit(mana.mana + change, mana.maxMana), mana.maxMana, gain, loose));
+        setMana(new PlayerMana(limit(mana.mana + manaRegeneration.apply(gain - loose), mana.maxMana), mana.maxMana, gain, loose));
     }
 
     public void addMana(int value) {
