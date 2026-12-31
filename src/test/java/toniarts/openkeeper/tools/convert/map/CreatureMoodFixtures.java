@@ -40,6 +40,18 @@ public final class CreatureMoodFixtures {
     }
 
     /**
+     * A creature type with the first of its unhappy and of its angry mentor
+     * speeches
+     */
+    public static Creature creature(short creatureId, String name, short lairObjectId,
+            short angerNoLair, short unhappyThreshold, int unhappySpeechId, int angrySpeechId) {
+        Creature creature = creature(creatureId, name, lairObjectId, angerNoLair, unhappyThreshold);
+        creature.setAngerStringIdLair(unhappySpeechId);
+        creature.setAngerStringIdFood(angrySpeechId);
+        return creature;
+    }
+
+    /**
      * Gives the creature its anger for having no food
      *
      * @param creature the creature
@@ -48,6 +60,18 @@ public final class CreatureMoodFixtures {
      */
     public static Creature withAngerNoFood(Creature creature, short angerNoFood) {
         creature.getAttributes().setAngerNoFood(angerNoFood);
+        return creature;
+    }
+
+    /**
+     * Gives the creature its anger for being held in the hand
+     *
+     * @param creature the creature
+     * @param angerInHand the anger, as in the creature data
+     * @return the same creature
+     */
+    public static Creature withAngerInHand(Creature creature, short angerInHand) {
+        creature.getAttributes().setAngerInHand(angerInHand);
         return creature;
     }
 

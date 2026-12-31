@@ -34,13 +34,14 @@ import com.simsilica.es.EntitySet;
 import com.simsilica.es.filter.FieldFilter;
 import de.lessvoid.nifty.Nifty;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.TrapPlacementValidator;
 import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
-import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerSpellControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
@@ -51,14 +52,17 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.PlayerListener;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.game.sound.LateNightNarration;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.CameraTargetCycler;
 import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
@@ -86,6 +90,8 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     private static final System.Logger logger = System.getLogger(PlayerState.class.getName());
 
+    private static final short TORTURE_CHAMBER_ROOM_ID = 12;
+
     protected final Main app;
 
     protected AssetManager assetManager;
@@ -94,6 +100,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     private final short playerId;
     private final IKwdFile kwdFile;
     private final EntityData entityData;
+    private final EntitySet keeperEntity;
     @Nullable
     private final CampaignLevel campaignLevel;
 
@@ -131,6 +138,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         this.entityData = entityData;
         this.app = app;
         this.campaignLevel = campaignLevel;
+        keeperEntity = entityData.getEntities(new FieldFilter(KeeperComponent.class, "playerId", this.playerId), KeeperComponent.class, Gold.class);
 
         screen = new PlayerScreenController(this, app.getNifty());
         app.getNifty().registerScreenController(screen);
@@ -228,6 +236,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         appStates.add(cameraState);
         appStates.add(interactionState);
         appStates.add(new SystemMessageState(screen.getMessages()));
+        IdleKeeperState idleKeeperState = new IdleKeeperState(playerId, entityData, app.getInputManager()::getCursorPosition,
+                this::isWatchingTortureChamber, gameState::showMentorHint);
+        // Only from the start of the game, loading isn't the keeper leaving the mouse alone
+        idleKeeperState.setEnabled(false);
+        appStates.add(idleKeeperState);
 
         stateManager.attachAll(appStates.stream().map(abstractPauseAwareState -> (AppState) abstractPauseAwareState).toList());
     }
@@ -235,6 +248,7 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     @Override
     public void cleanup() {
         unregisterPauseKey();
+        keeperEntity.release();
         releaseCameraTargetCycler();
         heartEntities.release();
         heartEntities = null;
@@ -292,12 +306,16 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
             cameraState.setEnabled(true);
             interactionState.setEnabled(true);
+            appStates.stream().filter(IdleKeeperState.class::isInstance).forEach(state -> state.setEnabled(true));
             registerPauseKey();
         }
     }
 
     @Override
     public void update(float tpf) {
+        if (keeperEntity.applyChanges()) {
+            screen.setGold(getGold());
+        }
         heartEntities.applyChanges();
         cameraTargetCycler.update();
         screen.update(tpf);
@@ -316,6 +334,13 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
                 && Main.getUserSettings().getBoolean(Settings.Setting.VOICE_ENABLED)
                 && app.getNifty().getCurrentScreen() != null
                 && IPlayerScreenController.SCREEN_HUD_ID.equals(app.getNifty().getCurrentScreen().getScreenId());
+    }
+
+    private boolean isWatchingTortureChamber() {
+        IMapTileInformation tile = stateManager.getState(GameClientState.class).getMapClientService().getMapData()
+                .getTile(WorldUtils.vectorToPoint(cameraState.getCamera().getLookAt()));
+        Room room = tile != null ? kwdFile.getRoomByTerrain(tile.getTerrainId()) : null;
+        return room != null && room.getRoomId() == TORTURE_CHAMBER_ROOM_ID;
     }
 
     private void releaseCameraTargetCycler() {
@@ -442,12 +467,13 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         return null;
     }
 
-    public PlayerGoldControl getGoldControl() {
-        Keeper keeper = getPlayer();
-//        if (keeper != null) {
-//            return keeper.getGoldControl();
-//        }
-        return null;
+    /**
+     * Get the gold of this player, from the player's entity
+     *
+     * @return the amount of gold this player has
+     */
+    public int getGold() {
+        return keeperEntity.isEmpty() ? 0 : keeperEntity.iterator().next().get(Gold.class).gold;
     }
 
     public PlayerCreatureControl getCreatureControl() {
@@ -830,11 +856,6 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     }
 
     @Override
-    public void onGoldChange(short keeperId, int gold) {
-        screen.setGold(gold);
-    }
-
-    @Override
     public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
         screen.setMana(mana, manaLoose, manaGain);
     }
@@ -906,10 +927,11 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
 
     private void startPossession(EntityId target) {
 
-        // Disable states
+        // Disable states. The messages go on, DK II speaks them at once and holds them for after the possession (0x4C4600)
         for (AbstractAppState state : appStates) {
             if (state instanceof PossessionInteractionState
-                    || state instanceof PossessionCameraState) {
+                    || state instanceof PossessionCameraState
+                    || state instanceof SystemMessageState) {
                 continue;
             }
             state.setEnabled(false);
