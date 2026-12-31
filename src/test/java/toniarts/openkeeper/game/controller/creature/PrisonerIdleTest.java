@@ -39,9 +39,11 @@ import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -77,6 +79,7 @@ class PrisonerIdleTest {
     private final Set<Point> prisonTiles = new HashSet<>();
     private final Map<Point, List<EntityId>> thingsByTile = new HashMap<>();
     private final List<EntityId> eaten = new ArrayList<>();
+    private final List<Integer> toldReasons = new ArrayList<>();
     private PrisonController prison;
     private boolean hasAngryAnimation = false;
     private double now = 0;
@@ -315,6 +318,7 @@ class PrisonerIdleTest {
         }
 
         // It looked for food instead of moving on, and looks again only after a while
+        assertEquals(List.of(RoomAttackMessages.MOOD_REASON_NO_FOOD), toldReasons);
         assertEquals(CreatureMood.toRuntimeValue(ANGER_NO_FOOD), entityData.getComponent(prisoner, CreatureMood.class).noFood);
         assertNull(entityData.getComponent(prisoner, Navigation.class));
         for (int tick = 0; tick < TICKS; tick++) {
@@ -381,7 +385,15 @@ class PrisonerIdleTest {
         }
         CreatureFixtures.withAnimation(creature, Creature.AnimationType.EATING, 60, 30);
 
-        return new CreatureController(prisoner, entityData, creature, navigationService, null, () -> now, Map.of(), null,
+        ICreaturesController creaturesController = proxy(ICreaturesController.class, (method, args) -> {
+            if (method.equals("creatureMoodWorsened")) {
+                toldReasons.add((Integer) args[3]);
+            }
+            return null;
+        });
+
+        return new CreatureController(prisoner, entityData, creature, navigationService, null, () -> now, Map.of(),
+                creaturesController,
                 entityPositionLookup, mapController,
                 proxy(ILevelInfo.class, (method, args) -> method.equals("getLevelData") ? kwdFile : null), null, null, null);
     }
