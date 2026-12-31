@@ -52,6 +52,7 @@ class GamblerAnimationTest {
     private static final float TICK = 0.25f;
 
     private final EntityData entityData = new DefaultEntityData();
+    private IKwdFile kwdFile;
     private CreatureViewSystem system;
     private EntityId creatureId;
 
@@ -72,17 +73,33 @@ class GamblerAnimationTest {
     }
 
     @Test
-    void gamblerPlaysAnAnimationThreeTimesBeforeItPicksTheNext() {
+    void gamblerPlaysAnAnimationFourTimesBeforeItPicksTheNext() {
         gambler(AnimationType.IDLE_1);
         system.processTick(TICK);
         double start = entityData.getComponent(creatureId, CreatureViewState.class).stateStartTime;
 
-        tick(3 / TICK - 1);
+        tick(4 / TICK - 1);
         assertEquals(start, entityData.getComponent(creatureId, CreatureViewState.class).stateStartTime);
 
         // The same animation is picked again, it starts over
         tick(1);
-        assertEquals(start + 3, entityData.getComponent(creatureId, CreatureViewState.class).stateStartTime, 0.001);
+        assertEquals(start + 4, entityData.getComponent(creatureId, CreatureViewState.class).stateStartTime, 0.001);
+    }
+
+    @Test
+    void gamblerFinishesTheStartAndEndPartsOfItsAnimation() {
+        gambler(AnimationType.IDLE_1);
+
+        // The Warlock's research animation: 58 frames, with 21 before and 22 after them
+        CasinoVariableFixtures.setAnimationParts(kwdFile.getCreature(CREATURE_ID).getAnimation(AnimationType.IDLE_1), 21, 58, 22);
+        system.processTick(TICK);
+        double start = entityData.getComponent(creatureId, CreatureViewState.class).stateStartTime;
+
+        // (21 + 4 * 58 + 22) / 30 = 9.17 seconds
+        tick(9 / TICK);
+        assertEquals(start, entityData.getComponent(creatureId, CreatureViewState.class).stateStartTime);
+        tick(1);
+        assertEquals(start + 9.25, entityData.getComponent(creatureId, CreatureViewState.class).stateStartTime, 0.001);
     }
 
     @Test
@@ -107,7 +124,7 @@ class GamblerAnimationTest {
     void drinksMakeACreatureWithADrunkWalkDrunkForFortyFiveSeconds() {
         drinker(AnimationType.DRINKING, AnimationType.DRUNKED_WALK);
 
-        // One drink in four does it, each drink is three seconds long
+        // One drink in four does it, each drink is four seconds long
         double time = 0;
         while (entityData.getComponent(creatureId, Drunk.class) == null && time < 1200) {
             system.processTick(TICK);
@@ -176,7 +193,7 @@ class GamblerAnimationTest {
 
     private void creature(AnimationType... animations) {
         Creature creature = CasinoVariableFixtures.creatureWithAnimations(CREATURE_ID, animations);
-        IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
+        kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> "getCreature".equals(method.getName()) ? creature : null);
         creatureId = entityData.createEntity();
         entityData.setComponents(creatureId, new CreatureViewState(CREATURE_ID, 0, AnimationType.WALK),
@@ -190,7 +207,7 @@ class GamblerAnimationTest {
     private Set<AnimationType> playedAnimations(int picks) {
         Set<AnimationType> played = EnumSet.noneOf(AnimationType.class);
         for (int i = 0; i < picks; i++) {
-            tick(3 / TICK);
+            tick(4 / TICK);
             played.add(entityData.getComponent(creatureId, CreatureViewState.class).state);
         }
         return played;
