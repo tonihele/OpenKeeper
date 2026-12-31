@@ -46,6 +46,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.task.TaskType;
@@ -90,15 +91,17 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
     private final int hatedCompanyAnger;
     private final IMapController mapController;
     private final Map<Short, IPlayerController> playerControllersById;
+    private final RoomAttackMessages messages;
     private final EntitySet entities;
 
     public CreatureMoodSystem(EntityData entityData, IKwdFile kwdFile,
             Collection<IPlayerController> playerControllers, IGameTimer gameTimer,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
-            IMapController mapController) {
+            IMapController mapController, RoomAttackMessages messages) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.gameTimer = gameTimer;
+        this.messages = messages;
         this.mapController = mapController;
         hatedCompanyAnger = (int) gameSettings.get(
                 Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND).getValue() * 8;
@@ -172,6 +175,9 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             if (anger != 0) {
                 CreatureMood updatedMood = mood.add(CreatureMood.REASON_NO_LAIR, anger);
                 entityData.setComponent(entity.getId(), updatedMood);
+                if (messages != null) {
+                    messages.creatureMoodWorsened(entity.getId(), owner.ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_LAIR);
+                }
                 int oldState = mood.getState(unhappyThreshold);
                 int newState = updatedMood.getState(unhappyThreshold);
                 if (mood.noLair == 0
@@ -315,6 +321,9 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             return mood;
         }
         entityData.setComponent(entity.getId(), updatedMood);
+        if (messages != null) {
+            messages.creatureMoodWorsened(entity.getId(), entity.get(Owner.class).ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_IN_HAND);
+        }
         return updatedMood;
     }
 
@@ -414,6 +423,9 @@ public final class CreatureMoodSystem implements IGameLogicUpdatable {
             return mood;
         }
         entityData.setComponent(entity.getId(), updatedMood);
+        if (messages != null) {
+            messages.creatureMoodWorsened(entity.getId(), ownerId, creature, mood, updatedMood, RoomAttackMessages.MOOD_REASON_NO_FOOD);
+        }
         return updatedMood;
     }
 

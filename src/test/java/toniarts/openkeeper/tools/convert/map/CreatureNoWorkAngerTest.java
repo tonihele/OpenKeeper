@@ -36,8 +36,10 @@ import toniarts.openkeeper.game.component.JobPicked;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.room.CombatPitController;
 import toniarts.openkeeper.game.navigation.INavigationService;
@@ -55,6 +57,15 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 class CreatureNoWorkAngerTest {
 
     private final List<Creature.JobType> assigned = new ArrayList<>();
+    private final List<Integer> toldReasons = new ArrayList<>();
+    private final ICreaturesController creaturesController = (ICreaturesController) Proxy.newProxyInstance(ICreaturesController.class.getClassLoader(),
+            new Class<?>[]{ICreaturesController.class}, (proxy, method, args) -> switch (method.getName()) {
+        case "creatureMoodWorsened" -> {
+            toldReasons.add((Integer) args[3]);
+            yield null;
+        }
+        default -> throw new UnsupportedOperationException(method.getName());
+    });
     private Creature.JobType unavailable;
     private double gameTime;
 
@@ -68,6 +79,7 @@ class CreatureNoWorkAngerTest {
 
         assertFalse(foundWork.get());
         assertEquals(50 / 4, entityData.getComponent(entityId, CreatureMood.class).noWork);
+        assertEquals(List.of(RoomAttackMessages.MOOD_REASON_NO_WORK), toldReasons);
     }
 
     @Test
@@ -150,7 +162,7 @@ class CreatureNoWorkAngerTest {
         fighter.getAttributes().setAngerNoWork((short) 50);
 
         new CreatureController(entityId, entityData, fighter, navigationService, null, null, Map.of(),
-                null, null, mapController, null, null, null, null).navigateToRandomPointInCombatPit();
+                creaturesController, null, mapController, null, null, null, null).navigateToRandomPointInCombatPit();
 
         assertEquals(50 / 4, entityData.getComponent(entityId, CreatureMood.class).noWork);
         assertTrue(pit.isFightingTile(entityData.getComponent(entityId, Navigation.class).target));
@@ -185,7 +197,7 @@ class CreatureNoWorkAngerTest {
             default -> throw new UnsupportedOperationException(method.getName());
         });
         return new CreatureController(entityId, entityData, mistress, null, taskManager, () -> gameTime, Map.of(),
-                null, null, null, null, null, null, null);
+                creaturesController, null, null, null, null, null, null);
     }
 
 }
