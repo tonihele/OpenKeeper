@@ -292,7 +292,7 @@ class ShotsControllerTest {
     }
 
     @Test
-    void creatureLightningIsLeftToTheCreature() {
+    void creatureLightningOnlyShowsItsBolt() {
         EntityId creature = createCreature();
         EntityId mistress = createCreature();
 
@@ -300,7 +300,7 @@ class ShotsControllerTest {
         shotsController.createShot(ShotFixtures.THUNDERBOLT_ID, 300, 0, PLAYER_ID, new Vector3f(), creature, mistress);
 
         assertNull(entityData.getComponent(creature, Damage.class));
-        assertEquals(0, countShotEntities());
+        assertEquals(1, countShotEntities());
     }
 
     @Test

@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Decay;
+import toniarts.openkeeper.game.component.LightningStruck;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.ShotViewState;
@@ -64,6 +65,7 @@ class LightningShotProcessorTest {
 
     private static final double GAME_TIME = 12.5;
     private static final short PLAYER_ID = 3;
+    private static final int TICKS_PER_SECOND = 4;
 
     /**
      * The shot data is the damage as it is, 150 for the Thunderbolt
@@ -94,6 +96,7 @@ class LightningShotProcessorTest {
         IKwdFile kwdFile = (IKwdFile) Proxy.newProxyInstance(IKwdFile.class.getClassLoader(), new Class<?>[]{IKwdFile.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" -> creatures.get((Short) args[0]);
+            case "getGameLevel" -> ShotFixtures.gameLevel(TICKS_PER_SECOND);
             default -> throw new UnsupportedOperationException(method.getName());
         });
         processor = new LightningShotProcessor(entityData, () -> GAME_TIME, kwdFile, map(), creaturesController());
@@ -107,6 +110,17 @@ class LightningShotProcessorTest {
 
         assertEquals(DAMAGE, entityData.getComponent(creature, Damage.class).damage);
         assertTrue(knockedDown.contains(creature));
+    }
+
+    @Test
+    void strikeStartsTheLightningTimerOfTwentyTicks() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+
+        processor.process(strike(creature));
+
+        LightningStruck struck = entityData.getComponent(creature, LightningStruck.class);
+        assertEquals(GAME_TIME, struck.startTime);
+        assertEquals(GAME_TIME + 20.0 / TICKS_PER_SECOND, struck.endTime, 1e-9);
     }
 
     @Test
@@ -135,6 +149,7 @@ class LightningShotProcessorTest {
 
         assertNull(entityData.getComponent(stoneKnight, Damage.class));
         assertFalse(knockedDown.contains(stoneKnight));
+        assertNull(entityData.getComponent(stoneKnight, LightningStruck.class));
         assertEquals(1, countShotEntities());
     }
 
@@ -150,6 +165,9 @@ class LightningShotProcessorTest {
             // A possessed creature takes half the damage
             assertEquals(creature == possessed ? DAMAGE / 2 : DAMAGE, entityData.getComponent(creature, Damage.class).damage);
             assertFalse(knockedDown.contains(creature));
+
+            // The lightning timer starts all the same
+            assertEquals(GAME_TIME, entityData.getComponent(creature, LightningStruck.class).startTime);
         }
     }
 
@@ -168,6 +186,72 @@ class LightningShotProcessorTest {
         assertEquals(GAME_TIME, shot.get(Decay.class).startTime);
         assertEquals(0.8, shot.get(Decay.class).duration, 1e-9);
         shots.release();
+    }
+
+    @Test
+    void trapsBoltGoesFromTheTrapToTheTarget() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId trap = entityData.createEntity();
+        Vector3f start = new Vector3f(1.5f, 1.65f, 4.5f);
+
+        processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, start, creature, trap));
+
+        assertEquals(DAMAGE, entityData.getComponent(creature, Damage.class).damage);
+        EntitySet shots = entityData.getEntities(ShotViewState.class, Position.class);
+        assertEquals(1, shots.size());
+        Entity shot = shots.iterator().next();
+        assertEquals(creature, shot.get(ShotViewState.class).target);
+        assertEquals(start, shot.get(Position.class).position);
+        shots.release();
+    }
+
+    @Test
+    void creaturesBoltStandsAtItsShotOffset() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId mistress = createCreature(TROLL_ID, ON_WATER);
+
+        // The shot's creation effect plays where the shot stands on its first turn (0x4AB180), the Mistress's
+        // charge up sparks at her shot offset (0x498870) and not on her target
+        Vector3f start = ON_WATER.add(0, 0.85f, 0);
+        processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, start, creature, mistress));
+
+        EntitySet shots = entityData.getEntities(ShotViewState.class, Position.class);
+        assertEquals(1, shots.size());
+        Entity shot = shots.iterator().next();
+        assertEquals(creature, shot.get(ShotViewState.class).target);
+        assertEquals(start, shot.get(Position.class).position);
+        shots.release();
+    }
+
+    @Test
+    void creaturesBoltDoesNoDamageOfItsOwn() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId fairy = createCreature(TROLL_ID, ON_WATER);
+
+        processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, ON_WATER, creature, fairy));
+
+        assertNull(entityData.getComponent(creature, Damage.class));
+        assertEquals(1, countShotEntities());
+    }
+
+    @Test
+    void creaturesBoltKnocksDownAndStartsTheLightningTimer() {
+        EntityId creature = createCreature(TROLL_ID, ON_FLOOR);
+        EntityId prisoner = createCreature(TROLL_ID, ON_FLOOR, new CreatureImprisoned());
+        EntityId stoneKnight = createCreature(STONE_KNIGHT_ID, ON_FLOOR);
+        EntityId mistress = createCreature(TROLL_ID, ON_WATER);
+
+        for (EntityId target : new EntityId[]{creature, prisoner, stoneKnight}) {
+            processor.process(new ShotRequest(thunderbolt, DAMAGE, 0, PLAYER_ID, ON_WATER, target, mistress));
+        }
+
+        // The arcs over the struck creature need the timer, also on the one that stays on its feet
+        assertTrue(knockedDown.contains(creature));
+        assertEquals(GAME_TIME + 20.0 / TICKS_PER_SECOND, entityData.getComponent(creature, LightningStruck.class).endTime, 1e-9);
+        assertFalse(knockedDown.contains(prisoner));
+        assertEquals(GAME_TIME, entityData.getComponent(prisoner, LightningStruck.class).startTime);
+        assertFalse(knockedDown.contains(stoneKnight));
+        assertNull(entityData.getComponent(stoneKnight, LightningStruck.class));
     }
 
     @Test
@@ -192,6 +276,7 @@ class LightningShotProcessorTest {
 
         assertEquals(DAMAGE, entityData.getComponent(thing, Damage.class).damage);
         assertFalse(knockedDown.contains(thing));
+        assertNull(entityData.getComponent(thing, LightningStruck.class));
     }
 
     @Test

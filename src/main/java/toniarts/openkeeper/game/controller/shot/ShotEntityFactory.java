@@ -48,14 +48,16 @@ final class ShotEntityFactory {
      * @param entityData the entity data
      * @param shot the shot to show
      * @param position where to show it
+     * @param target the thing the shot's lightning goes to, {@code null} for
+     * other shots
      * @param gameTime current game time
      * @return the created entity
      */
-    static EntityId create(EntityData entityData, Shot shot, Vector3f position, double gameTime) {
+    static EntityId create(EntityData entityData, Shot shot, Vector3f position, EntityId target, double gameTime) {
         EntityId entity = entityData.createEntity();
         entityData.setComponents(entity,
                 new Position(0, new Vector3f(position)),
-                new ShotViewState(shot.getShotId()),
+                new ShotViewState(shot.getShotId(), target),
                 new Decay(gameTime, getLifetime(shot)));
 
         return entity;

@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.component;
 
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityComponent;
+import com.simsilica.es.EntityId;
 
 /**
  * A shot that the view should draw, i.e. a keeper spell or a creature spell
@@ -28,18 +29,24 @@ public final class ShotViewState implements EntityComponent {
 
     public short shotId;
     public Vector3f velocity; // Tiles per second, null when the shot doesn't fly
+    public EntityId target; // The thing a trap's or a creature's lightning goes to, null for other shots
 
     public ShotViewState() {
         // For serialization
     }
 
     public ShotViewState(short shotId) {
-        this(shotId, null);
+        this.shotId = shotId;
     }
 
     public ShotViewState(short shotId, Vector3f velocity) {
         this.shotId = shotId;
         this.velocity = velocity;
+    }
+
+    public ShotViewState(short shotId, EntityId target) {
+        this.shotId = shotId;
+        this.target = target;
     }
 
 }
