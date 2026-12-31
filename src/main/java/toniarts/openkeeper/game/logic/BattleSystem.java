@@ -96,7 +96,7 @@ public final class BattleSystem implements IGameLogicUpdatable {
             if (creatures == null) {
                 entityData.removeEntity(battle.getId());
             } else {
-                updateBattle(battle.getId(), creatures);
+                updateBattle(battle.getId(), creatures, battle.get(Battle.class).age + 1);
             }
         }
 
@@ -127,6 +127,7 @@ public final class BattleSystem implements IGameLogicUpdatable {
     private void joinBattle(Entity creature, Map<EntityId, List<EntityId>> battleMembers, double gameTime) {
         Vector3f position = creature.get(Position.class).position;
         EntityId nearestBattle = null;
+        int age = 0;
         float nearestDistance = Float.MAX_VALUE;
         for (EntityId battle : battleMembers.keySet()) {
             Vector3f centre = entityData.getComponent(battle, Battle.class).position;
@@ -140,24 +141,26 @@ public final class BattleSystem implements IGameLogicUpdatable {
         // When all the battles are taken, the nearest one takes the creature whatever the distance
         if (nearestBattle == null || (nearestDistance > JOIN_DISTANCE_SQUARED && battleMembers.size() < MAX_BATTLES)) {
             nearestBattle = entityData.createEntity();
+        } else {
+            age = entityData.getComponent(nearestBattle, Battle.class).age;
         }
         List<EntityId> creatures = battleMembers.computeIfAbsent(nearestBattle, battle -> new ArrayList<>());
         creatures.add(creature.getId());
         entityData.setComponent(creature.getId(), new BattleMember(nearestBattle, gameTime + MIN_TIME_IN_BATTLE));
-        updateBattle(nearestBattle, creatures);
+        updateBattle(nearestBattle, creatures, age);
     }
 
     /**
      * Moves the battle to the centre of its creatures and lists their owners
      */
-    private void updateBattle(EntityId battle, List<EntityId> creatures) {
+    private void updateBattle(EntityId battle, List<EntityId> creatures, int age) {
         Vector3f centre = new Vector3f();
         Set<Short> playerIds = new HashSet<>();
         for (EntityId creature : creatures) {
             centre.addLocal(entityData.getComponent(creature, Position.class).position);
             playerIds.add(entityData.getComponent(creature, Owner.class).ownerId);
         }
-        entityData.setComponent(battle, new Battle(centre.divideLocal(creatures.size()), playerIds));
+        entityData.setComponent(battle, new Battle(centre.divideLocal(creatures.size()), playerIds, age));
     }
 
     @Override

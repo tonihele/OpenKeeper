@@ -214,6 +214,7 @@ public final class ShotFixtures {
      */
     public static Shot grenade() {
         Shot shot = shot(GRENADE_ID, Shot.ProcessType.NONE, 16, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+        shot.setMass(2f);
         shot.setSpeed(0.3f);
         shot.setRadius(0.2f);
         shot.setCollideType(Shot.CollideType.NONE);
