@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.PlayerController;
 import toniarts.openkeeper.game.data.CampaignLevel;
+import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
@@ -716,7 +717,8 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onGameEnded(boolean win) {
+        public void onGameEnded(GameResult result) {
+            boolean win = result.isLevelWon();
             app.enqueue(() -> {
                 if (playerState != null) {
                     boolean possessing = possessedCreature != null;
@@ -726,7 +728,7 @@ public final class GameClientState extends AbstractPauseAwareState {
                                 gameClientService, playerMapViewState, effectManagerState, campaignLevel,
                                 possessing);
                     }
-                    playerState.endGame(win);
+                    playerState.endGame(result);
                 }
             });
         }

@@ -452,11 +452,11 @@ class KeeperDefeatSystemTest {
 
         entityData.removeEntity(hearts.get(RIVAL));
         system.processTick(0.25f);
-        assertTrue(endings.isEmpty());
+        assertEquals(List.of(RIVAL + " lost"), endings);
 
         entityData.removeEntity(hearts.get(OTHER_RIVAL));
         system.processTick(0.25f);
-        assertEquals(List.of(HUMAN + " won"), endings);
+        assertEquals(List.of(RIVAL + " lost", OTHER_RIVAL + " lost", HUMAN + " won"), endings);
     }
 
     @Test
@@ -466,7 +466,7 @@ class KeeperDefeatSystemTest {
         entityData.removeEntity(hearts.get(OTHER_RIVAL));
         system.processTick(0.25f);
 
-        assertEquals(List.of(RIVAL + " won"), endings);
+        assertEquals(List.of(OTHER_RIVAL + " lost", RIVAL + " won"), endings);
     }
 
     @Test
@@ -477,13 +477,13 @@ class KeeperDefeatSystemTest {
 
         entityData.removeEntity(hearts.get(OTHER_RIVAL));
         system.processTick(0.25f);
-        assertTrue(endings.isEmpty());
+        assertEquals(List.of(OTHER_RIVAL + " lost"), endings);
 
         entityData.removeEntity(hearts.get(FOURTH_RIVAL));
         system.processTick(0.25f);
 
-        assertEquals(2, endings.size());
-        assertEquals(Set.of(HUMAN + " won", RIVAL + " won"), new HashSet<>(endings));
+        assertEquals(4, endings.size());
+        assertEquals(Set.of(OTHER_RIVAL + " lost", FOURTH_RIVAL + " lost", HUMAN + " won", RIVAL + " won"), new HashSet<>(endings));
     }
 
     @Test
@@ -494,7 +494,7 @@ class KeeperDefeatSystemTest {
         entityData.removeEntity(hearts.get(OTHER_RIVAL));
         system.processTick(0.25f);
 
-        assertTrue(endings.isEmpty());
+        assertEquals(List.of(OTHER_RIVAL + " lost"), endings);
     }
 
     @Test
@@ -529,7 +529,8 @@ class KeeperDefeatSystemTest {
         entityData.removeEntity(hearts.get(RIVAL));
         system.processTick(0.25f);
 
-        assertTrue(endings.isEmpty());
+        // The computer keeper's game ends with its heart, the human plays on
+        assertEquals(List.of(RIVAL + " lost"), endings);
         assertTrue(keepers.get(RIVAL).isDestroyed());
     }
 

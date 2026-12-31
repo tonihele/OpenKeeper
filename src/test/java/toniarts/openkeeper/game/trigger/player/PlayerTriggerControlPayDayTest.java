@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PayDayTriggerFixtures;
@@ -46,7 +47,7 @@ class PlayerTriggerControlPayDayTest {
     private static final int ACTION_TRIGGER_ID = 346;
     private static final int FLAG_ID = 5;
 
-    private final PlayerStatsControl stats = new PlayerStatsControl();
+    private final PlayerStatsControl stats = new PlayerStatsControl(new Keeper(false, PLAYER_ID));
     private final int[] flags = new int[16];
     private int repeat = 1;
 

@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerCreatureControl;
+import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -67,6 +68,7 @@ class HealthSystemPrisonTest {
     private final List<Short> skeletonsFor = new ArrayList<>();
     private final List<List<Object>> effects = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
+    private final Keeper keeper = new Keeper(false, KEEPER);
 
     @Test
     void prisonerThatRisesAsASkeletonIsToldToTheKeeperOfThePrison() {
@@ -85,6 +87,9 @@ class HealthSystemPrisonTest {
         assertEquals(List.of(KEEPER), skeletonsFor);
         assertEquals(List.of(List.of(324, new Vector3f(3, 1, 4), 2f)), effects);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
+
+        // The Prison's damage isn't the keeper's in DK II, so the kill goes to nobody (0x47B7C0, 0x487C70)
+        assertEquals(0, keeper.getEnemyCreaturesKilled());
     }
 
     @Test
@@ -142,11 +147,12 @@ class HealthSystemPrisonTest {
             }
             return null;
         });
-        Keeper keeper = new Keeper(false, KEEPER);
         PlayerCreatureControl creatureControl = new PlayerCreatureControl(keeper, null, List.of());
+        PlayerStatsControl stats = new PlayerStatsControl(keeper);
         IPlayerController player = proxy(IPlayerController.class, (method, args) -> switch (method) {
             case "getKeeper" -> keeper;
             case "getCreatureControl" -> creatureControl;
+            case "getStatsControl" -> stats;
             default -> null;
         });
         GameEventService gameEventService = proxy(GameEventService.class, (method, args) -> {
