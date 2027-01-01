@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller.room;
 
+import com.jme3.math.FastMath;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.common.RoomInstance;
@@ -23,6 +24,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomTraineeControl;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * The training room
@@ -31,6 +33,9 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
  */
 public final class TrainingRoomController extends NormalRoomController {
 
+    /** Training Dummy, object 0x0E (0x4EDFC0, 0x485310). */
+    private static final short TRAINING_DUMMY = 14;
+
     private final IGameTimer gameTimer;
 
     public TrainingRoomController(EntityId entityId, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController,
@@ -38,6 +43,17 @@ public final class TrainingRoomController extends NormalRoomController {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.TRAINEE);
 
         this.gameTimer = gameTimer;
+    }
+
+    @Override
+    protected EntityId constructFloorObject(short objectId, Point p) {
+        if (objectId != TRAINING_DUMMY) {
+            return super.constructFloorObject(objectId, p);
+        }
+
+        // DK II turns each dummy by a tile-seeded random yaw of 0x800 units per turn (0x4EDFC0)
+        float rotation = getTileRandom(p, 0x800) * FastMath.TWO_PI / 0x800;
+        return objectsController.loadObject(objectId, (short) 0, p.x, p.y, rotation);
     }
 
     @Override
