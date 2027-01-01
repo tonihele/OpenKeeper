@@ -2201,8 +2201,12 @@ public final class CreatureController extends EntityController implements ICreat
                 setDamage(castShot.target, creatureSpell.getShotData1());
             }
         }
+        emitSpellReleaseSound(creatureSpell, shotPosition);
+    }
+
+    private void emitSpellReleaseSound(toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell, Vector3f shotPosition) {
         if (creatureSpell.getSoundEvent() > 0) {
-            gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, castShot.creatureSpellId, shotPosition);
+            gameEventService.emit(GameEventType.SHOT_LAUNCH, ThingFlag.CREATURE_SPELL, creatureSpell.getCreatureSpellId(), shotPosition);
         }
     }
 
@@ -4414,6 +4418,7 @@ public final class CreatureController extends EntityController implements ICreat
                     getOwnerId(), start, start.add(ahead), entityId, attack.range)) {
                 return;
             }
+            emitSpellReleaseSound(creatureSpell, start);
         }
         entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.CAST_SPELL));

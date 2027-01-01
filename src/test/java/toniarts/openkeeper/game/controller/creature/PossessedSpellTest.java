@@ -52,7 +52,9 @@ import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IShotsController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -61,6 +63,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
 import toniarts.openkeeper.tools.convert.map.Room;
+import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -94,6 +97,8 @@ class PossessedSpellTest {
     private Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private List<Object> shotTargets;
     private List<Object[]> effects;
+    private final List<Vector3f> releaseSounds = new ArrayList<>();
+    private boolean canFire = true;
     private Set<Point> walls;
     private double gameTime;
     private Keeper keeper;
@@ -205,7 +210,32 @@ class PossessedSpellTest {
         Vector3f aim = (Vector3f) shotTargets.get(0);
         assertEquals(10, aim.x, 0.001f);
         assertTrue(aim.z > 2);
+        assertTrue(releaseSounds.isEmpty());
         assertEquals(gameTime, getSpell(FIREBALL).attactStartTime);
+    }
+
+    @Test
+    void freeAimPlaysOneReleaseSoundAtTheShotOriginEvenWhenAttackIsHeld() {
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0x115);
+        ShotFixtures.withShotOffset(creature, 1, 0);
+        CreatureController controller = createController();
+
+        cast(controller, 1);
+        cast(controller, 1);
+
+        assertEquals(1, shotTargets.size());
+        assertEquals(List.of(new Vector3f(10, 0, 3)), releaseSounds);
+    }
+
+    @Test
+    void rejectedFreeAimShotStaysSilent() {
+        ShotFixtures.withSoundEvent(levelSpells.get(FIREBALL), 0x115);
+        canFire = false;
+
+        cast(createController(), 1);
+
+        assertEquals(1, shotTargets.size());
+        assertTrue(releaseSounds.isEmpty());
     }
 
     @Test
@@ -429,7 +459,7 @@ class PossessedSpellTest {
         IShotsController shotsController = stub(IShotsController.class, (name, args) -> {
             if ("fireShot".equals(name)) {
                 shotTargets.add(args[5]);
-                return true;
+                return canFire;
             }
             return null;
         });
@@ -449,6 +479,11 @@ class PossessedSpellTest {
                 stub(GameEventService.class, (name, args) -> {
                     if (name.equals("emitEffect")) {
                         effects.add(args);
+                    }
+                    if ("emit".equals(name) && args[0] == GameEventType.SHOT_LAUNCH) {
+                        assertEquals(ThingFlag.CREATURE_SPELL, args[1]);
+                        assertEquals((int) FIREBALL, args[2]);
+                        releaseSounds.add((Vector3f) args[3]);
                     }
                     return null;
                 }));
