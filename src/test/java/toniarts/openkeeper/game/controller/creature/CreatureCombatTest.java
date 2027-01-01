@@ -83,6 +83,7 @@ class CreatureCombatTest {
     private Map<Point, EntityId> doors;
     private EntityId us;
     private double time = 10.0;
+    private boolean wallInBetween;
 
     @BeforeEach
     void setUp() {
@@ -506,6 +507,18 @@ class CreatureCombatTest {
     }
 
     @Test
+    void enemyInRangeBehindAWallIsNotAttacked() {
+        EntityId enemy = createCreature(HERO, FIGHTER, new Vector3f(8, 0, 4), 0);
+        giveAttackSpell(us);
+        CreatureController controller = createController(us);
+        assertTrue(controller.isWithinAttackDistance(enemy));
+
+        wallInBetween = true;
+
+        assertFalse(controller.isWithinAttackDistance(enemy));
+    }
+
+    @Test
     void castsTheAttackSpellThatWasReadyFirst() {
         EntityId target = createCreature(HERO, FIGHTER, new Vector3f(5, 0, 7), 0);
 
@@ -638,7 +651,7 @@ class CreatureCombatTest {
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class, (name, args) -> switch (name) {
             case "getSensedEntities" -> sensed.getOrDefault((EntityId) args[0], Set.of());
             case "getBlockingDoor" -> doors.get(new Point((Integer) args[0], (Integer) args[1]));
-            case "hasLineOfSight" -> true;
+            case "hasLineOfSight" -> !wallInBetween;
             default -> null;
         });
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {

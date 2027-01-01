@@ -23,6 +23,7 @@ import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.BattleSystem;
@@ -81,6 +82,7 @@ import toniarts.openkeeper.game.logic.WoodenBridgeDecaySystem;
 import toniarts.openkeeper.game.state.session.GameSessionServerService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameLoop;
 
@@ -161,7 +163,7 @@ public final class GameLoopManager {
                         levelInfo.getLevelData().getGameLevel().getTicksPerSec()),
                 new PrisonOvercrowdingSystem(entityData, gameWorldController.getMapController(), gameSettings),
                 new KeeperDefeatSystem(entityData, levelInfo, gameController, gameWorldController.getMapController(),
-                        gameWorldController.getObjectsController(), players != null && !players.isEmpty()),
+                        gameWorldController.getObjectsController(), gameEventService, players != null && !players.isEmpty()),
                 new DeathSystem(entityData, gameSettings, positionSystem),
                 new GraveyardSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getMapController(), gameWorldController.getCreaturesController(), gameEventService),
@@ -179,7 +181,11 @@ public final class GameLoopManager {
                         gameSettings, levelInfo, gameWorldController.getMapController(), gameEventService),
                 new ChickenSpawnSystem(entityData, gameWorldController.getObjectsController(),
                         playerControllers.values(), gameSettings, gameWorldController.getMapController()),
-                new ManaCalculatorLogic(playerControllers.values(), entityData),
+                // Like DK II (0x4C10E0), the mana regeneration option counts in multiplayer games only. The players of a
+                // loaded game include the good and the neutral player
+                new ManaCalculatorLogic(playerControllers.values(), entityData,
+                        players != null && players.stream().filter(player -> !player.isAi() && player.getId() >= Player.KEEPER1_ID).count() > 1
+                        ? OptionLevel.fromSetting(Settings.getInstance().getSetting(Settings.Setting.MANA_REGENERATION)) : OptionLevel.NORMAL),
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController()),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
