@@ -51,12 +51,23 @@ public final class GraveyardController extends NormalRoomController {
 
     private final IGameTimer gameTimer;
     private final Set<Point> cryptTiles = new HashSet<>();
+    private Random cryptRandom = RANDOM;
 
     public GraveyardController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
             RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.CORPSE);
 
         this.gameTimer = gameTimer;
+    }
+
+    /**
+     * Gives the room random numbers of its own for placing the crypts, for a
+     * room that is only tried out and must not use up the game's
+     *
+     * @param random the random generator
+     */
+    public void setCryptRandom(Random random) {
+        cryptRandom = random;
     }
 
     @Override
@@ -85,7 +96,7 @@ public final class GraveyardController extends NormalRoomController {
         super.constructObjects();
 
         cryptTiles.clear();
-        for (Point p : chooseCryptTiles(map, getCryptCount(roomInstance.getCoordinates().size()), RANDOM)) {
+        for (Point p : chooseCryptTiles(map, getCryptCount(roomInstance.getCoordinates().size()), cryptRandom)) {
             Point tile = new Point(start.x + p.x, start.y + p.y);
             removeFloorFurniture(tile);
             floorFurniture.add(objectsController.loadObject(OBJECT_CRYPT_ID, roomInstance.getOwnerId(), tile.x, tile.y));

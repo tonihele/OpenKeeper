@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.LinkedBlockingQueue;
+import java.util.function.BiConsumer;
 
 /**
  * Runs the game logic tasks, well, doesn't literally run them but wraps them up
@@ -34,9 +35,28 @@ public final class GameLogicManager implements IGameLogicUpdatable {
 
     protected final IGameLogicUpdatable[] updatables;
     private final BlockingQueue<Runnable> actions = new LinkedBlockingQueue<>();
+    private volatile BiConsumer<String, Exception> errorListener;
 
     public GameLogicManager(IGameLogicUpdatable... updatables) {
         this.updatables = updatables;
+    }
+
+    /**
+     * Sets a listener that is told of the errors that are logged and swallowed here, so that a harness can report
+     * them. The game itself sets none. The listener gets the simple class name of the failed system, or
+     * {@code "queued action"}, and the exception
+     *
+     * @param errorListener the listener, {@code null} for none
+     */
+    public void setErrorListener(BiConsumer<String, Exception> errorListener) {
+        this.errorListener = errorListener;
+    }
+
+    private void report(String source, Exception e) {
+        BiConsumer<String, Exception> listener = errorListener;
+        if (listener != null) {
+            listener.accept(source, e);
+        }
     }
 
     @Override
@@ -56,6 +76,7 @@ public final class GameLogicManager implements IGameLogicUpdatable {
                 updatable.processTick(tpf);
             } catch (Exception e) {
                 logger.log(Level.ERROR, "Error in game logic tick on " + updatable.getClass() + "!", e);
+                report(updatable.getClass().getSimpleName(), e);
             }
         }
     }
@@ -81,6 +102,7 @@ public final class GameLogicManager implements IGameLogicUpdatable {
                 action.run();
             } catch (Exception e) {
                 logger.log(Level.ERROR, "Error in queued game action!", e);
+                report("queued action", e);
             }
         }
     }

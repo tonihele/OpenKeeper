@@ -179,3 +179,5 @@ compileJava {
 wrapper {
     gradleVersion = '9.9.4'
 }
+
+apply from: "$rootDir/gradle/mcp-world.gradle"

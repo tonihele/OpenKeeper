@@ -35,6 +35,11 @@ Please keep in mind:
 - One feature per branch / commit
 - If in doubt, ask! :)
 
+MCP server for AI agents
+========================
+
+An AI agent can read and play a running game, or a headless level, through the Model Context Protocol. See [docs/mcp-world.md](docs/mcp-world.md) for how to start it (`./gradlew runWithMcp`), connect a client and the tools. Play guides for agents are in [.claude/skills](.claude/skills/).
+
 License
 ==========
 

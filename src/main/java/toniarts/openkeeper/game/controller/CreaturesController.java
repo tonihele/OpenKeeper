@@ -54,6 +54,7 @@ import toniarts.openkeeper.game.component.Party;
 import toniarts.openkeeper.game.component.Peaceful;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.game.component.Regeneration;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomDestroyer;
@@ -978,7 +979,10 @@ public final class CreaturesController implements ICreaturesController {
     @Override
     public EntityId getPossessedCreature(short playerId) {
         List<EntityId> possessed = getPlayerEntities(playerId, Possessed.class);
-        return possessed.isEmpty() ? null : possessed.getFirst();
+
+        // The one the player steers goes first, a remote possession has no client
+        return possessed.stream().filter(e -> entityData.getComponent(e, RemotePossession.class) == null)
+                .findFirst().orElse(possessed.isEmpty() ? null : possessed.getFirst());
     }
 
     public void healCreatures(short playerId) {
