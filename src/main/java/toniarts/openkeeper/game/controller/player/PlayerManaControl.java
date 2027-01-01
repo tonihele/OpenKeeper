@@ -16,29 +16,34 @@
  */
 package toniarts.openkeeper.game.controller.player;
 
-import com.jme3.util.SafeArrayList;
+import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.FieldFilter;
 import java.util.Map;
+import toniarts.openkeeper.game.component.KeeperComponent;
+import toniarts.openkeeper.game.component.PlayerMana;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.OptionLevel;
-import toniarts.openkeeper.game.listener.PlayerManaListener;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 /**
- * Controller of player mana
+ * The player's mana, kept in the {@link PlayerMana} component on the player's
+ * entity
  *
  * @author ArchDemon
  */
 public final class PlayerManaControl {
 
     private final Keeper keeper;
-    private final SafeArrayList<PlayerManaListener> listeners = new SafeArrayList<>(PlayerManaListener.class);
+    private final EntityData entityData;
 
-    public PlayerManaControl(Keeper keeper,
+    public PlayerManaControl(Keeper keeper, EntityData entityData,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings) {
         this.keeper = keeper;
+        this.entityData = entityData;
 
-        this.keeper.setMaxMana((int) gameSettings.get(MiscType.MAXIMUM_MANA_THRESHOLD).getValue());
+        setMana(new PlayerMana(0, (int) gameSettings.get(MiscType.MAXIMUM_MANA_THRESHOLD).getValue(), 0, 0));
     }
 
     /**
@@ -49,41 +54,55 @@ public final class PlayerManaControl {
      * @param manaRegeneration the mana regeneration option of the game
      */
     public void updateMana(int gain, int loose, OptionLevel manaRegeneration) {
-
-        keeper.setManaGain(gain);
-        keeper.setManaLoose(loose);
+        PlayerMana mana = getPlayerMana();
 
         // Like DK II (0x4C10E0), low halves the change of the second, rounding towards zero, and high doubles it. That
         // goes for a loss too
-        addMana(manaRegeneration.apply(keeper.getManaGain() - keeper.getManaLoose()));
-
-        updateListerners();
-    }
-
-    public int getMana() {
-        return keeper.getMana();
+        setMana(new PlayerMana(limit(mana.mana + manaRegeneration.apply(gain - loose), mana.maxMana), mana.maxMana, gain, loose));
     }
 
     public void addMana(int value) {
-        value = Math.max(0, keeper.getMana() + value);
-        keeper.setMana(Math.min(value, keeper.getMaxMana()));
+        PlayerMana mana = getPlayerMana();
+        setMana(new PlayerMana(limit(mana.mana + value, mana.maxMana), mana.maxMana, mana.manaGain, mana.manaLoose));
     }
 
-    private void updateListerners() {
-        for (PlayerManaListener listener : listeners.getArray()) {
-            listener.onManaChange(keeper.getId(), keeper.getMana(), keeper.getManaLoose(), keeper.getManaGain());
-        }
+    /**
+     * Get the player's mana
+     *
+     * @return the mana, its maximum, gain and loose
+     */
+    public PlayerMana getPlayerMana() {
+        return entityData.getComponent(getEntityId(), PlayerMana.class);
     }
 
-    public void addListener(PlayerManaListener listener) {
-        listeners.add(listener);
+    public int getMana() {
+        return getPlayerMana().mana;
     }
 
-    public void removeListener(PlayerManaListener listener) {
-        listeners.remove(listener);
+    /**
+     * Get the mana the player can spend, the mana less what is being drained
+     *
+     * @return the available mana
+     */
+    public int getAvailableMana() {
+        PlayerMana mana = getPlayerMana();
+        return mana.mana - mana.manaLoose;
     }
 
     public boolean hasEnoughMana(int manaDrain) {
-        return keeper.getMana() - manaDrain + keeper.getManaGain() - keeper.getManaLoose() > 0;
+        PlayerMana mana = getPlayerMana();
+        return mana.mana - manaDrain + mana.manaGain - mana.manaLoose > 0;
+    }
+
+    private static int limit(int value, int maxMana) {
+        return Math.min(Math.max(0, value), maxMana);
+    }
+
+    private void setMana(PlayerMana mana) {
+        entityData.setComponent(getEntityId(), mana);
+    }
+
+    private EntityId getEntityId() {
+        return entityData.findEntity(new FieldFilter(KeeperComponent.class, "playerId", keeper.getId()), KeeperComponent.class);
     }
 }

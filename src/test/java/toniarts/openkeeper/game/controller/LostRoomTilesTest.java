@@ -22,6 +22,8 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
@@ -167,7 +169,8 @@ class LostRoomTilesTest {
         // A blow takes 1000 at 4 ticks a second
         Variable.MiscVariable.MiscType convertRoom = Variable.MiscVariable.MiscType.CONVERT_ROOM_HEALTH;
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(lair));
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(KEEPER_ID), new Gold(0, 0));
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
 
         // The traps listen to the tiles and look the map up through the game world
         GameWorldController[] worldHolder = new GameWorldController[1];

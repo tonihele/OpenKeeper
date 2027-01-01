@@ -22,6 +22,8 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.player.PlayerGoldControl;
 import toniarts.openkeeper.game.controller.player.PlayerRoomControl;
 import toniarts.openkeeper.game.controller.player.PlayerStatsControl;
@@ -117,7 +119,9 @@ class RoomBuildAvailabilityTest {
                 null;
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        DefaultEntityData entityData = new DefaultEntityData();
+        entityData.setComponents(entityData.createEntity(), new KeeperComponent(KEEPER_ID), new Gold(0, 0));
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerStatsControl statsControl = new PlayerStatsControl();
         IPlayerController playerController = proxy(IPlayerController.class, (name, args) -> switch (name) {
             case "getRoomControl" ->
@@ -131,7 +135,7 @@ class RoomBuildAvailabilityTest {
         });
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
-                levelInfo, new DefaultEntityData(), Map.of(), Map.of(KEEPER_ID, playerController),
+                levelInfo, entityData, Map.of(), Map.of(KEEPER_ID, playerController),
                 null, proxy(GameEventService.class, (name, args) -> null));
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;

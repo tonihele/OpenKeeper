@@ -22,6 +22,7 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -61,7 +62,9 @@ class ManaCalculatorLogicTest {
 
     private static int manaAfterASecond(OptionLevel manaRegeneration, int... manaGenerations) {
         Keeper keeper = new Keeper(false, KEEPER);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, Map.of(MiscType.MAXIMUM_MANA_THRESHOLD,
+        EntityData entityData = new DefaultEntityData();
+        entityData.setComponent(entityData.createEntity(), new KeeperComponent(KEEPER));
+        PlayerManaControl manaControl = new PlayerManaControl(keeper, entityData, Map.of(MiscType.MAXIMUM_MANA_THRESHOLD,
                 CreatureSleepFixtures.variable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
         manaControl.addMana(1000);
         IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
@@ -73,14 +76,13 @@ class ManaCalculatorLogicTest {
             default ->
                 throw new UnsupportedOperationException(method.getName());
         });
-        EntityData entityData = new DefaultEntityData();
         for (int manaGeneration : manaGenerations) {
             entityData.setComponents(entityData.createEntity(), new Mana(manaGeneration), new Owner(KEEPER, KEEPER));
         }
 
         new ManaCalculatorLogic(List.of(playerController), entityData, manaRegeneration).processTick(1);
 
-        return keeper.getMana();
+        return manaControl.getMana();
     }
 
 }

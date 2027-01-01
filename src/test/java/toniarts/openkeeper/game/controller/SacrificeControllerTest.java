@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.KeeperComponent;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.TempleController;
@@ -62,7 +63,7 @@ class SacrificeControllerTest {
 
     private EntityData entityData;
     private TempleController temple;
-    private Keeper keeper;
+    private PlayerManaControl manaControl;
     private final List<Object[]> spawnedCreatures = new ArrayList<>();
     private final List<Object[]> loadedObjects = new ArrayList<>();
     private final List<List<Object>> events = new ArrayList<>();
@@ -93,8 +94,8 @@ class SacrificeControllerTest {
 
         Map<MiscType, MiscVariable> gameSettings = new EnumMap<>(MiscType.class);
         gameSettings.put(MiscType.MAXIMUM_MANA_THRESHOLD, TempleFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
-        keeper = new Keeper(false, OWNER);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, gameSettings);
+        entityData.setComponent(entityData.createEntity(), new KeeperComponent(OWNER));
+        manaControl = new PlayerManaControl(new Keeper(false, OWNER), entityData, gameSettings);
         IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(
                 IPlayerController.class.getClassLoader(), new Class<?>[]{IPlayerController.class},
                 (proxy, method, args) -> switch (method.getName()) {
@@ -171,7 +172,7 @@ class SacrificeControllerTest {
 
         assertTrue(spawnedCreatures.isEmpty());
         assertTrue(loadedObjects.isEmpty());
-        assertEquals(0, keeper.getMana());
+        assertEquals(0, manaControl.getMana());
     }
 
     @Test
@@ -204,7 +205,7 @@ class SacrificeControllerTest {
         sacrificeController.sacrificeCreature(temple, creature(TROLL, 1));
         sacrificeController.sacrificeCreature(temple, creature(TROLL, 1));
 
-        assertEquals(5000, keeper.getMana());
+        assertEquals(5000, manaControl.getMana());
     }
 
     private void assertOnTempleFloor(Point p) {
