@@ -55,6 +55,7 @@ import toniarts.openkeeper.game.component.Objective;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Senses;
+import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
@@ -82,6 +83,7 @@ import toniarts.openkeeper.game.logic.CreatureSleepSystem;
 import toniarts.openkeeper.game.logic.HealthSystem;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
+import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
@@ -1198,6 +1200,62 @@ class CreatureControllerTest {
     }
 
     @Test
+    void workerStepsAsideFromAFiredTrapAndLeavesItsTaskForOthers() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.startWork(TaskType.DIG_TILE);
+            firedTrapNextTo(f);
+
+            f.controller.getStateMachine().update();
+            Point step = f.data.getComponent(f.entity, Sidestep.class).tile;
+            assertEquals(step, f.data.getComponent(f.entity, Navigation.class).target);
+            assertTrue(step.y >= 4);
+            assertNull(f.controller.getAssignedTask());
+            assertEquals(1, f.oldJobUnassignments);
+            assertEquals(CreatureState.WORK, f.state());
+
+            // Not scared again on the way
+            f.controller.getStateMachine().update();
+            assertEquals(step, f.data.getComponent(f.entity, Sidestep.class).tile);
+
+            // Calm again it looks for work once it is there
+            f.sensed = Set.of();
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertNull(f.data.getComponent(f.entity, Sidestep.class));
+            assertEquals(CreatureState.IDLE, f.state());
+        }
+    }
+
+    @Test
+    void workerWithdrawingFromAnEnemyDoesNotStepAsideFromATrap() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            EntityId hero = heroNextToWorker(f, 6, 20);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+            f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
+            firedTrapNextTo(f);
+
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+            assertNull(f.data.getComponent(f.entity, Sidestep.class));
+
+            // Back from its withdraw the trap scares it again
+            f.data.removeComponent(hero, AttackTarget.class);
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+            assertNotNull(f.data.getComponent(f.entity, Sidestep.class));
+        }
+    }
+
+    private static void firedTrapNextTo(Fixture f) {
+        f.trap = f.data.createEntity();
+        f.data.setComponents(f.trap, new Owner((short) 4, (short) 4), new Health(500, 500), new Threat(600),
+                new Position(0, new Vector3f(3, WorldUtils.FLOOR_HEIGHT, 2)));
+        f.data.removeComponent(f.entity, Fearless.class);
+        f.sensed = Set.of(f.trap);
+    }
+
+    @Test
     void hungryIdleCreatureRetriesEatingEveryFourTicks() {
         try (Fixture f = new Fixture(9)) {
             f.reachable.set(false);
@@ -1609,6 +1667,7 @@ class CreatureControllerTest {
         final Keeper keeper = new Keeper(false, (short) 3);
         IRoomController roomHere;
         Set<EntityId> sensed = Set.of();
+        EntityId trap;
         List<EntityId> onTile = List.of();
         CreatureController controller;
         final java.util.function.Supplier<CreatureController> controllers;
@@ -1727,7 +1786,8 @@ class CreatureControllerTest {
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {
                 case "getSensedEntities" -> sensed;
                 case "hasLineOfSight" -> clearSight;
-                case "getEntityLocation" -> null; // Not on a Hero Lair
+                case "getEntityLocation" -> !args[0].equals(trap) ? null // Not on a Hero Lair
+                        : proxy(IMapTileInformation.class, (method2, args2) -> new Point(3, 2));
                 case "getBlockingDoor" -> null;
                 case "getEntitiesInLocation" -> {
                     List<EntityId> here = new java.util.ArrayList<>(args.length == 1 ? onTile : List.of());
