@@ -997,12 +997,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
     @Override
     public void zoomToEntity(EntityId entityId) {
-        state.zoomToEntity(entityId, false);
+        state.zoomToEntity(entityId, true);
     }
 
     @Override
     public void zoomToPosition(Vector3f position) {
-        state.zoomToPosition(position, false);
+        state.zoomToPosition(position, true);
     }
 
     @Override
