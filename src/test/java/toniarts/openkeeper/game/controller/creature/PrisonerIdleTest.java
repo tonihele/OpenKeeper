@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller.creature;
 
 import com.badlogic.gdx.ai.pfa.DefaultGraphPath;
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -37,6 +38,7 @@ import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -54,6 +56,7 @@ import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -79,6 +82,7 @@ class PrisonerIdleTest {
     private final List<EntityId> eaten = new ArrayList<>();
     private PrisonController prison;
     private boolean hasAngryAnimation = false;
+    private int turningRate = 2048 * 4;
     private double now = 0;
 
     PrisonerIdleTest() {
@@ -325,6 +329,111 @@ class PrisonerIdleTest {
         assertFalse(entityData.getComponent(prisoner, CreatureHunger.class).lastEatAttemptTime < 0);
     }
 
+    @Test
+    void kicksTheSkullOnItsTileAQuarterOfATileAwayOnEveryTenthTick() {
+        hasAngryAnimation = false;
+
+        // A 3 x 3 Prison has only its middle tile in the cage, nowhere to walk
+        prisonTiles.removeIf(tile -> tile.x > 12 || tile.y > 12);
+        CreatureController controller = createController();
+        EntityId skull = placePrisonObject((short) 49, new Vector3f(11.1f, 0, 11));
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+
+        // Tick 0 of its idling: it turns to the skull, east of it, and kicks it on east
+        controller.idleInPrison();
+
+        Position kicked = entityData.getComponent(skull, Position.class);
+        assertEquals(11.35f, kicked.position.x, 0.0001f);
+        assertEquals(11f, kicked.position.z, 0.0001f);
+        assertEquals(448 / 2048f * FastMath.TWO_PI, Math.abs(kicked.rotation), 0.0001f);
+        assertEquals(FastMath.HALF_PI, entityData.getComponent(prisoner, Position.class).rotation, 0.0001f);
+
+        // Not again before the tenth tick
+        for (int tick = 1; tick < 10; tick++) {
+            now += 0.25;
+            controller.idleInPrison();
+            assertEquals(11.35f, entityData.getComponent(skull, Position.class).position.x, 0.0001f);
+        }
+        now += 0.25;
+        controller.idleInPrison();
+        assertEquals(11.6f, entityData.getComponent(skull, Position.class).position.x, 0.0001f);
+    }
+
+    @Test
+    void turnsToTheSkullAsFastAsItTurnsAndKicksWhenItFacesIt() {
+
+        // The Bile Demon turns 682 units a second, 170 of the 512 to the skull each tick
+        turningRate = 682;
+        prisonTiles.removeIf(tile -> tile.x > 12 || tile.y > 12);
+        CreatureController controller = createController();
+        EntityId skull = placePrisonObject((short) 49, new Vector3f(11.1f, 0, 11));
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+
+        // It keeps turning after the tenth tick it began on
+        for (int units : new int[]{170, 340, 510}) {
+            controller.idleInPrison();
+            assertEquals(units / 2048f * FastMath.TWO_PI, entityData.getComponent(prisoner, Position.class).rotation, 0.0001f);
+            assertEquals(11.1f, entityData.getComponent(skull, Position.class).position.x, 0.0001f);
+            now += 0.25;
+        }
+        controller.idleInPrison();
+        assertEquals(FastMath.HALF_PI, entityData.getComponent(prisoner, Position.class).rotation, 0.0001f);
+        assertEquals(11.35f, entityData.getComponent(skull, Position.class).position.x, 0.0001f);
+
+        // The next one waits for the tenth tick again
+        now += 0.25;
+        controller.idleInPrison();
+        assertEquals(11.35f, entityData.getComponent(skull, Position.class).position.x, 0.0001f);
+    }
+
+    @Test
+    void turnsTheShortWayRoundToTheSkull() {
+        turningRate = 682;
+        CreatureController controller = createController();
+        placePrisonObject((short) 49, new Vector3f(11, 0, 11.1f));
+        float start = 1.75f * FastMath.PI;
+        entityData.setComponents(prisoner, new Position(start, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+
+        controller.idleInPrison();
+
+        assertEquals(start + 170 / 2048f * FastMath.TWO_PI, entityData.getComponent(prisoner, Position.class).rotation, 0.0001f);
+    }
+
+    @Test
+    void kicksAnObjectUnderItsFeetTheWayItFaces() {
+        CreatureController controller = createController();
+        EntityId bone = placePrisonObject((short) 50, new Vector3f(11, 0, 11));
+        entityData.setComponents(prisoner, new Position(FastMath.PI, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+
+        controller.idleInPrison();
+
+        Position kicked = entityData.getComponent(bone, Position.class);
+        assertEquals(11f, kicked.position.x, 0.0001f);
+        assertEquals(10.75f, kicked.position.z, 0.0001f);
+    }
+
+    @Test
+    void leavesOtherThingsAndTheFurnitureOfAnotherRoomAlone() {
+        CreatureController controller = createController();
+        EntityId torch = placePrisonObject((short) 48, new Vector3f(11, 0, 11));
+        EntityId stray = placePrisonObject((short) 49, new Vector3f(11, 0, 11));
+        prison.getFloorFurniture().remove(stray);
+        entityData.setComponents(prisoner, new Position(0, new Vector3f(11, 1, 11)), new CreatureAi(now, CreatureState.IMPRISONED, (short) 6));
+
+        controller.idleInPrison();
+
+        assertEquals(11f, entityData.getComponent(torch, Position.class).position.z, 0.0001f);
+        assertEquals(11f, entityData.getComponent(stray, Position.class).position.z, 0.0001f);
+    }
+
+    private EntityId placePrisonObject(short objectId, Vector3f position) {
+        EntityId object = entityData.createEntity();
+        entityData.setComponents(object, new ObjectComponent(objectId, null), new Position(0, position));
+        thingsByTile.computeIfAbsent(WorldUtils.vectorToPoint(position), key -> new ArrayList<>()).add(object);
+        prison.getFloorFurniture().add(object);
+        return object;
+    }
+
     private EntityId placeChicken(Point tile) {
         EntityId chicken = entityData.createEntity();
         entityData.setComponent(chicken, new Food());
@@ -376,6 +485,7 @@ class PrisonerIdleTest {
         });
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.equals("getGameLevel") ? CreatureSleepFixtures.level(4) : null);
         Creature creature = CreatureMoodFixtures.withAngerNoFood(CreatureSleepFixtures.sleeper(10), ANGER_NO_FOOD);
+        CreatureSleepFixtures.withTurningRate(creature, turningRate);
         if (hasAngryAnimation) {
             CreatureFixtures.withAnimation(creature, Creature.AnimationType.ANGRY, 60, 30);
         }

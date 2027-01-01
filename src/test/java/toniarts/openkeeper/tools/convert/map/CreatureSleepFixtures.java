@@ -44,6 +44,11 @@ public final class CreatureSleepFixtures {
         return creature;
     }
 
+    public static Creature withTurningRate(Creature creature, int turningRate) {
+        creature.setTurningRate(turningRate);
+        return creature;
+    }
+
     public static void setShotDelay(Creature creature, float shotDelay) {
         creature.setShotDelay(shotDelay);
     }
