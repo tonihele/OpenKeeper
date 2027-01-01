@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.logic.CallToArmsSystem;
 import toniarts.openkeeper.game.logic.CasinoSystem;
 import toniarts.openkeeper.game.logic.ChickenAiSystem;
 import toniarts.openkeeper.game.logic.ChickenSpawnSystem;
+import toniarts.openkeeper.game.logic.CombatPitBodySystem;
 import toniarts.openkeeper.game.logic.CreatureAiSystem;
 import toniarts.openkeeper.game.logic.CreatureDisturbanceSystem;
 import toniarts.openkeeper.game.logic.CreatureExperienceSystem;
@@ -154,6 +155,8 @@ public final class GameLoopManager {
                 new TurncoatSystem(entityData, gameController.getGameTimer()),
                 new HealthSystem(entityData, positionSystem, gameSettings, gameWorldController.getCreaturesController(),
                         levelInfo, playerControllers.values(), gameWorldController.getMapController(),
+                        gameController.getGameTimer(), gameEventService),
+                new CombatPitBodySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 new InfernoSystem(entityData, positionSystem, levelInfo.getLevelData(), gameController.getGameTimer()),
                 new CreatureTorturingSystem(entityData, gameWorldController.getCreaturesController(),
