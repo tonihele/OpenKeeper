@@ -74,7 +74,7 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
             CreatureState.ENTERING_DUNGEON, CreatureState.FIGHT, CreatureState.MELEE_ATTACK,
             CreatureState.CAST_SPELL, CreatureState.FLEE, CreatureState.IMPRISONED, CreatureState.TORTURED,
             CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.DRAGGED, CreatureState.FALLEN,
-            CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD);
+            CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD, CreatureState.LEAVING_PRISON);
 
     /**
      * Call To Arms Creation, shown where a new banner is put (0x4ADE10)
