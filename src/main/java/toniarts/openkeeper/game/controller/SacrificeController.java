@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.controller.room.SacrificeHistory;
 import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
@@ -88,6 +89,9 @@ public final class SacrificeController {
         int level = experience != null ? experience.level : 1;
 
         gameEventService.emit(GameEventType.CREATURE_SACRIFICED, creature);
+
+        // Like in DK II (0x472930, 0x487C70), the gold it carries goes with it, no pile is left behind
+        entityData.removeComponent(creature, Gold.class);
         creaturesController.createController(creature).remove();
 
         SacrificeHistory.Match match = temple.getSacrificeHistory().offer(SacrificeType.CREATURE, creatureComponent.creatureId, level, recipes);

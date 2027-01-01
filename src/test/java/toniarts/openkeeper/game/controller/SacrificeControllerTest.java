@@ -30,6 +30,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.controller.room.TempleController;
@@ -67,6 +68,7 @@ class SacrificeControllerTest {
     private final List<Object[]> loadedObjects = new ArrayList<>();
     private final List<List<Object>> events = new ArrayList<>();
     private SacrificeController sacrificeController;
+    private int droppedGold;
 
     @BeforeEach
     void setUp() {
@@ -166,6 +168,16 @@ class SacrificeControllerTest {
     }
 
     @Test
+    void theGoldTheSacrificedCreatureCarriesGoesWithIt() {
+        EntityId creature = creature(TROLL, 1);
+        entityData.setComponent(creature, new Gold(500, 1000));
+
+        sacrificeController.sacrificeCreature(temple, creature);
+
+        assertEquals(0, droppedGold);
+    }
+
+    @Test
     void anUnmatchedSacrificeGivesNothing() {
         assertNull(sacrificeController.sacrificeCreature(temple, creature(IMP, 1)));
 
@@ -240,6 +252,10 @@ class SacrificeControllerTest {
                 new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> entityId;
                     case "remove" -> {
+
+                        // Like the real one, it drops the gold the creature carries
+                        Gold gold = entityData.getComponent(entityId, Gold.class);
+                        droppedGold += gold != null ? gold.gold : 0;
                         entityData.removeEntity(entityId);
                         yield null;
                     }
