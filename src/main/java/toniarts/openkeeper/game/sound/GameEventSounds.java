@@ -211,7 +211,7 @@ public final class GameEventSounds {
                 add(sounds, getCategory(kwdFile, event.targetKind, event.targetId), ThingSounds.CREATURE_ELECTROCUTED,
                         event.position);
             }
-            case TORTURE_WHEEL ->
+            case TORTURE_WHEEL, TORTURE_WHIP -> // The victim has no sound of its own at a lash (0x496700)
                 add(sounds, subject, ThingSounds.CREATURE_TORTURED, event.position);
             case TRAINING_DUMMY_HIT -> // From the dummy's own bank, at every blow (0x4A13F0)
                 add(sounds, subject, ThingSounds.TRAINING_DUMMY_HIT, event.position);

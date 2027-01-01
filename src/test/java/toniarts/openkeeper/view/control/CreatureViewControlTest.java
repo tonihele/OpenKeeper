@@ -62,6 +62,21 @@ class CreatureViewControlTest {
     }
 
     @Test
+    void aLashIsPlayedOnceUntilTheNextOneStarts() {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId mistress = entityData.createEntity();
+        entityData.setComponents(mistress, new CreatureAi(0, CreatureState.WORK, (short) 4),
+                new TaskComponent(1, null, new Point(2, 2), TaskType.TORTURE, 0, true),
+                new CreatureViewState((short) 4, 5, Creature.AnimationType.SPECIAL_1));
+        CreatureViewControl control = playing(entityData, mistress, Creature.AnimationType.SPECIAL_1);
+        assertPlays(1, control);
+
+        entityData.setComponent(mistress, new CreatureViewState((short) 4, 8.5, Creature.AnimationType.SPECIAL_1));
+        control.update(0);
+        assertPlays(1, control);
+    }
+
+    @Test
     void bigWinnerDancesOnceAndDancersGoOn() {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId winner = entityData.createEntity();

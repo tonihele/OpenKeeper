@@ -158,6 +158,10 @@ public final class CreatureViewSystem extends GameTimeCounter {
                     targetState = spectator != null ? spectator.animation : Creature.AnimationType.STAND_STILL;
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.TORTURE) {
                     targetState = getTorturerAnimation(taskComponent.targetEntity, state);
+
+                    // Every lash is an action of its own, the state asks for the next one when it is over (0x483FF0)
+                    restart = targetState == Creature.AnimationType.SPECIAL_1 && currentState == targetState
+                            && hasAnimation(kwdFile.getCreature(state.creatureId), targetState) && !isPlaying(state, 1);
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.SULK) {
 
                     // Like in DK II (0x482F80), the sulker stands and plays its angry animation once each time it sulks out loud

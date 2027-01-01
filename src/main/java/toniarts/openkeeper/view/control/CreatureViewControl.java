@@ -364,7 +364,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         updateFieryFeet(tpf);
         updateEyeGlow(tpf);
 
-        // A gambler can pick the same animation again
+        // A gambler can pick the same animation again, and lash follows lash
         CreatureViewState viewState = getEntity().get(CreatureViewState.class);
         if (viewState != null && viewState.state == currentState && viewState.stateStartTime != pickedAnimationTime) {
             playAnimation(currentState);
@@ -943,13 +943,17 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     /**
      * A gambler plays its animation four times and the big winner its dance
-     * once. The next animation only comes on a game turn, until then they stay
-     * on the last frame instead of starting another play (DKII.EXE 0x496AA0)
+     * once, and a lash with the whip is played once too (0x483FF0). The next
+     * animation only comes on a game turn, until then they stay on the last
+     * frame instead of starting another play (DKII.EXE 0x496AA0)
      */
     private boolean isPlayedOut() {
         TaskComponent task = getEntity().get(TaskComponent.class);
         if (task != null && task.taskType == TaskType.GAMBLE) {
             return playsDone >= CreatureViewSystem.GAMBLE_PLAYS;
+        }
+        if (task != null && task.taskType == TaskType.TORTURE && currentState == Creature.AnimationType.SPECIAL_1) {
+            return playsDone > 0;
         }
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
         return currentState == Creature.AnimationType.DANCE && creatureAi != null

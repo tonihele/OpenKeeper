@@ -70,6 +70,7 @@ import toniarts.openkeeper.game.logic.SlapSystem;
 import toniarts.openkeeper.game.logic.SpecialIdleEffectSystem;
 import toniarts.openkeeper.game.logic.SpinSystem;
 import toniarts.openkeeper.game.logic.SummonedReaperSystem;
+import toniarts.openkeeper.game.logic.TortureWhipSystem;
 import toniarts.openkeeper.game.logic.TrainingDummySystem;
 import toniarts.openkeeper.game.logic.TremorSystem;
 import toniarts.openkeeper.game.logic.TrapSystem;
@@ -199,6 +200,8 @@ public final class GameLoopManager {
                         gameController.getGameTimer(), gameEventService),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
                 new CreatureViewSystem(entityData, levelInfo.getLevelData()),
+                new TortureWhipSystem(entityData, levelInfo.getLevelData().getGameLevel().getTicksPerSec(),
+                        gameController.getGameTimer(), gameEventService),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
                 new BattleSystem(entityData, gameController.getGameTimer()),
                 new SpinSystem(entityData, gameController.getGameTimer()),

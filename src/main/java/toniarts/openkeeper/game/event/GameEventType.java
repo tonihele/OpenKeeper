@@ -156,6 +156,10 @@ public enum GameEventType {
      */
     TORTURE_WHEEL,
     /**
+     * A creature starts to whip a victim, the subject is the one that whips
+     */
+    TORTURE_WHIP,
+    /**
      * A victim joined the keeper that tortured it, only that keeper gets this
      */
     TORTURE_CONVERTED,
