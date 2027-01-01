@@ -61,6 +61,8 @@ public interface IPlayerScreenController extends ScreenController {
 
     public void applySoundSettings();
 
+    public void applyControlSettings();
+
     public void zoomToDungeon();
 
     public void workersAmount(String uiState);

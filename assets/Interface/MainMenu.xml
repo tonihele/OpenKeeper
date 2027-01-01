@@ -574,7 +574,7 @@
                     </panel>
                     <panel childLayout="vertical" align="center" width="50%" padding="0px,20px">
                         <text style="menuTextSmall" text="${menu.1469}" width="100%" />
-                        <control id="gameSpeed" parchmentLoop="true" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.25" max="4"
+                        <control id="gameSpeed" parchmentLoop="true" name="horizontalSlider" soundCategory="OBJECT_FE_PARCHMENT" min="0.5" max="4"
                                  initial="1.0" stepSize="0.25" buttonStepSize="0.25"/>
                     </panel>
                 </panel>
@@ -598,7 +598,7 @@
             </panel>
 
             <panel childLayout="horizontal" align="center" valign="bottom">
-                <control name="okButton" click="goToScreen(optionsMain)" />
+                <control name="okButton" click="applyControlSettings()" />
                 <control name="cancelButton" click="goToScreen(optionsMain)" />
             </panel>
         </layer>

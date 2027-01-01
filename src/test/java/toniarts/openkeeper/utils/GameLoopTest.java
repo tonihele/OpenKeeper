@@ -27,6 +27,7 @@ import java.util.logging.LogRecord;
 import java.util.logging.Logger;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -100,6 +101,51 @@ class GameLoopTest {
         assertFalse(overruns.isEmpty(), "The slow tick is logged");
         long loggedMillis = ((Number) overruns.get(0).getParameters()[1]).longValue();
         assertTrue(loggedMillis >= SLOW_TICK_MILLIS, "Logged " + loggedMillis + " ms");
+    }
+
+    @Test
+    void timeRunsAtTheGivenSpeed() throws InterruptedException {
+        CountDownLatch done = new CountDownLatch(1);
+        AtomicInteger ticks = new AtomicInteger();
+        double[] gameTime = {0};
+        long[] startTime = {0};
+        double[] realTime = {0};
+        IGameLogicUpdatable updatable = new IGameLogicUpdatable() {
+
+            @Override
+            public void start() {
+            }
+
+            @Override
+            public void stop() {
+            }
+
+            @Override
+            public void processTick(float tpf) {
+                int tick = ticks.incrementAndGet();
+                if (tick == 1) {
+                    startTime[0] = System.nanoTime();
+                } else if (tick <= 11) {
+                    gameTime[0] += tpf;
+                }
+                if (tick == 11) {
+                    realTime[0] = (System.nanoTime() - startTime[0]) / 1_000_000_000d;
+                    done.countDown();
+                }
+            }
+        };
+
+        // Four times as fast, with ticks a second long in game time it would take 11 seconds at normal speed
+        GameLoop gameLoop = new GameLoop(updatable, TimeUnit.SECONDS.toNanos(1), "Test");
+        gameLoop.setSpeed(4, TimeUnit.MILLISECONDS.toNanos(50));
+        try {
+            gameLoop.start();
+            assertTrue(done.await(5, TimeUnit.SECONDS));
+        } finally {
+            gameLoop.stop();
+        }
+
+        assertEquals(4, gameTime[0] / realTime[0], 0.4);
     }
 
 }

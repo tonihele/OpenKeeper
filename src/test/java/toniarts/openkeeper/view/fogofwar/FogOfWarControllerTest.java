@@ -27,6 +27,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.DungeonHeart;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.RoomComponent;
 import toniarts.openkeeper.game.map.IMapDataInformation;
@@ -206,6 +207,29 @@ class FogOfWarControllerTest {
         controller.update(.25f);
         controller.update(2);
         assertEquals(1, sightOfEvilClosingCount);
+    }
+
+    @Test
+    void sightOfEvilLastsItsGameTicksAtAnyGameSpeed() {
+        EntityId speed = entityData.createEntity();
+        entityData.setComponent(speed, new GameSpeed(4));
+        controller.start();
+        controller.seedLevelStart();
+        Point cast = new Point(10, 10);
+
+        // 64 ticks are 16 s at 4 ticks a second, and 4 s at four times the speed
+        controller.startSightOfEvil(cast, 7, 64);
+        controller.update(2);
+        assertTrue(controller.isVisible(cast));
+        controller.update(2);
+        assertFalse(controller.isVisible(cast));
+
+        entityData.setComponent(speed, new GameSpeed(0.5f));
+        controller.startSightOfEvil(cast, 7, 64);
+        controller.update(24);
+        assertTrue(controller.isVisible(cast));
+        controller.update(8);
+        assertFalse(controller.isVisible(cast));
     }
 
     @Test

@@ -58,6 +58,7 @@ import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.GameSpeed;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -199,6 +200,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int possessedCreatureLevelShown;
     private int lastImpCount = -1;
     private EntitySet spellCasts;
+    private EntitySet gameSpeeds;
     private final Map<Short, Float> spellRechargeLeft = new HashMap<>();
     private PossessionInteractionState.Action possessionAction = PossessionInteractionState.Action.MELEE;
 
@@ -409,6 +411,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
         if (spellCasts != null) {
             spellCasts.release();
             spellCasts = null;
+            gameSpeeds.release();
+            gameSpeeds = null;
         }
         spellRechargeLeft.clear();
         if (creatureCardManager != null) {
@@ -752,6 +756,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         pauseMenuSettings = new PauseMenuSettings(nifty, state.app, getPauseMenuScreen());
         pauseMenuSettings.buildControls(page.columnOne, page.columnTwo);
+        page.items.add(new GameMenu("i-accept", "${menu.201}", "applyControlSettings()", page.columnTwo));
         addContinueAndBack(page, PauseMenuState.GAME);
     }
 
@@ -856,6 +861,13 @@ public final class PlayerScreenController implements IPlayerScreenController {
     public void applySoundSettings() {
         if (pauseMenuSettings != null) {
             pauseMenuSettings.applySound();
+        }
+    }
+
+    @Override
+    public void applyControlSettings() {
+        if (pauseMenuSettings != null) {
+            pauseMenuSettings.applyControls();
         }
     }
 
@@ -1460,6 +1472,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         // Keeper spell recharge, a cast that is already in the set is not tracked, the changes are
         spellCasts = entityData.getEntities(new FieldFilter(KeeperSpellCast.class, "keeperId", state.getPlayer().getId()), KeeperSpellCast.class);
+        gameSpeeds = entityData.getEntities(GameSpeed.class);
         // Rooms
 //        state.getRoomControl().addRoomAvailabilityListener(new PlayerRoomControl.IRoomAvailabilityListener() {
 //
@@ -1603,10 +1616,14 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 }
             }
         }
+
+        // It recharges as fast as the game runs
+        gameSpeeds.applyChanges();
+        float gameSpeed = gameSpeeds.isEmpty() ? 1 : gameSpeeds.iterator().next().get(GameSpeed.class).speed;
         boolean paused = state.isPaused();
         for (Iterator<Map.Entry<Short, Float>> it = spellRechargeLeft.entrySet().iterator(); it.hasNext();) {
             Map.Entry<Short, Float> entry = it.next();
-            float left = paused ? entry.getValue() : entry.getValue() - tpf;
+            float left = paused ? entry.getValue() : entry.getValue() - tpf * gameSpeed;
             setSpellRecharge(entry.getKey(), left);
             if (left <= 0) {
                 it.remove();
