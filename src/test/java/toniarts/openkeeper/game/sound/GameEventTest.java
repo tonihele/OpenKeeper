@@ -367,6 +367,7 @@ class GameEventTest {
                 (proxy, method, args) -> method.getName().equals("getKeeperSpellById") ? SoundFixtures.keeperSpell("KEEPER_SPELL_TREMOR") : null);
         GameEvent event = new GameEvent(GameEventType.TREMOR_SHAKE, ThingFlag.KEEPER_SPELL, 8, null, 0, null, new Point(3, 4));
 
+        assertTrue(GameEventSounds.isExclusive(event.type));
         // DK II (0x510440) plays sound 0x2EC from the spell's bank
         assertEquals(List.of(new GameEventSounds.Sound("KEEPER_SPELL_TREMOR", 0x2EC, new Point(3, 4))), GameEventSounds.getSounds(event, kwdFile));
     }

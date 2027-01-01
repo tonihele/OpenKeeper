@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
@@ -131,18 +132,20 @@ class TremorSystemTest {
     @Test
     void rocksFallOnTheRumblingEpicentreEveryTickWhileTheTremorLasts() {
         setTile(new Point(4, 3), FLOOR, Player.KEEPER1_ID);
-        addTremor(CENTRE, 1, 5);
+        EntityId tremor = addTremor(CENTRE, 1, 5);
         random.values.add(0);
         random.values.add(0);
         random.values.add(0);
 
         tremorSystem.processTick(0.25f);
         assertEquals(List.of("43 at (4.0, 1.0, 3.0)"), effects);
-        assertEquals(List.of(List.of(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, 8, new Point(4, 3))), events);
+        List<Object> shake = List.of(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, 8,
+                tremor, new Vector3f(4, 1, 3));
+        assertEquals(List.of(shake), events);
 
         tremorSystem.processTick(0.25f);
         assertEquals(2, effects.size());
-        assertEquals(2, events.size());
+        assertEquals(List.of(shake, shake), events);
 
         // Over, and none where no tile is open
         gameTime += 10;
