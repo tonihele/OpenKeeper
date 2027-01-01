@@ -272,7 +272,7 @@ class DyingCreaturePickUpTest {
                 MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 60),
                 MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CreatureSleepFixtures.variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, -3),
                 MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 10)),
-                proxy(ICreaturesController.class, (name, args) -> creatureController), levelInfo, List.of(), null, () -> 0.0,
+                proxy(ICreaturesController.class, (name, args) -> creatureController), null, levelInfo, List.of(), null, () -> 0.0,
                 proxy(GameEventService.class, (name, args) -> null));
     }
 
@@ -316,7 +316,7 @@ class DyingCreaturePickUpTest {
             default ->
                 null;
         });
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of());
         GameWorldController gameWorld = new GameWorldController(gameController, levelInfo, entityData, Map.of(),
                 Map.of(KEEPER_ID, proxy(IPlayerController.class, (name, args) -> switch (name) {
