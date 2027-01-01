@@ -337,6 +337,11 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public boolean isCombatPitFighter();
 
+    /**
+     * The winner of a Combat Pit fight cheers up when it has celebrated
+     */
+    public void cheerUpCombatPitVictor();
+
     public boolean isTimeToReEvaluate();
 
     public void resetReEvaluationTimer();
