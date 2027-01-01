@@ -28,6 +28,7 @@ import java.util.Random;
 import toniarts.openkeeper.game.component.Tremor;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IMapController;
+import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -43,6 +44,7 @@ import toniarts.openkeeper.utils.WorldUtils;
  * tick each tremor picks a random open tile in its area, rocks fall there, it rumbles
  * and the reinforced walls next to it take damage (DKII.EXE 0x510440). Walls
  * of every keeper shake, the caster's own too, only neutral ones are spared.
+ * The creatures on the open tiles there run away, no matter whose they are.
  */
 public final class TremorSystem implements IGameLogicUpdatable {
 
@@ -79,6 +81,7 @@ public final class TremorSystem implements IGameLogicUpdatable {
     private final IGameTimer gameTimer;
     private final IMapController mapController;
     private final GameEventService gameEventService;
+    private final IEntityPositionLookup entityPositionLookup;
     private final int damagePerTile;
     private final Random random;
     private EntitySet tremors;
@@ -92,19 +95,23 @@ public final class TremorSystem implements IGameLogicUpdatable {
      * @param gameSettings the level variables, the system reads
      * {@code TREMOR_DAMAGE_PER_TERRAIN_TILE_PER_SECOND} from them
      * @param gameEventService shows the falling rocks
+     * @param entityPositionLookup finds the creatures that run away
      */
     public TremorSystem(EntityData entityData, IGameTimer gameTimer, IMapController mapController,
-            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, GameEventService gameEventService) {
-        this(entityData, gameTimer, mapController, gameSettings, gameEventService, new Random());
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, GameEventService gameEventService,
+            IEntityPositionLookup entityPositionLookup) {
+        this(entityData, gameTimer, mapController, gameSettings, gameEventService, entityPositionLookup, new Random());
     }
 
     TremorSystem(EntityData entityData, IGameTimer gameTimer, IMapController mapController,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, GameEventService gameEventService,
+            IEntityPositionLookup entityPositionLookup,
             Random random) {
         this.entityData = entityData;
         this.gameTimer = gameTimer;
         this.mapController = mapController;
         this.gameEventService = gameEventService;
+        this.entityPositionLookup = entityPositionLookup;
         damagePerTile = (int) gameSettings.get(Variable.MiscVariable.MiscType.TREMOR_DAMAGE_PER_TERRAIN_TILE_PER_SECOND).getValue();
         this.random = random;
     }
@@ -136,7 +143,8 @@ public final class TremorSystem implements IGameLogicUpdatable {
     }
 
     private void shake(Tremor tremor) {
-        Point epicentre = findEpicentre(tremor.centre, Math.min(tremor.radius, MAX_RADIUS));
+        int radius = Math.min(tremor.radius, MAX_RADIUS);
+        Point epicentre = findEpicentre(tremor.centre, radius);
         if (epicentre == null) {
             return;
         }
@@ -145,12 +153,16 @@ public final class TremorSystem implements IGameLogicUpdatable {
         gameEventService.emitEffect(ROCKS_EFFECT_ID, new Vector3f(epicentre.x, WorldUtils.FLOOR_HEIGHT, epicentre.y), 0);
         gameEventService.emit(GameEventType.TREMOR_SHAKE, GameEvent.ThingFlag.KEEPER_SPELL, TREMOR_SPELL_ID, epicentre);
 
-        // The walls around take damage. In DK II the creatures on the open tiles
-        // around also run away from the tremor, that is not done here yet
+        // The walls around take damage, and the creatures on the open tiles around run away from the tremor's centre
         for (int[] offset : AROUND) {
             Point p = new Point(epicentre.x + offset[0], epicentre.y + offset[1]);
             IMapTileInformation tile = mapController.getMapData().getTile(p);
-            if (tile == null || !mapController.isSolid(p)) {
+            if (tile == null) {
+                continue;
+            }
+            if (!mapController.isSolid(p)) {
+                entityPositionLookup.getEntityTypesInLocation(p, ICreatureController.class)
+                        .forEach(creature -> creature.runFromTremor(tremor.centre, radius));
                 continue;
             }
             Terrain terrain = mapController.getTerrain(tile);

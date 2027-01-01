@@ -137,7 +137,7 @@ public final class GameLoopManager {
                 new VerminSystem(entityData, gameWorldController.getMapController(),
                         gameWorldController.getObjectsController(), playerControllers.values()),
                 new TremorSystem(entityData, gameController.getGameTimer(), gameWorldController.getMapController(), gameSettings,
-                        gameEventService),
+                        gameEventService, positionSystem),
                 new WallDeteriorationSystem(gameWorldController.getMapController(), playerControllers.values(), gameSettings),
                 new CreatureExperienceSystem(entityData, levelInfo.getLevelData(), gameSettings,
                         gameWorldController.getCreaturesController()),
