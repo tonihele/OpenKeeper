@@ -40,6 +40,17 @@ public final class ObjectTriggerControl extends AbstractThingTriggerControl<IObj
         super(gameController, levelInfo, gameTimer, mapController, creaturesController, triggerId, playerId, playerService);
     }
 
+    /**
+     * The original does not walk the tree of an object on its own. The tree
+     * only gets the claimed event, so nothing else in it ever runs.
+     */
+    @Override
+    protected void updateControl(float tpf) {
+        if (isArmed()) {
+            pollEvents();
+        }
+    }
+
     @Override
     protected boolean isActive(TriggerGenericData trigger) {
         TriggerGeneric.TargetType targetType = trigger.getType();
