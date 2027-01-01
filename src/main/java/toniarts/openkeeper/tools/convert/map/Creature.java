@@ -521,8 +521,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private JobAlternative alternativeJobs[];
     private float unkea8; // ea8
     private int unk3ab; // eac
-    private int unkee0; // ee0
-    private int unkee4; // ee4
+    private float abilityJumpHeight; // ee0, in tiles
+    private int abilityCreepPercentage; // ee4
     private float meleeRange; // eec
     private int unkef0; // ef0
     private float meleeRecharge; // ef8
@@ -1103,20 +1103,20 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.unk3ab = unk3ab;
     }
 
-    public int getUnkee0() {
-        return unkee0;
+    public float getAbilityJumpHeight() {
+        return abilityJumpHeight;
     }
 
-    protected void setUnkee0(int unkee0) {
-        this.unkee0 = unkee0;
+    protected void setAbilityJumpHeight(float abilityJumpHeight) {
+        this.abilityJumpHeight = abilityJumpHeight;
     }
 
-    public int getUnkee4() {
-        return unkee4;
+    public int getAbilityCreepPercentage() {
+        return abilityCreepPercentage;
     }
 
-    protected void setUnkee4(int unkee4) {
-        this.unkee4 = unkee4;
+    protected void setAbilityCreepPercentage(int abilityCreepPercentage) {
+        this.abilityCreepPercentage = abilityCreepPercentage;
     }
 
     public float getMeleeRange() {
