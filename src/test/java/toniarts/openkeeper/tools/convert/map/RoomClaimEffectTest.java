@@ -100,7 +100,7 @@ class RoomClaimEffectTest {
     }
 
     @Test
-    void terrainRepairAndDestructionEffectsKeepTheirExistingBehaviour() {
+    void terrainRepairPlaysOnceAndDestructionDoesNotDuplicateTheGameplayEffect() {
         var f = new Fixture(Player.KEEPER1_ID);
         f.terrains[0][0] = 30;
         f.owners[0][0] = Player.KEEPER2_ID;
@@ -108,7 +108,7 @@ class RoomClaimEffectTest {
         assertEquals(List.of(new Spawn(1001, Player.KEEPER2_ID, new Vector3f(0, 1, 0))), f.effects.spawns);
         f.terrains[0][1] = 40;
         f.tracker.update(new Point(0, 1));
-        assertEquals(new Spawn(1002, Player.NEUTRAL_PLAYER_ID, new Vector3f(0, 1, 1)), f.effects.spawns.getLast());
+        assertEquals(1, f.effects.spawns.size());
     }
 
     @Test

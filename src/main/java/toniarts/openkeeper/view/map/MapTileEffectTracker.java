@@ -84,8 +84,6 @@ public final class MapTileEffectTracker {
                     } else {
                         spawn(point, oldTerrain.getMaxHealthEffectId(), owner);
                     }
-                } else if (terrainId == oldTerrain.getDestroyedTypeTerrainId()) {
-                    spawn(point, oldTerrain.getDestroyedEffectId(), Player.NEUTRAL_PLAYER_ID);
                 }
             } else if (owner != oldOwner && owner != 0 && owner != Player.NEUTRAL_PLAYER_ID
                     && kwdFile.getTerrain(terrainId).getFlags().contains(Terrain.TerrainFlag.ROOM)
