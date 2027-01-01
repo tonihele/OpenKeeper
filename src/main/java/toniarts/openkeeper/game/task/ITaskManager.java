@@ -43,6 +43,20 @@ public interface ITaskManager {
     boolean assignClosestRoomTask(ICreatureController creature, AbstractRoomController.ObjectType objectType, EntityId target);
 
     /**
+     * Assigns closest room task to a given creature of requested type or check
+     * for validity
+     *
+     * @param creature the creature to assign to
+     * @param objectType the type of room service
+     * @param target the entity target, i.e. creature or object you might be
+     * hauling
+     * @param assign whether to actually assign the creature to the task or just
+     * test
+     * @return true if the task was, or could be, assigned
+     */
+    boolean assignClosestRoomTask(ICreatureController creature, AbstractRoomController.ObjectType objectType, EntityId target, boolean assign);
+
+    /**
      * Assigns gold to treasury task to the given creature
      *
      * @param creature the creature to assign to

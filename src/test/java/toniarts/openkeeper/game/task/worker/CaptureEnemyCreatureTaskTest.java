@@ -18,12 +18,15 @@ package toniarts.openkeeper.game.task.worker;
 
 import java.lang.reflect.Proxy;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
+import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -73,11 +76,42 @@ class CaptureEnemyCreatureTaskTest {
         assertEquals(enemyLocation, task.getTaskLocation());
     }
 
+    @Test
+    void workerLooksForOtherWorkWhenThereIsNoWayToThePrison() {
+        AtomicBoolean released = new AtomicBoolean();
+        ICreatureController worker = (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
+                (proxy, method, args) -> {
+                    released.compareAndSet(false, method.getName().equals("unassingCurrentTask"));
+                    return null;
+                });
+        CaptureEnemyCreatureTask task = new CaptureEnemyCreatureTask(null, map(KEEPER), enemy(), KEEPER,
+                proxy(ITaskManager.class, "assignClosestRoomTask", false));
+
+        task.executeTask(worker, 0);
+
+        assertTrue(released.get());
+    }
+
+    @Test
+    void enemyWithNoWayToAPrisonIsLeft() {
+        assertTrue(reachable(true));
+        assertFalse(reachable(false));
+    }
+
+    private boolean reachable(boolean wayToPrison) {
+        INavigationService navigation = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
+                new Class<?>[]{INavigationService.class}, (proxy, method, args) -> true);
+        return new CaptureEnemyCreatureTask(navigation, map(KEEPER), enemy(), KEEPER,
+                proxy(ITaskManager.class, "assignClosestRoomTask", wayToPrison)).isReachable(enemy());
+    }
+
     private ICreatureController enemy() {
         return (ICreatureController) Proxy.newProxyInstance(ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "isUnconscious" ->
                 true;
+            case "getEntityId" ->
+                null;
             case "isDragged" ->
                 false;
             case "getPosition" ->
@@ -94,7 +128,15 @@ class CaptureEnemyCreatureTaskTest {
     }
 
     private static IMapController map(short tileOwner) {
-        IMapTileController tile = proxy(IMapTileController.class, "getOwnerId", tileOwner);
+        IMapTileController tile = (IMapTileController) Proxy.newProxyInstance(IMapTileController.class.getClassLoader(), new Class<?>[]{IMapTileController.class},
+                (proxy, method, args) -> switch (method.getName()) {
+            case "getOwnerId" ->
+                tileOwner;
+            case "getLocation" ->
+                new Point(1, 2);
+            default ->
+                throw new UnsupportedOperationException(method.getName());
+        });
         IMapDataInformation<?> mapData = proxy(IMapDataInformation.class, "getTile", tile);
         IRoomController prison = proxy(IRoomController.class, "isFullCapacity", false);
         return (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(), new Class<?>[]{IMapController.class},

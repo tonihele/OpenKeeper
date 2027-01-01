@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.Task;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -49,6 +50,7 @@ class FetchCorpseTaskTest {
 
     private static final short KEEPER = 3;
 
+    private boolean wayToGraveyard = true;
     private final EntityData entityData = new DefaultEntityData();
     private final FetchCorpseTask task = task();
 
@@ -71,6 +73,27 @@ class FetchCorpseTaskTest {
         assertEquals(task, near.task.get());
     }
 
+    @Test
+    void bodyWithNoWayToAGraveyardIsLeft() {
+        Imp imp = new Imp(new Vector3f(12, 0, 10));
+        assertTrue(task.canAssign(imp.creature));
+
+        wayToGraveyard = false;
+
+        assertFalse(task.canAssign(imp.creature));
+    }
+
+    @Test
+    void workerLooksForOtherWorkWhenTheWayIsGone() {
+        Imp imp = new Imp(new Vector3f(10, 0, 10));
+        task.assign(imp.creature, true);
+
+        wayToGraveyard = false;
+        task.executeTask(imp.creature, 0);
+
+        assertNull(imp.task.get());
+    }
+
     private FetchCorpseTask task() {
         EntityId corpse = entityData.createEntity();
         entityData.setComponents(corpse, new Death(), new Position(0, WorldUtils.pointToVector3f(10, 10)));
@@ -89,7 +112,8 @@ class FetchCorpseTaskTest {
             case "isReachable" -> true;
             default -> null;
         });
-        return new FetchCorpseTask(navigationService, mapController, entityData, null, corpse, KEEPER);
+        ITaskManager taskManager = stub(ITaskManager.class, (proxy, name, args) -> wayToGraveyard);
+        return new FetchCorpseTask(navigationService, mapController, entityData, taskManager, corpse, KEEPER);
     }
 
     /**

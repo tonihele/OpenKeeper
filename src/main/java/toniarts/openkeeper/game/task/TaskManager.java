@@ -993,6 +993,7 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      * test
      * @return true if the task was assigned
      */
+    @Override
     public boolean assignClosestRoomTask(ICreatureController creature, ObjectType objectType, EntityId targetEntity, boolean assign) {
         return assignClosestRoomTask(creature, objectType, targetEntity, assign, room -> getFreeSpots(room, objectType));
     }

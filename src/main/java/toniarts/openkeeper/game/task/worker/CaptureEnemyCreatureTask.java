@@ -88,6 +88,8 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
         // Assign carry to prison
         if (taskManager.assignClosestRoomTask(creature, ObjectType.PRISONER, this.creature.getEntityId())) {
             this.creature.setHaulable(creature);
+        } else {
+            creature.unassingCurrentTask();
         }
     }
 
@@ -98,6 +100,15 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
             }
         }
         return true;
+    }
+
+    /**
+     * Without a way to a Prison that has room the worker doesn't set off, like
+     * in DK II (DKII.EXE 0x46D810)
+     */
+    @Override
+    public boolean isReachable(ICreatureController creature) {
+        return super.isReachable(creature) && taskManager.assignClosestRoomTask(creature, ObjectType.PRISONER, this.creature.getEntityId(), false);
     }
 
     @Override
