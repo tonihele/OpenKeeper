@@ -31,10 +31,16 @@ public final class PlayerGoldControl implements RoomListener {
 
     private int goldMax = 0;
     private final Keeper keeper;
+    private final PlayerStatsControl statsControl;
     private final SafeArrayList<PlayerGoldListener> listeners = new SafeArrayList<>(PlayerGoldListener.class);
 
     public PlayerGoldControl(Keeper keeper) {
+        this(keeper, new PlayerStatsControl(keeper));
+    }
+
+    public PlayerGoldControl(Keeper keeper, PlayerStatsControl statsControl) {
         this.keeper = keeper;
+        this.statsControl = statsControl;
     }
 
     public void addGold(int value) {
@@ -66,7 +72,7 @@ public final class PlayerGoldControl implements RoomListener {
 
     private void updateListeners() {
         for (PlayerGoldListener listener : listeners.getArray()) {
-            listener.onGoldChange(keeper.getId(), keeper.getGold());
+            listener.onGoldChange(keeper.getId(), keeper.getGold(), statsControl.getGoldSpentOnBuilding());
         }
     }
 

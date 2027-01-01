@@ -118,7 +118,7 @@ class RoomBuildAvailabilityTest {
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (name, args) -> List.of());
         PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
-        PlayerStatsControl statsControl = new PlayerStatsControl();
+        PlayerStatsControl statsControl = new PlayerStatsControl(keeper);
         IPlayerController playerController = proxy(IPlayerController.class, (name, args) -> switch (name) {
             case "getRoomControl" ->
                 roomControl;

@@ -185,7 +185,7 @@ class PlayerRoomSizeTriggerTest {
         }
 
         IPlayerController player(PlayerRoomControl rooms) {
-            PlayerStatsControl stats = new PlayerStatsControl();
+            PlayerStatsControl stats = new PlayerStatsControl(new Keeper(false, (short) 3));
             return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
                     new Class<?>[]{IPlayerController.class}, (p, m, a) -> switch (m.getName()) {
                         case "getRoomControl" -> rooms;
