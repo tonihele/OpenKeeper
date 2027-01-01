@@ -19,6 +19,7 @@ package toniarts.openkeeper.game.task;
 import java.util.Comparator;
 import toniarts.openkeeper.game.task.worker.ArmTrapTask;
 import toniarts.openkeeper.game.task.worker.BuildDoorTask;
+import toniarts.openkeeper.game.task.worker.CaptureEnemyCreatureTask;
 
 /**
  * The order in which the unemployed workers take the tasks
@@ -78,6 +79,13 @@ final class TaskWorkerPriorityComparator implements Comparator<TaskManager.TaskW
             return result;
         }
 
+        // Of the knocked out creatures on a tile the marked enemies go first, then the keeper's own creatures, then the
+        // other enemies (DKII.EXE 0x46D810)
+        result = Integer.compare(getCaptureOrder(o1.task()), getCaptureOrder(o2.task()));
+        if (result != 0) {
+            return result;
+        }
+
         // If the same, compare by date added
         return o1.task().getTaskCreated().compareTo(o2.task().getTaskCreated());
     }
@@ -100,6 +108,13 @@ final class TaskWorkerPriorityComparator implements Comparator<TaskManager.TaskW
             default ->
                 Long.MAX_VALUE;
         };
+    }
+
+    private static int getCaptureOrder(Task task) {
+        if (task instanceof CaptureEnemyCreatureTask capture) {
+            return capture.isMarked() ? -1 : 1;
+        }
+        return 0;
     }
 
     private static boolean isWallWork(Task task) {

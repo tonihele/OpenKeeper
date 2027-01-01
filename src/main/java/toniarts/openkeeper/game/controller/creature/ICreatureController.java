@@ -352,6 +352,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean isUnconscious();
 
     /**
+     * Whether a keeper wants this creature captured before the others
+     *
+     * @param playerId the keeper
+     * @return true if the creature carries the keeper's capture mark
+     */
+    public boolean isMarkedForCapture(short playerId);
+
+    /**
      * Wakes up a knocked out creature, like when it is carried to a Lair. It
      * keeps the health that was left of its dying time
      */

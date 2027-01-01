@@ -177,6 +177,16 @@ public abstract class UnitFlowerControl<T> extends BillboardControl implements I
     }
 
     /**
+     * Get the mark icon as a string resource path, a ring around the flower.
+     * An objective icon is drawn over it
+     *
+     * @return mark icon
+     */
+    protected String getMarkIcon() {
+        return null;
+    }
+
+    /**
      * Prior to show the flower (note that the flower might already be showing)
      */
     protected void onShow() {
@@ -429,6 +439,12 @@ public abstract class UnitFlowerControl<T> extends BillboardControl implements I
                 material.setTexture("CenterTexture", assetManager.loadTexture(getCenterIcon()));
             } else {
                 material.setTexture("CenterTexture", null);
+            }
+            String markIcon = getMarkIcon();
+            if (markIcon != null) {
+                material.setTexture("MarkTexture", assetManager.loadTexture(markIcon));
+            } else {
+                material.setTexture("MarkTexture", null);
             }
             String objectiveIcon = getObjectiveIcon();
             if (objectiveIcon != null) {

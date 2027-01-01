@@ -72,6 +72,15 @@ public final class CaptureEnemyCreatureTask extends AbstractTileTask {
                 && mapController.getMapData().getTile(getTaskLocation()).getOwnerId() == playerId;
     }
 
+    /**
+     * Whether the keeper wants this one captured before the others
+     *
+     * @return true if the creature carries the keeper's capture mark
+     */
+    public boolean isMarked() {
+        return creature.isMarkedForCapture(playerId);
+    }
+
     @Override
     public boolean isRemovable() {
         return !this.creature.isUnconscious();

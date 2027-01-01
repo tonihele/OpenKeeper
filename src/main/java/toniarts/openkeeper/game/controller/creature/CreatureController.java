@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Attack;
 import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.BackOff;
 import toniarts.openkeeper.game.component.CallToArms;
+import toniarts.openkeeper.game.component.CaptureMark;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CastShot;
@@ -3177,6 +3178,12 @@ public final class CreatureController extends EntityController implements ICreat
     @Override
     public boolean isUnconscious() {
         return entityData.getComponent(entityId, Unconscious.class) != null;
+    }
+
+    @Override
+    public boolean isMarkedForCapture(short playerId) {
+        CaptureMark mark = entityData.getComponent(entityId, CaptureMark.class);
+        return mark != null && mark.isMarkedBy(playerId);
     }
 
     @Override
