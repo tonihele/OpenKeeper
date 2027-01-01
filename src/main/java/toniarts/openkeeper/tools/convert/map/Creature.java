@@ -559,7 +559,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private String soundCategory; // f56
     private Material material; // f76, armour type
     private ArtResource firstPersonFilterResource; // f77
-    private int unkfcb; // fcb
+    private int satisfyAngerTreatGold; // fcb
     private float unk4; // fcd
     private Swipe special1Swipe; // 1025
     private Swipe special2Swipe;
@@ -1420,12 +1420,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.firstPersonFilterResource = firstPersonFilterResource;
     }
 
-    public int getUnkfcb() {
-        return unkfcb;
+    public int getSatisfyAngerTreatGold() {
+        return satisfyAngerTreatGold;
     }
 
-    protected void setUnkfcb(int unkfcb) {
-        this.unkfcb = unkfcb;
+    protected void setSatisfyAngerTreatGold(int satisfyAngerTreatGold) {
+        this.satisfyAngerTreatGold = satisfyAngerTreatGold;
     }
 
     public float getUnk4() {
