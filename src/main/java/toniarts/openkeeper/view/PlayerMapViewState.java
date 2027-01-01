@@ -50,6 +50,7 @@ import toniarts.openkeeper.tools.modelviewer.Debug;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.effect.EffectManagerState;
+import toniarts.openkeeper.view.effect.VisualEffect;
 import toniarts.openkeeper.view.fogofwar.FogOfWarController;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.map.FlashTileViewState;
@@ -323,11 +324,18 @@ public abstract class PlayerMapViewState extends AbstractAppState implements Map
      */
     private void onCasinoEvent(EventType<GameEvent> type, GameEvent event) {
         if (event.type == GameEventType.CASINO_JACKPOT) {
-            app.enqueue(() -> effectManager.load(worldNode, WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.FLOOR_HEIGHT, 0),
-                    CASINO_JACKPOT_EFFECT, false));
+            app.enqueue(() -> playCasinoEffect(event.position, WorldUtils.FLOOR_HEIGHT, CASINO_JACKPOT_EFFECT));
         } else if (event.type == GameEventType.CASINO_FIREWORKS) {
-            app.enqueue(() -> effectManager.load(worldNode, WorldUtils.pointToVector3f(event.position).addLocal(0, WorldUtils.TILE_HEIGHT, 0),
-                    CASINO_FIREWORKS_EFFECT, false));
+            app.enqueue(() -> playCasinoEffect(event.position, WorldUtils.TILE_HEIGHT, CASINO_FIREWORKS_EFFECT));
+        }
+    }
+
+    private void playCasinoEffect(Point position, float height, int effectId) {
+        VisualEffect effect = effectManager.load(worldNode, WorldUtils.pointToVector3f(position).addLocal(0, height, 0), effectId, false);
+        if (effect != null) {
+
+            // The coins rain for 2 seconds, the fireworks go up for 7.5
+            effect.generateThroughoutLifetime();
         }
     }
 

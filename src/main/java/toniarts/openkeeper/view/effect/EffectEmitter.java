@@ -128,8 +128,15 @@ public abstract class EffectEmitter extends Node {
     }
 
     public void emitAllParticles() {
+        emitParticles(effect.getElementsPerTurn());
+    }
+
+    /**
+     * @param count the number of elements to spawn
+     */
+    public void emitParticles(int count) {
         boolean cubeGen = effect.getGenerationType() == Effect.GenerationType.CUBE_GEN;
-        for (int i = 0; i < effect.getElementsPerTurn(); i++) {
+        for (int i = 0; i < count; i++) {
             spawnOne(cubeGen);
         }
     }
