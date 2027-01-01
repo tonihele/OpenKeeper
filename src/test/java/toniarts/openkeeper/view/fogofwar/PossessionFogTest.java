@@ -55,6 +55,7 @@ class PossessionFogTest {
     private static final int MAP_SIZE = 90;
     private static final Point START = new Point(30, 45);
     private static final Point OWNED = new Point(30, 50);
+    private static final float ASPECT = 4f / 3;
 
     private final Set<Point> dirtyTiles = new HashSet<>();
 
@@ -96,30 +97,39 @@ class PossessionFogTest {
 
     @Test
     void liftsTheFogOnlyAsFarAsTheCreatureCanSee() {
-        controller.setPossessedCreature(creature);
+        controller.setPossessedCreature(creature, ASPECT);
 
-        assertTrue(controller.isVisible(new Point(START.x + 21, START.y)));
-        assertTrue(controller.isVisible(new Point(START.x + 15, START.y + 15)), "The far corner of the view");
-        assertFalse(controller.isVisible(new Point(START.x + 40, START.y)));
-        assertTrue(dirtyTiles.contains(new Point(START.x + 21, START.y)));
+        // The corner of a 12 tile view is 19.2 tiles away on a 4:3 screen, and the creature moves 4 before the next lift
+        assertTrue(controller.isVisible(new Point(START.x + 24, START.y)));
+        assertFalse(controller.isVisible(new Point(START.x + 25, START.y)), "Past the 12 tiles of DK II, see PossessionCameraState");
+        assertTrue(dirtyTiles.contains(new Point(START.x + 24, START.y)));
         assertFalse(dirtyTiles.contains(new Point(START.x + 40, START.y)));
+    }
+
+    @Test
+    void liftsTheFogFurtherToTheSidesOfAWiderScreen() {
+        controller.setPossessedCreature(creature, 3440f / 1440);
+
+        // 26.2 tiles to the corner
+        assertTrue(controller.isVisible(new Point(START.x + 31, START.y)));
+        assertFalse(controller.isVisible(new Point(START.x + 32, START.y)));
     }
 
     @Test
     void redrawsOnlyTheTilesThatWereInTheFog() {
         assertTrue(controller.isVisible(OWNED));
 
-        controller.setPossessedCreature(creature);
+        controller.setPossessedCreature(creature, ASPECT);
         assertFalse(dirtyTiles.contains(OWNED));
 
         dirtyTiles.clear();
-        controller.setPossessedCreature(null);
+        controller.setPossessedCreature(null, ASPECT);
         assertFalse(dirtyTiles.contains(OWNED));
     }
 
     @Test
     void liftsMoreOfTheFogWhenTheCreatureHasMoved() {
-        controller.setPossessedCreature(creature);
+        controller.setPossessedCreature(creature, ASPECT);
         controller.update(0.2f);
         dirtyTiles.clear();
 
@@ -141,13 +151,13 @@ class PossessionFogTest {
         controller.revealActionPointTiles(List.of(ahead), true);
         dirtyTiles.clear();
 
-        controller.setPossessedCreature(creature);
+        controller.setPossessedCreature(creature, ASPECT);
         assertFalse(dirtyTiles.contains(ahead), "Was in view already");
 
         controller.revealActionPointTiles(List.of(ahead), false);
         assertTrue(controller.isVisible(ahead));
 
-        controller.setPossessedCreature(null);
+        controller.setPossessedCreature(null, ASPECT);
         assertFalse(controller.isVisible(ahead));
         assertTrue(dirtyTiles.contains(ahead));
     }
@@ -155,7 +165,7 @@ class PossessionFogTest {
     @Test
     void theFogStaysAwayWhenTheExplorationIsReset() {
         controller.disableFogOfWar();
-        controller.setPossessedCreature(creature);
+        controller.setPossessedCreature(creature, ASPECT);
 
         controller.resetToLevelStart();
 
@@ -164,13 +174,13 @@ class PossessionFogTest {
 
     @Test
     void theFogComesBackExceptOverTheTilesExploredMeanwhile() {
-        controller.setPossessedCreature(creature);
+        controller.setPossessedCreature(creature, ASPECT);
         moveTo(new Point(START.x + 10, START.y));
         controller.update(0.2f);
         Set<Point> lifted = new HashSet<>(dirtyTiles);
         dirtyTiles.clear();
 
-        controller.setPossessedCreature(null);
+        controller.setPossessedCreature(null, ASPECT);
 
         Point explored = new Point(START.x + 10, START.y);
         assertTrue(controller.isVisible(explored));
