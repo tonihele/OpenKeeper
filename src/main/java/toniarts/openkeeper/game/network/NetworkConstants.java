@@ -36,6 +36,17 @@ public final class NetworkConstants {
     public final static byte LOBBY_CHANNEL = 0;
 
     /**
+     * A peer silent for longer than this is dropped. Hard-coded in DK II
+     * (DKII.EXE 0x522FA0), there is no level variable for it.
+     */
+    public final static long PEER_TIMEOUT_MS = 35000;
+
+    /**
+     * How often the keep-alive is sent and the silence checked (0x522FA0).
+     */
+    public final static long HEARTBEAT_INTERVAL_MS = 1000;
+
+    /**
      * The game session calls go on the main TCP connection. They must arrive,
      * and in order: the default unreliable channel (-1) is UDP, where the
      * game could start before a player's load completed.
