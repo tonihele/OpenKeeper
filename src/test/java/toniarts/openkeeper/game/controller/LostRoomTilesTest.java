@@ -167,7 +167,7 @@ class LostRoomTilesTest {
         // A blow takes 1000 at 4 ticks a second
         Variable.MiscVariable.MiscType convertRoom = Variable.MiscVariable.MiscType.CONVERT_ROOM_HEALTH;
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of(lair));
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
 
         // The traps listen to the tiles and look the map up through the game world
         GameWorldController[] worldHolder = new GameWorldController[1];
