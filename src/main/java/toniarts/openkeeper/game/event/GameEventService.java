@@ -16,6 +16,9 @@ public interface GameEventService {
     /** Emits one finite visual effect at an exact world position, seen by all players. */
     void emitEffect(int effectId, Vector3f position, float yaw);
 
+    /** Emits one finite visual effect at an exact world position, seen only by the specified player. */
+    void emitEffectToPlayer(int effectId, Vector3f position, float yaw, short playerId);
+
     /**
      * Emits one finite visual effect at a control point of an entity's model, such as the strike point of a melee
      * hit, seen by all players. Where the model doesn't have the point, the effect is at the position instead.
