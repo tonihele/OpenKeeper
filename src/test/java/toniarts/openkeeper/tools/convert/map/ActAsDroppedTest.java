@@ -164,7 +164,7 @@ class ActAsDroppedTest {
                 (method, args) -> prison.hasCoordinate((Point) args[0]) ? room : null);
         IGameTimer gameTimer = stub(IGameTimer.class, (method, args) -> 0.0);
 
-        return new CreaturesController(kwdFile, entityData, null, gameTimer, stub(IGameController.class, (method, args) -> null), mapController, null);
+        return new CreaturesController(kwdFile, entityData, null, gameTimer, stub(IGameController.class, (method, args) -> null), mapController, null, null);
     }
 
     @SuppressWarnings("unchecked")

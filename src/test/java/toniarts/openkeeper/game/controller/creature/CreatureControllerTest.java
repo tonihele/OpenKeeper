@@ -290,6 +290,33 @@ class CreatureControllerTest {
     }
 
     @Test
+    void creatureOfALoadedGameGoesOnInItsStateWithoutEnteringItAgain() {
+        try (Fixture f = new Fixture(9)) {
+            f.time = 10;
+            f.data.setComponents(f.entity, new CreatureAi(5, CreatureState.UNCONSCIOUS, (short) 6), new Gold(50, 100));
+
+            f.controller.resumeState();
+            f.tick();
+
+            // Going down it would have dropped its gold
+            assertEquals(CreatureState.UNCONSCIOUS, f.state());
+            assertEquals(5, f.data.getComponent(f.entity, CreatureAi.class).stateStartTime);
+            assertEquals(50, f.data.getComponent(f.entity, Gold.class).gold);
+        }
+    }
+
+    @Test
+    void creatureOfALoadedGameThatWasToGoToSleepStillDoes() {
+        try (Fixture f = new Fixture(9)) {
+            f.data.setComponent(f.entity, new CreatureAi(0, CreatureState.GO_TO_SLEEP, (short) 6));
+
+            f.controller.resumeState();
+
+            assertNull(f.controller.getStateMachine().getCurrentState());
+        }
+    }
+
+    @Test
     void creatureTakenToTheHandGivesUpItsTask() {
         try (Fixture f = new Fixture(9)) {
             f.startWork(TaskType.GUARD);

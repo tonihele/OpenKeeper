@@ -52,7 +52,7 @@ class PlayerManufactureSystemTest {
     private static final float TICK = 0.25f;
 
     private final DefaultEntityData entityData = new DefaultEntityData();
-    private final PlayerManufactureControl manufactureControl = new PlayerManufactureControl();
+    private final PlayerManufactureControl manufactureControl = new PlayerManufactureControl(new Keeper(false, (short) 3));
     private double gameTime = 0;
 
     @Test

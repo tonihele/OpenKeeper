@@ -62,9 +62,8 @@ public final class RoomControllerFactory {
         // Nope
     }
 
-    public static IRoomController constructRoom(EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer, IEntityPositionLookup entityPositionLookup) {
+    public static IRoomController constructRoom(EntityId entity, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer, IEntityPositionLookup entityPositionLookup) {
         String roomName = roomInstance.getRoom().getName();
-        EntityId entity = entityData.createEntity();
 
         switch (roomInstance.getRoom().getTileConstruction()) {
             case _3_BY_3 -> {

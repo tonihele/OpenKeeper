@@ -188,7 +188,7 @@ class LostRoomTilesTest {
                         goldControl;
                     default ->
                         null;
-                })), null, proxy(GameEventService.class, (name, args) -> null));
+                })), null, proxy(GameEventService.class, (name, args) -> null), null);
         worldHolder[0] = gameWorld;
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;

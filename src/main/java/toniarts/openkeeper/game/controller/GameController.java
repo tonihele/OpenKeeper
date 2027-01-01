@@ -23,6 +23,10 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.AllianceOffer;
+import toniarts.openkeeper.game.component.HauledBy;
+import toniarts.openkeeper.game.component.InHand;
+import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.controller.player.PlayerHandControl;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameResult;
@@ -37,6 +41,7 @@ import toniarts.openkeeper.game.logic.PositionSystem;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.navigation.NavigationService;
 import toniarts.openkeeper.game.state.session.PlayerService;
+import toniarts.openkeeper.game.state.session.SaveGame;
 import toniarts.openkeeper.game.task.ITaskManager;
 import toniarts.openkeeper.game.task.TaskManager;
 import toniarts.openkeeper.game.trigger.TriggerControl;
@@ -57,10 +62,13 @@ import toniarts.openkeeper.tools.convert.map.Variable;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.EnumSet;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.SortedMap;
 import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
@@ -84,6 +92,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     private EffectGeneratorsController effectGenerators;
     private TriggerControl triggerControl = null;
+    private final List<TriggerControl> triggerControls = new ArrayList<>();
     private PlayerTriggerLogicController playerTriggers;
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
@@ -109,6 +118,28 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     public GameController(IKwdFile level, List<Keeper> players, boolean campaign, EntityData entityData,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             PlayerService playerService) {
+        this(level, players, campaign, entityData, gameSettings, playerService, null);
+    }
+
+    /**
+     * Loads a saved game
+     *
+     * @param level the level of the saved game
+     * @param saveGame the saved game
+     * @param entityData the saved entities, see
+     * {@link SaveGame#createEntityData()}
+     * @param gameSettings
+     * @param playerService
+     */
+    public GameController(IKwdFile level, SaveGame saveGame, EntityData entityData,
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
+            PlayerService playerService) {
+        this(level, saveGame.getPlayers(), saveGame.getCampaignLevel() != null, entityData, gameSettings, playerService, saveGame);
+    }
+
+    private GameController(IKwdFile level, List<Keeper> players, boolean campaign, EntityData entityData,
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
+            PlayerService playerService, SaveGame saveGame) {
 
         levelInfo = new LevelInfo(level);
         this.campaign = campaign;
@@ -120,7 +151,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 levelInfo.players.put(keeper.getId(), keeper);
             }
         }
-        createNewGame();
+        createNewGame(saveGame);
     }
 
     @Override
@@ -138,14 +169,19 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     }
 
     public void createNewGame() {
+        createNewGame(null);
+    }
+
+    private void createNewGame(SaveGame saveGame) {
         levelInfo.load();
         // The players
-        setupPlayers();
+        setupPlayers(saveGame == null);
 
         gameEventService = new ServerGameEventService(entityData, playerService);
-        gameTimer = new GameTimeController();
+        gameTimer = saveGame != null ? new GameTimeController(saveGame.getGameTime()) : new GameTimeController();
         // The world
-        gameWorldController = new GameWorldController(this, levelInfo, entityData, gameSettings, playerControllers, gameTimer, gameEventService);
+        gameWorldController = new GameWorldController(this, levelInfo, entityData, gameSettings, playerControllers, gameTimer, gameEventService,
+                saveGame);
 
         positionSystem = new PositionSystem(gameWorldController.getMapController(), entityData,
                 gameWorldController.getCreaturesController(), gameWorldController.getDoorsController(),
@@ -156,29 +192,50 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // Navigation
         navigationService = new NavigationService(gameWorldController.getMapController(), positionSystem);
 
-        // Initialize tasks
+        // Initialize tasks. The tasks of a loaded game are made anew, so its creatures get theirs back below or pick new
+        // ones, and put down what they carried for the old ones
+        Map<EntityId, TaskComponent> savedTasks = new TreeMap<>();
+        if (saveGame != null) {
+            for (EntityId entityId : entityData.findEntities(null, TaskComponent.class)) {
+                savedTasks.put(entityId, entityData.getComponent(entityId, TaskComponent.class));
+                entityData.removeComponent(entityId, TaskComponent.class);
+            }
+            for (EntityId entityId : entityData.findEntities(null, HauledBy.class)) {
+                entityData.removeComponent(entityId, HauledBy.class);
+            }
+        }
         taskManager = new TaskManager(entityData, gameWorldController, gameWorldController.getMapController(),
                 gameWorldController.getObjectsController(), gameWorldController.getCreaturesController(),
                 navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings, gameTimer);
 
+        // The hero parties of a loaded game, before the party triggers take them
+        if (saveGame != null) {
+            gameWorldController.getCreaturesController().restoreParties(saveGame);
+        }
+
         // The triggers
-        controllers.add(new PartyTriggerLogicController(this, levelInfo, gameTimer,
-                gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService));
-        controllers.add(new CreatureTriggerLogicController(this, levelInfo, gameTimer,
+        PartyTriggerLogicController partyTriggers = new PartyTriggerLogicController(this, levelInfo, gameTimer,
+                gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService);
+        CreatureTriggerLogicController creatureTriggers = new CreatureTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData));
-        controllers.add(new ObjectTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, entityData);
+        ObjectTriggerLogicController objectTriggers = new ObjectTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData, gameWorldController.getObjectsController()));
-        controllers.add(new DoorTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, entityData, gameWorldController.getObjectsController());
+        DoorTriggerLogicController doorTriggers = new DoorTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, entityData, gameWorldController.getDoorsController()));
-        controllers.add(new ActionPointTriggerLogicController(this, levelInfo, gameTimer,
+                playerService, entityData, gameWorldController.getDoorsController());
+        ActionPointTriggerLogicController actionPointTriggers = new ActionPointTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
-                playerService, positionSystem));
+                playerService, positionSystem);
         playerTriggers = new PlayerTriggerLogicController(this, levelInfo, gameTimer,
                 gameWorldController.getMapController(), gameWorldController.getCreaturesController(),
                 playerService);
+        controllers.add(partyTriggers);
+        controllers.add(creatureTriggers);
+        controllers.add(objectTriggers);
+        controllers.add(doorTriggers);
+        controllers.add(actionPointTriggers);
         controllers.add(playerTriggers);
         controllers.add(gameTimer);
         effectGenerators = new EffectGeneratorsController(levelInfo.kwdFile.getThings(Thing.EffectGenerator.class),
@@ -190,11 +247,50 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         int triggerId = levelInfo.kwdFile.getGameLevel().getTriggerId();
         if (triggerId != 0) {
             triggerControl = new TriggerControl(this, levelInfo, gameTimer, gameWorldController.getMapController(), gameWorldController.getCreaturesController(), playerService, triggerId);
+            triggerControls.add(triggerControl);
         }
+        triggerControls.addAll(partyTriggers.getTriggerControls());
+        triggerControls.addAll(creatureTriggers.getTriggerControls());
+        triggerControls.addAll(objectTriggers.getTriggerControls());
+        triggerControls.addAll(doorTriggers.getTriggerControls());
+        triggerControls.addAll(actionPointTriggers.getTriggerControls());
+        triggerControls.addAll(playerTriggers.getTriggerControls());
 
+        if (saveGame != null) {
+            taskManager.restoreTasks(savedTasks);
+            restore(saveGame);
+        }
     }
 
-    private void setupPlayers() {
+    /**
+     * Puts back the state of a loaded game that isn't in the entities
+     *
+     * @param saveGame the loaded game
+     */
+    private void restore(SaveGame saveGame) {
+        saveGame.restoreLevelInfo(levelInfo);
+        playerService.setSystemMessagesEnabled(levelInfo.isSystemMessagesEnabled());
+        for (short generatorId : levelInfo.getDisabledEffectGenerators()) {
+            effectGenerators.setEnabled(generatorId, false);
+        }
+
+        // The triggers look at the statistics
+        saveGame.restorePlayerStats(playerControllers.values());
+        saveGame.restoreTriggers(triggerControls);
+
+        // What the keepers hold in hand, the first one picked up has the highest index
+        for (IPlayerController playerController : playerControllers.values()) {
+            PlayerHandControl handControl = playerController.getHandControl();
+            if (handControl != null) {
+                entityData.findEntities(new FieldFilter(InHand.class, "playerId", playerController.getKeeper().getId()), InHand.class).stream()
+                        .sorted(Comparator.comparingInt((EntityId entityId) -> entityData.getComponent(entityId, InHand.class).index).reversed())
+                        .forEach(entityId -> handControl.push(entityId,
+                                entityData.getComponent(entityId, InHand.class).startTime));
+            }
+        }
+    }
+
+    private void setupPlayers(boolean newGame) {
         // Setup players
         boolean addMissingPlayers = levelInfo.players.isEmpty(); // Add all if none is given (campaign...)
         for (Map.Entry<Short, Player> entry : levelInfo.kwdFile.getPlayers().entrySet()) {
@@ -212,13 +308,18 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
                 PlayerController playerController = new PlayerController(levelInfo.kwdFile, keeper, levelInfo.kwdFile.getImp(), entityData, gameSettings);
                 playerControllers.put(entry.getKey(), playerController);
 
-                // Spells are all available for research unless otherwise stated
+                // Spells are all available for research unless otherwise stated, a loaded player has them already
                 for (KeeperSpell spell : levelInfo.kwdFile.getKeeperSpells()) {
-                    if (spell.getBonusRTime() != 0) {
+                    if (newGame && spell.getBonusRTime() != 0) {
                         playerController.getSpellControl().setTypeAvailable(spell, true, false);
                     }
                 }
             }
+        }
+
+        // A loaded game has the alliances, availabilities and research in the players already
+        if (!newGame) {
+            return;
         }
 
         // Set the alliances
@@ -390,6 +491,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     @Override
     public void setEffectGeneratorEnabled(short generatorId, boolean enabled) {
         effectGenerators.setEnabled(generatorId, enabled);
+        if (enabled) {
+            levelInfo.getDisabledEffectGenerators().remove(generatorId);
+        } else {
+            levelInfo.getDisabledEffectGenerators().add(generatorId);
+        }
     }
 
     @Override
@@ -617,23 +723,26 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         return gameTimer;
     }
 
-    private static class LevelInfo implements ILevelInfo {
+    @Override
+    public List<TriggerControl> getTriggerControls() {
+        return triggerControls;
+    }
 
-        private static final int LEVEL_TIMER_MAX_COUNT = 16;
-        private static final int LEVEL_FLAG_MAX_COUNT = 128;
+    private static class LevelInfo implements ILevelInfo {
 
         private final IKwdFile kwdFile;
         private int levelScore = 0;
         private Float timeLimit = null;
 
         private final SortedMap<Short, Keeper> players = new TreeMap<>();
-        private final List<Integer> flags = new ArrayList<>(LEVEL_FLAG_MAX_COUNT);
-        private final SafeArrayList<GameTimer> timers = new SafeArrayList<>(GameTimer.class, LEVEL_TIMER_MAX_COUNT);
+        private final List<Integer> flags = new ArrayList<>(FLAG_COUNT);
+        private final SafeArrayList<GameTimer> timers = new SafeArrayList<>(GameTimer.class, TIMER_COUNT);
         private final Map<Integer, ActionPoint> actionPointsById = new HashMap<>();
         private final List<ActionPoint> actionPoints = new ArrayList<>();
         private boolean creatureMoodsEnabled = false;
         private boolean systemMessagesEnabled = true; // The original turns them on at the start of every level
         private boolean timerSpeechEnabled = false;
+        private final Set<Short> disabledEffectGenerators = new HashSet<>();
 
         public LevelInfo(IKwdFile kwdFile) {
             this.kwdFile = kwdFile;
@@ -643,11 +752,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             // Action points
             loadActionPoints();
             // Triggers data
-            for (short i = 0; i < LEVEL_FLAG_MAX_COUNT; i++) {
+            for (short i = 0; i < FLAG_COUNT; i++) {
                 flags.add(i, 0);
             }
             // Timers data
-            for (byte i = 0; i < LEVEL_TIMER_MAX_COUNT; i++) {
+            for (byte i = 0; i < TIMER_COUNT; i++) {
                 timers.add(i, new GameTimer());
             }
         }
@@ -743,6 +852,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         @Override
         public void setTimerSpeechEnabled(boolean enabled) {
             this.timerSpeechEnabled = enabled;
+        }
+
+        @Override
+        public Set<Short> getDisabledEffectGenerators() {
+            return disabledEffectGenerators;
         }
 
         @Override

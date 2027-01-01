@@ -86,6 +86,22 @@ class RoomAvailableWhenOwnedTest {
         assertTrue(roomControl.getTypesAvailable().contains(bridge));
     }
 
+    @Test
+    void loadedKeeperLosesTheRoomWithHisLastOne() {
+        roomControl.setTypeAvailableWhenOwned(bridge);
+        IRoomController built = room(bridge);
+        roomControl.onBuild(built);
+
+        // The controls are made again for the keeper of a loaded game
+        PlayerRoomControl loadedControl = new PlayerRoomControl(keeper, List.of(bridge));
+        loadedControl.init(List.of(built));
+        assertTrue(loadedControl.getTypesAvailable().contains(bridge));
+
+        loadedControl.onSold(built);
+
+        assertFalse(loadedControl.getTypesAvailable().contains(bridge));
+    }
+
     private static IRoomController room(Room type) {
         return (IRoomController) Proxy.newProxyInstance(IRoomController.class.getClassLoader(),
                 new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {

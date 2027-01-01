@@ -48,6 +48,20 @@ class CasinoPayOutAdjusterTest {
     private static final short ROULETTE_TABLE = 87;
 
     private final EntityData entityData = new DefaultEntityData();
+    private final IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
+            IObjectsController.class.getClassLoader(),
+            new Class<?>[]{IObjectsController.class},
+            (proxy, method, args) -> {
+                if (!method.getName().equals("loadObject")) {
+                    return null;
+                }
+                EntityId entityId = entityData.createEntity();
+                entityData.setComponents(entityId,
+                        new ObjectComponent((short) args[0], null),
+                        new ObjectViewState((short) args[0], null, GameObjectAnimState.MESH_RESOURCE, true),
+                        new Position(0, args[2] instanceof Vector3f vector ? vector : WorldUtils.pointToVector3f((int) args[2], (int) args[3])));
+                return entityId;
+            });
 
     @Test
     void adjusterTakesTheFirstFurnitureTileWithNoFurnitureAbove() {
@@ -113,13 +127,38 @@ class CasinoPayOutAdjusterTest {
     }
 
     @Test
+    void casinoOfALoadedGameKeepsOneAdjusterWhenItGrows() {
+        CasinoController loaded = loadCasino(buildCasino(5));
+
+        // The casino grows by a row at the top, the adjuster moves up there
+        for (int x = 1; x <= 5; x++) {
+            loaded.getRoomInstance().addCoordinate(new Point(x, 0));
+        }
+        loaded.construct();
+
+        assertEquals(1, getTiles(PAY_OUT_ADJUSTER).size());
+        assertEquals(new Point(2, 1), getTile(findObject(PAY_OUT_ADJUSTER)));
+        assertTwoWheelsOnEveryTable(5);
+    }
+
+    @Test
+    void soldCasinoOfALoadedGameTakesItsAdjusterAndWheelsAlong() {
+        CasinoController loaded = loadCasino(buildCasino(5));
+
+        loaded.remove();
+
+        assertNull(findObject(PAY_OUT_ADJUSTER));
+        assertTrue(getTiles(CasinoController.ROULETTE_WHEEL_OBJECT_ID).isEmpty());
+    }
+
+    @Test
     void wheelsStandOnlyOnTheTables() {
         CasinoController casino = buildCasino(5);
-        assertTwoWheelsOnEveryTable();
+        assertTwoWheelsOnEveryTable(4);
 
         // Built again, as when the room grows
         casino.construct();
-        assertTwoWheelsOnEveryTable();
+        assertTwoWheelsOnEveryTable(4);
     }
 
     @Test
@@ -131,12 +170,12 @@ class CasinoPayOutAdjusterTest {
         assertNull(findObject(PAY_OUT_ADJUSTER));
     }
 
-    private void assertTwoWheelsOnEveryTable() {
+    private void assertTwoWheelsOnEveryTable(int tableCount) {
 
-        // The adjuster took the place of the table on (2, 2), its wheels must not stay behind
+        // The adjuster took the place of a table, its wheels must not stay behind
         List<Point> tables = getTiles(ROULETTE_TABLE);
         List<Point> wheels = getTiles(CasinoController.ROULETTE_WHEEL_OBJECT_ID);
-        assertEquals(4, tables.size());
+        assertEquals(tableCount, tables.size());
         assertEquals(2 * tables.size(), wheels.size());
         for (Point table : tables) {
             assertEquals(2, Collections.frequency(wheels, table));
@@ -164,21 +203,17 @@ class CasinoPayOutAdjusterTest {
         return WorldUtils.vectorToPoint(entityData.getComponent(entityId, Position.class).position);
     }
 
+    /**
+     * Builds the controller of a casino again as a loaded game does, on the
+     * saved furniture and without placing it
+     */
+    private CasinoController loadCasino(CasinoController casino) {
+        CasinoController loaded = new CasinoController(casino.getEntityId(), entityData, null, casino.getRoomInstance(), objectsController, null);
+        loaded.construct(casino.getFloorFurniture(), casino.getWallFurniture(), Collections.emptyList());
+        return loaded;
+    }
+
     private CasinoController buildCasino(int size) {
-        IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
-                IObjectsController.class.getClassLoader(),
-                new Class<?>[]{IObjectsController.class},
-                (proxy, method, args) -> {
-                    if (!method.getName().equals("loadObject")) {
-                        return null;
-                    }
-                    EntityId entityId = entityData.createEntity();
-                    entityData.setComponents(entityId,
-                            new ObjectComponent((short) args[0], null),
-                            new ObjectViewState((short) args[0], null, GameObjectAnimState.MESH_RESOURCE, true),
-                            new Position(0, args[2] instanceof Vector3f vector ? vector : WorldUtils.pointToVector3f((int) args[2], (int) args[3])));
-                    return entityId;
-                });
 
         // Only Roulette Tables, to tell the furniture apart from the adjuster
         RoomInstance roomInstance = new RoomInstance(roomWithObjects((short) 15, ROULETTE_TABLE, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0));

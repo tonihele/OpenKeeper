@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller.player;
 
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.data.Keeper;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -34,7 +35,7 @@ class PlayerManufactureControlTest {
 
     @Test
     void trollManufacturesASentryTrapIn25Seconds() {
-        PlayerManufactureControl control = new PlayerManufactureControl();
+        PlayerManufactureControl control = new PlayerManufactureControl(new Keeper(false, (short) 3));
 
         for (int second = 1; second < 25; second++) {
             assertFalse(control.manufacture(TROLL, SENTRY_TRAP), "Done after " + second + " seconds");
@@ -46,7 +47,7 @@ class PlayerManufactureControlTest {
 
     @Test
     void allWorkersAddToTheSameItem() {
-        PlayerManufactureControl control = new PlayerManufactureControl();
+        PlayerManufactureControl control = new PlayerManufactureControl(new Keeper(false, (short) 3));
 
         // A Troll and a Bile Demon together, 110 points a second
         int seconds = 0;

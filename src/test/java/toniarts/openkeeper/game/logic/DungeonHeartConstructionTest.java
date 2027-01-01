@@ -129,6 +129,20 @@ class DungeonHeartConstructionTest {
     }
 
     @Test
+    void stepsAndArchesShowInAGameSavedAfterThePlugWasRemoved() {
+        DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
+        runFor(construction, 5f);
+        assertPlugRemoved();
+        assertFalse(isVisible(arches));
+
+        // A loaded game has a new construction on the same entities
+        new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
+
+        assertTrue(isVisible(steps));
+        assertTrue(isVisible(arches));
+    }
+
+    @Test
     void plugIsRemovedEvenIfATickSkipsPastTheWholeConstruction() {
         DungeonHeartConstruction construction = new DungeonHeartConstruction(entityData, 0, TICKS_PER_SECOND, gameEventService);
 

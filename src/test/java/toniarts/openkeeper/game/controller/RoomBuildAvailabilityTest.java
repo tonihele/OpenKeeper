@@ -132,7 +132,7 @@ class RoomBuildAvailabilityTest {
         GameWorldController gameWorld = new GameWorldController(
                 proxy(IGameController.class, (name, args) -> name.equals("getEntityLookupService") ? lookup : null),
                 levelInfo, new DefaultEntityData(), Map.of(), Map.of(KEEPER_ID, playerController),
-                null, proxy(GameEventService.class, (name, args) -> null));
+                null, proxy(GameEventService.class, (name, args) -> null), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }

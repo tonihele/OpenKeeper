@@ -80,7 +80,7 @@ class PlayerCreatureEventsTest {
         records.forEach((playerId, record) -> players[playerId] = stub(IPlayerController.class, Map.of("getCreatureControl", args -> record)));
         IGameController gameController = stub(IGameController.class, Map.of("getPlayerController", args -> players[(Short) args[0]]));
         creaturesController = new CreaturesController(kwdFile, entityData, Map.of(), stub(IGameTimer.class, Map.of()),
-                gameController, stub(IMapController.class, Map.of()), null);
+                gameController, stub(IMapController.class, Map.of()), null, null);
     }
 
     @AfterEach
