@@ -652,6 +652,9 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public void setPossession(boolean possessed);
 
+    /** Release the creature if a Fear Trap overwhelms it. */
+    public void checkPossessionFear();
+
     /**
      * Selects the current AI movement speed from the creature runtime attributes.
      * The current path and traversal capabilities are preserved. This is not a

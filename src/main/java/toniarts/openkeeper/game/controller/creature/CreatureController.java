@@ -176,6 +176,7 @@ public final class CreatureController extends EntityController implements ICreat
      * Fight turns in a row with the threat over our fear that scare us
      */
     private static final int SCARED_OVER_THREAT_CHECKS = 3;
+    private static final short FEAR_SHOT_ID = 25;
     /**
      * Within this many tiles of our own Dungeon Heart, the threat to us is
      * taken lighter the nearer we are
@@ -550,6 +551,17 @@ public final class CreatureController extends EntityController implements ICreat
                 || creature.getFlags().contains(Creature.CreatureFlag.ALWAYS_FLEE));
     }
 
+    private EntityId getStrongestThreat() {
+        EntityId strongest = null;
+        for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
+            if (isEnemy(entity) && isThreat(entity) && ThreatSource.isThreateningUs(entityData, entity, entityId)
+                    && (strongest == null || getThreat(entity) > getThreat(strongest))) {
+                strongest = entity;
+            }
+        }
+        return strongest;
+    }
+
     /**
      * Outside a fight, a creature scared by a thing that is not a creature, a
      * trap, takes one random step away from it when it is near, and doesn't
@@ -571,13 +583,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         // The strongest of what scares us
         Point ourLocation = getCreatureCoordinates();
-        EntityId strongest = null;
-        for (EntityId entity : entityPositionLookup.getSensedEntities(entityId)) {
-            if (isEnemy(entity) && isThreat(entity) && ThreatSource.isThreateningUs(entityData, entity, entityId)
-                    && (strongest == null || getThreat(entity) > getThreat(strongest))) {
-                strongest = entity;
-            }
-        }
+        EntityId strongest = getStrongestThreat();
         IMapTileInformation tile = strongest != null ? entityPositionLookup.getEntityLocation(strongest) : null;
         if (tile == null || !ThreatSource.isSidestepThreat(entityData, strongest, tile.getLocation().distance(ourLocation))) {
             return false;
@@ -4239,6 +4245,25 @@ public final class CreatureController extends EntityController implements ICreat
     private boolean isChicken(EntityId entity) {
         CreatureAi creatureAi = entityData.getComponent(entity, CreatureAi.class);
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+    }
+
+    @Override
+    public void checkPossessionFear() {
+        if (entityData.getComponent(entityId, Possessed.class) == null || isFearless() || isIncapacitated()) {
+            return;
+        }
+
+        // DK II checks the source of the threat and requests the creature's sound before releasing it.
+        EntityId source = getStrongestThreat();
+        if (source == null || getThreat(source) <= entityData.getComponent(entityId, CreatureComponent.class).fear) {
+            return;
+        }
+        TrapComponent trap = entityData.getComponent(source, TrapComponent.class);
+        if (trap != null && entityData.getComponent(source, Health.class).health > 0
+                && levelInfo.getLevelData().getTrapById(trap.trapId).getShotTypeId() == FEAR_SHOT_ID) {
+            gameEventService.emit(GameEventType.POSSESSION_BROKEN_BY_FEAR, entityId);
+            endPossession();
+        }
     }
 
     @Override
