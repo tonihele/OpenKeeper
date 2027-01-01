@@ -50,6 +50,7 @@ public class Tile {
     // 1 may indicate 'valid', but it is not interpreted as such
     // '2' for Bridge on Lava, 1 for Bridge on Water
     private BridgeTerrainType flag;
+    // DKII skips the fourth byte of each map tile, even when it is nonzero.
     private short unknown;
 
     public Tile() {
