@@ -26,12 +26,18 @@ public final class CombatPitFighter implements EntityComponent {
 
     public EntityId pit;
 
+    /**
+     * The part of all damage the fighter takes, in percent
+     */
+    public int damageTakenPercentage;
+
     public CombatPitFighter() {
         // For serialization
     }
 
-    public CombatPitFighter(EntityId pit) {
+    public CombatPitFighter(EntityId pit, int damageTakenPercentage) {
         this.pit = pit;
+        this.damageTakenPercentage = damageTakenPercentage;
     }
 
 }

@@ -22,6 +22,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.FieldFilter;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
@@ -34,6 +35,7 @@ import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.Variable;
 
 /**
  * Manages combat pit
@@ -48,12 +50,15 @@ public final class CombatPitController extends DoubleQuadController {
      */
     private static final int WATCH_SECONDS_AFTER_FIGHT = 4;
 
+    private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private final IGameTimer gameTimer;
 
     public CombatPitController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
-            RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
+            RoomInstance roomInstance, IObjectsController objectsController,
+            Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings, IGameTimer gameTimer) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController);
 
+        this.gameSettings = gameSettings;
         this.gameTimer = gameTimer;
     }
 
@@ -158,7 +163,9 @@ public final class CombatPitController extends DoubleQuadController {
             return false;
         }
         Owner owner = entityData.getComponent(creature, Owner.class);
-        entityData.setComponents(creature, new CombatPitFighter(getEntityId()), new Owner(owner.ownerId, roomInstance.getOwnerId()));
+        int damageTakenPercentage = (int) gameSettings.get(Variable.MiscVariable.MiscType.PIT_PERCENTAGE_DAMAGE_TAKEN_OF_NORMAL_COMBAT).getValue();
+        entityData.setComponents(creature, new CombatPitFighter(getEntityId(), damageTakenPercentage),
+                new Owner(owner.ownerId, roomInstance.getOwnerId()));
         return true;
     }
 
@@ -187,7 +194,8 @@ public final class CombatPitController extends DoubleQuadController {
      */
     public void moveFighters(CombatPitController pit) {
         for (EntityId fighter : getFighters()) {
-            entityData.setComponent(fighter, new CombatPitFighter(pit.getEntityId()));
+            CombatPitFighter fighting = entityData.getComponent(fighter, CombatPitFighter.class);
+            entityData.setComponent(fighter, new CombatPitFighter(pit.getEntityId(), fighting.damageTakenPercentage));
         }
     }
 

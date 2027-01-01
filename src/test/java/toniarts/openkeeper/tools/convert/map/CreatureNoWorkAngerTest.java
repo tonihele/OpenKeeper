@@ -139,9 +139,9 @@ class CreatureNoWorkAngerTest {
         }
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> entityData.createEntity());
-        CombatPitController pit = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null);
+        CombatPitController pit = new CombatPitController(entityData.createEntity(), entityData, null, roomInstance, objectsController, null, null);
         pit.construct();
-        entityData.setComponent(entityId, new CombatPitFighter(pit.getEntityId()));
+        entityData.setComponent(entityId, new CombatPitFighter(pit.getEntityId(), 20));
         IMapController mapController = (IMapController) Proxy.newProxyInstance(IMapController.class.getClassLoader(),
                 new Class<?>[]{IMapController.class}, (proxy, method, args) -> pit);
         INavigationService navigationService = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),

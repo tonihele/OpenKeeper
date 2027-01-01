@@ -1180,7 +1180,7 @@ class KeeperAiSystemTest {
         creatureControl.onCreatureAdded(new EntityId(50), imp);
         creatureControl.onCreatureAdded(new EntityId(51), imp);
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 50, 100, CreatureState.COMBAT_PIT);
-        entityData.setComponent(fighter, new CombatPitFighter(new EntityId(98)));
+        entityData.setComponent(fighter, new CombatPitFighter(new EntityId(98), 20));
         entityData.setComponent(fighter, new CreatureExperience(3, 0, 0, 0, 0));
 
         system.processTick(0.25f);
@@ -1199,7 +1199,7 @@ class KeeperAiSystemTest {
         KeeperAiSystem system = createSystem(ai(0, 0, 9, 1, 50, 0, List.of()), 1000);
         creatureControl.onCreatureAdded(new EntityId(50), imp);
         EntityId fighter = createCreature(PLAYER_ID, new Point(8, 3), 100, 100, CreatureState.COMBAT_PIT);
-        entityData.setComponent(fighter, new CombatPitFighter(new EntityId(98)));
+        entityData.setComponent(fighter, new CombatPitFighter(new EntityId(98), 20));
         entityData.setComponent(fighter, new CreatureExperience(4, 0, 0, 0, 0));
 
         system.processTick(0.25f);
@@ -1693,7 +1693,7 @@ class KeeperAiSystemTest {
                 pit.addCoordinate(new Point(x, y));
             }
         }
-        roomControl.onBuild(new CombatPitController(entityData.createEntity(), entityData, null, pit, null, null));
+        roomControl.onBuild(new CombatPitController(entityData.createEntity(), entityData, null, pit, null, null, null));
         EntityId prisoner = createPrisoner(new Point(1, 4));
         for (int tick = 0; tick < 400 && dropped.isEmpty(); tick++) {
             system.processTick(0.25f);

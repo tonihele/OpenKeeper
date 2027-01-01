@@ -131,8 +131,8 @@ class BattleSystemTest {
         EntityId pit = entityData.createEntity();
         EntityId goblin = addCreature(KEEPER_ID, 10, 10);
         EntityId otherGoblin = addCreature(KEEPER_ID, 11, 10);
-        entityData.setComponent(goblin, new CombatPitFighter(pit));
-        entityData.setComponent(otherGoblin, new CombatPitFighter(pit));
+        entityData.setComponent(goblin, new CombatPitFighter(pit, 20));
+        entityData.setComponent(otherGoblin, new CombatPitFighter(pit, 20));
         fight(goblin, otherGoblin);
         fight(otherGoblin, goblin);
 

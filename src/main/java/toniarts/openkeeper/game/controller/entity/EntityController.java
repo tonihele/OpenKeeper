@@ -26,6 +26,7 @@ import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.Objects;
 import toniarts.openkeeper.game.component.Armour;
+import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureSleep;
 import toniarts.openkeeper.game.component.CreatureSpells;
@@ -263,7 +264,9 @@ public class EntityController implements IEntityController {
      * Scales the damage a creature takes by what it is doing. DK II counts in
      * 128ths: a possessed or armoured creature takes half, a frozen one a
      * quarter more (DKII.EXE 0x4B2CE0), and one that lies stunned or is getting
-     * up takes double. Healing is never scaled
+     * up takes double. A fighter in the Combat Pit takes only the pit's
+     * percentage of all damage, whoever deals it and however, and none if it is
+     * possessed or armoured too. Healing is never scaled
      *
      * @param entityData the entity data
      * @param entityId the entity that is hit
@@ -292,6 +295,10 @@ public class EntityController implements IEntityController {
             if ((state == CreatureState.STUNNED && !frozen) || state == CreatureState.FALLEN || state == CreatureState.GETTING_UP) {
                 multiplier += 128;
             }
+        }
+        CombatPitFighter pitFighter = entityData.getComponent(entityId, CombatPitFighter.class);
+        if (pitFighter != null) {
+            multiplier = Math.max(0, multiplier - 128 + pitFighter.damageTakenPercentage * 128 / 100);
         }
         return (int) Math.min(Integer.MAX_VALUE, (long) damageAmount * multiplier / 128);
     }

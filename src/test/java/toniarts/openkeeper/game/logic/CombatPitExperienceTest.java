@@ -70,7 +70,7 @@ class CombatPitExperienceTest {
         entityData.setComponent(opponent, new CreatureComponent());
         entityData.setComponent(entity, new AttackTarget(opponent));
         if (inPit) {
-            entityData.setComponent(entity, new CombatPitFighter(entityData.createEntity()));
+            entityData.setComponent(entity, new CombatPitFighter(entityData.createEntity(), 20));
         }
 
         Creature imp = CombatPitFixtures.pitCreature(IMP);
