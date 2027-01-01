@@ -2538,6 +2538,29 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public boolean answerHeartCall(Vector2f enemyPosition) {
+        Health health = entityData.getComponent(entityId, Health.class);
+        if (entityData.getComponent(entityId, CreatureAi.class) == null
+                || !(stateMachine.isInState(CreatureState.IDLE) || stateMachine.isInState(CreatureState.WORK)
+                || stateMachine.isInState(CreatureState.EATING))
+                || isIncapacitated()
+                || creature.getFlags().contains(Creature.CreatureFlag.IS_HORNY)
+                || entityData.getComponent(entityId, Peaceful.class) != null
+                || health.health <= health.maxHealth / 4
+                || CreatureMoodSystem.isHeldByCallToArms(entityData, entityId)) {
+            return false;
+        }
+        Point enemyTile = WorldUtils.vectorToPoint(enemyPosition);
+        if (navigationService.findPath(getCreatureCoordinates(), enemyTile, this) == null) {
+            return false;
+        }
+
+        stateMachine.changeState(CreatureState.HEART_CALL);
+        createNavigation(getCreatureCoordinates(), enemyTile, null, enemyPosition);
+        return true;
+    }
+
+    @Override
     public boolean heedCallToArms() {
         FollowTarget followTarget = entityData.getComponent(entityId, FollowTarget.class);
         if (followTarget == null || entityData.getComponent(followTarget.entityId, CallToArms.class) == null) {
