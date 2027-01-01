@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.map.IMapTileController;
@@ -197,13 +198,12 @@ class DugOutWallTest {
     void goldDensityOptionHalvesOrDoublesTheGoldOfTheSeams() {
 
         // A blow that takes half of the health of the seam releases half of its gold
-        assertEquals(1500, goldMinedWithABlow(1));
-        assertEquals(750, goldMinedWithABlow(0));
-        assertEquals(3000, goldMinedWithABlow(2));
-        assertEquals(1500, goldMinedWithABlow(3));
+        assertEquals(1500, goldMinedWithABlow(OptionLevel.NORMAL));
+        assertEquals(750, goldMinedWithABlow(OptionLevel.LOW));
+        assertEquals(3000, goldMinedWithABlow(OptionLevel.HIGH));
     }
 
-    private static int goldMinedWithABlow(int goldDensity) {
+    private static int goldMinedWithABlow(OptionLevel goldDensity) {
         short goldId = 6;
         short gemsId = 7;
         Map<Short, Terrain> terrains = Map.of(
@@ -235,7 +235,7 @@ class DugOutWallTest {
         int gold = mapController.damageTile(new Point(0, 0), KEEPER_ID, null);
         assertEquals(gold, mapController.getMapData().getTile(0, 0).getGold(), "Half of the gold is left in the seam");
 
-        mapController.setGoldDensity(1);
+        mapController.setGoldDensity(OptionLevel.NORMAL);
         assertEquals(2 * gold, entityData.getComponent(mapController.getMapData().getTile(0, 0).getEntityId(), Gold.class).maxGold,
                 "The normal setting leaves a mined seam as it is");
         return gold;
