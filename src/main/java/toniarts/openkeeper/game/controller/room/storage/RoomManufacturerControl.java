@@ -45,15 +45,15 @@ public abstract class RoomManufacturerControl extends AbstractRoomObjectControl<
 
     @Override
     public EntityId addItem(EntityId manufacturer, Point p) {
-        setRoomStorageToItem(manufacturer, false);
-        addCurrentCapacity(1);
-        return manufacturer;
+        return addOccupant(manufacturer);
     }
 
     @Override
     public void removeItem(EntityId object) {
-        super.removeItem(object);
-        addCurrentCapacity(-1);
+        if (contains(object)) {
+            super.removeItem(object);
+            addCurrentCapacity(-1);
+        }
     }
 
     @Override

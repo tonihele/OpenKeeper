@@ -33,9 +33,11 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.ManufactureOrders;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.player.PlayerManufactureControl;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.controller.room.storage.RoomCrateControl;
+import toniarts.openkeeper.game.controller.room.storage.RoomManufacturerControl;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
@@ -78,11 +80,16 @@ class ManufactureTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
+                    case "getEntityId" -> new EntityId(99);
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
-        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, null, null, manufactureControl, null, null);
+        IRoomObjectControl<?> workers = (IRoomObjectControl<?>) Proxy.newProxyInstance(
+                IRoomObjectControl.class.getClassLoader(), new Class<?>[]{IRoomObjectControl.class}, (proxy, method, args) -> null);
+        IRoomController workshop = (IRoomController) Proxy.newProxyInstance(
+                IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> workers);
+        Manufacture task = new Manufacture(null, null, new Point(3, 4), (short) 1, workshop, null, manufactureControl, null, null);
         task.assign(creature, false);
 
         for (int tick = 1; tick <= ticks; tick++) {
@@ -147,6 +154,7 @@ class ManufactureTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
+                    case "getEntityId" -> new EntityId(99);
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
@@ -168,6 +176,7 @@ class ManufactureTest {
         RoomInstance roomInstance = new RoomInstance(new Room());
         roomInstance.addCoordinate(new Point(3, 4));
         IRoomController[] room = new IRoomController[1];
+        RoomManufacturerControl[] workers = new RoomManufacturerControl[1];
         room[0] = (IRoomController) Proxy.newProxyInstance(
                 IRoomController.class.getClassLoader(), new Class<?>[]{IRoomController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getEntityId" -> roomEntity;
@@ -177,7 +186,7 @@ class ManufactureTest {
                     case "getFloorFurniture" -> Set.of();
                     case "getFloorFurnitureCount" -> 0;
                     case "getRoom" -> RoomFixtures.roomWithEffects(0, 0);
-                    case "getObjectControl" -> new RoomCrateControl(null, room[0], entityData, () -> 0) {
+                    case "getObjectControl" -> args[0] == ObjectType.MANUFACTURER ? workers[0] : new RoomCrateControl(null, room[0], entityData, () -> 0) {
                         @Override
                         protected int getNumberOfAccessibleTiles() {
                             return getCoordinates().size();
@@ -185,6 +194,12 @@ class ManufactureTest {
                     };
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
+        workers[0] = new RoomManufacturerControl(null, room[0], entityData, () -> 0) {
+            @Override
+            protected int getNumberOfAccessibleTiles() {
+                return 2;
+            }
+        };
         EntityId[] crate = new EntityId[1];
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(), new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> switch (method.getName()) {
@@ -203,6 +218,7 @@ class ManufactureTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
+                    case "getEntityId" -> new EntityId(99);
                     case "hashCode" -> System.identityHashCode(proxy);
                     case "equals" -> proxy == args[0];
                     default -> throw new UnsupportedOperationException(method.getName());
@@ -211,6 +227,10 @@ class ManufactureTest {
                 events(new ArrayList<>()));
 
         task.executeTask(creature, 1f / TICKS_PER_SECOND);
+        task.executeTask(creature, 2f / TICKS_PER_SECOND);
+
+        // The worker counts in the workshop, once
+        assertEquals(1, workers[0].getCurrentCapacity());
 
         // Made for nobody, the workshop's storage gives it to its keeper, whose crates the task manager looks for
         Owner owner = entityData.getComponent(crate[0], Owner.class);
@@ -245,6 +265,7 @@ class ManufactureTest {
         ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getManufacturePerTick" -> BILE_DEMON;
+                    case "getEntityId" -> new EntityId(99);
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         List<List<Object>> emitted = new ArrayList<>();
