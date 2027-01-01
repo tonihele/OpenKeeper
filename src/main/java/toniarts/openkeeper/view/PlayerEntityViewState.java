@@ -84,6 +84,7 @@ import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.DoorFlowerControl;
 import toniarts.openkeeper.view.control.DoorViewControl;
 import toniarts.openkeeper.view.control.EntityViewControl;
+import toniarts.openkeeper.view.control.FrozenCreatureControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
 import toniarts.openkeeper.view.control.IUnitFlowerControl;
 import toniarts.openkeeper.view.control.ObjectViewControl;
@@ -691,6 +692,9 @@ public class PlayerEntityViewState extends AbstractAppState {
                 CreatureFlowerControl flowerControl = new CreatureFlowerControl(e.getId(), entityData, creature, assetManager);
                 result.addControl(flowerControl);
 
+                // After the view control, which sets the speed of the animation on every frame
+                result.addControl(new FrozenCreatureControl(e.getId(), entityData, assetManager));
+
                 entityViewControls.put(e.getId(), control);
                 flowerControls.put(e.getId(), flowerControl);
             }
@@ -1258,6 +1262,10 @@ public class PlayerEntityViewState extends AbstractAppState {
         IUnitFlowerControl unitFlowerControl = flowerControls.remove(e.getId());
         if (unitFlowerControl != null) {
             unitFlowerControl.cleanup();
+        }
+        FrozenCreatureControl frozenControl = spatial.getControl(FrozenCreatureControl.class);
+        if (frozenControl != null) {
+            frozenControl.cleanup();
         }
     }
 
