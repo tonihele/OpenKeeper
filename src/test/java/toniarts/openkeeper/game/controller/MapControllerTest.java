@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.controller;
 
+import com.jme3.math.Vector2f;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -36,6 +37,8 @@ import toniarts.openkeeper.tools.convert.map.TerrainFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class MapControllerTest {
 
@@ -100,6 +103,20 @@ class MapControllerTest {
         assertEquals(1, events.size(), "Repair and further work on the finished wall do not repeat completion");
     }
 
+    @Test
+    void tagOfTheFifthKeeperGoesOnceTheTileIsNoLongerThereToDig() {
+        MapController controller = mapController(TerrainFixtures.map(new short[][]{{ROCK}}, new short[][]{{NEUTRAL}}));
+        Point location = new Point(0, 0);
+        IMapTileController tile = controller.getMapData().getTile(location);
+        controller.selectTiles(new Vector2f(0, 0), new Vector2f(0, 0), true, Player.KEEPER5_ID);
+        assertTrue(tile.isSelected(Player.KEEPER5_ID));
+
+        // The rock is dug out and another keeper claims the floor
+        controller.alterTerrain(location, CLAIMED_PATH, KEEPER);
+
+        assertFalse(tile.isSelected(Player.KEEPER5_ID));
+    }
+
     private static void assertWall(MapController mapController, int x, int y, short terrainId, short ownerId) {
         IMapTileController tile = mapController.getMapData().getTile(x, y);
         assertEquals(terrainId, tile.getTerrainId(), "terrain at " + x + "," + y);
@@ -126,7 +143,8 @@ class MapControllerTest {
             case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> throw new UnsupportedOperationException(method.getName());
         });
-        Map<Short, Keeper> players = Map.of(NEUTRAL, new Keeper(false, NEUTRAL), KEEPER, new Keeper(false, KEEPER));
+        Map<Short, Keeper> players = Map.of(NEUTRAL, new Keeper(false, NEUTRAL), KEEPER, new Keeper(false, KEEPER),
+                Player.KEEPER5_ID, new Keeper(false, Player.KEEPER5_ID));
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(), new Class<?>[]{ILevelInfo.class},
                 (proxy, method, args) -> switch (method.getName()) {
             case "getPlayers" -> players;
