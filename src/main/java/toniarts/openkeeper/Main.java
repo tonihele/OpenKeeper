@@ -392,6 +392,10 @@ public final class Main extends SimpleApplication {
      */
     @Override
     public void update() {
+        if (AudioOutput.isDeviceReopened()) {
+            restartSound();
+        }
+
         super.update();
 
         // The player camera sets the listener itself, it listens from where it looks at, not from where it hovers
@@ -457,9 +461,7 @@ public final class Main extends SimpleApplication {
                     // Sound
                     getAssetManager().registerLoader(MP2Loader.class, MP2Loader.FILE_EXTENSION);
                     SoundManager.init(Main.this);
-                    AudioOutput.apply(
-                            AudioOutputMode.fromSetting(
-                                    getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
+                    applyAudioOutput();
                     applySoundSettings();
                     // Camera sweep files
                     getAssetManager().registerLoader(CameraSweepDataLoader.class, CameraSweepDataLoader.FILE_EXTENSION);
@@ -593,6 +595,22 @@ public final class Main extends SimpleApplication {
         nifty.getSoundSystem().setMusicVolume(
                 voiceEnabled ? master * music : 0);
         nifty.getSoundSystem().setSoundVolume(master);
+    }
+
+    /**
+     * Brings the sound back after jME had to open the audio device again.
+     */
+    private void restartSound() {
+        applyAudioOutput();
+        SoundManager.restart();
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.restartMusic();
+        }
+    }
+
+    private static void applyAudioOutput() {
+        AudioOutput.apply(AudioOutputMode.fromSetting(getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
     }
 
     /**

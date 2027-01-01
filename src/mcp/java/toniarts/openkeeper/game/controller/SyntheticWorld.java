@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.BattleSystem;
 import toniarts.openkeeper.game.logic.CasinoSystem;
@@ -140,6 +141,10 @@ public final class SyntheticWorld {
         world.processRoomActions();
         for (short keeper : new short[]{KEEPER, RIVAL}) {
             world.addGold(keeper, STARTING_GOLD);
+            // The keepers of the synthetic level can build all its rooms
+            for (Room room : w.kwd.getRooms()) {
+                game.getPlayerControllers().get(keeper).getRoomControl().setTypeAvailable(room, true);
+            }
         }
         populate(width, height);
     }
@@ -243,7 +248,7 @@ public final class SyntheticWorld {
         logic.add(new DeathSystem(entityData, w.settings, positions));
         logic.add(new GraveyardSystem(entityData, level, w.settings, map, creatures, events));
         logic.add(game);
-        logic.add(new ManaCalculatorLogic(players.values(), entityData));
+        logic.add(new ManaCalculatorLogic(players.values(), entityData, OptionLevel.NORMAL));
         logic.add(new CreatureAiSystem(entityData, creatures, taskManager));
         logic.add(new CasinoSystem(entityData, creatures, map, positions, timer, events, w.settings));
         logic.add(new ChickenAiSystem(entityData, world.getObjectsController()));

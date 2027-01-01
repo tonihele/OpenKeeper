@@ -114,7 +114,12 @@ public final class ShotsController implements IShotsController {
     /**
      * The effect of a dead body that rises, "Prisoner to Skel Effect"
      */
-    private static final int RAISE_DEAD_EFFECT_ID = 324;
+    public static final int RAISE_DEAD_EFFECT_ID = 324;
+
+    /**
+     * The effect of the gold the Create Gold spell makes, "Create Gold Effect"
+     */
+    private static final int CREATE_GOLD_EFFECT_ID = 104;
 
     /**
      * The earth that bursts open where a shot creates a Skeleton, "Rising Earth
@@ -202,6 +207,9 @@ public final class ShotsController implements IShotsController {
                 // Create Gold: the shot's second value is the amount of gold
                 Point tile = WorldUtils.vectorToPoint(request.position());
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), tile.x, tile.y, request.shotData2(), null, null);
+
+                // Like in DK II (0x4ADE10), the new gold appears with an effect of its own
+                gameEventService.emitEffect(CREATE_GOLD_EFFECT_ID, WorldUtils.pointToVector3f(tile).setY(WorldUtils.FLOOR_HEIGHT), 0);
             } else {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
@@ -789,7 +797,51 @@ public final class ShotsController implements IShotsController {
             return;
         }
 
-        damage(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null));
+        ShotRequest request = new ShotRequest(kwdFile.getShotById(flight.shotId), flight.shotData1, flight.shotData2, flight.ownerId,
+                EntityController.getPosition(entityData, shotEntity), null);
+        if (request.shot().getDamageType() == Shot.DamageType.RING_CONSTANT) {
+            damageRing(request, flight.health);
+        } else {
+            damage(request);
+        }
+    }
+
+    /**
+     * An expanding shot (0x4ACAF0) hurts, with the full damage, every creature,
+     * door and object of another player in a square of tiles twice its reach
+     * wide, laid out as in {@link #damageCreatures(ShotRequest)}. The reach
+     * grows from nothing to shot data 2 as the shot's health runs out. An
+     * invulnerable creature is spared.
+     *
+     * @param request the shot
+     * @param health the shot's health now
+     */
+    private void damageRing(ShotRequest request, int health) {
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        Point tile = WorldUtils.vectorToPoint(request.position());
+        int reach = ShotFlightRules.getRingReach(request.shot().getHealth(), health, request.shotData2());
+        for (int x = tile.x - reach; x < tile.x + reach; x++) {
+            for (int y = tile.y - reach; y < tile.y + reach; y++) {
+                for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    Owner owner = entityData.getComponent(entityId, Owner.class);
+                    if (owner == null || owner.ownerId == request.playerId()
+                            || entityData.getComponent(entityId, Health.class) == null) {
+                        continue;
+                    }
+                    boolean creature = entityData.getComponent(entityId, CreatureComponent.class) != null;
+                    if (creature ? entityData.getComponent(entityId, Invulnerable.class) != null
+                            : entityData.getComponent(entityId, DoorComponent.class) == null
+                            && entityData.getComponent(entityId, ObjectComponent.class) == null) {
+                        continue;
+                    }
+
+                    // One picked up this tick is still in the lookup, but not on the map
+                    if (EntityController.getPosition(entityData, entityId) != null) {
+                        EntityController.setDamage(entityData, entityId, request.shotData1());
+                    }
+                }
+            }
+        }
     }
 
     /**

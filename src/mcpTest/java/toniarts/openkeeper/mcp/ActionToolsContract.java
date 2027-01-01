@@ -931,6 +931,7 @@ abstract class ActionToolsContract {
         }
         setGold(100000);
         source().game().getLevelInfo().getPlayer((short) owner).setGold(100000);
+        source().game().getPlayerController((short) owner).getRoomControl().setTypeAvailable(roomType("Prison"), true);
         source().game().getGameWorldController().build(new com.jme3.math.Vector2f(corner.x, corner.y),
                 new com.jme3.math.Vector2f(corner.x + size - 1, corner.y + size - 1), (short) owner, roomType("Prison").getRoomId());
         run(4);
@@ -1925,6 +1926,7 @@ abstract class ActionToolsContract {
             }
         }
         setGold(100000);
+        unlock("Torture Chamber", true);
         source().game().getGameWorldController().build(new com.jme3.math.Vector2f(corner.x, corner.y),
                 new com.jme3.math.Vector2f(corner.x + 4, corner.y + 4), (short) KEEPER, roomType("Torture Chamber").getRoomId());
         run(40);

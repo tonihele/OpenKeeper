@@ -645,6 +645,7 @@ abstract class AdviceContract {
             }
         }
         source().game().getLevelInfo().getPlayer(KEEPER).setGold(100000);
+        source().game().getPlayerController(KEEPER).getRoomControl().setTypeAvailable(room(name), true);
         source().game().getGameWorldController().build(new Vector2f(corner.x, corner.y),
                 new Vector2f(corner.x + width - 1, corner.y + height - 1), KEEPER, room(name).getRoomId());
         // The rooms of a selection are built over the next ticks

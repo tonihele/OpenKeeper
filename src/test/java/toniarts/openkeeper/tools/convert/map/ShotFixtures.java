@@ -214,6 +214,7 @@ public final class ShotFixtures {
      */
     public static Shot grenade() {
         Shot shot = shot(GRENADE_ID, Shot.ProcessType.NONE, 16, EnumSet.noneOf(Shot.ShotProcessFlag.class));
+        shot.setMass(2f);
         shot.setSpeed(0.3f);
         shot.setRadius(0.2f);
         shot.setCollideType(Shot.CollideType.NONE);
@@ -261,6 +262,11 @@ public final class ShotFixtures {
     public static CreatureSpell withSoundEvent(CreatureSpell spell, int event) {
         spell.setSoundEvent(event);
         return spell;
+    }
+
+    public static Shot withDamageType(Shot shot, Shot.DamageType damageType) {
+        shot.setDamageType(damageType);
+        return shot;
     }
 
     public static Shot withSoundCategory(Shot shot, String category) {

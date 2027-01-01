@@ -50,7 +50,8 @@ public final class MinimapCoordinates {
     /**
      * Continuous camera yaw in radians, standing in for the original
      * engine's integer 0..2047 turn value. Derived from the camera's XZ
-     * forward direction.
+     * forward direction. A camera that looks straight down has none, there
+     * the top of the screen tells the way.
      *
      * <p>
      * The {@code + PI} was added after confirming against the running game
@@ -63,6 +64,9 @@ public final class MinimapCoordinates {
      */
     public static float cameraYawRadians(Camera camera) {
         Vector3f direction = camera.getDirection();
+        if (direction.x * direction.x + direction.z * direction.z < 1e-4f) {
+            direction = camera.getUp();
+        }
         return FastMath.atan2(direction.x, direction.z) + FastMath.PI;
     }
 

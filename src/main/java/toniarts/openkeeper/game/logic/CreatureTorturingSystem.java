@@ -77,6 +77,9 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
     private static final int INFO_ANY = 10;
     private static final int INFO_ROOM = 11;
 
+    private static final short TORTURE_COALS_OBJECT_ID = 62;
+    private static final short TORTURE_WATER_OBJECT_ID = 63;
+
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
     private final IMapController mapController;
@@ -136,7 +139,7 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
             IRoomController chamber = position != null ? getChamber(entity, position) : null;
             CreatureTortured creatureTortured = entity.get(CreatureTortured.class);
             if (chamber != null) {
-                playTortureSounds(entity, creatureTortured.device, position);
+                playTortureSounds(entity, creatureTortured.device, position, chamber);
             }
             // Like in DK II, the torture works once a second, and that second takes a tick more (0x47B590)
             if (timeElapsed - creatureTortured.tortureCheckTime < tortureInterval || chamber == null) {
@@ -213,16 +216,19 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
 
     /**
      * A victim on a torture device is heard like in DK II (CreatureInstance_cpp_499300): each shock of the
-     * Electric Chair zaps, on the same tick as the victim turns into its skeleton, and on the other devices the
-     * victim cries out all the time
+     * Electric Chair zaps, on the same tick as the victim turns into its skeleton, and on a wheel the victim
+     * cries out all the time. Over a trough of coals or water it only cries out when it is dipped, with its
+     * splash.
      */
-    private void playTortureSounds(Entity victim, EntityId device, Position position) {
+    private void playTortureSounds(Entity victim, EntityId device, Position position, IRoomController chamber) {
         ObjectComponent deviceObject = device != null ? entityData.getComponent(device, ObjectComponent.class) : null;
         if (deviceObject == null) {
             return;
         }
         if (deviceObject.objectId != CreatureViewSystem.ELECTRIC_CHAIR_OBJECT_ID) {
-            gameEventService.emit(GameEventType.TORTURE_WHEEL, victim.getId());
+            if (!isOverTrough(position, chamber)) {
+                gameEventService.emit(GameEventType.TORTURE_WHEEL, victim.getId());
+            }
             return;
         }
         CreatureViewState view = entityData.getComponent(victim.getId(), CreatureViewState.class);
@@ -230,6 +236,18 @@ public final class CreatureTorturingSystem extends GameTimeCounter {
             gameEventService.emitAt(GameEventType.TORTURE_ELECTROCUTED, GameEvent.ThingFlag.OBJECT, deviceObject.objectId,
                     victim.getId(), position.position);
         }
+    }
+
+    private boolean isOverTrough(Position position, IRoomController chamber) {
+        Point tile = WorldUtils.vectorToPoint(position.position);
+        for (EntityId furniture : chamber.getWallFurniture()) {
+            ObjectComponent object = entityData.getComponent(furniture, ObjectComponent.class);
+            if (object != null && (object.objectId == TORTURE_COALS_OBJECT_ID || object.objectId == TORTURE_WATER_OBJECT_ID)
+                    && tile.equals(WorldUtils.vectorToPoint(entityData.getComponent(furniture, Position.class).position))) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private IRoomController getChamber(Entity entity, Position position) {

@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 
@@ -308,8 +309,10 @@ abstract class DismissContract {
         }
         int gold = keeper().getGold();
         keeper().setGold(100000);
-        short room = source().level().getRooms().stream().filter(r -> r.getName().equals("Temple")).findFirst().orElseThrow().getRoomId();
-        source().game().getGameWorldController().build(new Vector2f(corner.x, corner.y), new Vector2f(corner.x + 4, corner.y + 4), KEEPER, room);
+        Room room = source().level().getRooms().stream().filter(r -> r.getName().equals("Temple")).findFirst().orElseThrow();
+        source().game().getPlayerController(KEEPER).getRoomControl().setTypeAvailable(room, true);
+        source().game().getGameWorldController().build(new Vector2f(corner.x, corner.y), new Vector2f(corner.x + 4, corner.y + 4), KEEPER,
+                room.getRoomId());
         tick(40);
         keeper().setGold(gold);
         assertNotNull(source().map().getRoomControllerByCoordinates(corner), "no Temple was built");
