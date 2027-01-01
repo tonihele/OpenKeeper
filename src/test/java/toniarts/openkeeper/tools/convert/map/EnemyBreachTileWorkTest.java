@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.tools.convert.map;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
@@ -43,10 +44,26 @@ import static toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscTy
 
 class EnemyBreachTileWorkTest {
     private static final short WALL = 9;
+    private static final short ROCK = 2;
     private static final short FLOOR = 3;
     private static final short ATTACKER = 3;
     private static final short OWNER = 4;
     private static final Point POINT = new Point(0, 0);
+
+    @Test
+    void diggingThroughEnemyWallEmitsRockEffectOnlyWhenThePassageOpens() {
+        try (Fixture f = new Fixture(OWNER, TerrainFixtures.flags(SOLID, OWNABLE), ROCK)) {
+            f.hit();
+            f.hit();
+            assertEquals(ROCK, f.map.getMapData().getTile(POINT).getTerrainId());
+            assertTrue(f.effects.isEmpty());
+            f.hit();
+            assertTrue(f.effects.isEmpty());
+            f.hit();
+            assertEquals(FLOOR, f.map.getMapData().getTile(POINT).getTerrainId());
+            assertEquals(List.of(6), f.effects);
+        }
+    }
 
     @Test
     void finalHitDispatchesOwnerThenAttackerBeforeTerrainReplacement() {
@@ -148,6 +165,7 @@ class EnemyBreachTileWorkTest {
 
     private static final class Fixture implements AutoCloseable {
         final DefaultEntityData data = new DefaultEntityData();
+        final List<Integer> effects = new ArrayList<>();
         final List<Short> events = new ArrayList<>();
         final List<Short> dungeonEvents = new ArrayList<>();
         final List<String> order = new ArrayList<>();
@@ -163,6 +181,9 @@ class EnemyBreachTileWorkTest {
                 boolean requireOwnerFlag) {
             Terrain wall = TerrainFixtures.terrain(WALL, terrainFlags, 0, 10, 10, WALL);
             wall.setDestroyedTypeTerrainId(destroyedType);
+            Terrain rock = TerrainFixtures.terrain(ROCK, TerrainFixtures.flags(SOLID), 0, 10, 10, WALL);
+            rock.setDestroyedTypeTerrainId(FLOOR);
+            rock.setDestroyedEffectId(6);
             Terrain floor = TerrainFixtures.terrain(FLOOR, TerrainFixtures.flags(), 0, 10, 10, FLOOR);
             floor.setDestroyedTypeTerrainId(FLOOR);
             GameMap rawMap = new GameMap(1, 1);
@@ -184,7 +205,11 @@ class EnemyBreachTileWorkTest {
             }
             IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
                 case "getMap" -> rawMap;
-                case "getTerrain" -> (short) args[0] == WALL ? wall : floor;
+                case "getTerrain" -> switch ((short) args[0]) {
+                    case WALL -> wall;
+                    case ROCK -> rock;
+                    default -> floor;
+                };
                 case "getTriggers" -> records;
                 case "getThings" -> List.of();
                 case "getGameLevel" -> CreatureSleepFixtures.level(4);
@@ -210,7 +235,13 @@ class EnemyBreachTileWorkTest {
                 settings.put(type, CreatureSleepFixtures.variable(type, 20));
             }
             map = new MapController(kwd, null, settings, null, data, level,
-                    proxy(GameEventService.class, (method, args) -> null), this::onBreach, this::onDungeonBreach);
+                    proxy(GameEventService.class, (method, args) -> {
+                        if (method.equals("emitEffect")) {
+                            effects.add((int) args[0]);
+                            assertEquals(new Vector3f(0, 1, 0), args[1]);
+                        }
+                        return null;
+                    }), this::onBreach, this::onDungeonBreach);
             map.setEntityPositionLookup(proxy(IEntityPositionLookup.class, (method, args) -> List.of()));
         }
 

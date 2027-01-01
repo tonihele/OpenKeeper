@@ -581,33 +581,28 @@ public final class MapController extends Container implements IMapController {
                 enemyBreachListener.accept(playerId);
             }
 
-            // TODO: effect, drop loot & checks, claimed walls should also get destroyed if all adjacent tiles are not in cotrol anymore
-            // The tile is dead
-//            if (terrain.getDestroyedEffectId() != 0) {
-//                effectManager.load(worldNode,
-//                        WorldUtils.pointToVector3f(point).addLocal(0, MapViewController.FLOOR_HEIGHT, 0),
-//                        terrain.getDestroyedEffectId(), false);
-//            }
             gameEventService.emit(GameEventType.TERRAIN_DESTROYED, ThingFlag.TERRAIN, terrain.getTerrainId(), point);
-            changeTerrain(tile, terrain.getDestroyedTypeTerrainId());
+            destroyTerrain(tile, terrain);
 
             // Taking an enemy's floor destroys the traps on it, they take their own health as damage (DKII.EXE 0x4977F0)
             if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
                 destroyTraps(point);
             }
 
-//            updateRoomWalls(tile);
-//            mapLoader.updateTiles(mapLoader.getSurroundingTiles(tile.getLocation(), true));
-            // Notify
-//            notifyTileChange(point);
-            // Notify
             notifyTileChange(tile.getLocation());
-
-        } else if (terrain.getFlags().contains(Terrain.TerrainFlag.DECAY)) {
-//            mapLoader.updateTiles(point);
         }
 
         return returnedGold;
+    }
+
+    private void destroyTerrain(IMapTileController tile, Terrain terrain) {
+        changeTerrain(tile, terrain.getDestroyedTypeTerrainId());
+        // The view can receive reinforced wall -> rock -> path in one update.
+        // DKII dispatches each destruction effect at the time of the hit (0x45327F).
+        if (terrain.getDestroyedTypeTerrainId() != terrain.getTerrainId() && terrain.getDestroyedEffectId() != 0) {
+            gameEventService.emitEffect(terrain.getDestroyedEffectId(),
+                    WorldUtils.pointToVector3f(tile.getLocation()).setY(WorldUtils.FLOOR_HEIGHT), 0);
+        }
     }
 
     private void destroyTraps(Point point) {
@@ -633,7 +628,7 @@ public final class MapController extends Container implements IMapController {
 
         Terrain terrain = getTerrain(tile);
         if (applyDamage(tile, damage)) {
-            changeTerrain(tile, terrain.getDestroyedTypeTerrainId());
+            destroyTerrain(tile, terrain);
             notifyTileChange(tile.getLocation());
         }
     }
