@@ -155,13 +155,20 @@ public abstract class AbstractTask implements Task {
         if (!isValid(creature) || !isReachable(creature)) {
             return false;
         }
-        for (ICreatureController assignee : getAssignees()) {
-            unassign(assignee);
-            if (this.equals(assignee.getAssignedTask())) {
-                assignee.unassingCurrentTask();
-            }
-        }
+        getAssignees().forEach(this::release);
         return true;
+    }
+
+    /**
+     * Takes the task away from a worker, that looks for work again
+     *
+     * @param assignee the worker that loses the task
+     */
+    protected void release(ICreatureController assignee) {
+        unassign(assignee);
+        if (this.equals(assignee.getAssignedTask())) {
+            assignee.unassingCurrentTask();
+        }
     }
 
     /**
@@ -175,14 +182,25 @@ public abstract class AbstractTask implements Task {
      * @return true if the task was taken over
      */
     protected boolean takeOverFromFartherWorker(ICreatureController creature) {
-        Vector2f target = WorldUtils.pointToVector2f(getTaskLocation());
         for (ICreatureController assignee : getAssignees()) {
-            if (assignee.getPosition() != null && (assignee.isAtAssignedTaskTarget()
-                    || getDistanceSquared(assignee, target) <= getDistanceSquared(creature, target))) {
+            if (!losesTo(assignee, creature)) {
                 return false;
             }
         }
         return takeOver(creature);
+    }
+
+    /**
+     * Whether an assigned worker gives way to one that is nearer to the task
+     *
+     * @param assignee the worker assigned to the task
+     * @param creature the worker that wants the task
+     * @return true if the assigned one loses it
+     */
+    protected boolean losesTo(ICreatureController assignee, ICreatureController creature) {
+        Vector2f target = WorldUtils.pointToVector2f(getTaskLocation());
+        return assignee.getPosition() == null || (!assignee.isAtAssignedTaskTarget()
+                && getDistanceSquared(creature, target) < getDistanceSquared(assignee, target));
     }
 
     private static float getDistanceSquared(ICreatureController creature, Vector2f target) {

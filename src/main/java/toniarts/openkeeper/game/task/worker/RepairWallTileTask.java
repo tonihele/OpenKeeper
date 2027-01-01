@@ -30,7 +30,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
-public final class RepairWallTileTask extends DigTileTask {
+public final class RepairWallTileTask extends AbstractWallTask {
 
     public RepairWallTileTask(final INavigationService navigationService, final IMapController mapController, Point p, short playerId) {
         super(navigationService, mapController, p, playerId);
@@ -40,12 +40,6 @@ public final class RepairWallTileTask extends DigTileTask {
     public boolean isValid(ICreatureController creature) {
         IMapTileInformation tile = mapController.getMapData().getTile(getTaskLocation());
         return mapController.isRepairableWall(getTaskLocation(), playerId) && !tile.isSelected(playerId);
-    }
-
-    @Override
-    public int getMaxAllowedNumberOfAsignees() {
-        // TODO: I think it is 1 per accessible side
-        return 1;
     }
 
     @Override

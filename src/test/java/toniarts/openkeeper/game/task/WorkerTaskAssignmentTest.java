@@ -60,6 +60,7 @@ import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.worker.ClaimTileTask;
+import toniarts.openkeeper.game.task.worker.ClaimWallTileTask;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -91,7 +92,8 @@ class WorkerTaskAssignmentTest {
     });
     private final IMapController mapController = stub(IMapController.class, (name, args) -> switch (name) {
         case "getMapData" -> map;
-        case "isClaimableTile" -> true;
+        case "isClaimableTile", "isClaimableWall" -> true;
+        case "isSolid" -> !land.contains((Point) args[0]);
         case "isWater" -> false;
         default -> null;
     });
@@ -391,6 +393,37 @@ class WorkerTaskAssignmentTest {
     }
 
     @Test
+    void workerDroppedAtAWallReinforcesItInsteadOfOneFarAway() {
+        addLand(0, 7, 10);
+        TaskManager taskManager = taskManager();
+        taskManager.addTask(PLAYER_ID, new ClaimWallTileTask(navigationService, mapController, new Point(8, 10), PLAYER_ID));
+        AtomicReference<Task> farWork = new AtomicReference<>();
+        ICreatureController far = walkingImp(new Point(0, 10), farWork);
+        taskManager.addToUnemployedWorkerQueue(far, gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+        Task wall = farWork.get();
+        AtomicReference<Task> droppedWork = new AtomicReference<>();
+        ICreatureController dropped = walkingImp(new Point(7, 10), droppedWork);
+        entityData.setComponent(dropped.getEntityId(), new JobPicked(null, new Point(7, 10)));
+
+        taskManager.addToUnemployedWorkerQueue(dropped, gotWork -> {
+        });
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(wall, droppedWork.get());
+        assertNull(farWork.get());
+
+        // The one that lost the wall doesn't take it back on the next search
+        List<Boolean> results = new ArrayList<>();
+        taskManager.addToUnemployedWorkerQueue(far, results::add);
+        taskManager.processUnemployedWorkerQueue();
+
+        assertEquals(List.of(Boolean.FALSE), results);
+        assertEquals(wall, droppedWork.get());
+    }
+
+    @Test
     void objectTheKeeperMovedIsFetchedFromItsNewPlace() {
         addLand(0, 20, 10);
         TaskManager taskManager = taskManager();
@@ -521,6 +554,11 @@ class WorkerTaskAssignmentTest {
                 work.set((Task) args[0]);
                 yield null;
             }
+            case "unassingCurrentTask" -> {
+                work.set(null);
+                yield null;
+            }
+            case "isAtAssignedTaskTarget" -> false;
             default -> null;
         });
     }
