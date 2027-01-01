@@ -28,6 +28,7 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -73,6 +74,7 @@ class HealthSystemPrisonTest {
         EntityId prisoner = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = PRISONER_ID;
+        creatureComponent.hungerFill = 2;
         entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(1, 100),
                 new CreatureImprisoned(0, 0), new Position(2, new Vector3f(3, 1, 4)));
         HealthSystem healthSystem = createHealthSystem();
@@ -92,6 +94,7 @@ class HealthSystemPrisonTest {
         EntityId prisoner = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
         creatureComponent.creatureId = PRISONER_ID;
+        creatureComponent.hungerFill = 2;
         entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(500, 1000),
                 new CreatureImprisoned(0, 0), new Position(0, new Vector3f()));
         HealthSystem healthSystem = createHealthSystem();
@@ -110,6 +113,51 @@ class HealthSystemPrisonTest {
             healthSystem.processTick(0.25f);
         }
         assertEquals(460, entityData.getComponent(prisoner, Health.class).health);
+    }
+
+    /**
+     * DKII.EXE 0x47B7C0: the step that takes the health adds the hated
+     * company anger to the general anger of the prisoner
+     */
+    @Test
+    void prisonAngersThePrisonerWithEachHealthStep() {
+        EntityId prisoner = entityData.createEntity();
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = PRISONER_ID;
+        creatureComponent.hungerFill = 2;
+        entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(500, 1000),
+                new CreatureImprisoned(0, 0), new Position(0, new Vector3f()), new CreatureMood());
+        HealthSystem healthSystem = createHealthSystem();
+
+        for (int tick = 0; tick < 16; tick++) {
+            healthSystem.processTick(0.25f);
+        }
+        assertEquals(0, entityData.getComponent(prisoner, CreatureMood.class).general);
+
+        healthSystem.processTick(0.25f);
+        CreatureMood mood = entityData.getComponent(prisoner, CreatureMood.class);
+        assertEquals(150, mood.general);
+        assertEquals(0, mood.other);
+    }
+
+    /**
+     * DKII.EXE 0x47B7C0 does nothing to a creature whose hunger fill is 0
+     */
+    @Test
+    void prisonLeavesACreatureThatDoesNotEatAlone() {
+        EntityId prisoner = entityData.createEntity();
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.creatureId = PRISONER_ID;
+        entityData.setComponents(prisoner, creatureComponent, new Owner(HERO, KEEPER), new Health(500, 1000),
+                new CreatureImprisoned(0, 0), new Position(0, new Vector3f()), new CreatureMood());
+        HealthSystem healthSystem = createHealthSystem();
+
+        for (int tick = 0; tick < 40; tick++) {
+            healthSystem.processTick(0.25f);
+        }
+
+        assertEquals(500, entityData.getComponent(prisoner, Health.class).health);
+        assertEquals(0, entityData.getComponent(prisoner, CreatureMood.class).general);
     }
 
     private HealthSystem createHealthSystem() {
@@ -162,6 +210,7 @@ class HealthSystemPrisonTest {
         return new HealthSystem(entityData, positionLookup,
                 Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 10),
                         MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CreatureSleepFixtures.variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, -5),
+                        MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150),
                         MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 10)),
                 creaturesController, levelInfo, List.of(player), mapController, () -> 0.0, gameEventService);
     }
