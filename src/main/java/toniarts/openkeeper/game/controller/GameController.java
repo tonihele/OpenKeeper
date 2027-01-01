@@ -45,6 +45,7 @@ import toniarts.openkeeper.game.trigger.creature.CreatureTriggerLogicController;
 import toniarts.openkeeper.game.trigger.door.DoorTriggerLogicController;
 import toniarts.openkeeper.game.trigger.object.ObjectTriggerLogicController;
 import toniarts.openkeeper.game.trigger.party.PartyTriggerLogicController;
+import toniarts.openkeeper.game.trigger.player.PlayerCreatureEventQueue;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -85,6 +86,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private EffectGeneratorsController effectGenerators;
     private TriggerControl triggerControl = null;
     private PlayerTriggerLogicController playerTriggers;
+    private final PlayerCreatureEventQueue playerCreatureEvents = new PlayerCreatureEventQueue();
     private final List<IGameLogicUpdatable> controllers = new ArrayList<>();
 
     private GameWorldController gameWorldController;
@@ -121,6 +123,16 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             }
         }
         createNewGame();
+    }
+
+    @Override
+    public void onCreatureDropped(short playerId) {
+        playerCreatureEvents.enqueueDropped(playerId);
+    }
+
+    @Override
+    public void onCreaturePickedUp(short playerId) {
+        playerCreatureEvents.enqueuePickedUp(playerId);
     }
 
     @Override
@@ -318,6 +330,8 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         for (GameTimer timer : levelInfo.timers.getArray()) {
             timer.update(tpf);
         }
+
+        playerCreatureEvents.drain(playerTriggers::onCreatureEvent);
 
         if (triggerControl != null) {
             triggerControl.update(tpf);
@@ -589,6 +603,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void stop() {
+        playerCreatureEvents.clear();
         gameWorldController.clearRoomActions();
         controllers.stream().forEach(IGameLogicUpdatable::stop);
         controllers.clear();
