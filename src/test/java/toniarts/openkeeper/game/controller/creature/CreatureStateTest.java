@@ -22,9 +22,11 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import com.simsilica.es.EntityId;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
@@ -110,6 +112,123 @@ class CreatureStateTest {
         recovered.set(true);
         CreatureState.SLEEPING.update(creature);
         assertEquals(CreatureState.IDLE, currentState.get());
+    }
+
+    @Test
+    void fighterAttacksFromTheTurnAfterItArrivesOnceItFacesTheTarget() {
+        StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(new AtomicReference<>(CreatureState.FIGHT));
+        AtomicBoolean stopped = new AtomicBoolean();
+        AtomicBoolean facing = new AtomicBoolean();
+        AtomicInteger attacks = new AtomicInteger();
+        IEntityController target = (IEntityController) Proxy.newProxyInstance(IEntityController.class.getClassLoader(),
+                new Class<?>[]{IEntityController.class}, (proxy, method, args) -> "getEntityId".equals(method.getName())
+                ? new EntityId(5) : defaultValue(method.getReturnType()));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "getAttackTarget" -> target;
+                    case "isWithinAttackDistance" -> true;
+                    case "isStopped" -> stopped.get();
+                    case "stopCreature" -> {
+                        stopped.set(true);
+                        yield null;
+                    }
+                    case "turnToAttackTarget" -> facing.get();
+                    case "executeAttack" -> {
+                        attacks.incrementAndGet();
+                        yield null;
+                    }
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        // It stops on arriving, then turns, and swings once it faces the target
+        CreatureState.FIGHT.update(creature);
+        assertEquals(0, attacks.get());
+        CreatureState.FIGHT.update(creature);
+        assertEquals(0, attacks.get());
+        facing.set(true);
+        CreatureState.FIGHT.update(creature);
+        assertEquals(1, attacks.get());
+    }
+
+    @Test
+    void fighterWhoseTargetIsOutOfReachOnlySetsOffAfterTheOneItPicksThatTurn() {
+        StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(new AtomicReference<>(CreatureState.FIGHT));
+        AtomicBoolean chasing = new AtomicBoolean(true);
+        AtomicInteger chases = new AtomicInteger();
+        AtomicInteger attacks = new AtomicInteger();
+        IEntityController target = (IEntityController) Proxy.newProxyInstance(IEntityController.class.getClassLoader(),
+                new Class<?>[]{IEntityController.class}, (proxy, method, args) -> "getEntityId".equals(method.getName())
+                ? new EntityId(5) : defaultValue(method.getReturnType()));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "isChasing" -> chasing.get();
+                    case "getAttackTarget" -> target;
+                    case "isWithinAttackDistance", "isStopped", "turnToAttackTarget" -> true;
+                    case "navigateToAttackTarget" -> {
+                        chases.incrementAndGet();
+                        yield null;
+                    }
+                    case "executeAttack" -> {
+                        attacks.incrementAndGet();
+                        yield null;
+                    }
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        // The one it was after is out of reach, the one it picks instead is in reach: that turn it only goes after it
+        CreatureState.FIGHT.update(creature);
+        assertEquals(1, chases.get());
+        assertEquals(0, attacks.get());
+
+        chasing.set(false);
+        CreatureState.FIGHT.update(creature);
+        assertEquals(1, chases.get());
+        assertEquals(1, attacks.get());
+    }
+
+    @Test
+    void fighterRunsUntilItsFightIsOver() {
+        StateMachine<ICreatureController, CreatureState> stateMachine = stateMachine(new AtomicReference<>(CreatureState.FIGHT));
+        List<Object> running = new ArrayList<>();
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "setMovementSpeed" -> running.add(args[0]);
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(true), running);
+
+        // Nobody left to fight
+        CreatureState.FIGHT.update(creature);
+        assertEquals(List.of(true, false), running);
+    }
+
+    @Test
+    void fighterKeepsItsSpeedFromOneSwingToTheNext() {
+        AtomicReference<CreatureState> previousState = new AtomicReference<>(CreatureState.MELEE_ATTACK);
+        List<Object> running = new ArrayList<>();
+        StateMachine<ICreatureController, CreatureState> stateMachine = (StateMachine<ICreatureController, CreatureState>) Proxy.newProxyInstance(
+                StateMachine.class.getClassLoader(), new Class<?>[]{StateMachine.class}, (proxy, method, args) -> method.getName().equals("getPreviousState")
+                ? previousState.get() : defaultValue(method.getReturnType()));
+        ICreatureController creature = (ICreatureController) Proxy.newProxyInstance(
+                ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getStateMachine" -> stateMachine;
+                    case "setMovementSpeed" -> running.add(args[0]);
+                    default -> defaultValue(method.getReturnType());
+                });
+
+        // Back from a swing, a web or a slap on it still counts
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(), running);
+
+        // Between two spells it runs again (0x45F030)
+        previousState.set(CreatureState.CAST_SPELL);
+        CreatureState.FIGHT.enter(creature);
+        assertEquals(List.of(true), running);
     }
 
     @Test

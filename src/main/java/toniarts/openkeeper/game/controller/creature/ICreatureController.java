@@ -161,6 +161,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      */
     public IEntityController getAttackTarget();
 
+    /**
+     * Tells if the creature we are after is out of our reach
+     *
+     * @return true if we have a creature as our target and can't hit it from
+     * where we are
+     */
+    public boolean isChasing();
+
     public boolean isWithinAttackDistance(EntityId attackTarget);
 
     /**
@@ -187,6 +195,15 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public void castTrainingShot(EntityId target);
 
     public void stopCreature();
+
+    /**
+     * Turns towards the target at the creature's turn speed, a creature only
+     * attacks the target it faces
+     *
+     * @param attackTarget the target
+     * @return true if we face the target
+     */
+    public boolean turnToAttackTarget(EntityId attackTarget);
 
     public void executeAttack(EntityId attackTarget);
 
@@ -274,6 +291,23 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if we are cornered
      */
     public boolean isCornered();
+
+    /**
+     * Tells whether the enemy creature we fight is in or near one of our
+     * keeper's Guard Rooms: inside the room's bounds widened by the level's
+     * guard room reporting distance. A scared creature doesn't withdraw from
+     * such an enemy when its back-off time runs out. Never so for neutral
+     * creatures and heroes (DK II 0x460B50)
+     *
+     * @return true if our target is at one of our Guard Rooms
+     */
+    public boolean isEnemyAtOurGuardRoom();
+
+    /**
+     * Drops out of the fight without withdrawing: we go idle, and look for an
+     * enemy again on another tile or some turns later (DK II 0x4602E0, 0x45E9F0)
+     */
+    public void dropOutOfFight();
 
     /**
      * Starts backing off from the attack target, sets how long we back off

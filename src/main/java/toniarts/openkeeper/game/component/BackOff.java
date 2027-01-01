@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.component;
 
 import com.simsilica.es.EntityComponent;
+import toniarts.openkeeper.utils.Point;
 
 /**
  * A fighting creature's fear of the enemies it fights. When the threat on it
@@ -34,6 +35,16 @@ public final class BackOff implements EntityComponent {
      */
     public double endTime;
 
+    /**
+     * The game time we dropped out of the fight without withdrawing
+     */
+    public double dropOutTime;
+
+    /**
+     * The tile we stood on then, {@code null} when we didn't drop out
+     */
+    public Point dropOutTile;
+
     public BackOff() {
         // For serialization
     }
@@ -41,6 +52,12 @@ public final class BackOff implements EntityComponent {
     public BackOff(int overThreatChecks, double endTime) {
         this.overThreatChecks = overThreatChecks;
         this.endTime = endTime;
+    }
+
+    public BackOff(BackOff backOff, double dropOutTime, Point dropOutTile) {
+        this(backOff.overThreatChecks, backOff.endTime);
+        this.dropOutTime = dropOutTime;
+        this.dropOutTile = dropOutTile;
     }
 
 }
