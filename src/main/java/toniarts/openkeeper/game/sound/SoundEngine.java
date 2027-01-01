@@ -103,13 +103,17 @@ public class SoundEngine {
      * @param property the property to match links against, {@code -1} for none
      */
     public synchronized int play(SoundCategory category, int eventId, @Nullable Point position, int property) {
-        if (category == null || paused) {
+        if (category == null) {
             return NO_HANDLE;
         }
         SoundEvent event = category.getEvent(eventId);
         if (event == null) {
             logger.log(Level.DEBUG, "Sound event 0x{0} is not defined in category {1}",
                     new Object[]{Integer.toHexString(eventId), category.getName()});
+            return NO_HANDLE;
+        }
+        // The pause menu can audition speech while gameplay sounds are suspended.
+        if (paused && !event.isSpeechPreview()) {
             return NO_HANDLE;
         }
         if (!throttle.allow(eventId)) {
@@ -265,6 +269,33 @@ public class SoundEngine {
             }
         }
         voices.clear();
+    }
+
+    /**
+     * Forgets what was playing, for when the audio device was opened again and has lost it. The repeating beds start
+     * again under their handle, the other voices are over.
+     */
+    public synchronized void restart() {
+        Iterator<SoundVoice> it = voices.values().iterator();
+        while (it.hasNext()) {
+            SoundVoice voice = it.next();
+            if (voice.getBackend() == null) {
+                continue;
+            }
+            voice.getBackend().reset();
+            for (SoundVoice.Child child : voice.getChildren()) {
+                child.backend().reset();
+            }
+            voice.getChildren().clear();
+            if (!voice.isStopped() && voice.getEvent().getBehaviour().isPersistent()) {
+                voice.setBackend(null);
+                voice.setRealised(false);
+                pending.add(voice);
+            } else {
+                it.remove();
+                releaseSlot(voice.getSlot());
+            }
+        }
     }
 
     /**
@@ -428,7 +459,7 @@ public class SoundEngine {
      */
     static boolean chainsItself(SoundEvent event) {
         if (event.hasPropertyLinks()) {
-            return false;
+            return event.isSpeechPreview();
         }
 
         return switch (event.getBehaviour()) {

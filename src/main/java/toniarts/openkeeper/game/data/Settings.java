@@ -175,11 +175,15 @@ public final class Settings {
         // Multiplayer settings
         PLAYER_NAME(String.class, System.getProperty("user.name"), SettingCategory.MISCELLANEOUS),
         GAME_NAME(String.class, "My OpenKeeper game", SettingCategory.MISCELLANEOUS),
+        FOG_OF_WAR(Boolean.class, true, SettingCategory.MISCELLANEOUS), // Skirmish and multiplayer games only
         MULTIPLAYER_LAST_IP(String.class, "127.0.0.1", SettingCategory.MISCELLANEOUS),
         MULTIPLAYER_LAST_PORT(Integer.class, 7575, SettingCategory.MISCELLANEOUS),
+        MANA_REGENERATION(OptionLevel.class, OptionLevel.NORMAL, SettingCategory.MISCELLANEOUS),
         // Computer players
         COMPUTER_PLAYER(Boolean.class, true, SettingCategory.MISCELLANEOUS),
         COMPUTER_PLAYER_LOG(Boolean.class, false, SettingCategory.MISCELLANEOUS),
+        // Skirmish and multiplayer game options
+        GOLD_DENSITY(OptionLevel.class, OptionLevel.NORMAL, SettingCategory.MISCELLANEOUS),
         // Sound settings
         AUDIO_OUTPUT_MODE(String.class, "AUTO", SettingCategory.SOUND),
         MASTER_VOLUME(Float.class, 1.0f, SettingCategory.SOUND),

@@ -29,6 +29,7 @@ import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -43,6 +44,7 @@ import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.map.MapInformation;
+import toniarts.openkeeper.utils.Color;
 import toniarts.openkeeper.utils.PathUtils;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.view.effect.EffectManagerState;
@@ -66,6 +68,9 @@ class MapTileUpdateTest {
     private static final short ROCK_ID = 2;
     private static final short PATH_ID = 3;
     private static final short LAVA_ID = 4;
+    private static final short CLAIMED_PATH_ID = 8;
+    private static final short WALL_ID = 9;
+    private static final short ROOM_ID = 10;
     private static final int MAP_SIZE = 32;
     private static final Point TILE = new Point(10, 10);
 
@@ -77,6 +82,8 @@ class MapTileUpdateTest {
     private final Set<Point> hidden = new HashSet<>();
     private int health = 100;
 
+    private Terrain wall;
+    private Terrain roomTerrain;
     private MapViewController view;
     private Node map;
 
@@ -102,8 +109,21 @@ class MapTileUpdateTest {
         Terrain path = TerrainFixtures.terrain(PATH_ID, TerrainFixtures.flags(), 0, 0, 0, PATH_ID);
         Terrain lava = TerrainFixtures.terrain(LAVA_ID, TerrainFixtures.flags(Terrain.TerrainFlag.LAVA,
                 Terrain.TerrainFlag.CONSTRUCTION_TYPE_WATER), 0, 0, 0, LAVA_ID);
+        Terrain claimedPath = TerrainFixtures.terrain(CLAIMED_PATH_ID, TerrainFixtures.flags(), 0, 0, 0, CLAIMED_PATH_ID);
+        claimedPath.setWibbleH((short) 100);
+        wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
+                Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 0, 0, WALL_ID);
+        roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
+        Room room = RoomFixtures.room("Treasury", ROOM_ID, ROOM_ID, Room.TileConstruction.QUAD, Room.RoomFlag.HAS_WALLS);
+        for (Terrain terrain : List.of(rock, path, wall)) {
+            terrain.setWibbleH((short) 255);
+        }
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
-        for (Terrain terrain : List.of(rock, path, lava)) {
+        room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
+        room.setTorchColor(new Color(44, 44, 44));
+        room.setTorchRadius(3);
+        room.setTorchIntensity((short) 128);
+        for (Terrain terrain : List.of(rock, path, lava, claimedPath, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
             terrain.setSideResource(model);
@@ -115,11 +135,21 @@ class MapTileUpdateTest {
                         rock;
                     case LAVA_ID ->
                         lava;
+                    case CLAIMED_PATH_ID ->
+                        claimedPath;
+                    case WALL_ID ->
+                        wall;
+                    case ROOM_ID ->
+                        roomTerrain;
                     default ->
                         path;
                 };
             case "getTerrainList" ->
                 List.of(rock, path, lava);
+            case "getRoomByTerrain" ->
+                room;
+            case "getDungeonHeart", "getEffect" ->
+                null;
             case "getTerrainBridge" ->
                 null;
             case "getThings" ->
@@ -167,7 +197,7 @@ class MapTileUpdateTest {
             }
         };
         view = new MapViewController(assetManager, kwdFile, new MapInformation<>(map(), kwdFile, List.of(), tile -> false), fog,
-                new EffectManagerState(kwdFile, assetManager), VIEWER, false, true) {
+                new EffectManagerState(kwdFile, assetManager), VIEWER, true, true) {
             @Override
             protected void updateProgress(float progress) {
             }
@@ -225,6 +255,23 @@ class MapTileUpdateTest {
     void aDoorStraightensTheWallsAroundIt() {
         assertEquals(square(TILE.x - 1, TILE.y - 1, TILE.x + 1, TILE.y + 1),
                 rebuilt(() -> view.setDoor(TILE.x, TILE.y, true)));
+    }
+
+    @Test
+    void aDoorPutsOutTheTorchOverItsTile() {
+        wall.getFlags().add(Terrain.TerrainFlag.TORCH);
+        wall.getFlags().add(Terrain.TerrainFlag.IMPENETRABLE);
+        Point doorway = new Point(TILE.x + 1, TILE.y);
+        terrainIds[doorway.x][doorway.y - 1] = WALL_ID;
+        buildRoom();
+        Vector3f place = new Vector3f(doorway.x, 1.5f, doorway.y);
+        float lit = view.getLightRules().computeFlatLight(place).r;
+
+        view.setDoor(doorway.x, doorway.y, true);
+        assertTrue(view.getLightRules().computeFlatLight(place).r < lit);
+
+        view.setDoor(doorway.x, doorway.y, false);
+        assertEquals(lit, view.getLightRules().computeFlatLight(place).r);
     }
 
     @Test
@@ -317,6 +364,97 @@ class MapTileUpdateTest {
         view.updateQueuedTiles(Vector3f.ZERO);
 
         assertNotNull(map.getChild("Lava"));
+    }
+
+    @Test
+    void aClaimedTileLeavesTheRoomNextToItAlone() {
+        List<Spatial> rooms = buildRoom();
+
+        terrainIds[TILE.x][TILE.y] = CLAIMED_PATH_ID;
+        assertTrue(rebuilt(() -> view.updateTiles(TILE)).contains(TILE));
+
+        assertEquals(rooms, rooms());
+    }
+
+    @Test
+    void aReinforcedWallGetsTheWallsOfTheRoomNextToIt() {
+        List<Spatial> rooms = buildRoom();
+        Point wall = new Point(TILE.x + 2, TILE.y - 1);
+
+        terrainIds[wall.x][wall.y] = WALL_ID;
+        view.updateTiles(wall);
+
+        assertEquals(rooms, rooms());
+        assertEquals(List.of("Room4", "Room5"), wallPieces(wall));
+    }
+
+    @Test
+    void aRoomIsBuiltAgainWhenATileJoinsIt() {
+        List<Spatial> rooms = buildRoom();
+
+        terrainIds[TILE.x][TILE.y] = ROOM_ID;
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
+    void aRoomIsBuiltAgainWhenItsEdgeBendsDifferently() {
+        roomTerrain.setWibbleH((short) 200);
+        List<Spatial> rooms = buildRoom();
+
+        terrainIds[TILE.x][TILE.y] = CLAIMED_PATH_ID; // Wibbles less than the room
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
+    void aRoomStaysWhenATileNextToItsUnexploredPartIsExplored() {
+        roomTerrain.setWibbleH((short) 200);
+        hidden.addAll(square(TILE.x, TILE.y, TILE.x + 2, TILE.y + 2));
+        List<Spatial> rooms = buildRoom();
+
+        hidden.remove(TILE); // Bends the edge of the room, so the room is built again
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    /**
+     * A 3x3 room to the right of the tile, which becomes Dirt Path
+     */
+    private List<Spatial> buildRoom() {
+        terrainIds[TILE.x][TILE.y] = PATH_ID;
+        Set<Point> tiles = square(TILE.x + 1, TILE.y, TILE.x + 3, TILE.y + 2);
+        tiles.forEach(p -> terrainIds[p.x][p.y] = ROOM_ID);
+        tiles.add(TILE);
+        view.updateTiles(tiles.toArray(Point[]::new));
+        assertEquals(1, rooms().size());
+        return rooms();
+    }
+
+    /**
+     * The models of the room in the wall on the tile
+     */
+    private List<String> wallPieces(Point tile) {
+        List<String> pieces = new ArrayList<>();
+        for (Spatial model : models().get(tile)) {
+            model.depthFirstTraversal(spatial -> {
+                if (String.valueOf(spatial.getName()).contains("Room")) {
+                    pieces.add(spatial.getName().replaceAll(".*(Room\\d).*", "$1"));
+                }
+            });
+        }
+        Collections.sort(pieces);
+        return pieces;
+    }
+
+    private List<Spatial> rooms() {
+        return List.copyOf(((Node) map.getChild("Rooms")).getChildren());
     }
 
     private Spatial ceiling() {
