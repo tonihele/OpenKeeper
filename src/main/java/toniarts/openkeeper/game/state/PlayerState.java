@@ -300,6 +300,9 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
     public void update(float tpf) {
         heartEntities.applyChanges();
         cameraTargetCycler.update();
+        if (interactionState != null) {
+            interactionState.updateConstructionBlockingTiles();
+        }
         screen.update(tpf);
         var reminder = lateNightNarration.poll(canPlayLateNightNarration());
         if (reminder != null) {
