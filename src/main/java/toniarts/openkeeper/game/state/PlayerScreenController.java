@@ -680,7 +680,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         page.items.add(new GameMenu("i-save", "${menu.201}", navigateAction(PauseMenuState.SAVE), page.columnOne));
         page.items.add(new GameMenu("i-quit", "${menu.1266}", String.format("pauseMenuNavigate(%s,%s,null,null)",
                 PauseMenuState.QUIT.name(), PauseMenuState.MAIN.name()), page.columnTwo));
-        page.items.add(new GameMenu("i-restart", "${menu.1269}", "pauseMenu()", page.columnTwo));
+        GameClientState gameState = state != null ? state.stateManager.getState(GameClientState.class) : null;
+        if (gameState == null || !gameState.isMultiplayer()) {
+            page.items.add(new GameMenu("i-restart", "${menu.1269}", String.format("pauseMenuNavigate(%s,%s,${menu.1269},restartLevel())",
+                    PauseMenuState.CONFIRMATION.name(), PauseMenuState.MAIN.name()), page.columnTwo));
+        }
         page.items.add(new GameMenu("i-accept", "${menu.142}", "pauseMenu()", page.navigationOne));
     }
 
@@ -1031,6 +1035,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
                 element.getControl(CreatureCardControl.class).setState(controlState);
             }
         }
+    }
+
+    @Override
+    public void restartLevel() {
+        state.restartLevel();
     }
 
     @Override

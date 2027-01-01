@@ -69,6 +69,8 @@ public interface IPlayerScreenController extends ScreenController {
 
     public String getTooltipText(String bundleId);
 
+    public void restartLevel();
+
     public void quitToMainMenu();
 
     public void quitToDebriefing();
