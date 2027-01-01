@@ -92,6 +92,7 @@ public final class TempleFixtures {
         room.setFlags(EnumSet.of(Room.RoomFlag.PLACEABLE_ON_LAND, Room.RoomFlag.HAS_WALLS, Room.RoomFlag.BUILDABLE,
                 Room.RoomFlag.HAS_FLAME));
         room.setObjects(Arrays.asList((short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0));
+        room.setEffects(Arrays.asList(97, 73, 72, 132, 98, 0, 0, 0));
         return room;
     }
 

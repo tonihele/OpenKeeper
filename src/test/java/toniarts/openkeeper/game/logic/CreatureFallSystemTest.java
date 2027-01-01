@@ -49,7 +49,7 @@ class CreatureFallSystemTest {
     private final List<GameEventType> events = new ArrayList<>();
     private final CreatureFallSystem fallSystem = new CreatureFallSystem(entityData, () -> 0,
             proxy(GameEventService.class, args -> events.add((GameEventType) args[0])),
-            proxy(ICreaturesController.class, args -> left.add((EntityId) args[0])));
+            proxy(ICreaturesController.class, args -> left.add((EntityId) args[0])), null, null);
 
     @Test
     void droppedCreatureLandsStunned() {

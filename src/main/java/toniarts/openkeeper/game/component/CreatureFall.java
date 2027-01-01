@@ -40,7 +40,12 @@ public final class CreatureFall implements EntityComponent {
          * Dropped on the middle of its keeper's portal, falls through the floor
          * and leaves the dungeon
          */
-        PORTAL_DROP
+        PORTAL_DROP,
+        /**
+         * Dropped into a Temple's pool, sinks to the bottom and is sacrificed
+         * there
+         */
+        POOL_DROP
     }
 
     public FallType fallType = FallType.DROPPED;

@@ -18,13 +18,16 @@ package toniarts.openkeeper.game.logic;
 
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
+import java.util.concurrent.Executor;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
+import toniarts.openkeeper.game.controller.SacrificeController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -44,14 +47,18 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
     private final IGameTimer gameTimer;
     private final GameEventService gameEventService;
     private final ICreaturesController creaturesController;
+    private final SacrificeController sacrificeController;
+    private final Executor logicThread;
     private final EntitySet fallEntities;
 
     public CreatureFallSystem(EntityData entityData, IGameTimer gameTimer, GameEventService gameEventService,
-            ICreaturesController creaturesController) {
+            ICreaturesController creaturesController, SacrificeController sacrificeController, Executor logicThread) {
         this.entityData = entityData;
         this.gameTimer = gameTimer;
         this.gameEventService = gameEventService;
         this.creaturesController = creaturesController;
+        this.sacrificeController = sacrificeController;
+        this.logicThread = logicThread;
 
         // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
         fallEntities = entityData.getEntities(CreatureFall.class, CreatureComponent.class);
@@ -65,17 +72,31 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
         // Process ticks
         for (Entity entity : fallEntities) {
 
-            // Like in DK II, the floor in the middle of the portal is a level lower, the creature falls through
+            // Like in DK II, the floor in the middle of the portal and of a Temple's pool is a level lower, the
+            // creature falls through
             CreatureFall.FallType fallType = entity.get(CreatureFall.class).fallType;
-            float floorHeight = fallType == CreatureFall.FallType.PORTAL_DROP ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
+            boolean sinking = fallType == CreatureFall.FallType.POOL_DROP;
+            float floorHeight = fallType == CreatureFall.FallType.PORTAL_DROP || sinking ? WorldUtils.UNDERFLOOR_HEIGHT : WorldUtils.FLOOR_HEIGHT;
             Position position = entityData.getComponent(entity.getId(), Position.class);
             if (position == null) {
                 continue;
             }
+            boolean wasAbove = position.position.y >= WorldUtils.FLOOR_HEIGHT;
             Position newPosition = new Position(position.rotation, position.position);
             newPosition.position.y = Math.max(newPosition.position.y - tpf * GRAVITY, floorHeight);
             entityData.setComponent(entity.getId(), newPosition);
+            if (sinking && wasAbove && newPosition.position.y < WorldUtils.FLOOR_HEIGHT) {
+                sacrificeController.sink(entity.getId());
+            }
             if (newPosition.position.y == floorHeight) {
+
+                // Like in DK II (0x472930), the creature is sacrificed when it reaches the bottom of the pool, it
+                // makes no landing sound there (0x46EAB0). The sacrifice changes the game, the logic thread does it
+                if (sinking) {
+                    EntityId creature = entity.getId();
+                    logicThread.execute(() -> sacrifice(creature));
+                    continue;
+                }
 
                 // We'll just remove this and add the AI
                 entityData.removeComponent(entity.getId(), CreatureFall.class);
@@ -98,6 +119,21 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
                         ai == null ? null : ai.getTargetState()));
             }
         }
+    }
+
+    private void sacrifice(EntityId creature) {
+
+        // It lies on the bottom until the logic thread gets here, and is sent here on each frame of that time
+        CreatureFall creatureFall = entityData.getComponent(creature, CreatureFall.class);
+        if (creatureFall == null || creatureFall.fallType != CreatureFall.FallType.POOL_DROP
+                || sacrificeController.sacrificeCreature(creature)) {
+            return;
+        }
+
+        // The pool is gone, it lands on the floor
+        Position position = entityData.getComponent(creature, Position.class);
+        entityData.setComponents(creature, new CreatureFall(CreatureFall.FallType.DROPPED),
+                new Position(position.rotation, position.position.clone().setY(WorldUtils.FLOOR_HEIGHT)));
     }
 
     @Override

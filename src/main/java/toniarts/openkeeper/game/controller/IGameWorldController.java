@@ -221,6 +221,13 @@ public interface IGameWorldController {
     public ICreaturesController getCreaturesController();
 
     /**
+     * Get the sacrifice controller
+     *
+     * @return sacrifice controller
+     */
+    public SacrificeController getSacrificeController();
+
+    /**
      * Get the objects controller
      *
      * @return objects controller

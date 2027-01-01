@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.FastMath;
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
@@ -26,6 +27,7 @@ import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.controller.room.SacrificeHistory;
 import toniarts.openkeeper.game.controller.room.TempleController;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
@@ -53,6 +55,12 @@ public final class SacrificeController {
 
     private static final Logger logger = System.getLogger(SacrificeController.class.getName());
 
+    /**
+     * Which of the Temple's effects is the one of something dropped into the
+     * pool, the bubbles
+     */
+    private static final int POOL_EFFECT = 4;
+
     private final EntityData entityData;
     private final List<Variable.Sacrifice> recipes;
     private final ICreaturesController creaturesController;
@@ -75,6 +83,46 @@ public final class SacrificeController {
     }
 
     /**
+     * A creature dropped into a temple's pool goes under. Like in DK II
+     * (0x4F1940), the temple's bubbles rise where it went in and the creature
+     * cries out
+     *
+     * @param creature the sinking creature
+     */
+    public void sink(EntityId creature) {
+        Vector3f position = entityData.getComponent(creature, Position.class).position.clone().setY(WorldUtils.FLOOR_HEIGHT);
+        TempleController temple = getPool(position);
+        if (temple != null) {
+            List<Integer> effects = temple.getRoomInstance().getRoom().getEffects();
+            if (effects.size() > POOL_EFFECT && effects.get(POOL_EFFECT) != 0) {
+                gameEventService.emitEffect(effects.get(POOL_EFFECT), position, 0);
+            }
+            gameEventService.emit(GameEventType.CREATURE_SACRIFICED, creature, position);
+        }
+    }
+
+    /**
+     * Sacrifices a creature that reached the bottom of a temple's pool
+     *
+     * @param creature the creature
+     * @return false if there is no pool where the creature is, it is not
+     * sacrificed then
+     */
+    public boolean sacrificeCreature(EntityId creature) {
+        TempleController temple = getPool(entityData.getComponent(creature, Position.class).position);
+        if (temple != null) {
+            sacrificeCreature(temple, creature);
+        }
+        return temple != null;
+    }
+
+    private TempleController getPool(Vector3f position) {
+        Point tile = WorldUtils.vectorToPoint(position);
+        return gameWorldController.getMapController().getRoomControllerByCoordinates(tile) instanceof TempleController temple
+                && temple.isSacrificePool(tile) ? temple : null;
+    }
+
+    /**
      * Sacrifices a creature in a temple
      *
      * @param temple the temple
@@ -87,7 +135,8 @@ public final class SacrificeController {
         CreatureExperience experience = entityData.getComponent(creature, CreatureExperience.class);
         int level = experience != null ? experience.level : 1;
 
-        gameEventService.emit(GameEventType.CREATURE_SACRIFICED, creature);
+        // It cried out when it went under. DK II calls for the cry here again (0x472930), but a sound that still
+        // plays on the creature isn't started again (0x608C20)
         creaturesController.createController(creature).remove();
 
         SacrificeHistory.Match match = temple.getSacrificeHistory().offer(SacrificeType.CREATURE, creatureComponent.creatureId, level, recipes);

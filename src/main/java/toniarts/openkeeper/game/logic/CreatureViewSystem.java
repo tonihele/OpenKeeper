@@ -125,7 +125,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 // A conjured creature comes down standing, only a dropped one tumbles and lands dazed. Falling
                 // into the portal, the creature struggles like in the hand instead of falling over
                 targetState = switch (creatureFall.fallType) {
-                    case DROPPED -> Creature.AnimationType.FALLBACK;
+                    case DROPPED, POOL_DROP -> Creature.AnimationType.FALLBACK;
                     case CONJURED -> Creature.AnimationType.IDLE_1;
                     case PORTAL_DROP -> Creature.AnimationType.IN_HAND;
                 };
