@@ -26,6 +26,7 @@ import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.controller.room.storage.IRoomObjectControl;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
+import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -63,6 +64,20 @@ class RescueCreatureTaskTest {
         RescueCreatureTask task = new RescueCreatureTask(null, null, map(ENEMY, List.of(new Point(5, 5))), creature(), KEEPER);
 
         assertFalse(task.isValid(null));
+    }
+
+    @Test
+    void creatureWithNoWayToTheLairIsLeft() {
+        INavigationService navigation = (INavigationService) Proxy.newProxyInstance(INavigationService.class.getClassLoader(),
+                new Class<?>[]{INavigationService.class}, (proxy, method, args) -> switch (method.getName()) {
+            case "isReachable" ->
+                !(args[0].equals(new Point(1, 1)) && args[1].equals(new Point(5, 5)));
+            default ->
+                throw new UnsupportedOperationException(method.getName());
+        });
+        RescueCreatureTask task = new RescueCreatureTask(null, navigation, map(KEEPER, List.of(new Point(5, 5))), creature(), KEEPER);
+
+        assertFalse(task.isReachable(null));
     }
 
     @Test

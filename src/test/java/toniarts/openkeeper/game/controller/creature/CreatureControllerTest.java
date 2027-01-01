@@ -49,6 +49,7 @@ import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.PathRetry;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Objective;
@@ -1051,6 +1052,9 @@ class CreatureControllerTest {
             f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
             assertTrue(f.controller.flee());
             assertNull(f.data.getComponent(f.entity, WithdrawnFrom.class));
+
+            // Its walk may end inside furniture or the heart's obstacle
+            assertTrue(f.data.getComponent(f.entity, Navigation.class).endInObstacle);
         }
     }
 
@@ -1490,6 +1494,57 @@ class CreatureControllerTest {
         }
     }
 
+    /**
+     * A walk ends this short of its end when the creature is pushed off a
+     * spot another creature stands on, so a trainee stopped there doesn't
+     * walk to its spot by the dummy again
+     */
+    @Test
+    void doesNotWalkAgainToAWorkSpotWhereAPushedWalkStopped() {
+        try (Fixture f = new Fixture(9)) {
+            f.startWork(TaskType.TRAIN);
+            f.tasks.put(-1L, proxy(Task.class, (method, args) -> switch (method) {
+                case "getTarget" -> new Vector2f(3, 5);
+                case "getWorkPosition" -> new Vector2f(3.3f, 4);
+                default -> throw new UnsupportedOperationException(method);
+            }));
+
+            assertTrue(f.controller.isAtAssignedTaskTarget());
+        }
+    }
+
+    /**
+     * In DK II a walk that finds no path ends where the creature stands, and
+     * its job with it. A worker lets go of the job, the others keep theirs and
+     * look again later
+     */
+    @Test
+    void workerLetsGoOfAJobItHasNoWayTo() {
+        try (Fixture f = new Fixture(9)) {
+            f.startWork(TaskType.CARRY_CREATURE_TO_LAIR);
+            f.tasks.put(-1L, proxy(Task.class, (method, args) -> switch (method) {
+                case "getTarget" -> new Vector2f(8, 8);
+                case "getWorkPosition" -> null;
+                case "getTaskType" -> TaskType.CARRY_CREATURE_TO_LAIR;
+                case "isFaceTarget" -> false;
+                case "unassign" -> { f.oldJobUnassignments++; yield null; }
+                default -> throw new UnsupportedOperationException(method);
+            }));
+            f.walkable = tile -> false;
+
+            f.controller.navigateToAssignedTask();
+
+            assertNotNull(f.data.getComponent(f.entity, TaskComponent.class));
+
+            f.data.setComponent(f.entity, workerComponent());
+            f.time = PathRetry.RETRY_DELAY;
+            f.controller.navigateToAssignedTask();
+
+            assertNull(f.data.getComponent(f.entity, TaskComponent.class));
+            assertEquals(1, f.oldJobUnassignments);
+        }
+    }
+
     @Test
     void idleHeroTriesItsObjectiveAgainEveryTwelveTicks() {
         try (Fixture f = new Fixture(9)) {
@@ -1570,6 +1625,7 @@ class CreatureControllerTest {
 
             Navigation walk = f.data.getComponent(f.entity, Navigation.class);
             assertEquals(new Vector2(3.26f, 4.26f), walk.navigationPath.getLast());
+            assertFalse(walk.endInObstacle);
 
             // Where such a walk ends it only turns to the anvil
             f.data.removeComponent(f.entity, Navigation.class);
@@ -1774,6 +1830,7 @@ class CreatureControllerTest {
             });
             INavigationService navigation = proxy(INavigationService.class, (method, args) -> switch (method) {
                 case "findPath" -> walkable.test((Point) args[1]) ? new DefaultGraphPath<>() : null;
+                case "smoothPath" -> args[0];
                 case "isReachable" -> walkable.test((Point) args[1]);
                 case "findRandomAccessibleTile" -> null;
                 default -> throw new UnsupportedOperationException(method);

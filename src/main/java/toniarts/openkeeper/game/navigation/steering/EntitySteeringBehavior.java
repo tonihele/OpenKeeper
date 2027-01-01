@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.navigation.steering;
 
+import com.badlogic.gdx.ai.steer.SteeringBehavior;
 import com.badlogic.gdx.ai.steer.behaviors.PrioritySteering;
 import com.badlogic.gdx.math.Vector2;
 
@@ -44,7 +45,48 @@ public final class EntitySteeringBehavior extends PrioritySteering<Vector2> impl
     }
 
     /**
+     * Sets the length of the update the steering is worked out for. The path
+     * following works out DK II's change of the velocity of a tick once an
+     * update.
+     *
+     * @param tpf the length of the update, in seconds
+     */
+    public void setUpdateInterval(float tpf) {
+        FollowWaypoints pathFollowing = getPathFollowing();
+        if (pathFollowing != null) {
+            pathFollowing.setUpdateInterval(tpf);
+        }
+    }
+
+    /**
+     * Whether the path following heads for the last waypoint
+     *
+     * @return true on the last leg of the walk
+     */
+    public boolean isOnFinalPathSegment() {
+        FollowWaypoints pathFollowing = getPathFollowing();
+        return pathFollowing != null && pathFollowing.isOnLastLeg();
+    }
+
+    /**
+     * The path following of the steering
+     *
+     * @return the path following, null if the entity only turns
+     */
+    public FollowWaypoints getPathFollowing() {
+        for (SteeringBehavior<Vector2> behavior : behaviors) {
+            if (behavior instanceof FollowWaypoints followWaypoints) {
+                return followWaypoints;
+            }
+        }
+        return null;
+    }
+
+    /**
      * Face the direction of travel, then the requested facing once stopped.
+     * A walker with a path to follow is not turned here: DK II's path
+     * following turns it to its next waypoint (0x4D3C40), see
+     * {@link FollowWaypoints}.
      * @return true when no more turning is needed
      */
     public boolean updateOrientation(float tpf, boolean arrived) {
