@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
+import toniarts.openkeeper.game.data.OptionLevel;
 
 /**
  * Calculates mana for all players
@@ -43,15 +44,14 @@ public final class ManaCalculatorLogic implements IGameLogicUpdatable {
     private final Map<Short, PlayerManaControl> manaControls;
     private final Map<Short, Integer> manaGains;
     private final Map<Short, Integer> manaLosses;
-    private final int manaRegeneration;
+    private final OptionLevel manaRegeneration;
 
     /**
      * @param playerControllers the players
      * @param entityData the entity data
-     * @param manaRegeneration the mana regeneration option of the game: 0 is
-     * low, 1 normal and 2 high
+     * @param manaRegeneration the mana regeneration option of the game
      */
-    public ManaCalculatorLogic(Collection<IPlayerController> playerControllers, EntityData entityData, int manaRegeneration) {
+    public ManaCalculatorLogic(Collection<IPlayerController> playerControllers, EntityData entityData, OptionLevel manaRegeneration) {
         this.manaRegeneration = manaRegeneration;
         manaControls = HashMap.newHashMap(playerControllers.size());
         for (IPlayerController playerController : playerControllers) {
