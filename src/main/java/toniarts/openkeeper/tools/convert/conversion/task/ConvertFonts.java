@@ -84,6 +84,10 @@ public final class ConvertFonts extends ConversionTask {
                 executorService.awaitTermination(Long.MAX_VALUE, TimeUnit.DAYS);
             } catch (InterruptedException ex) {
                 logger.log(Level.ERROR, "Failed to wait font conversion complete!", ex);
+
+                // Another step failed, our threads have to stop too
+                executorService.shutdownNow();
+                Thread.currentThread().interrupt();
             }
         }
     }
