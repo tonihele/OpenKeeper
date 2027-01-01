@@ -51,6 +51,30 @@ class RoomFlameControlTest {
     }
 
     @Test
+    void flameSortsWithPortalGlassAsTheCameraMovesAroundTheRoom() {
+        var f = new Fixture(IFogOfWarInformation.ALWAYS_VISIBLE);
+        var flame = new Geometry("flame", new Quad(1, 1));
+        flame.setQueueBucket(RenderQueue.Bucket.Translucent);
+        f.effects.sprite = flame;
+        f.node.updateLogicalState(0.5f);
+        f.node.updateGeometricState();
+
+        var glass = new Geometry("portal crystal", new Quad(1, 1));
+        glass.setQueueBucket(RenderQueue.Bucket.Transparent);
+        glass.setLocalTranslation(flame.getWorldTranslation().add(0, 0, 1));
+        glass.updateGeometricState();
+        assertEquals(glass.getQueueBucket(), flame.getQueueBucket());
+
+        var camera = new Camera(64, 64);
+        var comparator = new RenderQueue().getGeometryComparator(flame.getQueueBucket());
+        comparator.setCamera(camera);
+        camera.setLocation(glass.getWorldTranslation().add(0, 0, 3));
+        assertTrue(comparator.compare(flame, glass) < 0);
+        camera.setLocation(flame.getWorldTranslation().add(0, 0, -3));
+        assertTrue(comparator.compare(flame, glass) > 0);
+    }
+
+    @Test
     void emissionDoesNotDependOnRenderFrameRate() {
         var a = new Fixture(IFogOfWarInformation.ALWAYS_VISIBLE);
         var b = new Fixture(IFogOfWarInformation.ALWAYS_VISIBLE);
@@ -238,6 +262,7 @@ class RoomFlameControlTest {
         final List<Node> parents = new ArrayList<>();
         final List<Vector3f> positions = new ArrayList<>();
         final List<Short> owners = new ArrayList<>();
+        Geometry sprite;
         RecordingEffects() { super(data(), null); }
         @Override
         public VisualEffect load(Node parent, Vector3f position, int id, boolean infinite, short owner) {
@@ -248,6 +273,9 @@ class RoomFlameControlTest {
             owners.add(owner);
             var effect = super.load(parent, position, id, infinite, owner);
             effect.getEffectNode().attachChild(new Node("synthetic surviving particle"));
+            if (sprite != null) {
+                effect.getEffectNode().attachChild(sprite);
+            }
             return effect;
         }
         private static IKwdFile data() {

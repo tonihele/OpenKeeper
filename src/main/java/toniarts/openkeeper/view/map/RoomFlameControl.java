@@ -18,6 +18,8 @@ package toniarts.openkeeper.view.map;
 
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.ViewPort;
+import com.jme3.renderer.queue.RenderQueue.Bucket;
+import com.jme3.scene.Geometry;
 import com.jme3.scene.Node;
 import com.jme3.scene.control.AbstractControl;
 import java.util.ArrayList;
@@ -74,6 +76,13 @@ public final class RoomFlameControl extends AbstractControl {
             if ((tick & 1) != 0 && fog.isExplored(perimeter.tileAt(distance))) {
                 VisualEffect effect = effects.load((Node) spatial, perimeter.positionAt(distance),
                         FLAME_EFFECT_ID, false, room.getOwnerId());
+                // Portal crystals don't write depth. Sort the trail with their faces
+                // instead of drawing it over them in the later sprite pass.
+                effect.getEffectNode().depthFirstTraversal(child -> {
+                    if (child instanceof Geometry && child.getQueueBucket() == Bucket.Translucent) {
+                        child.setQueueBucket(Bucket.Transparent);
+                    }
+                });
                 trail.add(effect);
             }
         }
