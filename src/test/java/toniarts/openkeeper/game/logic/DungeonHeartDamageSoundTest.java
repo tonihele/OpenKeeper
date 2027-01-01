@@ -62,7 +62,7 @@ class DungeonHeartDamageSoundTest {
             Map.of(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, CreatureSleepFixtures.variable(MiscType.CREATURE_DYING_STATE_DURATION_SECONDS, 1),
                     MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, CreatureSleepFixtures.variable(MiscType.PRISON_MODIFY_CREATURE_HEALTH_PER_SECOND, 1),
                     MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, CreatureSleepFixtures.variable(MiscType.MODIFY_HEALTH_OF_CREATURE_IN_LAIR_PER_SECOND, 1)),
-            null, proxy(ILevelInfo.class, (name, args) -> name.equals("getLevelData") ? level : null),
+            null, null, proxy(ILevelInfo.class, (name, args) -> name.equals("getLevelData") ? level : null),
             List.of(), null, () -> gameTime, events);
 
     @AfterEach

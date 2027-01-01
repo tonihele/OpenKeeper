@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector3f;
+import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +38,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  * lost his last room of the type and 0x25 when he lost one of them (0x497DF0).
  * The message queue (0x4C4600) doesn't repeat a message of the same type for
  * the same room type while the last one is shown: 30 seconds for an attack, 20
- * for a lost room (table at 0x6A0B00)
+ * for a lost room (table at 0x6A0B00). Damage to the Dungeon Heart raises
+ * message 1 (0x4DA200), which is not repeated for 120 seconds. The heart room's
+ * update warns at exactly 50% and 10% health (0x4D9A60), and the destroyed heart
+ * is told to its owner and to its destroyer (0x4DA560); none of them has a tile.
+ * In a skirmish or multiplayer game every other player hears that the keeper is
+ * defeated (message 0x57), which is told even while the last one is held. The
+ * queue holds at most 256 messages for all the keepers together (0x4C4090)
  */
 class RoomAttackMessagesTest {
 
@@ -45,17 +52,19 @@ class RoomAttackMessagesTest {
     private static final short KEEPER = Player.KEEPER1_ID;
 
     private final List<String> messages = new ArrayList<>();
+    private final List<Float> seconds = new ArrayList<>();
     private double gameTime = 100;
     private final PlayerService playerService = (PlayerService) Proxy.newProxyInstance(PlayerService.class.getClassLoader(),
             new Class<?>[]{PlayerService.class}, (proxy, method, args) -> {
                 if (method.getName().equals("showMentorMessage")) {
-                    messages.add(args[0] + "@" + args[1] + ">p" + args[2]);
+                    messages.add(args[0] + "@" + args[1] + ">p" + args[3] + ((Short) args[2] != 0 ? " named p" + args[2] : ""));
+                    seconds.add((Float) args[4]);
                 }
                 return null;
             });
     private final IGameTimer gameTimer = (IGameTimer) Proxy.newProxyInstance(IGameTimer.class.getClassLoader(),
             new Class<?>[]{IGameTimer.class}, (proxy, method, args) -> method.getName().equals("getGameTime") ? gameTime : null);
-    private final RoomAttackMessages roomAttackMessages = new RoomAttackMessages(playerService, gameTimer);
+    private final RoomAttackMessages roomAttackMessages = new RoomAttackMessages(new DefaultEntityData(), playerService, gameTimer);
     private final Room lair = room("Lair", 2);
     private final Room treasury = room("Treasury", 1);
 
@@ -136,11 +145,159 @@ class RoomAttackMessagesTest {
     }
 
     @Test
+    void tellsTheKeeperHisHeartIsUnderAttack() {
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+
+        // "Your Dungeon Heart is under attack!"
+        assertEquals(List.of(message(346)), messages);
+    }
+
+    @Test
+    void attackOnTheHeartIsToldOnceIn120Seconds() {
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        gameTime += 119;
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        assertEquals(1, messages.size());
+
+        gameTime += 1;
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        assertEquals(2, messages.size());
+    }
+
+    @Test
+    void attackOnTheHeartDoesNotHoldBackRoomMessages() {
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        roomAttackMessages.roomTileAttacked(KEEPER, treasury, TILE);
+
+        assertEquals(List.of(message(346), message(157)), messages);
+    }
+
+    @Test
+    void eachKeeperHearsOfHisOwnHeart() {
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        roomAttackMessages.heartAttacked(Player.KEEPER2_ID, TILE);
+
+        assertEquals(List.of(message(346), message(346, Player.KEEPER2_ID)), messages);
+    }
+
+    @Test
+    void tellsTheKeeperWhenHisHeartIsAtHalfAndAtTenPercentOfHealth() {
+        roomAttackMessages.heartHealthChanged(KEEPER, 1000, 1000);
+        roomAttackMessages.heartHealthChanged(KEEPER, 500, 1000);
+        roomAttackMessages.heartHealthChanged(KEEPER, 100, 1000);
+
+        // Both are told without a tile
+        assertEquals(List.of("347@null>p" + KEEPER, "345@null>p" + KEEPER), messages);
+    }
+
+    @Test
+    void healthWarningsAreExactPercentagesAndTold50SecondsApart() {
+        roomAttackMessages.heartHealthChanged(KEEPER, 510, 1000);
+        roomAttackMessages.heartHealthChanged(KEEPER, 499, 1000);
+        roomAttackMessages.heartHealthChanged(KEEPER, 5, 1000);
+        assertEquals(List.of(), messages);
+
+        roomAttackMessages.heartHealthChanged(KEEPER, 509, 1000);
+        gameTime += 49;
+        roomAttackMessages.heartHealthChanged(KEEPER, 500, 1000);
+        assertEquals(1, messages.size());
+
+        gameTime += 1;
+        roomAttackMessages.heartHealthChanged(KEEPER, 500, 1000);
+        assertEquals(2, messages.size());
+    }
+
+    @Test
+    void destroyedHeartIsToldToItsOwnerAndItsDestroyer() {
+        roomAttackMessages.heartDestroyed(KEEPER, Player.KEEPER2_ID, List.of());
+
+        // "Your Dungeon Heart has been destroyed!", "You have defeated an enemy Keeper"
+        assertEquals(List.of("1291@null>p" + KEEPER, "1162@null>p" + Player.KEEPER2_ID), messages);
+    }
+
+    @Test
+    void everyOtherPlayerHearsTheKeeperIsDefeatedByName() {
+        roomAttackMessages.heartDestroyed(KEEPER, Player.KEEPER2_ID, List.of(KEEPER, Player.KEEPER2_ID, Player.KEEPER3_ID));
+
+        // "%3 has been defeated", "...crushed", "...banished from this land" or "...demolished", one for all
+        String defeated = messages.get(1).substring(0, 4);
+        assertTrue(List.of("1517", "1518", "1519", "1520").contains(defeated));
+        assertEquals(List.of("1291@null>p" + KEEPER, defeated + "@null>p" + Player.KEEPER2_ID + " named p" + KEEPER,
+                defeated + "@null>p" + Player.KEEPER3_ID + " named p" + KEEPER, "1162@null>p" + Player.KEEPER2_ID), messages);
+    }
+
+    @Test
+    void destroyedHeartWithoutADestroyerIsToldOnlyToItsOwner() {
+        roomAttackMessages.heartDestroyed(KEEPER, (short) 0, List.of());
+        roomAttackMessages.heartDestroyed(Player.KEEPER2_ID, Player.KEEPER2_ID, List.of());
+
+        assertEquals(List.of("1291@null>p" + KEEPER, "1291@null>p" + Player.KEEPER2_ID), messages);
+    }
+
+    @Test
+    void everyDefeatIsToldEvenWhileTheLastIsHeld() {
+        roomAttackMessages.heartDestroyed(KEEPER, (short) 0, List.of(Player.KEEPER3_ID));
+        gameTime += 1;
+        roomAttackMessages.heartDestroyed(Player.KEEPER2_ID, (short) 0, List.of(Player.KEEPER3_ID));
+
+        // Message 0x57 has table flag 0x4000, it is always posted
+        assertEquals(4, messages.size());
+        assertTrue(messages.get(3).endsWith(">p" + Player.KEEPER3_ID + " named p" + Player.KEEPER2_ID));
+    }
+
+    @Test
+    void eachMessageStaysForItsOwnTime() {
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        roomAttackMessages.roomTileAttacked(KEEPER, lair, TILE);
+        roomAttackMessages.roomTileAttacked(KEEPER, room("Casino", 99), TILE);
+        roomAttackMessages.lowManaWarning(KEEPER, 1);
+
+        // A room type without an entry of its own in the attack message's table gets its last entry, 20 seconds
+        assertEquals(List.of(120f, 30f, 20f, 20f), seconds);
+    }
+
+    @Test
+    void lowManaWarningsAreHeldEachOnItsOwn() {
+        roomAttackMessages.lowManaWarning(KEEPER, 3);
+        gameTime += 10;
+        roomAttackMessages.lowManaWarning(KEEPER, 3);
+        roomAttackMessages.lowManaWarning(KEEPER, 4);
+        gameTime += 10;
+        roomAttackMessages.lowManaWarning(KEEPER, 3);
+
+        // Message 0x34 has a variant table (flag 0x8000), so only the same warning is held back, for 20 seconds
+        assertEquals(List.of("1330@null>p" + KEEPER, "1331@null>p" + KEEPER, "1330@null>p" + KEEPER), messages);
+    }
+
+    @Test
+    void aFullQueueDropsTheOldestMessage() {
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        List<Short> players = new ArrayList<>();
+        for (short playerId = 10; playerId < 264; playerId++) {
+            players.add(playerId);
+        }
+        roomAttackMessages.heartDestroyed(Player.KEEPER2_ID, (short) 0, players);
+
+        // 256 messages are held, the heart attack among them
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        assertEquals(256, messages.size());
+
+        // One more takes the place of the oldest, so the heart attack can be told again
+        roomAttackMessages.heartDestroyed(Player.KEEPER2_ID, (short) 0, List.of((short) 300));
+        roomAttackMessages.heartAttacked(KEEPER, TILE);
+        assertEquals(258, messages.size());
+        assertEquals(message(346), messages.get(257));
+    }
+
+    @Test
     void worksWithoutPlayers() {
-        RoomAttackMessages withoutPlayers = new RoomAttackMessages(null, gameTimer);
+        RoomAttackMessages withoutPlayers = new RoomAttackMessages(new DefaultEntityData(), null, gameTimer);
 
         withoutPlayers.roomTileAttacked(KEEPER, lair, TILE);
         withoutPlayers.roomLost(KEEPER, lair, 1, 0, TILE);
+        withoutPlayers.heartAttacked(KEEPER, TILE);
+        withoutPlayers.heartHealthChanged(KEEPER, 500, 1000);
+        withoutPlayers.heartDestroyed(KEEPER, Player.KEEPER2_ID, List.of(Player.KEEPER2_ID));
 
         assertTrue(messages.isEmpty());
     }

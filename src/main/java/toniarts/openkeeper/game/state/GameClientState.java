@@ -649,18 +649,6 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onGoldChange(short keeperId, int gold) {
-            getPlayer(keeperId).setGold(gold);
-
-            // FIXME: See in what thread we are
-            if (playerState != null && playerState.getPlayerId() == keeperId) {
-                app.enqueue(() -> {
-                    playerState.onGoldChange(keeperId, gold);
-                });
-            }
-        }
-
-        @Override
         public void onManaChange(short keeperId, int mana, int manaLoose, int manaGain) {
             Keeper keeper = getPlayer(keeperId);
             keeper.setMana(mana);
@@ -788,14 +776,19 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         @Override
-        public void onShowMentorMessage(int speechId, Vector3f position) {
+        public void onShowMentorMessage(int speechId, Vector3f position, short namedPlayerId, float seconds) {
             app.enqueue(() -> {
                 SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
                 if (systemMessageState == null || !systemMessageState.isEnabled()) {
                     return;
                 }
-                systemMessageState.addMessage(SystemMessageState.MessageType.FIGHT, String.format("${speech.%d}", speechId - 1),
-                        SystemMessageTarget.ofPosition(position));
+
+                // The speech texts show a keeper's name as %3, e.g. "%3 has been defeated"
+                Keeper namedPlayer = players.get(namedPlayerId);
+                String text = namedPlayer == null ? String.format("${speech.%d}", speechId - 1)
+                        : Main.getResourceBundle("Interface/Texts/Speech").getString(Integer.toString(speechId - 1))
+                                .replace("%3", getPlayerName(namedPlayer));
+                systemMessageState.addMessage(SystemMessageState.MessageType.FIGHT, text, SystemMessageTarget.ofPosition(position), seconds);
                 for (MentorType speech : MentorType.values()) {
                     if (speech.getId() == speechId) {
                         stateManager.getState(SoundState.class).attachMentorSpeech(speech, null);
