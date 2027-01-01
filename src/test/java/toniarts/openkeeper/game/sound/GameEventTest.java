@@ -6,6 +6,7 @@ import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.EnumSet;
 import java.util.List;
+import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -40,6 +41,22 @@ class GameEventTest {
     private EntityData entityData;
     private ServerGameEventService service;
     private final List<Object[]> sent = new ArrayList<>();
+
+    @Test
+    void boulderImpactsUseTheBouldersBankAtTheCollisionTile() {
+        IKwdFile level = (IKwdFile) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{IKwdFile.class}, (proxy, method, args) ->
+                        method.getName().equals("getObject") ? SoundFixtures.object("BOULDER_BANK") : null);
+        Point tile = new Point(2, 3);
+        Map.of(GameEventType.BOULDER_HIT_DOOR, 0x14A,
+                GameEventType.BOULDER_HIT_METAL_DOOR, 0x15A,
+                GameEventType.BOULDER_HIT_CREATURE, 0x14D,
+                GameEventType.BOULDER_CRUSHED_CREATURE, 0x14E).forEach((type, sound) -> {
+                    GameEvent event = new GameEvent(type, ThingFlag.OBJECT, 74, null, 0, new EntityId(1), tile);
+                    assertEquals(List.of(new GameEventSounds.Sound("BOULDER_BANK", sound, tile)),
+                            GameEventSounds.getSounds(event, level));
+                });
+    }
 
     @Test
     void gasReactionUsesTheWorkersOwnBankAndAnExclusivePositionalVoice() {
