@@ -88,6 +88,14 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     public void onSetWidescreen(boolean enable);
 
     /**
+     * The level script turned the automatic system messages on or off
+     *
+     * @param enabled true if the system messages are shown
+     */
+    @Asynchronous
+    public void onSetSystemMessages(boolean enabled);
+
+    /**
      * The game has ended for the client
      *
      * @param win if true, the client won the game, if not, lost
@@ -96,7 +104,7 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     public void onGameEnded(boolean win);
 
     @Asynchronous(reliable = false)
-    void onEffect(int effectId, Vector3f position, float yaw);
+    void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw);
 
     @Asynchronous(reliable = false)
     void onEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId,
@@ -131,8 +139,37 @@ public interface GameSessionListener extends MapListener, PlayerListener {
     @Asynchronous
     public void onShowMessage(int textId);
 
+    /**
+     * Show a system message with its mentor speech
+     *
+     * @param speechId the mentor speech ID, the text is the speech text
+     * @param position the place the message is about
+     */
+    @Asynchronous
+    public void onShowMentorMessage(int speechId, Vector3f position);
+
+    /**
+     * A keeper gave gold to another keeper, and the client is one of the two
+     *
+     * @param giverId the keeper who gave the gold
+     * @param receiverId the keeper who got the gold
+     * @param amount the amount of gold given
+     */
+    @Asynchronous
+    public void onGoldGiven(short giverId, short receiverId, int amount);
+
     @Asynchronous
     public void onZoomViewToPoint(Vector3f point);
+
+    /**
+     * A keeper gave mana to another keeper, and the client is one of the two
+     *
+     * @param giverId the keeper who gave the mana
+     * @param receiverId the keeper who got the mana
+     * @param amount the amount of mana given
+     */
+    @Asynchronous
+    public void onManaGiven(short giverId, short receiverId, int amount);
 
     @Asynchronous
     public void onZoomViewToEntity(EntityId entityId);

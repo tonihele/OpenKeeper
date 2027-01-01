@@ -26,6 +26,7 @@ import com.simsilica.es.EntitySet;
 import java.util.Collections;
 import java.util.EnumSet;
 import java.util.Set;
+import toniarts.openkeeper.game.component.CombatPitSpectator;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
@@ -33,8 +34,12 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Drunk;
+import toniarts.openkeeper.game.component.FoodHunt;
 import toniarts.openkeeper.game.component.Navigation;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
@@ -67,9 +72,16 @@ public final class CreatureViewSystem extends GameTimeCounter {
     /**
      * How many times a gambler plays an animation before it picks the next
      */
-    private static final int GAMBLE_PLAYS = 3;
+    public static final int GAMBLE_PLAYS = 4;
     private static final Set<Creature.AnimationType> GAMBLE_ANIMATIONS = EnumSet.of(Creature.AnimationType.RESEARCHING,
             Creature.AnimationType.HAPPY, Creature.AnimationType.IDLE_1);
+    private static final Set<Creature.AnimationType> DRINK_ANIMATIONS = EnumSet.of(Creature.AnimationType.DRINKING,
+            Creature.AnimationType.DRUNKED_IDLE, Creature.AnimationType.IDLE_1);
+    /**
+     * How long a creature stays drunk, in seconds. DK II has this number in
+     * its code (0x456B70), it doesn't read the level's drunken duration
+     */
+    private static final int DRUNK_SECONDS = 45;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -118,7 +130,7 @@ public final class CreatureViewSystem extends GameTimeCounter {
                     case PORTAL_DROP -> Creature.AnimationType.IN_HAND;
                 };
             } else if (entityData.getComponent(entityId, Navigation.class) != null) {
-                targetState = Creature.AnimationType.WALK;
+                targetState = getWalkAnimation(entityId, state);
             } else if (entityData.getComponent(entityId, Death.class) != null) {
                 targetState = Creature.AnimationType.DEATH_POSE;
             } else if (entityData.getComponent(entityId, Unconscious.class) != null) {
@@ -129,11 +141,21 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 TaskComponent taskComponent = entityData.getComponent(entityId, TaskComponent.class);
                 if (taskComponent != null && taskComponent.taskType == TaskType.GAMBLE) {
 
-                    // A gambler plays an animation three times, then picks the next one, which can be the same
-                    restart = !GAMBLE_ANIMATIONS.contains(currentState) || !isPlaying(state, GAMBLE_PLAYS);
+                    // A gambler plays an animation four times, then picks the next one, which can be the same: DK II asks
+                    // for three (0x4567D0), and an animation it repeats plays once more than asked for (0x496AA0).
+                    // The target of its task is the Alcove Barrels when it stands at them, there it drinks
+                    boolean drinking = taskComponent.targetEntity != null;
+                    restart = !(drinking ? DRINK_ANIMATIONS : GAMBLE_ANIMATIONS).contains(currentState)
+                            || !isPlaying(state, GAMBLE_PLAYS);
                     if (restart) {
-                        targetState = getGambleAnimation(kwdFile.getCreature(state.creatureId));
+                        Creature creature = kwdFile.getCreature(state.creatureId);
+                        targetState = drinking ? getDrinkAnimation(entityId, creature) : getGambleAnimation(creature);
                     }
+                } else if (taskComponent != null && taskComponent.taskType == TaskType.WATCH_COMBAT_PIT) {
+
+                    // The spectator cheers or idles, as its task tells
+                    CombatPitSpectator spectator = entityData.getComponent(entityId, CombatPitSpectator.class);
+                    targetState = spectator != null ? spectator.animation : Creature.AnimationType.STAND_STILL;
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.TORTURE) {
                     targetState = getTorturerAnimation(taskComponent.targetEntity, state);
                 } else if (taskComponent != null && taskComponent.taskType == TaskType.SULK) {
@@ -152,12 +174,28 @@ public final class CreatureViewSystem extends GameTimeCounter {
                     } else if (aiState != null && aiState.getCreatureState() == CreatureState.TORTURED) {
                         CreatureTortured tortured = entityData.getComponent(entityId, CreatureTortured.class);
                         targetState = getTortureAnimation(tortured != null ? tortured.device : null, state);
+                    } else if (aiState != null && aiState.getCreatureState() == CreatureState.IMPRISONED) {
+
+                        // A prisoner eats the chicken it has caught (DKII.EXE 0x473750), and is angry only now and then,
+                        // for as long as its state says (0x473350)
+                        FoodHunt foodHunt = entityData.getComponent(entityId, FoodHunt.class);
+                        if (foodHunt != null && timeElapsed < foodHunt.eatingUntil) {
+                            targetState = Creature.AnimationType.EATING;
+                        } else {
+                            targetState = timeElapsed < aiState.stateStartTime + aiState.stateDuration
+                                    ? Creature.AnimationType.ANGRY : Creature.AnimationType.STAND_STILL;
+                        }
                     } else if (aiState != null) {
                         targetState = getAnimation(aiState.getCreatureState());
                         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
                         if (aiState.getCreatureState() == MELEE_ATTACK && meleeAttack != null && meleeAttack.swipe) {
                             targetState = Creature.AnimationType.SWIPE;
                         }
+                    } else if (entityData.getComponent(entityId, PortalGem.class) != null) {
+
+                        // The Horned Reaper picks up the Portal Gem. His pick-up animation, REA3_PickUpGem4, is in
+                        // his praying slot. DK II's pick-up state (0x4744F0) plays it for 13 seconds
+                        targetState = Creature.AnimationType.PRAYING;
                     }
                 }
             }
@@ -169,6 +207,18 @@ public final class CreatureViewSystem extends GameTimeCounter {
         }
     }
 
+    private Creature.AnimationType getMovementAnimation(EntityId entityId, CreatureViewState state) {
+        Mobile mobile = entityData.getComponent(entityId, Mobile.class);
+        if (mobile != null && mobile.running) {
+            Creature creature = kwdFile.getCreature(state.creatureId);
+            ArtResource run = creature == null ? null : creature.getAnimation(Creature.AnimationType.RUN);
+            if (run != null && run.getType() != ArtResource.ArtResourceType.NONE) {
+                return Creature.AnimationType.RUN;
+            }
+        }
+        return Creature.AnimationType.WALK;
+    }
+
     /**
      * A possessed creature has no AI to tell its animation. It walks or stands
      * as its keeper steers it. A melee swing shows for half of the attack's
@@ -176,9 +226,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
      */
     private Creature.AnimationType getPossessedAnimation(EntityId entityId, CreatureViewState state) {
         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
-        if (state.state == Creature.AnimationType.MELEE_ATTACK && meleeAttack != null
+        if ((state.state == Creature.AnimationType.MELEE_ATTACK || state.state == Creature.AnimationType.DIG) && meleeAttack != null
                 && timeElapsed < state.stateStartTime + meleeAttack.rechargeTime / 2) {
-            return Creature.AnimationType.MELEE_ATTACK;
+            return state.state;
         }
 
         PossessedMovement movement = entityData.getComponent(entityId, PossessedMovement.class);
@@ -275,8 +325,6 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 return Creature.AnimationType.GET_UP;
             case ENTERING_DUNGEON:
                 return Creature.AnimationType.ENTRANCE;
-            case IMPRISONED:
-                return Creature.AnimationType.ANGRY;
             case TORTURED:
                 return Creature.AnimationType.TORTURED_WHEEL; // hmmm....
             case SLEEPING:
@@ -306,6 +354,10 @@ public final class CreatureViewSystem extends GameTimeCounter {
             case REPAIR_WALL:
             case CLAIM_WALL:
                 return Creature.AnimationType.SLEEPING;
+            case DESTROY_ROOM_TILE:
+
+                // The blows are timed from the melee attack animation
+                return Creature.AnimationType.MELEE_ATTACK;
             case DIG_TILE:
                 return Creature.AnimationType.DIG;
             case TRAIN:
@@ -342,6 +394,40 @@ public final class CreatureViewSystem extends GameTimeCounter {
     }
 
     /**
+     * At the Alcove Barrels the original (0x456B70) lets the creature sway
+     * with its drunk idle animation one time out of four, if it has one.
+     * Otherwise it drinks, and one drink out of four makes a creature that has
+     * a drunk walk animation drunk for 45 seconds, starting over if it is
+     * drunk already.
+     */
+    private Creature.AnimationType getDrinkAnimation(EntityId entityId, Creature creature) {
+        if (FastMath.rand.nextInt(100) >= 75 && hasAnimation(creature, Creature.AnimationType.DRUNKED_IDLE)) {
+            return Creature.AnimationType.DRUNKED_IDLE;
+        }
+        if (FastMath.rand.nextInt(100) < 25 && hasAnimation(creature, Creature.AnimationType.DRUNKED_WALK)) {
+            entityData.setComponent(entityId, new Drunk(timeElapsed + DRUNK_SECONDS));
+        }
+        return hasAnimation(creature, Creature.AnimationType.DRINKING)
+                ? Creature.AnimationType.DRINKING : Creature.AnimationType.IDLE_1;
+    }
+
+    /**
+     * A drunk creature walks with its drunk walk animation until it has
+     * sobered up, nothing else about it changes (0x48BE50)
+     */
+    private Creature.AnimationType getWalkAnimation(EntityId entityId, CreatureViewState state) {
+        Drunk drunk = entityData.getComponent(entityId, Drunk.class);
+        if (drunk == null) {
+            return getMovementAnimation(entityId, state);
+        }
+        if (timeElapsed < drunk.endTime) {
+            return Creature.AnimationType.DRUNKED_WALK;
+        }
+        entityData.removeComponent(entityId, Drunk.class);
+        return getMovementAnimation(entityId, state);
+    }
+
+    /**
      * The big winner dances once, if it can, and then cheers until it goes to
      * collect its winnings, as in the original (0x456EC0)
      */
@@ -355,7 +441,9 @@ public final class CreatureViewSystem extends GameTimeCounter {
     }
 
     /**
-     * Is the creature still playing its animation the given number of times
+     * Is the creature still playing its animation the given number of times,
+     * with the start part before and the end part after them (DKII.EXE
+     * 0x4B3C10)
      */
     private boolean isPlaying(CreatureViewState state, int plays) {
         ArtResource animation = kwdFile.getCreature(state.creatureId).getAnimation(state.state);
@@ -366,8 +454,17 @@ public final class CreatureViewSystem extends GameTimeCounter {
         // A second for an animation without timing
         Number frames = animation.getData(ArtResource.KEY_FRAMES);
         Number fps = animation.getData(ArtResource.KEY_FPS);
-        double length = (frames == null || fps == null || fps.intValue() <= 0) ? 1 : frames.doubleValue() / fps.doubleValue();
-        return timeElapsed < state.stateStartTime + plays * length;
+        if (frames == null || fps == null || fps.intValue() <= 0) {
+            return timeElapsed < state.stateStartTime + plays;
+        }
+        double length = plays * frames.doubleValue();
+        if (animation.getFlags().contains(ArtResource.ArtResourceFlag.HAS_START_ANIMATION)) {
+            length += animation.<Number>getData(ArtResource.KEY_START_AF).doubleValue();
+        }
+        if (animation.getFlags().contains(ArtResource.ArtResourceFlag.HAS_END_ANIMATION)) {
+            length += animation.<Number>getData(ArtResource.KEY_END_AF).doubleValue();
+        }
+        return timeElapsed < state.stateStartTime + length / fps.doubleValue();
     }
 
     private static boolean hasAnimation(Creature creature, Creature.AnimationType animation) {

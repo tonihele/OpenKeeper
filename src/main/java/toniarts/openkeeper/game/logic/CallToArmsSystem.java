@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -47,6 +48,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.GameObject;
@@ -73,6 +75,11 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
             CreatureState.CAST_SPELL, CreatureState.FLEE, CreatureState.IMPRISONED, CreatureState.TORTURED,
             CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.DRAGGED, CreatureState.FALLEN,
             CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD);
+
+    /**
+     * Call To Arms Creation, shown where a new banner is put (0x4ADE10)
+     */
+    private static final int CREATION_EFFECT_ID = 38;
 
     private final EntityData entityData;
     private final ICreaturesController creaturesController;
@@ -161,6 +168,11 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
             return;
         }
 
+        Position position = entityData.getComponent(banner.getId(), Position.class);
+        if (position != null) {
+            gameEventService.emitEffect(CREATION_EFFECT_ID, position.position, 0);
+        }
+
         // Moving the banner doesn't buy more time before the upkeep. The old
         // banner sinks and its creatures go to the new one
         double upkeepTime;
@@ -227,11 +239,21 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
             for (Entity creature : creatures) {
                 if (creature.get(Owner.class).ownerId == ownerId && !creature.get(CreatureComponent.class).worker
                         && !reaperIds.contains(creature.get(CreatureComponent.class).creatureId)
-                        && !BUSY_STATES.contains(creature.get(CreatureAi.class).getCreatureState())) {
+                        && !BUSY_STATES.contains(creature.get(CreatureAi.class).getCreatureState())
+                        && !isLeaving(creature.getId())) {
                     creaturesController.createController(creature.getId()).answerCallToArms(bannerId);
                 }
             }
         }
+    }
+
+    /**
+     * A creature on its way out of the dungeon doesn't answer. In the original the call can't interrupt the leaving
+     * job, so the leaving states don't change to answering the banner (0x4BDDA0, 0x476D30)
+     */
+    private boolean isLeaving(EntityId creature) {
+        TaskComponent task = entityData.getComponent(creature, TaskComponent.class);
+        return task != null && task.taskType == TaskType.LEAVE;
     }
 
     /**

@@ -1,6 +1,10 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/Instancing.glsllib"
 #import "Shaders/DkLighting/DkFalloff.glsllib"
+#ifdef ENVIRONMENT_MAP
+#import "Shaders/DkLighting/EnvironmentMap.glsllib"
+varying vec2 environmentCoord;
+#endif
 
 // Must match SceneLights.MAX_LIGHTS.
 #define DK_MAX_LIGHTS 3084
@@ -37,6 +41,9 @@ uniform vec2 m_AmbientMapSize;
 //              the vertex
 //   bit 3 (8): the light is a torch
 //   bit 5 (32): the light is carried by a game object
+//   bit 6 (64): the light belongs to an effect. It and the light of an object
+//              reach a model by its centre and only light the faces towards
+//              them, tops too
 #ifdef LIGHT_DATA
 uniform sampler2D m_LightData;
 #endif
@@ -62,6 +69,9 @@ void main() {
 
     vec3 worldPos = TransformWorld(modelSpacePos).xyz;
     vec3 worldNormal = normalize(TransformWorldNormal(inNormal));
+#ifdef ENVIRONMENT_MAP
+    environmentCoord = environmentTexCoord(worldPos, worldNormal, g_ViewMatrix);
+#endif
 
 #ifdef AMBIENT_MAP
     // Texel centres sit at tile + 0.5, so linear filtering blends the
@@ -109,7 +119,7 @@ void main() {
         float visibility = (flags & 2) != 0 ? 1.0 : explored;
         vec3 contribution;
 #ifdef MESH_CENTER
-        if ((flags & 32) != 0) {
+        if ((flags & (32 | 64)) != 0) {
             contribution = visibility * dkMeshCenterLightContribution(worldPos, worldNormal, m_MeshCenter,
                     posRadius.xyz, posRadius.w, colorIntensity.rgb, colorIntensity.w);
         } else

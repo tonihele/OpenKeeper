@@ -31,8 +31,10 @@ import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CasinoDisco;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.GamblingFearless;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -54,9 +56,10 @@ import toniarts.openkeeper.utils.WorldUtils;
 /**
  * Gambles in the Casino, the room for the Drink job. Once a second the
  * gambler's mood and gold change by the pay out setting of the casino and it
- * may hit the jackpot. Every four seconds the keeper pays out the casino's
- * losses or gets its takings, and a gambler at a roulette table spins one of
- * its wheels.
+ * may hit the jackpot. DK II counts that second down from the ticks per second
+ * to 0, so it takes a tick more than a second (DKII.EXE 0x47ACB0, 0x47AD70).
+ * Every four seconds the keeper pays out the casino's losses or gets its
+ * takings, and a gambler at a roulette table spins one of its wheels.
  */
 public final class Gamble extends AbstractCapacityCriticalRoomTask {
 
@@ -84,7 +87,11 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
     private final int jackpotAmount;
     private final int jackpotPayTimeLimit;
     private final int maxGoldPile;
+    private final float gambleInterval;
+    private final int fearlessDelay;
+    private final IGameTimer gameTimer;
     private int secondsGambled = 0;
+    private int sharesTaken = 0;
     private Vector2f workPosition;
 
     /**
@@ -104,16 +111,21 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
      * @param objectsController the objects controller, for the casino's
      * takings
      * @param gameSettings the level variables
+     * @param gameTimer the game time, for the end of the fearlessness
      * @param payOut the pay out setting of the casino
      * @param random the random number generator
+     * @param ticksPerSecond the level's ticks per second
      */
     public Gamble(final INavigationService navigationService, final IMapController mapController,
             final IEntityPositionLookup entityPositionLookup, Point p, short playerId,
             IRoomController room, TaskManager taskManager, EntityData entityData, IGameWorldController gameWorldController,
-            IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, Supplier<PayOut> payOut,
-            RandomGenerator random) {
+            IObjectsController objectsController, Map<MiscType, MiscVariable> gameSettings, IGameTimer gameTimer,
+            Supplier<PayOut> payOut,
+            RandomGenerator random, int ticksPerSecond) {
         super(navigationService, mapController, p, playerId, room, taskManager);
 
+        this.gameTimer = gameTimer;
+        fearlessDelay = getSetting(gameSettings, MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS);
         this.entityPositionLookup = entityPositionLookup;
         this.entityData = entityData;
         this.gameWorldController = gameWorldController;
@@ -129,6 +141,7 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         jackpotAmount = getSetting(gameSettings, MiscType.GAMBLING_JACKPOT_BASIC_AMOUNT);
         jackpotPayTimeLimit = getSetting(gameSettings, MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT);
         maxGoldPile = getSetting(gameSettings, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY);
+        gambleInterval = (ticksPerSecond + 1) / (float) ticksPerSecond;
     }
 
     @Override
@@ -178,6 +191,23 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         return true;
     }
 
+    /**
+     * The Alcove Barrels, when that is the place of this task: there the
+     * creature drinks instead of playing (DKII.EXE 0x456690, 0x456B70)
+     *
+     * @return the barrels, or {@code null} at a machine or a table
+     */
+    @Override
+    public EntityId getTaskTarget() {
+        for (IObjectController object : entityPositionLookup.getEntityTypesInLocation(getTaskLocation(), IObjectController.class)) {
+            ObjectComponent objectComponent = entityData.getComponent(object.getEntityId(), ObjectComponent.class);
+            if (objectComponent != null && objectComponent.objectId == CasinoController.ALCOVE_BARRELS_OBJECT_ID) {
+                return object.getEntityId();
+            }
+        }
+        return null;
+    }
+
     @Override
     protected ObjectType getRoomObjectType() {
         return ObjectType.GAMBLER;
@@ -187,9 +217,15 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
     public void executeTask(ICreatureController creature, float executionDuration) {
         super.executeTask(creature, executionDuration);
 
-        while (secondsGambled + 1 <= executionDuration && canCoverStake(creature) && !isBigWinner(creature)) {
+        while ((secondsGambled + 1) * gambleInterval <= executionDuration && canCoverStake(creature) && !isBigWinner(creature)) {
             secondsGambled++;
             gamble(creature, payOut.get());
+        }
+
+        // The Casino takes its share on its own clock, every four seconds (0x4D6270, 0x456980)
+        while ((sharesTaken + 1) * CASINO_SHARE_INTERVAL_SECONDS <= executionDuration && canCoverStake(creature) && !isBigWinner(creature)) {
+            sharesTaken++;
+            takeShare(payOut.get() == PayOut.SMILES);
         }
     }
 
@@ -203,12 +239,37 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
         return true;
     }
 
+    @Override
+    public void unassign(ICreatureController creature) {
+        super.unassign(creature);
+        leaveCasino(creature);
+    }
+
+    /**
+     * The creature that has gambled for the whole delay is fearless for the
+     * same time after it leaves, the one that has not gets nothing (0x47AF20)
+     */
+    void leaveCasino(ICreatureController creature) {
+        GamblingFearless fearless = entityData.getComponent(creature.getEntityId(), GamblingFearless.class);
+        if (fearless != null && fearless.armed) {
+            entityData.setComponent(creature.getEntityId(),
+                    new GamblingFearless(fearless.secondsLeft, false, gameTimer.getGameTime() + fearlessDelay));
+        }
+    }
+
     private boolean canCoverStake(ICreatureController creature) {
         return creature.getGold() > Math.abs(moneyGoldPerSecond);
     }
 
     private void gamble(ICreatureController creature, PayOut mode) {
         boolean smiles = (mode == PayOut.SMILES);
+
+        // A second closer to being fearless, the count starts again once it is armed (0x47AD70)
+        GamblingFearless fearless = entityData.getComponent(creature.getEntityId(), GamblingFearless.class);
+        float secondsLeft = (fearless != null ? fearless.secondsLeft : fearlessDelay) - 1;
+        boolean armed = (fearless != null && fearless.armed) || secondsLeft <= 0;
+        entityData.setComponent(creature.getEntityId(), new GamblingFearless(secondsLeft <= 0 ? fearlessDelay : secondsLeft,
+                armed, fearless != null ? fearless.fearlessUntil : 0));
 
         // The mood
         CreatureMood mood = entityData.getComponent(creature.getEntityId(), CreatureMood.class);
@@ -226,26 +287,25 @@ public final class Gamble extends AbstractCapacityCriticalRoomTask {
             creature.substractGold(Math.min(creature.getGold(), Math.abs(moneyGoldPerSecond)));
         }
 
-        // The casino's share
-        if (secondsGambled % CASINO_SHARE_INTERVAL_SECONDS == 0) {
-            if (smiles) {
-                gameWorldController.substractGold(CASINO_SHARE_INTERVAL_SECONDS * smilesGoldPerSecond, playerId);
-            } else {
-                Point centre = getRoom().getRoomInstance().getCenter();
-                objectsController.addLooseGold(centre.x, centre.y,
-                        CASINO_SHARE_INTERVAL_SECONDS * Math.abs(moneyGoldPerSecond), maxGoldPile);
-            }
-
-            // At a roulette table the gambler spins one of its wheels, as in the original (0x456980). The SpinSystem
-            // stops it
-            spinRouletteWheel();
-        }
-
         // The jackpot
         int chance = (smiles ? smilesJackpotChance : moneyJackpotChance);
         if (chance > 0 && random.nextInt(chance) == JACKPOT_NUMBER) {
             hitJackpot(creature);
         }
+    }
+
+    private void takeShare(boolean smiles) {
+        if (smiles) {
+            gameWorldController.substractGold(CASINO_SHARE_INTERVAL_SECONDS * smilesGoldPerSecond, playerId);
+        } else {
+            Point centre = getRoom().getRoomInstance().getCenter();
+            objectsController.addLooseGold(centre.x, centre.y,
+                    CASINO_SHARE_INTERVAL_SECONDS * Math.abs(moneyGoldPerSecond), maxGoldPile);
+        }
+
+        // At a roulette table the gambler spins one of its wheels, as in the original (0x456980). The SpinSystem
+        // stops it
+        spinRouletteWheel();
     }
 
     private void spinRouletteWheel() {

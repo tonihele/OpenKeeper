@@ -146,6 +146,56 @@ class ResearchOrderTest {
         assertFalse(researchControl.isAnythingToReaseach());
     }
 
+    /**
+     * 0x4C2DC0: a room, door or trap that became owned some other way is skipped at once
+     */
+    @Test
+    void researchMovesOnWhenCurrentDoorBecomesOwned() {
+        Keeper keeper = new Keeper(false, (short) 3);
+        ResearchableEntity door = addDoor(keeper, false);
+        PlayerSpell spell = addSpell(keeper, SPELL_A, false);
+
+        PlayerResearchControl researchControl = researchControl(keeper,
+                step(ResearchOrderType.DOOR, DOOR), step(ResearchOrderType.SPELL, SPELL_A));
+        researchControl.initialize();
+        assertSame(door, keeper.getCurrentResearch());
+
+        door.setDiscovered(true); // A script grant
+        assertNull(researchControl.research(5));
+
+        assertSame(spell, keeper.getCurrentResearch());
+        assertEquals(5, spell.getResearch());
+        assertEquals(0, door.getResearch());
+    }
+
+    /**
+     * 0x4C2DC0: an owned spell carries on with its upgrade, one without an upgrade moves on
+     */
+    @Test
+    void ownedSpellCarriesOnWithItsUpgradeOnlyIfItHasOne() {
+        Keeper keeper = new Keeper(false, (short) 3);
+        PlayerSpell upgradeable = addSpell(keeper, SPELL_A, false);
+        ResearchableEntity plain = new ResearchableEntity(SPELL_B, false, ResearchableType.SPELL);
+        keeper.getAvailableSpells().add(plain);
+        ResearchableEntity door = addDoor(keeper, false);
+
+        PlayerResearchControl researchControl = researchControl(keeper, step(ResearchOrderType.SPELL, SPELL_A),
+                step(ResearchOrderType.SPELL, SPELL_B), step(ResearchOrderType.DOOR, DOOR));
+        researchControl.initialize();
+        assertSame(upgradeable, keeper.getCurrentResearch());
+
+        upgradeable.setDiscovered(true);
+        researchControl.research(5);
+        assertSame(upgradeable, keeper.getCurrentResearch());
+        assertEquals(5, upgradeable.getResearch());
+
+        keeper.setCurrentResearch(plain);
+        plain.setDiscovered(true);
+        researchControl.research(5);
+        assertSame(door, keeper.getCurrentResearch());
+        assertEquals(0, plain.getResearch());
+    }
+
     private static PlayerSpell addSpell(Keeper keeper, short id, boolean discovered) {
         PlayerSpell spell = new PlayerSpell(id, discovered);
         keeper.getAvailableSpells().add(spell);

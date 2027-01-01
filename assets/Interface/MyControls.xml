@@ -16,6 +16,27 @@
         </panel>
     </controlDefinition>
 
+    <!--The pause menu, its pages are built in the code-->
+    <controlDefinition name="pauseMenu" controller="de.lessvoid.nifty.controls.DefaultController">
+        <panel childLayout="vertical" backgroundColor="#0008" height="100%" width="100%" paddingLeft="10px">
+            <panel width="100%" height="50px" align="left" valign="top" childLayout="vertical">
+                <control name="label" id="#title" style="textNormal" text="" />
+            </panel>
+
+            <!--Two columns of options-->
+            <panel width="100%" height="*" align="left" valign="top" childLayout="horizontal" padding="5px" childClip="true">
+                <panel id="#columnOne" width="50%" align="left" valign="top" childLayout="vertical" padding="5px" />
+                <panel id="#columnTwo" width="50%" align="left" valign="top" childLayout="vertical" padding="5px" />
+            </panel>
+
+            <!--Menu navigation-->
+            <panel width="100%" height="90px" align="left" valign="bottom" childLayout="horizontal" padding="5px">
+                <panel id="#navigationColumnOne" width="50%" height="100%" align="left" valign="top" childLayout="vertical" padding="5px" />
+                <panel id="#navigationColumnTwo" width="50%" height="100%" align="left" valign="top" childLayout="vertical" padding="5px" />
+            </panel>
+        </panel>
+    </controlDefinition>
+
     <!--Ok button-->
     <controlDefinition style="nifty-panel-style"
                        name="okButton"
@@ -405,7 +426,7 @@
         <panel align="left" valign="center" childLayout="horizontal" margin="6px" visibleToMouse="true">
             <image id="#image" marginRight="29px" align="right" valign="center" filename="$icon" width="64px" height="64px">
                 <effect>
-                    <onCustom customKey="hover" name="imageOverlay" filename="Textures/GUI/Icons/hilight.png" post="true" neverStopRendering="true" />
+                    <onCustom customKey="hover" name="menuIconHighlight" neverStopRendering="true" />
                 </effect>
             </image>
             <text id="#text" style="textNormal" text="$text">
@@ -461,7 +482,7 @@
             </panel>
             <panel childLayout="horizontal" height="*">
                 <image filename="Textures/GUI/Windows/text_box-l.png" width="16px" height="100%" imageMode="repeat:0,0,16,16" />
-                <panel width="*" height="*" backgroundImage="Textures/GUI/Windows/text_box-m.png" imageMode="repeat:0,0,16,16" childLayout="vertical">
+                <panel id="#messageBackground" width="*" height="*" backgroundImage="Textures/GUI/Windows/text_box-m.png" imageMode="repeat:0,0,16,16" childLayout="vertical">
                     <control name="scrollPanel" horizontal="false" height="*" stepSizeY="20" paddingBottom="10px">
                         <control id="#messageText" width="98%" name="label" textHAlign="left" style="text" wrap="true" text="$text" />
                     </control>
@@ -512,18 +533,16 @@
     </controlDefinition>
 
     <controlDefinition name="guiIcon" controller="toniarts.openkeeper.gui.nifty.guiicon.GuiIconControl">
-        <image id="$id" filename="$image" width="64px" height="64px" valign="center">
+        <image id="$id" filename="$image" width="64px" height="64px" valign="center" childLayout="center">
             <effect>
                 <onHover name="imageOverlay" filename="$hoverImage" post="true"/>
                 <onHover name="hint" hintText="$hint" hintDelay="200" />
                 <onHover name="simpleHintEx" hintText="$tooltip" targetElement="tooltip" />
                 <onEndHover name="simpleHintEx" hintText="" targetElement="tooltip" />
-                <onCustom name="imageOverlay" filename="$activeImage" customKey="select" post="true" neverStopRendering="true" />
-                <onCustom name="colorBar" color="#000000AA" customKey="unaffordable" post="true" neverStopRendering="true" />
                 <onCustom customKey="flash" name="imageOverlayPulsate" pulsateType="rectangle" period="500" filename="$hoverImage" post="true" neverStopRendering="true" timeType="infinite" />
-                <onCustom name="colorBar" color="#00000080" customKey="workshopless" post="true" neverStopRendering="true" />
             </effect>
             <interact onClick="$click" />
+            <image id="#selector" filename="$activeImage" width="100%" height="100%" visible="false" visibleToMouse="false" />
         </image>
     </controlDefinition>
 
@@ -589,7 +608,7 @@
         <panel style="#mainPanel">
             <panel style="#chatPanel">
                 <panel style="#chatArea">
-                    <control id="#chatBox" name="listBox" vertical="optional" horizontal="off" selection="Disabled"
+                    <control id="#chatBox" name="listBox" vertical="on" horizontal="off" selection="Disabled"
                              displayItems="$lines" style="nifty-chat-control"
                              viewConverterClass="toniarts.openkeeper.gui.nifty.chat.ChatBoxViewConverter">
                         <control name="nifty-chat-line" chatLineHeight="$chatLineHeight"/>

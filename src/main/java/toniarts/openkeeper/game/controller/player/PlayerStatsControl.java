@@ -29,6 +29,7 @@ import toniarts.openkeeper.tools.convert.map.Creature;
 public final class PlayerStatsControl {
 
     private int payDays;
+    private int goldSpentOnBuilding;
     private final Map<Creature, Integer> slapsMap = new HashMap<>();
     private final Map<Creature, Integer> pickUpsMap = new HashMap<>();
     private final Map<Creature, Integer> dropsMap = new HashMap<>();
@@ -55,6 +56,28 @@ public final class PlayerStatsControl {
      */
     public int getPayDays() {
         return payDays;
+    }
+
+    /**
+     * Get the gold the player has paid for room tiles, doors and traps. It
+     * isn't given back when they are sold. DK II keeps it in CPlayer +0x177
+     * (added in 0x4C5C30 for room tiles, 0x4C33B0 for doors and 0x4C3860 for
+     * traps) and shows it with the gold as the Dungeon Value of the Player
+     * Information window (0x4C2C30)
+     *
+     * @return the gold spent on building
+     */
+    public int getGoldSpentOnBuilding() {
+        return goldSpentOnBuilding;
+    }
+
+    /**
+     * Add the price of a room, a door or a trap the player paid for
+     *
+     * @param gold the price paid
+     */
+    public void addGoldSpentOnBuilding(int gold) {
+        goldSpentOnBuilding += gold;
     }
 
     public void creatureSlapped(Creature creature) {

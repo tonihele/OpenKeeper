@@ -43,6 +43,9 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
+            // An idle creature is in nobody's power but its owner's (DK II 0x4773D0)
+            entity.returnToOwner();
+
             // Should we flee or attack
             if (entity.shouldFleeOrAttack()) {
                 return;
@@ -327,7 +330,7 @@ public enum CreatureState implements State<ICreatureController> {
             // guard duty, the Temple, training and the Casino, but not the Prison, the Torture Chamber or a fight
             Task task = entity.getAssignedTask();
             boolean interruptible = task != null && switch (task.getTaskType()) {
-                case RESEARCH, MANUFACTURE, GUARD, PRAY, TRAIN, GAMBLE -> true;
+                case RESEARCH, MANUFACTURE, GUARD, PRAY, TRAIN, GAMBLE, WATCH_COMBAT_PIT -> true;
                 default -> false;
             };
             if (interruptible && ((entity.isHungry() && entity.goToEat())
@@ -597,9 +600,11 @@ public enum CreatureState implements State<ICreatureController> {
         public void update(ICreatureController entity) {
 
             // We withdraw when our time is up or we can't back away, and fight again once we aren't scared (DK II 0x4602E0).
-            // Finding nowhere to withdraw to, we stay backing off and try again on the next tick
+            // Finding nowhere to withdraw to when our time is up, we go idle (0x4602E0 fails, so 0x476FC0 makes us idle)
             if (entity.isBackOffOver()) {
-                entity.flee();
+                if (!entity.flee()) {
+                    entity.getStateMachine().changeState(IDLE);
+                }
             } else if (!entity.isScared() || entity.getAttackTarget() == null) {
                 entity.getStateMachine().changeState(FIGHT);
             } else if (!entity.backOff()) {
@@ -653,11 +658,16 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
 
+            // A captive is free once it is stunned or frozen, it doesn't go back to its cell or device (DK II 0x476D30,
+            // 0x47B920, 0x47B4A0)
+            entity.leaveCaptivity();
         }
 
         @Override
         public void update(ICreatureController entity) {
-
+            if (entity.isStateTimeExceeded()) {
+                entity.getStateMachine().changeState(GETTING_UP);
+            }
         }
 
         @Override
@@ -682,10 +692,11 @@ public enum CreatureState implements State<ICreatureController> {
 
                 // Set free, say when the Prison was lost
                 entity.getStateMachine().changeState(IDLE);
-            } else {
+            } else if (!entity.escapePrison() && entity.isStopped()) {
 
-                // In a jail break the prisoner walks out through the door of the Prison (DK II state 0x79, 0x4739E0)
-                entity.escapePrison();
+                // In a jail break the prisoner walks out through the door of the Prison (DK II state 0x79, 0x4739E0),
+                // otherwise it walks about in the cage
+                entity.idleInPrison();
             }
         }
 
@@ -791,6 +802,9 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
 
+            // A captive is free once it is knocked down, it doesn't go back to its cell or device (DK II 0x476D30,
+            // 0x47B920, 0x47B4A0)
+            entity.leaveCaptivity();
         }
 
         @Override
@@ -1022,7 +1036,7 @@ public enum CreatureState implements State<ICreatureController> {
         @Override
         public void enter(ICreatureController entity) {
             entity.unassingCurrentTask();
-            entity.navigateToRandomPoint();
+            entity.navigateAsChicken();
         }
 
         @Override
@@ -1034,9 +1048,9 @@ public enum CreatureState implements State<ICreatureController> {
                 return;
             }
 
-            // Just peck about
+            // Off to the Hatchery, again and again
             if (entity.isStopped()) {
-                entity.navigateToRandomPoint();
+                entity.navigateAsChicken();
             }
         }
 
@@ -1118,6 +1132,29 @@ public enum CreatureState implements State<ICreatureController> {
                     entity.wanderOnOwnLand();
                 }
             }
+        }
+
+        @Override
+        public void exit(ICreatureController entity) {
+
+        }
+
+        @Override
+        public boolean onMessage(ICreatureController entity, Telegram telegram) {
+            return true;
+        }
+    }, JACK_IN_THE_BOX {
+
+        @Override
+        public void enter(ICreatureController entity) {
+
+        }
+
+        @Override
+        public void update(ICreatureController entity) {
+
+            // Jack out of the box does nothing but walk to its keeper's Dungeon Heart to die (DK II state 0x111, 0x46E820)
+            entity.walkToHeartToDie();
         }
 
         @Override

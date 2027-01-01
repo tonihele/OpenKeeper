@@ -34,6 +34,7 @@ import com.jme3.math.Ray;
 import com.jme3.math.Vector2f;
 import com.jme3.math.Vector3f;
 import com.jme3.scene.Node;
+import com.jme3.scene.Spatial;
 import com.jme3.scene.control.AbstractControl;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -41,20 +42,13 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.elements.Element;
-import toniarts.openkeeper.utils.Point;
-import java.util.ArrayList;
-import java.util.HashSet;
-import java.util.List;
-import java.util.Map;
-import java.util.Set;
-import java.util.function.Predicate;
 import toniarts.openkeeper.Main;
-import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
+import toniarts.openkeeper.game.console.ConsoleState;
 import toniarts.openkeeper.game.controller.DoorPlacementValidator;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.KeeperSpellCastValidator;
@@ -72,15 +66,15 @@ import toniarts.openkeeper.game.state.PlayerState;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.gui.nifty.MapHoverHint;
 import toniarts.openkeeper.tools.convert.map.Creature;
-import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.Utils;
 import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.PlayerInteractionState.InteractionState;
 import toniarts.openkeeper.view.PlayerInteractionState.InteractionState.Type;
 import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.IEntityViewControl;
@@ -88,10 +82,17 @@ import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.fogofwar.IFogOfWarInformation;
 import toniarts.openkeeper.view.lighting.LightConstants;
 import toniarts.openkeeper.view.lighting.LightRules;
-import toniarts.openkeeper.view.selection.SelectionArea;
 import toniarts.openkeeper.view.map.TerrainDeformer;
+import toniarts.openkeeper.view.selection.SelectionArea;
 import toniarts.openkeeper.view.selection.SelectionHandler;
 import toniarts.openkeeper.view.text.TextParser;
+
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.function.Predicate;
 
 /**
  * State for managing player interactions in the world. Heavily drawn from
@@ -141,6 +142,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private final Vector2f mousePosition = new Vector2f(Vector2f.ZERO);
     private final InteractionState interactionState = new InteractionState();
     private float timeFromLastUpdate = CURSOR_UPDATE_INTERVAL;
+    private boolean refreshCursor;
     private Element view;
 
     private boolean isOnGui = false;
@@ -149,7 +151,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private boolean isInteractable = false;
 
     /**
-     * A cursor animation the hand plays once as a reaction, a slap or a drop,
+     * A cursor animation the hand plays once as a reaction, a slap, a drop or a spell cast,
      * before the normal cursor comes back
      */
     private CursorFactory.CursorType reactionCursor;
@@ -159,6 +161,11 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     private boolean inputListenerAdded = false;
     private final Set<Integer> keys = new HashSet<>();
     private IEntityViewControl interactiveControl;
+    /**
+     * The creature clicked with the Query Tool, its text stays in the tooltip
+     * until the tool is put away
+     */
+    private EntityId queriedCreature;
     private Label tooltip;
     private MapHoverHint fogHint;
     private KeeperHandState keeperHandState;
@@ -217,6 +224,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
     @Override
     public void setEnabled(boolean enabled) {
         super.setEnabled(enabled);
+        if(!initialized) {
+            return;
+        }
+
         if (!enabled && fogHint != null) {
             fogHint.clear();
         }
@@ -224,6 +235,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         if (enabled && !inputListenerAdded) {
             app.getInputManager().addRawInputListener(inputListener);
             inputListenerAdded = true;
+            refreshCursor = true;
         } else if (!enabled && inputListenerAdded) {
             app.getInputManager().removeRawInputListener(inputListener);
             inputListenerAdded = false;
@@ -303,6 +315,11 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             updateStateFlags();
             timeFromLastUpdate = 0;
         }
+        if (refreshCursor) {
+            updateStateFlags();
+            updateCursor();
+            refreshCursor = false;
+        }
         fogHint.update(isPointedTileUnexplored(), tpf);
     }
 
@@ -319,6 +336,9 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      */
     public void setInteractionState(Type type, int id) {
         interactionState.setState(type, id);
+        if (type != Type.QUERY) {
+            queriedCreature = null;
+        }
 
         // Call the update
         onInteractionStateChange(interactionState);
@@ -339,7 +359,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
      * far)
      */
     public SelectionArea getActiveSelectionArea() {
-        return selectionHandler.isActive() ? selectionHandler.getSelectionArea() : null;
+        return selectionHandler != null && selectionHandler.isActive() ? selectionHandler.getSelectionArea() : null;
     }
 
     private boolean isCursorOnGUI() {
@@ -418,6 +438,15 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         } else if (isOnMap) {
             p = selectionHandler.getPointedTileIndex();
             tooltip.setText(getTileTooltip(p));
+        }
+
+        // Like DK II (0x4242F0), the queried creature's text is shown instead, until the creature is gone
+        if (queriedCreature != null) {
+            if (playerEntityViewState.getEntityViewControl(queriedCreature) instanceof CreatureViewControl creatureControl) {
+                tooltip.setText(creatureControl.getQueryText(player.getPlayerId()));
+            } else {
+                queriedCreature = null;
+            }
         }
 
         // If debug, show tile coordinate
@@ -516,18 +545,13 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         playerEntityViewState.getRoot().collideWith(ray, results);
 
-        // See the results so we see what is going on
-        Node object;
         IEntityViewControl hit = null;
         for (int i = 0; i < results.size(); i++) {
-
-            // TODO: Now just creature control, but all interaction objects
-            object = results.getCollision(i).getGeometry().getParent().getParent();
-            IEntityViewControl control = object.getControl(IEntityViewControl.class);
+            IEntityViewControl control = findEntityViewControl(results.getCollision(i).getGeometry());
             if (control != null) {
 
                 // A victim hanging on a wheel is hard to hit, its torture device gives it to the hand too
-                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(object);
+                IEntityViewControl victim = playerEntityViewState.getTortureVictimOn(control.getSpatial());
                 hit = victim != null ? victim : control;
                 break;
             }
@@ -541,6 +565,16 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             }
         }
         setInteractiveControl(hit);
+    }
+
+    static IEntityViewControl<?, ?> findEntityViewControl(Spatial hit) {
+        for (Spatial spatial = hit; spatial != null; spatial = spatial.getParent()) {
+            IEntityViewControl<?, ?> control = spatial.getControl(IEntityViewControl.class);
+            if (control != null) {
+                return control;
+            }
+        }
+        return null;
     }
 
     private void setInteractiveControl(IEntityViewControl interactiveControl) {
@@ -656,7 +690,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
                 // Play the reaction once, then fall through to normal cursor logic
                 inputManager.setMouseCursor(CursorFactory.getCursor(reactionCursor, assetManager));
-            } else if (isOnGui || isInteractable || interactionState.getType() == Type.SPELL) {
+            } else if (isOnGui || isInteractable || interactionState.getType() == Type.SPELL
+                    || interactionState.getType() == Type.QUERY) {
                 inputManager.setMouseCursor(CursorFactory.getCursor(CursorFactory.CursorType.POINTER, assetManager));
                 if (showSpellIcon) {
                     keeperHandState.setVisible(true);
@@ -755,16 +790,25 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
 
         private void onLeftMouseButtonPressed() {
-            if (interactionState.getType() == Type.SPELL) {
+            if (interactionState.getType() == Type.QUERY) {
+
+                // Like DK II (0x4075E0, interaction state 10), only a creature can be queried
+                if (interactiveControl instanceof CreatureViewControl) {
+                    queriedCreature = interactiveControl.getEntityId();
+                }
+            } else if (interactionState.getType() == Type.SPELL) {
                 castSpell(kwdFile.getKeeperSpellById(interactionState.getItemId()), interactiveControl, selectionHandler.getPointedTileIndex(), selectionHandler.getActualPointedPosition());
             } else if (interactionState.getType() == Type.TRAP) {
+                // Without the gold the server tells the keeper so, like DK II (0x4C3860)
                 Point p = selectionHandler.getPointedTileIndex();
-                if (isTrapPlacementValid(p)) {
+                TrapPlacementValidator.Failure failure = getTrapPlacementFailure(p);
+                if (failure == TrapPlacementValidator.Failure.NONE || failure == TrapPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
                     gameClientState.getGameClientService().placeTrap((short) interactionState.getItemId(), p);
                 }
             } else if (interactionState.getType() == Type.DOOR) {
                 Point p = selectionHandler.getPointedTileIndex();
-                if (isDoorPlacementValid(p)) {
+                DoorPlacementValidator.Failure failure = getDoorPlacementFailure(p);
+                if (failure == DoorPlacementValidator.Failure.NONE || failure == DoorPlacementValidator.Failure.NOT_ENOUGH_GOLD) {
                     gameClientState.getGameClientService().placeDoor((short) interactionState.getItemId(), p);
                 }
             } else if (interactionState.getType() == Type.NONE
@@ -978,6 +1022,12 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         }
         gameClientState.getGameClientService().castKeeperSpell(keeperSpell.getId(), object != null ? object.getEntityId() : null, tile, position);
 
+        // The hand plays its cast animation for every spell but Possession, like DK II (0x4075E0, interaction state 8)
+        if (keeperSpell.getTargetRule() != KeeperSpell.TargetRule.POSESSION) {
+            playReactionCursor(CursorFactory.CursorType.SPELL_CAST);
+            updateCursor();
+        }
+
         return true;
     }
 
@@ -986,10 +1036,11 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
         Creature creature = object != null && object.getDataObject() instanceof Creature targetCreature ? targetCreature : null;
         Short owner = object != null ? object.getControlId() : null;
         boolean chicken = object instanceof CreatureViewControl creatureControl && creatureControl.isChicken();
-        return KeeperSpellCastValidator.isValidCast(keeperSpell, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, chicken, manaCost);
+        boolean fullHealth = object instanceof CreatureViewControl creatureControl && creatureControl.isAtFullHealth();
+        return KeeperSpellCastValidator.isValidCast(keeperSpell, kwdFile, mapInformation, mapInformation.getMapData().getTile(tile), gameClientState.getPlayer(), creature, owner, chicken, fullHealth, manaCost);
     }
 
-    private boolean isTrapPlacementValid(Point tile) {
+    private TrapPlacementValidator.Failure getTrapPlacementFailure(Point tile) {
         Set<Point> occupiedTiles = new HashSet<>();
         addConstructionBlockingTiles(occupiedTiles, constructionBlockingDoors, entity -> true);
         addConstructionBlockingTiles(occupiedTiles, constructionBlockingTraps, entity -> true);
@@ -997,7 +1048,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                 .getRoomCount(player.getPlayerId(), TrapPlacementValidator.WORKSHOP_ROOM_ID) > 0;
         return TrapPlacementValidator.validate(mapInformation, occupiedTiles, tile, player.getPlayerId(),
                 kwdFile.getTrapById(interactionState.getItemId()), hasWorkshop,
-                gameClientState.getPlayer(player.getPlayerId()).getGold()) == TrapPlacementValidator.Failure.NONE;
+                gameClientState.getPlayer(player.getPlayerId()).getGold());
     }
 
     private boolean hasSellableTrap(Point tile) {
@@ -1017,13 +1068,13 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                 item.getDataObject() instanceof Creature creature && !creature.getFlags().contains(Creature.CreatureFlag.IS_WORKER));
     }
 
-    private boolean isDoorPlacementValid(Point tile) {
+    private DoorPlacementValidator.Failure getDoorPlacementFailure(Point tile) {
         Set<Point> occupiedTiles = new HashSet<>();
         addConstructionBlockingTiles(occupiedTiles, constructionBlockingDoors, entity -> true);
         addConstructionBlockingTiles(occupiedTiles, constructionBlockingTraps, entity -> true);
         return DoorPlacementValidator.validate(mapInformation, occupiedTiles, tile, player.getPlayerId(),
                 kwdFile.getDoorById(interactionState.getItemId()),
-                gameClientState.getPlayer(player.getPlayerId()).getGold()) == DoorPlacementValidator.Failure.NONE;
+                gameClientState.getPlayer(player.getPlayerId()).getGold());
     }
 
     /**
@@ -1158,7 +1209,8 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
             Point point = isActive()
                     ? WorldUtils.vectorToPoint(getSelectionArea().getRealStart())
                     : WorldUtils.vectorToPoint(getPointedTilePosition());
-            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null) {
+            if (interactionState.getType() == Type.NONE && keeperHandState.getItem() != null
+                    && !gameClientState.getFogOfWarInformation().isHighlightable(point)) {
                 return getDropColor(point);
             }
             if (interactionState.getType() == Type.SELL) {
@@ -1167,10 +1219,10 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
                         ? ColorIndicator.BLUE : ColorIndicator.RED;
             }
             if (interactionState.getType() == Type.TRAP) {
-                return isTrapPlacementValid(point) ? ColorIndicator.BLUE : ColorIndicator.RED;
+                return getTrapPlacementFailure(point) == TrapPlacementValidator.Failure.NONE ? ColorIndicator.BLUE : ColorIndicator.RED;
             }
             if (interactionState.getType() == Type.DOOR) {
-                return isDoorPlacementValid(point) ? ColorIndicator.BLUE : ColorIndicator.RED;
+                return getDoorPlacementFailure(point) == DoorPlacementValidator.Failure.NONE ? ColorIndicator.BLUE : ColorIndicator.RED;
             }
             if (isInvalidRoomSelection(point)) {
                 return ColorIndicator.RED;
@@ -1278,7 +1330,7 @@ public abstract class PlayerInteractionState extends AbstractPauseAwareState {
 
         public enum Type {
 
-            NONE, ROOM, SELL, SPELL, TRAP, DOOR, STUFF_IN_HAND
+            NONE, ROOM, SELL, SPELL, TRAP, DOOR, STUFF_IN_HAND, QUERY
         }
 
         private int itemId = 0;

@@ -17,16 +17,30 @@ import toniarts.openkeeper.tools.convert.map.Effect;
 import toniarts.openkeeper.tools.convert.map.EffectElement;
 import toniarts.openkeeper.utils.AssetUtils;
 
-/** Native marker-driven effect 257; particles outlive and trail the carrier. */
+/**
+ * Native marker-driven effect, made at model points each time the model is
+ * drawn (DKII.EXE 0x5A3AA0): 257 for the carried portal gem, 262 at the fire
+ * points of a burning creature, or 268, 282 and 292 at the Horned Reaper's
+ * feet. Particles outlive and trail the carrier.
+ */
 public final class PortalGemEffect extends EffectParticleEmitter {
     public static final int EFFECT_ID = 257;
     private static final float STEPS_PER_SECOND = 20;
+
+    /**
+     * DK II makes the effect each time it draws the model, so it gets denser
+     * the faster the game draws. This is the drawing rate we keep to at any
+     * frame rate
+     */
+    private static final float DRAW_INTERVAL = 1f / 30;
     private final Effect effect;
     private final EffectElement element;
     private final Map<Particle, Appearance> appearances = new IdentityHashMap<>();
     private final List<Generator> generators = new ArrayList<>();
     private final Vector3f origin = new Vector3f();
     private float stepRemainder;
+    private float drawTime = DRAW_INTERVAL;
+    private boolean drawing = true;
 
     private static final class Generator {
         final Vector3f position;
@@ -40,18 +54,26 @@ public final class PortalGemEffect extends EffectParticleEmitter {
     private static final class Appearance {
         int red, green, blue, step;
         final int frame;
-        final float size;
-        Appearance(EffectElement element, int frame, float size) {
+        Appearance(EffectElement element, int frame) {
             red = element.getColor().getRed();
             green = element.getColor().getGreen();
             blue = element.getColor().getBlue();
             this.frame = frame;
-            this.size = size;
         }
     }
 
     public PortalGemEffect(EffectManagerState manager) {
-        this(manager, manager.getKwdFile().getEffect(EFFECT_ID));
+        this(manager, EFFECT_ID);
+    }
+
+    /**
+     * An emitter of another marker-driven effect
+     *
+     * @param manager the effect manager
+     * @param effectId the effect
+     */
+    public PortalGemEffect(EffectManagerState manager, int effectId) {
+        this(manager, manager.getKwdFile().getEffect(effectId));
     }
 
     private PortalGemEffect(EffectManagerState manager, Effect effect) {
@@ -60,7 +82,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
 
     private PortalGemEffect(EffectManagerState manager, Effect effect, EffectElement element) {
         // A particle pool bounds allocation; it does not determine emission density.
-        super("Carried portal gem", ParticleMesh.Type.Triangle, 2048,
+        super(effect.getName(), ParticleMesh.Type.Triangle, 2048,
                 element.getAirFriction(), element.getElasticity(), false, effect.getWhirlpoolRate());
         this.effect = effect;
         this.element = element;
@@ -79,8 +101,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         setStartColor(new ColorRGBA(element.getColor().getRed() / 255f,
                 element.getColor().getGreen() / 255f, element.getColor().getBlue() / 255f, 1));
         setEndColor(getStartColor());
-        setStartSize(element.getMinScale());
-        setEndSize(element.getMinScale());
+        setScale(element);
         setRandomAngle(true);
         setRotateSpeed(EffectControl.randomSpinRate(effect.getSpriteSpinRateRange()));
         setGravity(0, element.getMass() * 25, 0);
@@ -94,10 +115,8 @@ public final class PortalGemEffect extends EffectParticleEmitter {
                         random(element.getMinSpeedYz(), element.getMaxSpeedYz()) * 1.25f,
                         FastMath.cos(angle) * horizontal);
                 particle.life = particle.startlife = FastMath.nextRandomInt(element.getMinHp(), element.getMaxHp()) / STEPS_PER_SECOND;
-                var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1),
-                        random(element.getMinScale(), element.getMaxScale()));
+                var appearance = new Appearance(element, FastMath.nextRandomInt(0, getImagesX() - 1));
                 appearances.put(particle, appearance);
-                particle.size = appearance.size;
                 particle.imageIndex = appearance.frame;
             }
         });
@@ -107,16 +126,40 @@ public final class PortalGemEffect extends EffectParticleEmitter {
         return min + FastMath.nextRandomFloat() * (max - min);
     }
 
-    /** Called once for each visible marker during model submission, like DKII. */
+    /**
+     * Called for each visible marker every time the model is drawn. Only the
+     * frames that we take as DK II's drawings start an effect
+     *
+     * @param worldPosition where the marker is now
+     */
     public void request(Vector3f worldPosition) {
-        generators.add(new Generator(worldPosition, FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp())));
+        if (drawing) {
+            generators.add(new Generator(worldPosition, FastMath.nextRandomInt(effect.getMinHp(), effect.getMaxHp())));
+        }
     }
 
-    /** Generation occurs before the parent effect's lifetime is decremented. */
+    /**
+     * Moves the effects on. Like in DK II (DKII.EXE 0x43B220), an effect makes
+     * its elements once in each 50 ms step and not in each frame, before its
+     * lifetime is decremented
+     *
+     * @param tpf the time since the last frame
+     */
     public void advance(float tpf) {
+        drawTime += tpf;
+
+        // Half a millisecond of leeway, so that a steady 30 or 60 fps doesn't miss a frame by a rounding error
+        drawing = drawTime >= DRAW_INTERVAL - 0.0005f;
+        if (drawing) {
+            drawTime = Math.max(0, drawTime - DRAW_INTERVAL) % DRAW_INTERVAL;
+        }
+
         stepRemainder += tpf * STEPS_PER_SECOND;
         int steps = (int) stepRemainder;
         stepRemainder -= steps;
+        if (steps == 0) {
+            return;
+        }
         for (var iterator = generators.iterator(); iterator.hasNext();) {
             Generator generator = iterator.next();
             if (generator.life > 0) {
@@ -160,7 +203,7 @@ public final class PortalGemEffect extends EffectParticleEmitter {
             appearance.step = step;
         }
         particle.color.set(appearance.red / 255f, appearance.green / 255f, appearance.blue / 255f, 1);
-        particle.size = appearance.size;
+
         particle.imageIndex = (appearance.frame + step) % getImagesX();
     }
 

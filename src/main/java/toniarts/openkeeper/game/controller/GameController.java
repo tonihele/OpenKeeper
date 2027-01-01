@@ -20,12 +20,16 @@ import com.badlogic.gdx.ai.GdxAI;
 import com.jme3.util.SafeArrayList;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
+import com.simsilica.es.filter.AndFilter;
+import com.simsilica.es.filter.FieldFilter;
+import toniarts.openkeeper.game.component.AllianceOffer;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameResult;
 import toniarts.openkeeper.game.data.GameTimer;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.event.ServerGameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
@@ -42,6 +46,7 @@ import toniarts.openkeeper.game.trigger.door.DoorTriggerLogicController;
 import toniarts.openkeeper.game.trigger.object.ObjectTriggerLogicController;
 import toniarts.openkeeper.game.trigger.party.PartyTriggerLogicController;
 import toniarts.openkeeper.game.trigger.player.PlayerTriggerLogicController;
+import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -52,11 +57,13 @@ import toniarts.openkeeper.tools.convert.map.Variable;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.SortedMap;
 import java.util.TreeMap;
+import java.util.concurrent.ThreadLocalRandom;
 
 /**
  * The game controller, runs the game simulation itself
@@ -68,6 +75,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     private static final Logger logger = System.getLogger(GameController.class.getName());
 
     private final LevelInfo levelInfo;
+    private final boolean campaign;
 
     private final Map<Short, IPlayerController> playerControllers = HashMap.newHashMap(6);
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
@@ -93,15 +101,17 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
      *
      * @param level the level to load
      * @param players player participating in this game, can be {@code null}
+     * @param campaign whether this is a campaign level
      * @param entityData
      * @param gameSettings
      * @param playerService
      */
-    public GameController(IKwdFile level, List<Keeper> players, EntityData entityData,
+    public GameController(IKwdFile level, List<Keeper> players, boolean campaign, EntityData entityData,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
             PlayerService playerService) {
 
         levelInfo = new LevelInfo(level);
+        this.campaign = campaign;
         this.entityData = entityData;
         this.gameSettings = gameSettings;
         this.playerService = playerService;
@@ -139,8 +149,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
         positionSystem = new PositionSystem(gameWorldController.getMapController(), entityData,
                 gameWorldController.getCreaturesController(), gameWorldController.getDoorsController(),
-                gameWorldController.getObjectsController());
+                gameWorldController.getObjectsController(), levelInfo);
         gameWorldController.setEntityPositionLookup(positionSystem);
+        gameWorldController.setRoomAttackMessages(new RoomAttackMessages(playerService, gameTimer));
 
         // Navigation
         navigationService = new NavigationService(gameWorldController.getMapController(), positionSystem);
@@ -148,7 +159,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         // Initialize tasks
         taskManager = new TaskManager(entityData, gameWorldController, gameWorldController.getMapController(),
                 gameWorldController.getObjectsController(), gameWorldController.getCreaturesController(),
-                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings);
+                navigationService, playerControllers.values(), levelInfo, positionSystem, gameSettings, gameTimer);
 
         // The triggers
         controllers.add(new PartyTriggerLogicController(this, levelInfo, gameTimer,
@@ -215,6 +226,10 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
             short player1 = (short) playerAlliance.getPlayerIdOne();
             short player2 = (short) playerAlliance.getPlayerIdTwo();
             createAlliance(player1, player2);
+        }
+        EnumSet<GameLevel.LevFlag> levelFlags = levelInfo.kwdFile.getGameLevel().getLvlFlags();
+        if (levelFlags.contains(GameLevel.LevFlag.IS_SKIRMISH_LEVEL) || levelFlags.contains(GameLevel.LevFlag.IS_MULTIPLAYER_LEVEL)) {
+            applyStartingAlliances(levelInfo.players);
         }
 
         // Set player availabilities
@@ -327,6 +342,30 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     }
 
     /**
+     * Makes the alliances set before a skirmish or multiplayer game mutual, and
+     * allies every keeper with the neutral player
+     *
+     * @param players the participating players by id
+     */
+    static void applyStartingAlliances(Map<Short, Keeper> players) {
+        Keeper neutral = players.get(Player.NEUTRAL_PLAYER_ID);
+        for (Keeper keeper : players.values()) {
+            if (keeper.getId() < Player.KEEPER1_ID) {
+                continue;
+            }
+            for (Keeper other : players.values()) {
+                if (other.getId() >= Player.KEEPER1_ID && other != keeper && other.isAlly(keeper.getId())) {
+                    keeper.createAlliance(other.getId());
+                }
+            }
+            if (neutral != null) {
+                keeper.createAlliance(Player.NEUTRAL_PLAYER_ID);
+                neutral.createAlliance(keeper.getId());
+            }
+        }
+    }
+
+    /**
      * Counts the level time limit down. It rests on zero
      *
      * @param timeLimit the time left
@@ -363,9 +402,23 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
 
         // Determine what happens to the game & players
-        gameResult = new GameResult();
-        gameResult.setData(GameResult.ResultType.LEVEL_WON, win);
-        gameResult.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
+        GameResult result = new GameResult();
+        result.setData(GameResult.ResultType.LEVEL_WON, win);
+        result.setData(GameResult.ResultType.TIME_TAKEN, gameTimer.getGameTime());
+
+        // In DK II each keeper's result is kept apart (DKII.EXE 0x4BE630), so a keeper who loses after the win
+        // doesn't take the win away
+        if (gameResult == null || !gameResult.isLevelWon()) {
+            gameResult = result;
+
+            // The Horned Reaper comes for the Portal Gem of a won campaign level, before the player is told, so
+            // the end of the level can wait for him
+            if (win && campaign) {
+                new ReaperSummoner(levelInfo.getLevelData(), entityData, gameTimer, gameWorldController.getCreaturesController())
+                        .sendForPortalGem(playerId, gameWorldController.getObjectsController(),
+                                navigationService, positionSystem, gameWorldController.getMapController(), ThreadLocalRandom.current());
+            }
+        }
 
         // Enable the end game state on the player (client)
         playerService.endGame(win, playerId);
@@ -427,6 +480,82 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         }
     }
 
+    /**
+     * A keeper offers an alliance to another keeper, who is told of it, or
+     * takes its offer back (DKII.EXE 0x513EE0)
+     *
+     * @param playerId the keeper making the offer
+     * @param otherPlayerId the keeper it is offered to
+     * @param offer {@code false} takes the offer back
+     */
+    @Override
+    public void offerAlliance(short playerId, short otherPlayerId, boolean offer) {
+        EntityId existingOffer = findAllianceOffer(playerId, otherPlayerId);
+        if (!offer) {
+            if (existingOffer != null) {
+                entityData.removeEntity(existingOffer);
+            }
+            return;
+        }
+        if (otherPlayerId < Player.KEEPER1_ID || otherPlayerId == playerId || !levelInfo.players.containsKey(otherPlayerId)) {
+            return;
+        }
+        if (existingOffer == null) {
+            entityData.setComponent(entityData.createEntity(), new AllianceOffer(playerId, otherPlayerId));
+        }
+        gameEventService.emitToPlayer(GameEventType.ALLIANCE_OFFERED, playerId, otherPlayerId);
+    }
+
+    /**
+     * A keeper accepts the alliance another keeper has offered to it. The
+     * offers between the two are cleared, they become allies of each other and
+     * every keeper is told (DKII.EXE 0x513FF0)
+     *
+     * @param playerId the keeper accepting
+     * @param otherPlayerId the keeper who made the offer
+     */
+    @Override
+    public void acceptAlliance(short playerId, short otherPlayerId) {
+        EntityId offer = findAllianceOffer(otherPlayerId, playerId);
+        if (offer == null) {
+            return;
+        }
+        entityData.removeEntity(offer);
+        EntityId ownOffer = findAllianceOffer(playerId, otherPlayerId);
+        if (ownOffer != null) {
+            entityData.removeEntity(ownOffer);
+        }
+        createAlliance(playerId, otherPlayerId);
+        for (Keeper keeper : levelInfo.players.values()) {
+            if (keeper.getId() >= Player.KEEPER1_ID) {
+                gameEventService.emitToPlayer(GameEventType.ALLIANCE_FORMED, playerId, otherPlayerId, keeper.getId());
+            }
+        }
+    }
+
+    /**
+     * A keeper leaves its alliance with another keeper. It ends both ways and
+     * the two are told (DKII.EXE 0x513F60)
+     *
+     * @param playerId the keeper leaving the alliance
+     * @param otherPlayerId the keeper it was allied with
+     */
+    @Override
+    public void leaveAlliance(short playerId, short otherPlayerId) {
+        if (otherPlayerId < Player.KEEPER1_ID || !levelInfo.players.get(playerId).isAlly(otherPlayerId)) {
+            return;
+        }
+        breakAlliance(playerId, otherPlayerId);
+        gameEventService.emitToPlayer(GameEventType.ALLIANCE_BROKEN, playerId, otherPlayerId, playerId);
+        gameEventService.emitToPlayer(GameEventType.ALLIANCE_BROKEN, playerId, otherPlayerId, otherPlayerId);
+    }
+
+    private EntityId findAllianceOffer(short offererId, short targetId) {
+        return entityData.findEntity(AndFilter.create(AllianceOffer.class,
+                new FieldFilter<>(AllianceOffer.class, "offererId", offererId),
+                new FieldFilter<>(AllianceOffer.class, "targetId", targetId)), AllianceOffer.class);
+    }
+
     @Override
     public GameResult getGameResult() {
         return gameResult;
@@ -450,6 +579,11 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
 
     @Override
     public void start() {
+
+        // The records of the players' creatures are read from the entities once, from here on the events keep them
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().start(entityData);
+        }
         controllers.stream().forEach(IGameLogicUpdatable::start);
     }
 
@@ -458,6 +592,9 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         gameWorldController.clearRoomActions();
         controllers.stream().forEach(IGameLogicUpdatable::stop);
         controllers.clear();
+        for (IPlayerController playerController : playerControllers.values()) {
+            playerController.getCreatureControl().stop();
+        }
     }
 
     @Override
@@ -495,7 +632,7 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
         private final Map<Integer, ActionPoint> actionPointsById = new HashMap<>();
         private final List<ActionPoint> actionPoints = new ArrayList<>();
         private boolean creatureMoodsEnabled = false;
-        private boolean systemMessagesEnabled = false;
+        private boolean systemMessagesEnabled = true; // The original turns them on at the start of every level
         private boolean timerSpeechEnabled = false;
 
         public LevelInfo(IKwdFile kwdFile) {

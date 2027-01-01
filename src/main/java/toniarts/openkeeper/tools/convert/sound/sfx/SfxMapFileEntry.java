@@ -17,6 +17,8 @@
 package toniarts.openkeeper.tools.convert.sound.sfx;
 
 import java.util.Arrays;
+import java.util.EnumSet;
+import toniarts.openkeeper.tools.convert.IFlagEnum;
 
 /**
  *
@@ -24,15 +26,33 @@ import java.util.Arrays;
  */
 public final class SfxMapFileEntry {
 
+    public enum MixerChannel implements IFlagEnum {
+        MASTER(0x01),
+        MUSIC(0x02),
+        VOICE(0x04),
+        SOUND_EFFECTS(0x08);
+
+        private final long flagValue;
+
+        MixerChannel(long flagValue) {
+            this.flagValue = flagValue;
+        }
+
+        @Override
+        public long getFlagValue() {
+            return flagValue;
+        }
+    }
+
     // private final static byte SIZE = 24; // 24 bytes
 
     private final SfxMapFile parent;
-    protected int unknown_1;
-    protected int unknown_2;
-    protected int unknown_3;
-    protected float minDistance;
-    protected float maxDistance;
-    protected float scale;
+    protected int eventPointer; // Fixed up by DKII at load time
+    protected EnumSet<MixerChannel> mixerChannels = EnumSet.noneOf(MixerChannel.class);
+    protected int eaxEnvironment;
+    protected float eaxVolume;
+    protected float eaxDecay;
+    protected float eaxDamping;
     protected SfxGroupEntry[] groups;
 
     public SfxMapFileEntry(SfxMapFile parent) {
@@ -48,36 +68,47 @@ public final class SfxMapFileEntry {
     }
 
     /**
-     * Sounds are at full volume if closer than this
-     *
-     * @return min distance
+     * @return the mixer volume factors applied to this entry
      */
-    public float getMinDistance() {
-        return minDistance;
+    public EnumSet<MixerChannel> getMixerChannels() {
+        return mixerChannels.clone();
     }
 
     /**
-     * Sounds are muted if further away than this
-     *
-     * @return max distance
+     * @return the EAX environment preset identifier
      */
-    public float getMaxDistance() {
-        return maxDistance;
+    public int getEaxEnvironment() {
+        return eaxEnvironment;
     }
 
     /**
-     * Relative amount to adjust rolloff
-     *
-     * @return
+     * @return the EAX reverb volume
      */
-    public float getScale() {
-        return scale;
+    public float getEaxVolume() {
+        return eaxVolume;
+    }
+
+    /**
+     * @return the EAX reverb decay time in seconds
+     */
+    public float getEaxDecay() {
+        return eaxDecay;
+    }
+
+    /**
+     * @return the EAX reverb damping factor
+     */
+    public float getEaxDamping() {
+        return eaxDamping;
     }
 
     @Override
     public String toString() {
-        return "SfxEntry{" + "minDistance=" + minDistance
-                + ", maxDistance=" + maxDistance + ", scale=" + scale
+        return "SfxEntry{" + "mixerChannels=" + mixerChannels
+                + ", eaxEnvironment=" + eaxEnvironment
+                + ", eaxVolume=" + eaxVolume
+                + ", eaxDecay=" + eaxDecay
+                + ", eaxDamping=" + eaxDamping
                 + ", entries=" + Arrays.toString(groups) + "}";
     }
 }

@@ -63,7 +63,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     /**
      * How far the possessed creature can see, in tiles
      */
-    private static final float VIEW_DISTANCE_TILES = 15f;
+    public static final float VIEW_DISTANCE_TILES = 15f;
     /**
      * Tunable, the original's unit is unknown: how many degrees of turn roll a
      * unit of mouse analog input adds, the roll is clamped by the walk cycle
@@ -91,6 +91,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
 
     private final Vector2f sentDirection = new Vector2f();
     private float sentRotation;
+    private float sentPitch;
     private byte sentSpeedMode;
     private float timeSinceSend;
 
@@ -182,6 +183,7 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
             cam.setAxes(Vector3f.UNIT_X, Vector3f.UNIT_Y, Vector3f.UNIT_Z);
         }
         sentRotation = getFacing();
+        sentPitch = getPitch();
     }
 
     private void updateCameraLocation() {
@@ -217,6 +219,20 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
     @Override
     public boolean isPauseable() {
         return false;
+    }
+
+    /**
+     * Stops looking around and walking while the game is paused
+     *
+     * @param paused true when the game is paused
+     */
+    public void setPaused(boolean paused) {
+        if (paused) {
+            unregisterInput();
+            releaseKeys();
+        } else if (isEnabled()) {
+            registerInput();
+        }
     }
 
     @Override
@@ -304,14 +320,17 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
 
         Vector2f direction = computeMovementDirection();
         float rotation = getFacing();
+        float pitch = getPitch();
         byte speedMode = getSpeedMode();
 
         boolean changed = hasMovementChanged(direction, speedMode);
-        boolean rotated = Math.abs(rotation - sentRotation) > ROTATION_SEND_THRESHOLD;
+        boolean rotated = Math.abs(rotation - sentRotation) > ROTATION_SEND_THRESHOLD
+                || Math.abs(pitch - sentPitch) > ROTATION_SEND_THRESHOLD;
         if (changed || (rotated && timeSinceSend >= ROTATION_SEND_INTERVAL)) {
-            stateManager.getState(GameClientState.class).getGameClientService().setPossessedMovement(direction, rotation, speedMode);
+            stateManager.getState(GameClientState.class).getGameClientService().setPossessedMovement(direction, rotation, pitch, speedMode);
             sentDirection.set(direction);
             sentRotation = rotation;
+            sentPitch = pitch;
             sentSpeedMode = speedMode;
             timeSinceSend = 0;
         }
@@ -378,19 +397,39 @@ public final class PossessionCameraState extends AbstractPauseAwareState impleme
         return FastMath.atan2(dir.x, dir.z);
     }
 
-    private void resetMovement() {
+    /**
+     * The pitch of the camera, positive looking up, in radians
+     */
+    private float getPitch() {
+        return FastMath.asin(FastMath.clamp(app.getCamera().getDirection().y, -1, 1));
+    }
+
+    private void releaseKeys() {
         moveForward = false;
         moveBackward = false;
         moveLeft = false;
         moveRight = false;
         run = false;
         creep = false;
+    }
+
+    private void resetMovement() {
+        releaseKeys();
         sentDirection.set(0, 0);
         sentSpeedMode = PossessedMovement.SPEED_WALK;
         timeSinceSend = 0;
         if (walkCycle != null) {
             walkCycle.reset();
         }
+    }
+
+    /**
+     * Get the data of the possessed creature
+     *
+     * @return the possessed creature, {@code null} if there is none
+     */
+    public Creature getCreature() {
+        return creature;
     }
 
     public void setTarget(EntityId target) {

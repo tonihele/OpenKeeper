@@ -23,6 +23,8 @@ import java.lang.reflect.Proxy;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import toniarts.openkeeper.game.component.CallToArms;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
@@ -86,10 +88,15 @@ class CreatureNoFoodAngerTest {
         assertEquals(0, entityData.getComponent(entityId, CreatureMood.class).noFood);
     }
 
-    @Test
-    void fightingCreatureGetsNoAnger() {
+    /**
+     * Neither in a fight or on its way home from one, nor stunned by a drop or
+     * getting up after it (DKII.EXE 0x478D00)
+     */
+    @ParameterizedTest
+    @EnumSource(value = CreatureState.class, names = {"FIGHT", "FLEE", "FALLEN", "GETTING_UP"})
+    void fightingWithdrawingOrStunnedCreatureGetsNoAnger(CreatureState state) {
         EntityId entityId = creature(2);
-        entityData.setComponent(entityId, new CreatureAi(0, CreatureState.FIGHT, (short) 6));
+        entityData.setComponent(entityId, new CreatureAi(0, state, (short) 6));
 
         system(true).processTick(0.25f);
 
@@ -147,6 +154,7 @@ class CreatureNoFoodAngerTest {
                 new Class<?>[]{IKwdFile.class}, (proxy, method, args) -> switch (method.getName()) {
             case "getCreature" -> creature;
             case "getRoomById" -> (int) args[0] == 4 ? hatchery : null;
+            case "getGameLevel" -> CreatureSleepFixtures.level(4);
             default -> throw new UnsupportedOperationException(method.getName());
         });
         Keeper keeper = new Keeper(false, KEEPER_ID);
@@ -161,6 +169,9 @@ class CreatureNoFoodAngerTest {
         return new CreatureMoodSystem(entityData, kwdFile, List.of(player), () -> 0.0,
                 Map.of(Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND,
                         CreatureSleepFixtures.variable(
-                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550)));
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_OF_CREATURE_IN_LAIR_PER_SECOND, -550),
+                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND,
+                        CreatureSleepFixtures.variable(
+                                Variable.MiscVariable.MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150)), null);
     }
 }

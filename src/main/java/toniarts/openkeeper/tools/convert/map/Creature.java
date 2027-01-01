@@ -173,7 +173,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     public enum CreatureFlag3 implements IFlagEnum {
         IS_IMMUNE_TO_LIGHTNING(1), // King Reginald, Stone Knight and Jack, the lightning shot (0x4AF1E0) leaves them alone
         UNK_2(2), // Only in stone knight
-        UNK_4(4), // Only skeleton and Jack
+        IS_IMMUNE_TO_ANGER(4), // Skeleton and Jack, the anger changes (0x478B80, 0x478C30, 0x478CE0) leave them alone
         UNK_8(8);
 
         private final long flagValue;
@@ -484,9 +484,9 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private final Attributes attributes = new Attributes();
     private ArtResource icon1Resource;
     private ArtResource icon2Resource;
-    private int unkcec; // cec
-    private int unkcee; // cee
-    private int unkcf2; // cf2
+    private int swipeSpeed; // cec, frames per second
+    private float workModifierDefault; // cee, unsigned fixed point
+    private float workModifierLevelIncrease; // cf2, unsigned fixed point
     private short orderInEditor; // cf6
     private int angerStringIdGeneral; // cf7
     private float shotDelay; // cf9
@@ -531,7 +531,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private FightStyle fightStyle;
     private int meleeDamage; // f14
     private int unk3cb; // f1a
-    private float unk3cc; // f20
+    private int turningRate; // f20
     private int nameStringId;
     private int tooltipStringId;
     private int entranceEffectId; // f36
@@ -548,7 +548,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private SpecialAbility firstPersonSpecialAbility2;
     private short unkf48[]; // f48
     private short creatureId; // f4b
-    private short unk3ea[]; // f4c
+    private short powerRating; // f4c
+    private short roomCapacityCost; // f4d
     private AttackType meleeAttackType; // f50
     private short unk3eb2;
     private short lairObjectId; // f52
@@ -563,7 +564,7 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private Swipe special1Swipe; // 1025
     private Swipe special2Swipe;
     private ArtResource firstPersonMeleeResource; // 1027
-    private int unk6; // 107b
+    private float sniperZoomMultiplier; // 107b
     private final Map<OffsetType, Vector3f> animationOffsets = HashMap.newHashMap(8);
     private Footstep footstepFrames[];
     private int uniqueNameTextId;
@@ -806,28 +807,28 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.icon2Resource = icon2Resource;
     }
 
-    public int getUnkcec() {
-        return unkcec;
+    public int getSwipeSpeed() {
+        return swipeSpeed;
     }
 
-    protected void setUnkcec(int unkcec) {
-        this.unkcec = unkcec;
+    protected void setSwipeSpeed(int swipeSpeed) {
+        this.swipeSpeed = swipeSpeed;
     }
 
-    public int getUnkcee() {
-        return unkcee;
+    public float getWorkModifierDefault() {
+        return workModifierDefault;
     }
 
-    protected void setUnkcee(int unkcee) {
-        this.unkcee = unkcee;
+    protected void setWorkModifierDefault(float workModifierDefault) {
+        this.workModifierDefault = workModifierDefault;
     }
 
-    public int getUnkcf2() {
-        return unkcf2;
+    public float getWorkModifierLevelIncrease() {
+        return workModifierLevelIncrease;
     }
 
-    protected void setUnkcf2(int unkcf2) {
-        this.unkcf2 = unkcf2;
+    protected void setWorkModifierLevelIncrease(float workModifierLevelIncrease) {
+        this.workModifierLevelIncrease = workModifierLevelIncrease;
     }
 
     public short getOrderInEditor() {
@@ -1182,12 +1183,15 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.unk3cb = unk3cb;
     }
 
-    public float getUnk3cc() {
-        return unk3cc;
+    /**
+     * Unsigned turning rate at 0xF20, in units per second (2048 units per revolution).
+     */
+    public int getTurningRate() {
+        return turningRate;
     }
 
-    protected void setUnk3cc(float unk3cc) {
-        this.unk3cc = unk3cc;
+    protected void setTurningRate(int turningRate) {
+        this.turningRate = turningRate;
     }
 
     public int getNameStringId() {
@@ -1318,12 +1322,29 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.creatureId = creatureId;
     }
 
-    public short[] getUnk3ea() {
-        return unk3ea;
+    /**
+     * How much the creature is worth to its keeper, from Imp 10 and Dwarf 15
+     * up to Horny 130 and Dark Angel 232. DK II sums it over a keeper's
+     * creatures, and heroes with no target keeper go for the keeper with the
+     * highest sum. The computer player throws out the creature with the
+     * lowest one at its Portal.
+     *
+     * @return the power rating
+     */
+    public short getPowerRating() {
+        return powerRating;
     }
 
-    protected void setUnk3ea(short[] unk3ea) {
-        this.unk3ea = unk3ea;
+    protected void setPowerRating(short powerRating) {
+        this.powerRating = powerRating;
+    }
+
+    public short getRoomCapacityCost() {
+        return roomCapacityCost;
+    }
+
+    protected void setRoomCapacityCost(short roomCapacityCost) {
+        this.roomCapacityCost = roomCapacityCost;
     }
 
     public AttackType getMeleeAttackType() {
@@ -1439,12 +1460,12 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.firstPersonMeleeResource = firstPersonMeleeResource;
     }
 
-    public int getUnk6() {
-        return unk6;
+    public float getSniperZoomMultiplier() {
+        return sniperZoomMultiplier;
     }
 
-    protected void setUnk6(int unk6) {
-        this.unk6 = unk6;
+    protected void setSniperZoomMultiplier(float sniperZoomMultiplier) {
+        this.sniperZoomMultiplier = sniperZoomMultiplier;
     }
 
     public Vector3f getAnimationOffsets(OffsetType type) {
