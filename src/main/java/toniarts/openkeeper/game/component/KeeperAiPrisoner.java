@@ -19,21 +19,22 @@ package toniarts.openkeeper.game.component;
 import com.simsilica.es.EntityComponent;
 
 /**
- * On a creature the computer players have decided about: the computer
- * players that kill it rather than take it prisoner.
+ * On a creature the computer players have decided about: the computer players
+ * whose workers carry it to the Prison before anybody else that lies on the
+ * same tile, once it is knocked out (DK II creature +0x3F7).
  */
-public final class KeeperAiNoPrisoner implements EntityComponent {
+public final class KeeperAiPrisoner implements EntityComponent {
 
     /**
      * A bit for each player id
      */
     public int players;
 
-    public KeeperAiNoPrisoner() {
+    public KeeperAiPrisoner() {
         // For serialization
     }
 
-    public KeeperAiNoPrisoner(int players) {
+    public KeeperAiPrisoner(int players) {
         this.players = players;
     }
 
