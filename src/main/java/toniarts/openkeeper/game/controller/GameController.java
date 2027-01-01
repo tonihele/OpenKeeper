@@ -23,6 +23,7 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.filter.AndFilter;
 import com.simsilica.es.filter.FieldFilter;
 import toniarts.openkeeper.game.component.AllianceOffer;
+import toniarts.openkeeper.game.component.CrownHolder;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
 import toniarts.openkeeper.game.data.ActionPoint;
 import toniarts.openkeeper.game.data.GameResult;
@@ -390,6 +391,18 @@ public final class GameController implements IGameLogicUpdatable, IGameControlle
     @Override
     public void setEffectGeneratorEnabled(short generatorId, boolean enabled) {
         effectGenerators.setEnabled(generatorId, enabled);
+    }
+
+    @Override
+    public void setCrownHolder(short playerId) {
+        EntityId entity = entityData.findEntity(null, CrownHolder.class);
+        if (playerId == 0) {
+            if (entity != null) {
+                entityData.removeEntity(entity);
+            }
+            return;
+        }
+        entityData.setComponent(entity != null ? entity : entityData.createEntity(), new CrownHolder(playerId));
     }
 
     @Override

@@ -57,6 +57,7 @@ import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.CreatureMood;
+import toniarts.openkeeper.game.component.CrownHolder;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
@@ -68,6 +69,7 @@ import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.KeeperSpellCost;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.player.PlayerResearchControl;
+import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.sound.GlobalCategory;
 import toniarts.openkeeper.game.sound.GlobalType;
@@ -95,6 +97,7 @@ import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.KeeperSpell;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.TriggerAction;
@@ -179,6 +182,7 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private int cinematicTextScroll;
     private EntityData entityData;
     private EntitySet battles;
+    private EntitySet crownHolders;
     private Element battleButton;
     private final BattleAlarm battleAlarm = new BattleAlarm();
     private int battleIndex = -1;
@@ -245,6 +249,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
             }
             if (battles != null && battles.applyChanges()) {
                 showBattleButton();
+            }
+            if (crownHolders != null && crownHolders.applyChanges()) {
+                showCrownHolder();
             }
             updatePossessedCreature();
             updateCallToArms();
@@ -425,6 +432,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
         if (battles != null) {
             battles.release();
             battles = null;
+        }
+        if (crownHolders != null) {
+            crownHolders.release();
+            crownHolders = null;
         }
         if (callToArmsBanners != null) {
             callToArmsBanners.release();
@@ -931,6 +942,27 @@ public final class PlayerScreenController implements IPlayerScreenController {
         }
         playerBattles.sort(Comparator.comparing(Entity::getId));
         return playerBattles;
+    }
+
+    /**
+     * The crown holder panel shows the name of the player that the level
+     * script named, for as long as there is one (DKII.EXE 0x427BA0, 0x4274C0)
+     */
+    private void showCrownHolder() {
+        Element panel = nifty.getScreen(SCREEN_HUD_ID).findElementById("crownHolder");
+        if (panel == null) {
+            return;
+        }
+        for (Entity entity : crownHolders) {
+            short holderId = entity.get(CrownHolder.class).playerId;
+            GameClientState gameState = state.stateManager.getState(GameClientState.class);
+            Keeper keeper = holderId < Player.KEEPER1_ID ? null : gameState.getPlayer(holderId);
+            panel.findNiftyControl("crownHolderName", Label.class).setText(keeper != null
+                    ? gameState.getPlayerName(keeper) : state.getKwdFile().getPlayer(holderId).getName());
+        }
+        if (panel.isVisible() == crownHolders.isEmpty()) {
+            panel.setVisible(!crownHolders.isEmpty());
+        }
     }
 
     /**
@@ -1455,6 +1487,11 @@ public final class PlayerScreenController implements IPlayerScreenController {
         battleButton = nifty.getScreen(SCREEN_HUD_ID).findElementById("battleButton");
         battles = entityData.getEntities(Battle.class);
         showBattleButton();
+        if (crownHolders != null) {
+            crownHolders.release();
+        }
+        crownHolders = entityData.getEntities(CrownHolder.class);
+        showCrownHolder();
         callToArmsBanners = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()),
                 CallToArms.class, ObjectViewState.class, Position.class, Owner.class);
 

@@ -234,7 +234,8 @@ public final class TriggerAction extends Trigger {
                         + " [ " + ((Short) getUserData("available") == 0 ? "Off" : "On") + " ]";
                 break;
             case DISPLAY_SLAB_OWNER:
-                result += " [ " + ((Short) getUserData("available") == 0 ? "Off" : "On") + " ] Of [  , 1635980 ]";
+                result += " [ " + ((Short) getUserData("available") == 0 ? "Off" : "On") + " ] Of [ "
+                        + getUserData("posX") + ", " + getUserData("posY") + " ]";
                 break;
             case SET_TIME_LIMIT:
                 result += ": " + getUserData("value") + " Seconds";
