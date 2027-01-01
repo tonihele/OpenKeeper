@@ -176,7 +176,7 @@ class MakeSafeSpecialTest {
             default ->
                 null;
         });
-        PlayerGoldControl goldControl = new PlayerGoldControl(keeper);
+        PlayerGoldControl goldControl = new PlayerGoldControl(keeper, entityData);
         PlayerRoomControl roomControl = new PlayerRoomControl(keeper, List.of());
         IPlayerController playerController = proxy(IPlayerController.class, (name, args) -> switch (name) {
             case "getRoomControl" ->

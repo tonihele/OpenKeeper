@@ -117,6 +117,30 @@ class KeeperSpellCastValidatorTest {
     }
 
     @Test
+    void manaSpentThisSecondIsNotCountedTwice() {
+
+        // The loss shows the 6000 just spent, the mana left still pays for another strike
+        player.setMana(6000);
+        player.setManaLoose(6000);
+
+        assertTrue(isValidCast(thunderbolt, creature, ENEMY_ID, false));
+    }
+
+    @Test
+    void ongoingUpkeepDoesNotRaiseTheManaNeededForASpell() {
+
+        // Summon Horny costs 100000, whatever the upkeep takes every second (issue #2151)
+        KeeperSpell summonHorny = ShotFixtures.keeperSpell((short) 5, KeeperSpell.CastRule.OWN_LAND, KeeperSpell.TargetRule.LAND, 100000);
+        player.setManaLoose(500);
+
+        player.setMana(99999);
+        assertFalse(isValidCast(summonHorny, null, PLAYER_ID, false));
+
+        player.setMana(100000);
+        assertTrue(isValidCast(summonHorny, null, PLAYER_ID, false));
+    }
+
+    @Test
     void chickenCannotBePossessed() {
         assertTrue(isValidCast(possession, creature, PLAYER_ID, false));
         assertFalse(isValidCast(possession, creature, PLAYER_ID, true));
