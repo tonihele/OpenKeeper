@@ -1268,6 +1268,11 @@ public final class KwdFile implements IKwdFile, IKwdMap {
         gameLevel.setUnknown(unknown);
     }
 
+    static void readCreatureMassAndAirFriction(IResourceChunkReader reader, Creature creature) {
+        creature.setMass(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
+        creature.setAirFriction(reader.readUnsignedIntegerAsLong() / ConversionUtils.DOUBLE);
+    }
+
     /**
      * Reads the unsigned 20.12 fixed-point sniper zoom multiplier without truncating
      * its fractional part. The native sniper mode later truncates it for gameplay.
@@ -1444,8 +1449,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             );
             creature.getAttributes().setWidth(reader.readIntegerAsFloat());
             creature.getAttributes().setHeight(reader.readIntegerAsFloat());
-            creature.setUnkea8(reader.readIntegerAsFloat());
-            creature.setUnk3ab(reader.readUnsignedInteger());
+            readCreatureMassAndAirFriction(reader, creature);
             creature.getAttributes().setEyeHeight(reader.readIntegerAsFloat());
             creature.getAttributes().setSpeed(reader.readIntegerAsFloat());
             creature.getAttributes().setRunSpeed(reader.readIntegerAsFloat());

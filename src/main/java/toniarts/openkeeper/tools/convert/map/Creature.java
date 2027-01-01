@@ -519,8 +519,8 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
     private JobPreference angryJobs[];
     private JobType hateJobs[];
     private JobAlternative alternativeJobs[];
-    private float unkea8; // ea8
-    private int unk3ab; // eac
+    private float mass; // ea8
+    private float airFriction; // eac
     private int unkee0; // ee0
     private int unkee4; // ee4
     private float meleeRange; // eec
@@ -1087,20 +1087,20 @@ public final class Creature implements Comparable<Creature>, ISoundable, IIndexa
         this.alternativeJobs = alternativeJobs;
     }
 
-    public float getUnkea8() {
-        return unkea8;
+    public float getMass() {
+        return mass;
     }
 
-    protected void setUnkea8(float unkea8) {
-        this.unkea8 = unkea8;
+    protected void setMass(float mass) {
+        this.mass = mass;
     }
 
-    public int getUnk3ab() {
-        return unk3ab;
+    public float getAirFriction() {
+        return airFriction;
     }
 
-    protected void setUnk3ab(int unk3ab) {
-        this.unk3ab = unk3ab;
+    protected void setAirFriction(float airFriction) {
+        this.airFriction = airFriction;
     }
 
     public int getUnkee0() {
