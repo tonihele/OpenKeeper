@@ -155,15 +155,17 @@ public class EffectParticleEmitter extends ParticleEmitter {
      * width (0x57FB80)
      *
      * @param element the element the particles are
+     * @param factor makes them larger or smaller than in the data, 1 for the
+     * size in the data
      */
-    final void setScale(EffectElement element) {
+    final void setScale(EffectElement element, float factor) {
         ArtResource resource = element.getArtResource();
 
         // The size of a particle is half its width
         float halfWidth = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT)
                 ? 1 : resource.getData(ArtResource.KEY_WIDTH).floatValue() / 2;
-        minStartSize = element.getMinScale() * halfWidth;
-        maxStartSize = element.getMaxScale() * halfWidth;
+        minStartSize = element.getMinScale() * halfWidth * factor;
+        maxStartSize = element.getMaxScale() * halfWidth * factor;
         sizeRatio = element.getFlags().contains(EffectElement.EffectElementFlag.SHRINK)
                 || element.getFlags().contains(EffectElement.EffectElementFlag.EXPAND) ? element.getScaleRatio() : 1;
 

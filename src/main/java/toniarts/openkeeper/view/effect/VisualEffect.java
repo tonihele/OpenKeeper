@@ -460,7 +460,7 @@ public class VisualEffect {
         // only lightly varying it (see EffectParticleInfluencer).
         emitter.setParticleInfluencer(new EffectParticleInfluencer(element));
         //
-        emitter.setScale(element);
+        emitter.setScale(element, 1);
         //
         boolean flat = resource.getFlags().contains(ArtResource.ArtResourceFlag.FLAT);
         if (flat) {
