@@ -33,6 +33,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
@@ -1077,15 +1078,15 @@ public final class MapController extends Container implements IMapController {
     }
 
     @Override
-    public void setGoldDensity(int goldDensity) {
-        if (goldDensity != 0 && goldDensity != 2) {
+    public void setGoldDensity(OptionLevel goldDensity) {
+        if (goldDensity == OptionLevel.NORMAL) {
             return; // The normal gold, a mined seam keeps its maximum
         }
 
         // DK II (0x50C800) changes the gold of the Gold terrain alone, the gems stay as they are
         for (IMapTileController tile : mapData) {
             if (tile.getTerrainId() == GOLD_TERRAIN_ID) {
-                int gold = goldDensity == 0 ? tile.getGold() / 2 : tile.getGold() * 2;
+                int gold = goldDensity.apply(tile.getGold());
                 entityData.setComponent(tile.getEntityId(), new Gold(gold, gold));
             }
         }

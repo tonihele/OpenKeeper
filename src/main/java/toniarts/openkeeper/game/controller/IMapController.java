@@ -10,6 +10,7 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
@@ -266,12 +267,12 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
 
     /**
      * Sets the gold density option of a skirmish or multiplayer game: the
-     * gold seams of the map hold half the gold on 0 and twice the gold on 2,
-     * the other values leave them as they are
+     * gold seams of the map hold half the gold on low and twice the gold on
+     * high
      *
      * @param goldDensity the gold density option
      */
-    public void setGoldDensity(int goldDensity);
+    public void setGoldDensity(OptionLevel goldDensity);
 
     /**
      * Get the same terrain adjacent (not diagonally) to the stating point(s).
