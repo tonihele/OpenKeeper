@@ -93,6 +93,7 @@ class PlayerCameraTest {
         assertEquals(30.5f, playerCamera.getLookAt().z, 1e-3f);
         assertEquals(0f, playerCamera.getLookAt().y, 1e-6f);
         assertEquals(-1f, camera.getDirection().y, 1e-3f);
+        assertEquals(yaw, MinimapCoordinates.cameraYawRadians(camera), 1e-3f, "Straight down the minimap keeps its heading");
         // 5 * height / 5 back to the original, but the range is 4 - 13
         assertEquals(Math.min(13f, height), camera.getLocation().y, 1e-2f);
     }
@@ -186,6 +187,19 @@ class PlayerCameraTest {
 
             assertEquals(1f, FastMath.cos(MinimapCoordinates.cameraYawRadians(camera)), 1e-4f, "after turning by " + angle);
         }
+    }
+
+    @Test
+    void resetYawToNorthWorksLookingStraightDown() throws ReflectiveOperationException {
+        Camera camera = new Camera(800, 600);
+        PlayerCamera playerCamera = playerCamera(camera);
+        playerCamera.rotateAround(1.234f);
+        playerCamera.switchTo(mode(0, 6f, 4f, 13f, 2f, 0f), 0f);
+
+        playerCamera.resetYawToNorth();
+
+        assertEquals(-1f, camera.getDirection().y, 1e-3f);
+        assertEquals(1f, FastMath.cos(MinimapCoordinates.cameraYawRadians(camera)), 1e-4f);
     }
 
     @Test
