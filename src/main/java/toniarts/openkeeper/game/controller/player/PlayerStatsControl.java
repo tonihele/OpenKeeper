@@ -80,6 +80,16 @@ public final class PlayerStatsControl {
         goldSpentOnBuilding += gold;
     }
 
+    /**
+     * Set the gold the player has paid for building, as the server tells it
+     *
+     * @param goldSpentOnBuilding the gold spent on building
+     * @see #getGoldSpentOnBuilding()
+     */
+    public void setGoldSpentOnBuilding(int goldSpentOnBuilding) {
+        this.goldSpentOnBuilding = goldSpentOnBuilding;
+    }
+
     public void creatureSlapped(Creature creature) {
         increaseMapCount(creature, slapsMap);
     }
