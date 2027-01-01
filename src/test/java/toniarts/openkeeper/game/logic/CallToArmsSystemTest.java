@@ -62,6 +62,7 @@ import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -83,6 +84,7 @@ class CallToArmsSystemTest {
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
     private final List<EntityId> answered = new ArrayList<>();
     private final List<Object[]> events = new ArrayList<>();
+    private final List<Object[]> effects = new ArrayList<>();
     private double gameTime;
     private IKwdFile kwdFile;
     private CallToArmsSystem system;
@@ -111,7 +113,8 @@ class CallToArmsSystemTest {
                     return stub(ICreatureController.class, name -> answered.add(creature));
                 });
         GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
-                new Class<?>[]{GameEventService.class}, (proxy, method, args) -> events.add(args));
+                new Class<?>[]{GameEventService.class}, (proxy, method, args) ->
+                        method.getName().equals("emitEffect") ? effects.add(args) : events.add(args));
         system = new CallToArmsSystem(entityData, kwdFile, List.of(playerController), creaturesController, () -> gameTime,
                 gameEventService);
     }
@@ -294,6 +297,17 @@ class CallToArmsSystemTest {
     }
 
     @Test
+    void aNewBannerShowsItsCreationEffectOnce() {
+        banner();
+        system.processTick(0.25f);
+        gameTime = 1;
+        system.processTick(0.25f);
+
+        assertEquals(1, effects.size());
+        assertArrayEquals(new Object[]{38, new Vector3f(5, 0, 5), 0f}, effects.getFirst());
+    }
+
+    @Test
     void theBannerInTheHandStaysWhenCastingAgain() {
         EntityId first = banner();
         system.processTick(0.25f);
@@ -305,6 +319,7 @@ class CallToArmsSystemTest {
 
         assertNotNull(entityData.getComponent(first, CallToArms.class));
         assertNull(entityData.getComponent(second, ObjectComponent.class));
+        assertEquals(1, effects.size());
     }
 
     @Test

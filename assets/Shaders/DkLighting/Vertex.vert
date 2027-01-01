@@ -1,6 +1,10 @@
 #import "Common/ShaderLib/GLSLCompat.glsllib"
 #import "Common/ShaderLib/Instancing.glsllib"
 #import "Shaders/DkLighting/DkFalloff.glsllib"
+#ifdef ENVIRONMENT_MAP
+#import "Shaders/DkLighting/EnvironmentMap.glsllib"
+varying vec2 environmentCoord;
+#endif
 
 // Must match SceneLights.MAX_LIGHTS.
 #define DK_MAX_LIGHTS 3084
@@ -65,6 +69,9 @@ void main() {
 
     vec3 worldPos = TransformWorld(modelSpacePos).xyz;
     vec3 worldNormal = normalize(TransformWorldNormal(inNormal));
+#ifdef ENVIRONMENT_MAP
+    environmentCoord = environmentTexCoord(worldPos, worldNormal, g_ViewMatrix);
+#endif
 
 #ifdef AMBIENT_MAP
     // Texel centres sit at tile + 0.5, so linear filtering blends the
