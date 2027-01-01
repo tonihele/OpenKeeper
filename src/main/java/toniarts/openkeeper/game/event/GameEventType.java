@@ -264,6 +264,12 @@ public enum GameEventType {
     /** A Raise Dead shot hit a corpse, the subject is the shot type. */
     RAISE_DEAD_HIT,
 
+    /**
+     * Gold a creature received or a keeper paid for a room, only for that keeper; subjectId is the amount and position
+     * is the tile it floats up from.
+     */
+    GOLD_COLLECTED,
+
     /** A creature begins the standing phase of Guard Room duty. */
     CREATURE_STANDING_GUARD,
 

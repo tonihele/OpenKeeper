@@ -20,6 +20,8 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
@@ -47,6 +49,7 @@ class CollectWinningsTest {
     private EntityId creatureId;
     private ICreatureController creature;
     private CollectWinnings collectWinnings;
+    private final List<Integer> receipts = new ArrayList<>();
 
     @BeforeEach
     void setUp() {
@@ -67,6 +70,9 @@ class CollectWinningsTest {
         assertEquals(4000, keeperGold);
         assertNull(entityData.getComponent(creatureId, CasinoBigWinner.class));
         assertFalse(collectWinnings.isValid(creature));
+        assertEquals(List.of(1000), receipts);
+        collectWinnings.executeTask(creature, 0);
+        assertEquals(List.of(1000), receipts);
     }
 
     @Test
@@ -89,6 +95,7 @@ class CollectWinningsTest {
         assertEquals(700, bigWinner.winnings);
         assertEquals(100, bigWinner.timeLeft);
         assertEquals(1, bigWinner.slapCount);
+        assertEquals(List.of(300), receipts);
     }
 
     @Test
@@ -100,6 +107,14 @@ class CollectWinningsTest {
         assertEquals(2000, gold());
         assertEquals(4000, keeperGold);
         assertNull(entityData.getComponent(creatureId, CasinoBigWinner.class));
+        assertEquals(List.of(1000), receipts, "Display the withdrawal rather than only the retained 200");
+    }
+
+    @Test
+    void zeroWithdrawalDisplaysNothing() {
+        keeperGold = 0;
+        collectWinnings.executeTask(creature, 0);
+        assertTrue(receipts.isEmpty());
     }
 
     private IRoomController room() {
@@ -117,6 +132,11 @@ class CollectWinningsTest {
 
     private IGameWorldController gameWorldController() {
         return (IGameWorldController) Proxy.newProxyInstance(IGameWorldController.class.getClassLoader(), new Class<?>[]{IGameWorldController.class}, (proxy, method, args) -> {
+            if ("showGoldCollected".equals(method.getName())) {
+                assertEquals(creatureId, args[0]);
+                receipts.add((Integer) args[1]);
+                return null;
+            }
             if ("substractGold".equals(method.getName())) {
                 int amount = (int) args[0];
                 int paid = Math.min(amount, keeperGold);

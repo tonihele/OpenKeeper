@@ -29,6 +29,24 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class RoomActionEffectsTest {
     @Test
+    void goldReceiptUsesTheExplicitAmountWithoutLookingUpTheCreatureOrRoom() {
+        for (int amount : new int[]{1, 200, 500, 1000}) {
+            var event = new GameEvent(GameEventType.GOLD_COLLECTED, null, amount,
+                    null, 0, null, new Point(4, 7));
+            var request = RoomActionEffects.resolve(event, null);
+            assertEquals(22, request.effectId());
+            assertEquals(1f, request.height());
+            assertEquals(amount, request.goldValue());
+            event.position = null;
+            assertNull(RoomActionEffects.resolve(event, null));
+        }
+        for (int amount : new int[]{0, -1}) {
+            assertNull(RoomActionEffects.resolve(new GameEvent(GameEventType.GOLD_COLLECTED,
+                    null, amount, null, 0, null, new Point(4, 7)), null));
+        }
+    }
+
+    @Test
     void everyBuiltTileRequestsTheNativeBlockCreationEffect() {
         for (int x = 0; x < 3; x++) {
             var request = RoomActionEffects.resolve(event(GameEventType.ROOM_TILE_BUILT, new Point(x, 2)), null);

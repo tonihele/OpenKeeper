@@ -17,10 +17,11 @@
 package toniarts.openkeeper.view.effect;
 
 import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Variable;
 
-/** The effects requested by DK II's successful per-tile room actions. */
+/** The effects requested by DK II's room actions and gold collection. */
 public final class RoomActionEffects {
     public static final int BUILD_EFFECT = 81;
     public static final int GOLD_VALUE_EFFECT = 22;
@@ -32,7 +33,14 @@ public final class RoomActionEffects {
     }
 
     public static Request resolve(GameEvent event, IKwdFile level) {
-        if (event.subjectKind != GameEvent.ThingFlag.ROOM || event.position == null) {
+        if (event.position == null) {
+            return null;
+        }
+        if (event.type == GameEventType.GOLD_COLLECTED) {
+            return event.subjectKind == null && event.subjectId > 0
+                    ? new Request(GOLD_VALUE_EFFECT, 1f, event.subjectId) : null;
+        }
+        if (event.subjectKind != GameEvent.ThingFlag.ROOM) {
             return null;
         }
         return switch (event.type) {
