@@ -122,7 +122,7 @@ public final class DiscoViewState extends AbstractAppState {
         if (event.type == GameEventType.CASINO_DISCO_START) {
             app.enqueue(() -> startDisco(event));
         } else if (event.type == GameEventType.CASINO_DISCO_END) {
-            app.enqueue(() -> stopDisco(event.position));
+            app.enqueue(() -> stopDisco(event));
         }
     }
 
@@ -139,10 +139,17 @@ public final class DiscoViewState extends AbstractAppState {
         }
     }
 
-    private void stopDisco(Point centre) {
-        Integer music = discoMusic.remove(centre);
+    private void stopDisco(GameEvent event) {
+        Integer music = discoMusic.remove(event.position);
         if (music != null) {
             SoundManager.stopSound(music);
+        }
+
+        // The record stops wherever the camera is, but not in the fog, as in DK II (0x4D6270)
+        if (explored.test(event.position)) {
+            for (GameEventSounds.Sound sound : GameEventSounds.getSounds(event, kwdFile)) {
+                SoundManager.playSound(sound.category(), sound.eventId());
+            }
         }
     }
 
