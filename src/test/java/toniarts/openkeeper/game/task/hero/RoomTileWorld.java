@@ -24,6 +24,7 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -92,6 +93,11 @@ public final class RoomTileWorld {
             room;
         case "getOwnerId" ->
             ownerId;
+        case "getRoomInstance" -> {
+            RoomInstance roomInstance = new RoomInstance(room);
+            roomInstance.addCoordinate(TILE);
+            yield roomInstance;
+        }
         default ->
             defaultValue(proxy, method);
     });

@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.task;
 
+import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.base.DefaultEntityData;
 import java.util.List;
@@ -30,10 +31,13 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.hero.RoomTileWorld;
+import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.DestroyRoomsFixtures;
 import toniarts.openkeeper.tools.convert.map.GameLevel;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Thing;
+import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -85,6 +89,64 @@ class TaskManagerDestroyRoomTaskTest {
         assertNull(assignedTask.get());
     }
 
+    /**
+     * A hero told to destroy rooms goes to the room of its target keeper
+     * (DKII.EXE 0x458370)
+     */
+    @Test
+    void destroyRoomsObjectiveSendsTheHeroToTheTargetKeepersRoom() {
+        assertTrue(taskManager.assignObjectiveTask(destroyer(Player.GOOD_PLAYER_ID, Player.KEEPER1_ID), Thing.HeroParty.Objective.DESTROY_ROOMS));
+
+        assertEquals(TaskType.DESTROY_ROOM_TILE, assignedTask.get().getTaskType());
+        assertEquals(RoomTileWorld.TILE, assignedTask.get().getTaskLocation());
+    }
+
+    /**
+     * A keeper's creature on the Destroy Enemy Rooms job hits the room tile a
+     * tenth as hard as a hero, and the room's keeper is not told (DKII.EXE
+     * 0x497DF0)
+     */
+    @Test
+    void destroyEnemyRoomsJobSendsAKeepersCreatureToWreckTheRoom() {
+        ICreatureController creature = destroyer(Player.KEEPER2_ID, Player.KEEPER1_ID);
+        assertTrue(taskManager.isTaskAvailable(creature, Creature.JobType.DESTROY_ENEMY_ROOMS));
+        assertNull(assignedTask.get());
+
+        assertTrue(taskManager.assignTask(creature, Creature.JobType.DESTROY_ENEMY_ROOMS));
+        Task task = assignedTask.get();
+        assertEquals(RoomTileWorld.TILE, task.getTaskLocation());
+
+        // -1500 / 2 ticks a second
+        task.executeTask(creature, 0f);
+        assertEquals(RoomTileWorld.ROOM_TILE_HEALTH - 750, world.health);
+        assertTrue(world.mentorMessages.isEmpty());
+    }
+
+    @Test
+    void thereIsNoRoomToDestroyWhenTheTargetKeeperHasNone() {
+        assertFalse(taskManager.assignTask(destroyer(Player.KEEPER2_ID, Player.KEEPER3_ID), Creature.JobType.DESTROY_ENEMY_ROOMS));
+        assertNull(assignedTask.get());
+    }
+
+    private ICreatureController destroyer(short ownerId, short targetId) {
+        return RoomTileWorld.stub(ICreatureController.class, (proxy, method, args) -> switch (method.getName()) {
+            case "getOwnerId" ->
+                ownerId;
+            case "getObjectiveTargetPlayerId" ->
+                targetId;
+            case "getCreatureCoordinates" ->
+                new Point(1, 1);
+            case "getPosition" ->
+                new Vector3f(1, 0, 1);
+            case "setAssignedTask" -> {
+                assignedTask.set((Task) args[0]);
+                yield null;
+            }
+            default ->
+                RoomTileWorld.defaultValue(proxy, method);
+        });
+    }
+
     private TaskManager createTaskManager() {
         GameLevel gameLevel = DestroyRoomsFixtures.destroyRoomsGameLevel(2);
         IKwdFile kwdFile = RoomTileWorld.stub(IKwdFile.class, (proxy, method, args) -> method.getName().equals("getGameLevel") ? gameLevel : RoomTileWorld.defaultValue(proxy, method));
@@ -93,7 +155,8 @@ class TaskManagerDestroyRoomTaskTest {
         return new TaskManager(entityData, world.gameWorldController, world.mapController,
                 RoomTileWorld.stub(IObjectsController.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)),
                 RoomTileWorld.stub(ICreaturesController.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)),
-                RoomTileWorld.stub(INavigationService.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)),
+                RoomTileWorld.stub(INavigationService.class, (proxy, method, args) -> method.getName().equals("isAccessible") || method.getName().equals("isReachable")
+                ? Boolean.TRUE : RoomTileWorld.defaultValue(proxy, method)),
                 List.of(player),
                 RoomTileWorld.stub(ILevelInfo.class, (proxy, method, args) -> method.getName().equals("getLevelData") ? kwdFile : RoomTileWorld.defaultValue(proxy, method)),
                 RoomTileWorld.stub(IEntityPositionLookup.class, (proxy, method, args) -> RoomTileWorld.defaultValue(proxy, method)),
