@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
@@ -55,6 +56,7 @@ import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.Trap;
 import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
@@ -97,6 +99,7 @@ class TrapSystemTest {
     private final List<Fired> shots = new ArrayList<>();
     private final List<Object[]> flyingShots = new ArrayList<>();
     private final List<Integer> effects = new ArrayList<>();
+    private final Map<Short, Shot> shotTypes = new HashMap<>();
     private final List<Launch> launches = new ArrayList<>();
     private final List<Object> firedSounds = new ArrayList<>();
     private final List<EntityId> entities = new ArrayList<>();
@@ -716,7 +719,161 @@ class TrapSystemTest {
         assertTrue(launches.isEmpty());
     }
 
+    @Test
+    void trapShotThatHitsAtOnceShowsItsCreationEffect() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.NONE, null), 119));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+        tick();
+
+        assertEquals(1, shots.size());
+        assertEquals(List.of(119), effects);
+    }
+
+    @Test
+    void lightningTrapLeavesTheCreationEffectToTheBolt() {
+        shotTypes.put(SPIKE_SHOT, TrapFiringFixtures.withCreationEffect(TrapFiringFixtures.shot(SPIKE_SHOT, Shot.ProcessType.LIGHTNING, null), 283));
+        addTrap(SPIKE, TRAP_TILE);
+        addCreature(IMP, ENEMY, 10, 10);
+
+        tick();
+
+        assertEquals(1, shots.size());
+        assertTrue(effects.isEmpty());
+    }
+
+    /** DK II turns a tracking trap by 256 of 2048 angle units per tick, at 4 ticks a second: 180° a second */
+    private static final float QUARTER_SECOND_TURN = FastMath.QUARTER_PI;
+
+    /** DK II turns an idle one by 10 of 2048 units per tick */
+    private static final float QUARTER_SECOND_IDLE_TURN = 10 * FastMath.TWO_PI / 2048;
+
+    private static final float ANGLE_DELTA = 1e-4f;
+
+    @Test
+    void sentryTurnsGraduallyTowardsItsVictim() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+        assertEquals(QUARTER_SECOND_TURN, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.25);
+        assertEquals(FastMath.HALF_PI, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.5);
+        assertEquals(FastMath.HALF_PI, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryTurnsTheShortWayAcrossTheBackOfTheCircle() {
+        EntityId sentry = addTrackingSentry();
+        turnTo(sentry, 2.5f);
+        addCreature(IMP, ENEMY, TRAP_TILE.x + 3 * FastMath.sin(-2.5f), TRAP_TILE.y + 3 * FastMath.cos(-2.5f));
+
+        tick();
+        assertEquals(2.5f + QUARTER_SECOND_TURN - FastMath.TWO_PI, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.25);
+        assertEquals(-2.5f, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryAimsTwoTilesBeyondItsRangeWithoutFiring() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 16, 10);
+
+        tick();
+
+        assertEquals(QUARTER_SECOND_TURN, rotation(sentry), ANGLE_DELTA);
+        assertTrue(shots.isEmpty());
+        assertNull(entityData.getComponent(sentry, TrapTarget.class));
+    }
+
+    @Test
+    void idleSentryTurnsSlowly() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 17, 10);
+
+        tick();
+        assertEquals(-QUARTER_SECOND_IDLE_TURN, rotation(sentry), ANGLE_DELTA);
+        tickAt(0.25);
+        assertEquals(-2 * QUARTER_SECOND_IDLE_TURN, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryThatLosesItsVictimTurnsOnSlowlyFromThere() {
+        EntityId sentry = addTrackingSentry();
+        EntityId enemy = addCreature(IMP, ENEMY, 13, 10);
+        tick();
+
+        entityData.removeEntity(enemy);
+        tickAt(0.25);
+
+        assertEquals(QUARTER_SECOND_TURN - QUARTER_SECOND_IDLE_TURN, rotation(sentry), ANGLE_DELTA);
+    }
+
+    @Test
+    void sentryTurnsAsFarInTheSameGameTimeWhateverTheTickLength() {
+        EntityId sentry = addTrackingSentry();
+        addCreature(IMP, ENEMY, 10, 7);
+
+        for (int i = 0; i < 4; i++) {
+            gameTime = i * 0.0625;
+            tick(0.0625f);
+        }
+
+        assertEquals(QUARTER_SECOND_TURN, Math.abs(rotation(sentry)), ANGLE_DELTA);
+    }
+
+    @Test
+    void trapThatDoesNotTrackKeepsItsDirection() {
+        EntityId sentry = addTrap(SENTRY, TRAP_TILE);
+        addCreature(IMP, ENEMY, 13, 10);
+
+        tick();
+        tickAt(0.25);
+
+        assertEquals(0, rotation(sentry));
+    }
+
+    @Test
+    void blueprintAndMagicDoorDoNotTurn() {
+        EntityId sentry = addTrackingSentry();
+        entityData.setComponent(sentry, new TrapViewState(SENTRY, true));
+        traps.get((int) MAGIC_DOOR_TRAP).getFlags().add(Trap.TrapFlag.TRACK_NEAREST_TARGET);
+        EntityId door = addMagicDoor(false);
+        addCreature(IMP, ENEMY, 11, 10);
+
+        tick();
+
+        assertEquals(0, rotation(sentry));
+        assertEquals(0, rotation(door));
+    }
+
+    private EntityId addTrackingSentry() {
+        traps.get((int) SENTRY).getFlags().add(Trap.TrapFlag.TRACK_NEAREST_TARGET);
+        return addTrap(SENTRY, TRAP_TILE);
+    }
+
+    private void turnTo(EntityId trap, float rotation) {
+        Position position = entityData.getComponent(trap, Position.class);
+        entityData.setComponent(trap, new Position(rotation, position.position));
+    }
+
+    private float rotation(EntityId entityId) {
+        return entityData.getComponent(entityId, Position.class).rotation;
+    }
+
+    private void tickAt(double time) {
+        gameTime = time;
+        tick();
+    }
+
     private void tick() {
+        tick(0.25f);
+    }
+
+    private void tick(float tpf) {
         if (trapSystem == null) {
             trapSystem = new TrapSystem(entityData, kwdFile(), () -> gameTime, positionLookup(), playerControllers(),
                     shotsController(), (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
@@ -734,7 +891,7 @@ class TrapSystemTest {
                                 return null;
                             }));
         }
-        trapSystem.processTick(0.25f);
+        trapSystem.processTick(tpf);
     }
 
     private EntityId addTrap(short trapId, Point tile) {
@@ -862,6 +1019,8 @@ class TrapSystemTest {
                 traps.get((Integer) args[0]);
             case "getCreature" ->
                 creatures.get((Short) args[0]);
+            case "getShotById" ->
+                shotTypes.getOrDefault((Short) args[0], TrapFiringFixtures.shot((Short) args[0], Shot.ProcessType.NONE, null));
             case "getVariables" ->
                 Map.of(Variable.MiscVariable.MiscType.TRIGGER_TRAP_TRIGGER_SPEED_TILES_PER_SECOND,
                         TrapFiringFixtures.miscVariable(Variable.MiscVariable.MiscType.TRIGGER_TRAP_TRIGGER_SPEED_TILES_PER_SECOND, 4096));

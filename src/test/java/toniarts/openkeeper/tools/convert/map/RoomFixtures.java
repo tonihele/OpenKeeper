@@ -1,5 +1,6 @@
 package toniarts.openkeeper.tools.convert.map;
 
+import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 
@@ -76,11 +77,15 @@ public final class RoomFixtures {
     }
 
     public static Room room(String name, short roomId, short terrainId, Room.TileConstruction tileConstruction, Room.RoomFlag... flags) {
+        return room(name, roomId, terrainId, tileConstruction, Collections.nCopies(8, (short) 0), flags);
+    }
+
+    public static Room room(String name, short roomId, short terrainId, Room.TileConstruction tileConstruction, List<Short> objects, Room.RoomFlag... flags) {
         Room room = room(roomId, 0, flags);
         room.setName(name);
         room.setTerrainId(terrainId);
         room.setTileConstruction(tileConstruction);
-        room.setObjects(List.of((short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0, (short) 0));
+        room.setObjects(objects);
         return room;
     }
 

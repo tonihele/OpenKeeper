@@ -1210,6 +1210,7 @@ public abstract class Thing {
         }
         private int posX; // 0-based coordinate
         private int posY; // 0-based coordinate
+        // Possible Z coordinate, as in creature records. DKII sets Z to zero during placement.
         private int unknown1; // 4
         private int triggerId;
         private short doorId;
@@ -1287,6 +1288,7 @@ public abstract class Thing {
 
         private int posX; // 0-based coordinate
         private int posY; // 0-based coordinate
+        // Possible Z coordinate, as in creature records. DKII sets Z to zero during placement.
         private short unknown1[]; // 4
         private int keeperSpellId; // Data 1
         private int moneyAmount; // Data 2
@@ -1364,6 +1366,7 @@ public abstract class Thing {
 
         private int posX; // 0-based coordinate
         private int posY; // 0-based coordinate
+        // Possible Z coordinate, as in creature records. DKII sets Z to zero during placement.
         private int unknown1; // 4
         private short numberOfShots;
         private short trapId;

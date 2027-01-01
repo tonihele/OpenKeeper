@@ -113,7 +113,19 @@ public final class ShotsController implements IShotsController {
     /**
      * The effect of a dead body that rises, "Prisoner to Skel Effect"
      */
-    private static final int RAISE_DEAD_EFFECT_ID = 324;
+    public static final int RAISE_DEAD_EFFECT_ID = 324;
+
+    /**
+     * The effect of the gold the Create Gold spell makes, "Create Gold Effect"
+     */
+    private static final int CREATE_GOLD_EFFECT_ID = 104;
+
+    /**
+     * The earth that bursts open where a shot creates a Skeleton, "Rising Earth
+     * Effect". DKII.EXE names both by number (0x4AD7A0, 0x4AFE50)
+     */
+    private static final int RISING_EARTH_EFFECT_ID = 147;
+    private static final short SKELETON_CREATURE_ID = 9;
 
     /**
      * Jack, the creature in the Jack in the Box. DKII.EXE names it by number
@@ -181,14 +193,12 @@ public final class ShotsController implements IShotsController {
 
             // The shot's second value is how many creatures to create, each at level 1 (0x4AD7A0)
             for (int i = 0; i < request.shotData2(); i++) {
-                creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), 1,
-                        WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+                createCreature(request, 1);
             }
         });
 
         // One creature of type data 1 at level data 2 (0x4AFE50), the upgraded Create Imp's Imp at level 4
-        result.put(CREATE_SINGLE_CREATURE, request -> creaturesController.spawnCreature((short) request.shotData1(), request.playerId(),
-                request.shotData2(), WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE));
+        result.put(CREATE_SINGLE_CREATURE, request -> createCreature(request, request.shotData2()));
         result.put(CREATE_OBJECT, request -> {
             GameObject object = kwdFile.getObject(request.shotData1());
             if (object != null && object.getFlags().contains(GameObject.ObjectFlag.OBJECT_TYPE_GOLD)) {
@@ -196,6 +206,9 @@ public final class ShotsController implements IShotsController {
                 // Create Gold: the shot's second value is the amount of gold
                 Point tile = WorldUtils.vectorToPoint(request.position());
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), tile.x, tile.y, request.shotData2(), null, null);
+
+                // Like in DK II (0x4ADE10), the new gold appears with an effect of its own
+                gameEventService.emitEffect(CREATE_GOLD_EFFECT_ID, WorldUtils.pointToVector3f(tile).setY(WorldUtils.FLOOR_HEIGHT), 0);
             } else {
                 objectsController.loadObject((short) request.shotData1(), request.playerId(), request.position(), 0);
             }
@@ -307,6 +320,14 @@ public final class ShotsController implements IShotsController {
                     }
                 }
             }
+        }
+    }
+
+    private void createCreature(ShotRequest request, int level) {
+        EntityId creature = creaturesController.spawnCreature((short) request.shotData1(), request.playerId(), level,
+                WorldUtils.vector3fToVector2f(request.position()), ICreaturesController.SpawnType.CONJURE);
+        if (creature != null && request.shotData1() == SKELETON_CREATURE_ID) {
+            gameEventService.emitEffect(RISING_EARTH_EFFECT_ID, request.position(), 0);
         }
     }
 
@@ -775,7 +796,51 @@ public final class ShotsController implements IShotsController {
             return;
         }
 
-        damage(new ShotRequest(shot, flight.shotData1, flight.shotData2, flight.ownerId, position, null));
+        ShotRequest request = new ShotRequest(kwdFile.getShotById(flight.shotId), flight.shotData1, flight.shotData2, flight.ownerId,
+                EntityController.getPosition(entityData, shotEntity), null);
+        if (request.shot().getDamageType() == Shot.DamageType.RING_CONSTANT) {
+            damageRing(request, flight.health);
+        } else {
+            damage(request);
+        }
+    }
+
+    /**
+     * An expanding shot (0x4ACAF0) hurts, with the full damage, every creature,
+     * door and object of another player in a square of tiles twice its reach
+     * wide, laid out as in {@link #damageCreatures(ShotRequest)}. The reach
+     * grows from nothing to shot data 2 as the shot's health runs out. An
+     * invulnerable creature is spared.
+     *
+     * @param request the shot
+     * @param health the shot's health now
+     */
+    private void damageRing(ShotRequest request, int health) {
+        IEntityPositionLookup entityPositionLookup = gameController.getEntityLookupService();
+        Point tile = WorldUtils.vectorToPoint(request.position());
+        int reach = ShotFlightRules.getRingReach(request.shot().getHealth(), health, request.shotData2());
+        for (int x = tile.x - reach; x < tile.x + reach; x++) {
+            for (int y = tile.y - reach; y < tile.y + reach; y++) {
+                for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(x, y)) {
+                    Owner owner = entityData.getComponent(entityId, Owner.class);
+                    if (owner == null || owner.ownerId == request.playerId()
+                            || entityData.getComponent(entityId, Health.class) == null) {
+                        continue;
+                    }
+                    boolean creature = entityData.getComponent(entityId, CreatureComponent.class) != null;
+                    if (creature ? entityData.getComponent(entityId, Invulnerable.class) != null
+                            : entityData.getComponent(entityId, DoorComponent.class) == null
+                            && entityData.getComponent(entityId, ObjectComponent.class) == null) {
+                        continue;
+                    }
+
+                    // One picked up this tick is still in the lookup, but not on the map
+                    if (EntityController.getPosition(entityData, entityId) != null) {
+                        EntityController.setDamage(entityData, entityId, request.shotData1());
+                    }
+                }
+            }
+        }
     }
 
     /**

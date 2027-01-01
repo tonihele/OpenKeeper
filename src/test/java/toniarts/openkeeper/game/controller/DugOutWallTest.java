@@ -21,15 +21,19 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Damage;
+import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.map.IMapTileController;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.GameMap;
@@ -101,6 +105,59 @@ class DugOutWallTest {
         assertEquals(Player.NEUTRAL_PLAYER_ID, tile.getOwnerId());
     }
 
+    /**
+     * With the fog of war option off, the whole map is revealed to every
+     * keeper when the game starts (DK II 0x50C800)
+     */
+    @Test
+    void fogOfWarOptionOffRevealsTheMapToEveryKeeper() {
+        Terrain wall = TerrainFixtures.terrain(WALL_ID, flags(Terrain.TerrainFlag.SOLID), 0, 10, 10, WALL_ID);
+        GameMap map = new GameMap(1, 1);
+        map.getTiles()[0][0] = new Tile() {
+
+            @Override
+            public short getTerrainId() {
+                return WALL_ID;
+            }
+
+            @Override
+            public short getPlayerId() {
+                return Player.NEUTRAL_PLAYER_ID;
+            }
+        };
+        IKwdFile kwdFile = proxy(IKwdFile.class, (name, args) -> switch (name) {
+            case "getMap" ->
+                map;
+            case "getTerrain" ->
+                wall;
+            case "getThings" ->
+                List.of();
+            default ->
+                throw new UnsupportedOperationException(name);
+        });
+        short otherKeeperId = 4;
+        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> Map.of(KEEPER_ID, new Keeper(false, KEEPER_ID),
+                otherKeeperId, new Keeper(true, otherKeeperId),
+                HERO_ID, new Keeper(false, HERO_ID),
+                Player.NEUTRAL_PLAYER_ID, new Keeper(false, Player.NEUTRAL_PLAYER_ID)));
+        MapController mapController = new MapController(kwdFile, null, Map.of(), null, new DefaultEntityData(), levelInfo,
+                proxy(GameEventService.class, (name, args) -> null));
+        List<Short> revealed = new ArrayList<>();
+        mapController.addListener(proxy(MapListener.class, (name, args) -> {
+            if (name.equals("onFogOfWarDisabled")) {
+                revealed.add((Short) args[0]);
+            }
+            return null;
+        }));
+
+        mapController.setFogOfWar(true);
+        assertEquals(List.of(), revealed);
+
+        mapController.setFogOfWar(false);
+        revealed.sort(null);
+        assertEquals(List.of(KEEPER_ID, otherKeeperId), revealed);
+    }
+
     @Test
     void gemsPayOnEveryBlowAndTakeNoDamage() {
         Terrain gems = TerrainFixtures.terrain(WALL_ID, flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.IMPENETRABLE), 1, 100, 100, WALL_ID);
@@ -135,6 +192,53 @@ class DugOutWallTest {
         }
 
         assertEquals(100, mapController.getMapData().getTile(0, 0).getHealth());
+    }
+
+    @Test
+    void goldDensityOptionHalvesOrDoublesTheGoldOfTheSeams() {
+
+        // A blow that takes half of the health of the seam releases half of its gold
+        assertEquals(1500, goldMinedWithABlow(OptionLevel.NORMAL));
+        assertEquals(750, goldMinedWithABlow(OptionLevel.LOW));
+        assertEquals(3000, goldMinedWithABlow(OptionLevel.HIGH));
+    }
+
+    private static int goldMinedWithABlow(OptionLevel goldDensity) {
+        short goldId = 6;
+        short gemsId = 7;
+        Map<Short, Terrain> terrains = Map.of(
+                goldId, TerrainFixtures.terrain(goldId, flags(Terrain.TerrainFlag.SOLID), 3000, 660, 660, goldId),
+                gemsId, TerrainFixtures.terrain(gemsId, flags(Terrain.TerrainFlag.SOLID, Terrain.TerrainFlag.IMPENETRABLE), 1, 100, 100, gemsId));
+        GameMap map = TerrainFixtures.map(new short[][]{{goldId, gemsId}},
+                new short[][]{{Player.NEUTRAL_PLAYER_ID, Player.NEUTRAL_PLAYER_ID}});
+        IKwdFile kwdFile = proxy(IKwdFile.class, (name, args) -> switch (name) {
+            case "getMap" ->
+                map;
+            case "getTerrain" ->
+                terrains.get((Short) args[0]);
+            case "getGameLevel" ->
+                CreatureSleepFixtures.level(4);
+            case "getThings" ->
+                List.of();
+            default ->
+                throw new UnsupportedOperationException(name);
+        });
+        ILevelInfo levelInfo = proxy(ILevelInfo.class, (name, args) -> Map.of(KEEPER_ID, new Keeper(false, KEEPER_ID)));
+        DefaultEntityData entityData = new DefaultEntityData();
+        MapController mapController = new MapController(kwdFile, null,
+                Map.of(MiscType.MINE_GOLD_HEALTH, CreatureSleepFixtures.variable(MiscType.MINE_GOLD_HEALTH, 1320)),
+                null, entityData, levelInfo, proxy(GameEventService.class, (name, args) -> null));
+
+        mapController.setGoldDensity(goldDensity);
+
+        assertEquals(1, mapController.getMapData().getTile(1, 0).getGold(), "The gems stay as they are");
+        int gold = mapController.damageTile(new Point(0, 0), KEEPER_ID, null);
+        assertEquals(gold, mapController.getMapData().getTile(0, 0).getGold(), "Half of the gold is left in the seam");
+
+        mapController.setGoldDensity(OptionLevel.NORMAL);
+        assertEquals(2 * gold, entityData.getComponent(mapController.getMapData().getTile(0, 0).getEntityId(), Gold.class).maxGold,
+                "The normal setting leaves a mined seam as it is");
+        return gold;
     }
 
     @Test

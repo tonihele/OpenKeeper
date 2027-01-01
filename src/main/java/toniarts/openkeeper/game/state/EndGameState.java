@@ -75,6 +75,12 @@ public final class EndGameState extends AbstractAppState implements RawInputList
      */
     private boolean levelEndShown;
 
+    /**
+     * Escape was pressed, the player plays on once the level end is over. DK II
+     * remembers the key until then too (DKII.EXE 0x405010).
+     */
+    private boolean playOn;
+
     public EndGameState(PlayerState playerState) {
         this.playerState = playerState;
     }
@@ -116,6 +122,11 @@ public final class EndGameState extends AbstractAppState implements RawInputList
         if (!held && !levelEndShown) {
             levelEndShown = true;
             playerState.setGeneralText(2901);
+        }
+        if (levelEndShown && playOn) {
+            playerState.setWideScreen(false);
+            cleanup();
+            playerState.setEnabled(true);
         }
     }
 
@@ -194,11 +205,11 @@ public final class EndGameState extends AbstractAppState implements RawInputList
                 }
                 stateManager.detach(this);
                 playerState.quitToDebriefing();
-            } else if (evt.getKeyCode() == KeyInput.KEY_ESCAPE || evt.getKeyCode() == KeyInput.KEY_LCONTROL) {
-                playerState.setWideScreen(false);
-                playerState.setGeneralText(2901);
-                cleanup();
-                playerState.setEnabled(true);
+            } else if (evt.getKeyCode() == KeyInput.KEY_ESCAPE) {
+
+                // The key is used up, it must not open the pause menu that comes back here
+                evt.setConsumed();
+                playOn = true;
             }
         }
     }
