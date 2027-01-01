@@ -20,12 +20,18 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.CreatureAi;
+import toniarts.openkeeper.game.component.CreatureExperience;
 import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Turncoat;
+import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.tools.convert.map.CreatureHungerFixtures;
 import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.view.control.CreatureFlowerControl.Status;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The colour a creature's flower is drawn in, and the complaint it shows
@@ -75,6 +81,50 @@ class CreatureFlowerControlTest {
         assertEquals("Textures/GUI/moods/SM-Sad.png", flower.getCenterIcon());
         flower.onUpdate(0.5f);
         assertEquals("Textures/GUI/moods/SJ-Hungry.png", flower.getCenterIcon());
+    }
+
+    /**
+     * DKII.EXE 0x596410
+     */
+    @Test
+    void happyCreatureShowsItsLevelAndWhatItIsDoing() {
+        assertEquals(Status.ACTIVITY, CreatureFlowerControl.getNextStatus(Status.LEVEL, false, false));
+        assertEquals(Status.LEVEL, CreatureFlowerControl.getNextStatus(Status.ACTIVITY, false, false));
+    }
+
+    @Test
+    void unhappyCreatureShowsItsLevelMoodAndReasonButNotWhatItIsDoing() {
+        assertEquals(Status.MOOD, CreatureFlowerControl.getNextStatus(Status.LEVEL, false, true));
+        assertEquals(Status.REASON, CreatureFlowerControl.getNextStatus(Status.MOOD, false, true));
+        assertEquals(Status.LEVEL, CreatureFlowerControl.getNextStatus(Status.REASON, false, true));
+
+        // Happy again while the mood was up: on to the activity
+        assertEquals(Status.ACTIVITY, CreatureFlowerControl.getNextStatus(Status.MOOD, false, false));
+    }
+
+    @Test
+    void priorityStatusAlternatesWithTheLevel() {
+        assertEquals(Status.PRIORITY, CreatureFlowerControl.getNextStatus(Status.LEVEL, true, true));
+        assertEquals(Status.LEVEL, CreatureFlowerControl.getNextStatus(Status.PRIORITY, true, true));
+    }
+
+    @Test
+    void stunnedCreatureShowsOnlyThatAndItsLevelEvery333Milliseconds() {
+        EntityData entityData = new DefaultEntityData();
+        EntityId entityId = entityData.createEntity();
+        entityData.setComponent(entityId, new CreatureMood(0, 20000, 10000, 0, 0, 0));
+        entityData.setComponent(entityId, new CreatureAi(0, CreatureState.STUNNED, (short) 0));
+        entityData.setComponent(entityId, new CreatureExperience(3, 0, 100, 0, 0));
+        CreatureFlowerControl flower = new CreatureFlowerControl(entityId, entityData,
+                CreatureHungerFixtures.creature((short) 0), null);
+
+        assertFalse(flower.onUpdate(0.05f));
+        assertTrue(flower.onUpdate(0.3f));
+        assertEquals("Textures/GUI/moods/SJ-Stunned.png", flower.getCenterIcon());
+        flower.onUpdate(0.34f);
+        assertEquals("Textures/GUI/moods/SL-03.png", flower.getCenterIcon());
+        flower.onUpdate(0.34f);
+        assertEquals("Textures/GUI/moods/SJ-Stunned.png", flower.getCenterIcon());
     }
 
 }
