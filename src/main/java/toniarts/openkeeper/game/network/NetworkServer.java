@@ -132,6 +132,7 @@ import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.PrisonStatus;
@@ -354,7 +355,9 @@ public final class NetworkServer {
             Serializer.registerClass(PortalCreatureLimit.class, new FieldSerializer());
             Serializer.registerClass(PortalGem.class, new FieldSerializer());
             Serializer.registerClass(Position.class, new FieldSerializer());
+            Serializer.registerClass(Creature.SpecialAbility.class, new EnumSerializer());
             Serializer.registerClass(Possessed.class, new FieldSerializer());
+            Serializer.registerClass(PossessedAbility.class, new FieldSerializer());
             Serializer.registerClass(PossessedMovement.class, new FieldSerializer());
             Serializer.registerClass(PrisonEscape.class, new FieldSerializer());
             Serializer.registerClass(PrisonStatus.class, new FieldSerializer());
