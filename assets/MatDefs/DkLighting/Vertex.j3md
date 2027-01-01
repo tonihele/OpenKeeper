@@ -69,6 +69,10 @@ MaterialDef DK Terrain Lighting {
         // object / creature meshes, instead of per vertex. Models only.
         Vector3 MeshCenter
 
+        // World-space place of a creature, its feet. When set, the terrain
+        // lights shine on it from all sides, as strong as they are there.
+        Vector3 CreaturePlace
+
         // A second picture of the surface's surroundings, added over the lit
         // texture at full strength, e.g. what makes the Portal Gem shine.
         // Unset = no reflection
@@ -100,6 +104,7 @@ MaterialDef DK Terrain Lighting {
             LIGHT_DATA : LightData
             IGNORE_OBJECT_LIGHTS : IgnoreObjectLights
             MESH_CENTER : MeshCenter
+            CREATURE_PLACE : CreaturePlace
             ENVIRONMENT_MAP : EnvironmentMap
         }
     }

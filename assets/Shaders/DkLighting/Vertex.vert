@@ -18,6 +18,9 @@ uniform float m_AmbientScale;
 #ifdef MESH_CENTER
 uniform vec3 m_MeshCenter;
 #endif
+#ifdef CREATURE_PLACE
+uniform vec3 m_CreaturePlace;
+#endif
 #ifdef ANIMATED_TILES
 uniform float g_Time;
 uniform int m_NumberOfTiles;
@@ -44,6 +47,7 @@ uniform vec2 m_AmbientMapSize;
 //   bit 6 (64): the light belongs to an effect. It and the light of an object
 //              reach a model by its centre and only light the faces towards
 //              them, tops too
+//   bit 7 (128): the light of a terrain, a creature gets it from all sides
 #ifdef LIGHT_DATA
 uniform sampler2D m_LightData;
 #endif
@@ -122,6 +126,12 @@ void main() {
         if ((flags & (32 | 64)) != 0) {
             contribution = visibility * dkMeshCenterLightContribution(worldPos, worldNormal, m_MeshCenter,
                     posRadius.xyz, posRadius.w, colorIntensity.rgb, colorIntensity.w);
+        } else
+#endif
+#ifdef CREATURE_PLACE
+        if ((flags & 128) != 0) {
+            contribution = visibility * dkFlatLightContribution(m_CreaturePlace, posRadius.xyz, posRadius.w,
+                    colorIntensity.rgb, colorIntensity.w);
         } else
 #endif
         contribution = visibility * dkPointLightContribution(worldPos, worldNormal, posRadius.xyz,
