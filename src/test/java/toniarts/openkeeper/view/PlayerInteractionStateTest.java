@@ -25,6 +25,7 @@ import com.jme3.scene.shape.Box;
 import com.simsilica.es.base.DefaultEntityData;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
+import toniarts.openkeeper.view.control.CreatureViewControl;
 import toniarts.openkeeper.view.control.EntityViewControl;
 
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -58,6 +59,43 @@ class PlayerInteractionStateTest {
         var collision = results.getClosestCollision();
         assertNotNull(collision);
         assertSame(control, PlayerInteractionState.findEntityViewControl(collision.getGeometry()));
+    }
+
+    @Test
+    void looksPastCreaturesWhileOnlyObjectsArePickedUp() {
+        var entityData = new DefaultEntityData();
+        var gold = new EntityViewControl<Void, Void>(entityData.createEntity(), entityData, null, null, null, null) {
+            @Override
+            protected ArtResource getAnimationData(Void state) {
+                return null;
+            }
+        };
+        var creature = new CreatureViewControl(entityData.createEntity(), entityData, null, null, null, null, null);
+        var root = new Node("Root");
+        var goldPile = new Node("Gold Pile");
+        goldPile.attachChild(new Geometry("Gold", new Box(0.5f, 0.1f, 0.5f)));
+        goldPile.addControl(gold);
+        var imp = new Node("Imp");
+        imp.attachChild(new Geometry("Body", new Box(0.2f, 0.2f, 0.2f)));
+        imp.setLocalTranslation(0, 0.5f, 0);
+        imp.addControl(creature);
+        root.attachChild(goldPile);
+        root.attachChild(imp);
+        root.updateGeometricState();
+
+        // The Imp stands on the gold, the cursor is on the Imp
+        var results = new CollisionResults();
+        root.collideWith(new Ray(new Vector3f(0, 2, 0), new Vector3f(0, -1, 0)), results);
+
+        assertSame(creature, PlayerInteractionState.findEntityViewControl(results, false));
+        assertSame(gold, PlayerInteractionState.findEntityViewControl(results, true));
+
+        // With only the Imp under the cursor the hand finds nothing
+        results = new CollisionResults();
+        imp.collideWith(new Ray(new Vector3f(0, 2, 0), new Vector3f(0, -1, 0)), results);
+
+        assertSame(creature, PlayerInteractionState.findEntityViewControl(results, false));
+        assertNull(PlayerInteractionState.findEntityViewControl(results, true));
     }
 
     @Test
