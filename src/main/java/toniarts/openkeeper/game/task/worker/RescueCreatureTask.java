@@ -98,6 +98,16 @@ public final class RescueCreatureTask extends AbstractTileTask {
         return closest;
     }
 
+    /**
+     * Like in DK II, a worker only picks the creature up when it has a way
+     * from there to where it carries it
+     */
+    @Override
+    public boolean isReachable(ICreatureController creature) {
+        Point lair = getLairLocation();
+        return lair != null && navigationService.isReachable(getTaskLocation(), lair, creature) && super.isReachable(creature);
+    }
+
     @Override
     public boolean isRemovable() {
         return !this.creature.isUnconscious();

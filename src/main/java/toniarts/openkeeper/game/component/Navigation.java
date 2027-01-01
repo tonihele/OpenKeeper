@@ -32,6 +32,12 @@ public final class Navigation implements EntityComponent {
     public Point faceTarget;
     public List<Vector2> navigationPath;
 
+    /**
+     * The end of the walk may be inside an obstacle, like the Dungeon Heart's
+     * or a bed's (DK II's walks with request flag 0x20 or 0x40)
+     */
+    public boolean endInObstacle;
+
     public Navigation() {
         // For serialization
     }
@@ -40,6 +46,11 @@ public final class Navigation implements EntityComponent {
         this.target = target;
         this.faceTarget = faceTarget;
         this.navigationPath = navigationPath;
+    }
+
+    public Navigation(Point target, Point faceTarget, List<Vector2> navigationPath, boolean endInObstacle) {
+        this(target, faceTarget, navigationPath);
+        this.endInObstacle = endInObstacle;
     }
 
 }

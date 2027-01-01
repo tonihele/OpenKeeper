@@ -125,6 +125,15 @@ public final class BuildDoorTask extends AbstractTask {
         return !isRemovable() && entityData.getComponent(crate, HauledBy.class) == null;
     }
 
+    /**
+     * Like in DK II, a worker only fetches the crate when it has a way from
+     * there to the blueprint
+     */
+    @Override
+    public boolean isReachable(ICreatureController creature) {
+        return navigationService.isReachable(getTaskLocation(), blueprintTile, creature) && super.isReachable(creature);
+    }
+
     @Override
     public void executeTask(ICreatureController creature, float executionDuration) {
 
