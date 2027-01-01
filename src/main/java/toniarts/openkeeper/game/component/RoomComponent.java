@@ -17,6 +17,7 @@
 package toniarts.openkeeper.game.component;
 
 import com.simsilica.es.EntityComponent;
+import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.utils.Point;
 
@@ -40,6 +41,12 @@ public final class RoomComponent implements EntityComponent {
      */
     public Point location;
 
+    /**
+     * How the wall pieces and the furniture along the walls are lined up, see
+     * {@link RoomInstance#getWallAlignment()}
+     */
+    public Point wallAlignment = RoomInstance.UNALIGNED;
+
     public RoomComponent() {
         // For serialization
     }
@@ -49,6 +56,7 @@ public final class RoomComponent implements EntityComponent {
         destroyed = roomComponent.destroyed;
         defaultStorageType = roomComponent.defaultStorageType;
         location = roomComponent.location;
+        wallAlignment = roomComponent.wallAlignment;
     }
 
     public RoomComponent(short roomId, boolean destroyed, Point location) {
