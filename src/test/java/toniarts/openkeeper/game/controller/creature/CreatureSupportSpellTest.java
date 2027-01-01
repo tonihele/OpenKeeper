@@ -188,6 +188,36 @@ class CreatureSupportSpellTest {
     }
 
     @Test
+    void trainingSoundsOncePerCastAtTheTrainee() {
+        releaseSoundEvent = 0x115;
+        shot = ShotFixtures.withSoundCategory(shot, "TRAINING_SHOT_BANK");
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.IS_ATTACKING), AlternativeShot.NONE);
+        EntityId wallTarget = entityData.createEntity();
+
+        controller.castTrainingShot(wallTarget);
+        controller.castTrainingShot(wallTarget);
+
+        assertEquals(1, shots.size());
+        assertEquals(1, soundEvents.size());
+        assertEquals(List.of(new GameEventSounds.Sound("TRAINING_SHOT_BANK", 0x115, new Point(5, 5))),
+                GameEventSounds.getSounds(soundEvents.getFirst(), levelData));
+
+        gameTime += RECHARGE * 2;
+        controller.castTrainingShot(wallTarget);
+        assertEquals(2, shots.size());
+        assertEquals(2, soundEvents.size());
+    }
+
+    @Test
+    void trainingWithoutAReleaseEventStillCastsSilently() {
+        CreatureController controller = createController(EnumSet.of(CreatureSpellFlag.IS_ATTACKING), AlternativeShot.NONE);
+        controller.castTrainingShot(entityData.createEntity());
+
+        assertEquals(1, shots.size());
+        assertTrue(soundEvents.isEmpty());
+    }
+
+    @Test
     void aFlyingReleaseSoundsAtTheProjectileOrigin() {
         releaseSoundEvent = 0x115;
         forwardOffset = 1;
