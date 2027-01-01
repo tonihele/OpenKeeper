@@ -37,6 +37,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
  */
 class GameEventTest {
 
+    @Test
+    void newSpellHasTheLibraryDiscoverySpeech() {
+        GameEvent event = new GameEvent(GameEventType.SPELL_RESEARCHED, null, 0, null, 0, null, null);
+        assertEquals(List.of(new GameEventSounds.Sound(SoundCategory.SPEECH_MENTOR, 392, null)),
+                GameEventSounds.getSounds(event, null));
+    }
+
     private EntityData entityData;
     private ServerGameEventService service;
     private final List<Object[]> sent = new ArrayList<>();
