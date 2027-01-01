@@ -156,7 +156,7 @@ class CreatureAttackTargetTest {
         });
         return new CreatureController(entity, entityData, creature, navigationService, null, () -> 0, Map.of(),
                 creaturesController, stub(IEntityPositionLookup.class,
-                        (name, args) -> "getSensedEntities".equals(name) ? Set.of(enemy) : null),
+                        (name, args) -> "getSensedEntities".equals(name) ? Set.of(enemy) : "hasLineOfSight".equals(name) ? true : null),
                 null, levelInfo, null, null, null);
     }
 

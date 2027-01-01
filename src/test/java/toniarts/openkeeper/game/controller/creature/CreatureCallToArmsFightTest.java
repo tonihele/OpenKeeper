@@ -117,7 +117,8 @@ class CreatureCallToArmsFightTest {
                 CreatureSleepFixtures.variable(MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES, FIGHT_DISTANCE_TILES));
         ICreaturesController creaturesController = proxy(ICreaturesController.class, "createController",
                 proxy(ICreatureController.class, null, null));
-        IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, "getSensedEntities", Set.of());
+        IEntityPositionLookup lookup = (IEntityPositionLookup) Proxy.newProxyInstance(IEntityPositionLookup.class.getClassLoader(), new Class<?>[]{IEntityPositionLookup.class},
+                (object, method, args) -> method.getName().equals("hasLineOfSight") ? (Object) true : Set.of());
         // Every other keeper is an enemy
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(), new Class<?>[]{ILevelInfo.class},
                 (object, method, args) -> method.getName().equals("getPlayer") ? new Keeper(false, (Short) args[0]) : null);

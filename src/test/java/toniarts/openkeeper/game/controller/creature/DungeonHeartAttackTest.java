@@ -661,7 +661,7 @@ class DungeonHeartAttackTest {
         });
         IGameTimer gameTimer = stub(IGameTimer.class, (name, args) -> "getGameTime".equals(name) ? 10.0 : null);
         IEntityPositionLookup positionLookup = stub(IEntityPositionLookup.class,
-                (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : null);
+                (name, args) -> "getSensedEntities".equals(name) ? sensed.getOrDefault((EntityId) args[0], Set.of()) : "hasLineOfSight".equals(name) ? true : null);
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {
             case "isValidEntity" -> entityData.getComponent((EntityId) args[0], CreatureComponent.class) != null;
             case "createController" -> createController((EntityId) args[0]);
