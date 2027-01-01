@@ -26,9 +26,12 @@ import java.util.List;
 import java.util.function.BiFunction;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.PossessedMovement;
+import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
@@ -94,5 +97,36 @@ class PossessedMovementSystemTest {
             assertTrue(slide.x < 10.5f && slide.z > 10.39f, "slide along " + type + " " + slide);
         }
         assertEquals(11f, walk(RoomFixtures.room("Treasury", Room.TileConstruction.NORMAL), new Vector2f(1, 0)).x, 0.01f);
+    }
+
+    /**
+     * A haste, slow or slap changes a possessed creature's speed while it
+     * runs (0x48CAD0), and the movement follows without new input
+     */
+    @Test
+    void movesFasterWhileItsSpeedIsChanged() {
+        EntityData entityData = new DefaultEntityData();
+        IMapTileInformation tile = stub(IMapTileInformation.class, (name, args) -> null);
+        IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> tile);
+        IMapController map = stub(IMapController.class, (name, args) -> "getMapData".equals(name) ? mapData : null);
+        ICreatureController navigable = stub(ICreatureController.class, (name, args) -> "getCost".equals(name) ? (Object) 1f : null);
+        ICreaturesController creatures = stub(ICreaturesController.class, (name, args) -> navigable);
+
+        EntityId us = entityData.createEntity();
+        CreatureComponent creatureComponent = new CreatureComponent();
+        creatureComponent.speed = 1;
+        entityData.setComponents(us, creatureComponent, new Possessed(0, 0, false, 0), new Position(0, new Vector3f(10, 0, 10)),
+                new PossessedMovement(new Vector2f(0, 1), 0, 0, 2), new Mobile(false, false, false, 1.5f), new SpeedChange(100));
+        PossessedMovementSystem system = new PossessedMovementSystem(entityData, map, null, creatures);
+
+        // Hasted to 150 %
+        system.processTick(0.1f);
+        assertEquals(10.3f, entityData.getComponent(us, Position.class).position.z, 0.0001f);
+
+        // The haste has run out
+        entityData.removeComponent(us, SpeedChange.class);
+        entityData.setComponent(us, new Mobile(false, false, false, 1));
+        system.processTick(0.1f);
+        assertEquals(10.5f, entityData.getComponent(us, Position.class).position.z, 0.0001f);
     }
 }
