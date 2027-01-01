@@ -79,6 +79,9 @@ class ResearchTest {
 
         assertTrue(research.isValid(null));
 
+        // The heroes have no research
+        assertFalse(new Research(null, null, new Point(1, 1), (short) 1, library, null, null, null).isValid(null));
+
         // Selling the library destroys its spell book storage with it
         spellBooks[0].destroy();
         removed[0] = true;

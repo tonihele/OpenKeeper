@@ -29,6 +29,7 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.DroppedJob;
 import toniarts.openkeeper.game.component.Food;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
@@ -44,6 +45,8 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -56,12 +59,19 @@ public class TaskManagerEatTaskTest {
     private static final short OTHER_PLAYER_ID = 4;
 
     private final EntityData entityData = new DefaultEntityData();
+    private final EntityId creatureId = entityData.createEntity();
     private Task assignedTask;
+    private boolean hungry;
+    private int damage;
     private EntityId unknownToLookup;
     private final ICreatureController creature = stub(ICreatureController.class, (name, args) -> switch (name) {
         case "getOwnerId" -> PLAYER_ID;
+        case "getEntityId" -> creatureId;
+        case "isHungry" -> hungry;
         case "getCreatureCoordinates" -> new Point(1, 1);
         case "setAssignedTask" -> assignedTask = (Task) args[0];
+        case "getCreature" -> CreatureSleepFixtures.sleeper(10);
+        case "setDamage" -> damage += (Integer) args[0];
         default -> null;
     });
 
@@ -95,6 +105,57 @@ public class TaskManagerEatTaskTest {
         assertFalse(createTaskManager().assignEatTask(creature));
 
         assertNull(assignedTask);
+    }
+
+    @Test
+    public void theEatJobIsForAHungryCreatureWithFoodInReach() {
+        TaskManager taskManager = createTaskManager();
+        hungry = true;
+        assertFalse(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+
+        createFood(PLAYER_ID, 5, 1);
+        hungry = false;
+        assertFalse(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+
+        hungry = true;
+        assertTrue(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+        assertNull(assignedTask);
+        assertTrue(taskManager.assignTask(creature, Creature.JobType.EAT));
+        assertEquals(new Vector2f(5, 1), assignedTask.getTarget(creature));
+    }
+
+    @Test
+    public void aCreatureJustDroppedOnTheHatcheryEatsEvenIfItIsNotHungry() {
+        TaskManager taskManager = createTaskManager();
+        createFood(PLAYER_ID, 5, 1);
+        entityData.setComponent(creatureId, new DroppedJob(Creature.JobType.EAT, true));
+
+        assertTrue(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+        assertTrue(taskManager.assignTask(creature, Creature.JobType.EAT));
+        assertTrue(assignedTask.isValid(creature));
+
+        // The next chicken is only for a hungry one
+        entityData.setComponent(creatureId, new DroppedJob(Creature.JobType.EAT, false));
+        assertFalse(taskManager.isTaskAvailable(creature, Creature.JobType.EAT));
+    }
+
+    @Test
+    public void theChickenHealsACreatureThatIsNotHungryToo() {
+        TaskManager taskManager = createTaskManager();
+        createFood(PLAYER_ID, 5, 1);
+        entityData.setComponent(creatureId, new DroppedJob(Creature.JobType.EAT, true));
+        assertTrue(taskManager.assignTask(creature, Creature.JobType.EAT));
+
+        assignedTask.executeTask(creature, 0);
+
+        assertEquals(-250, damage);
+
+        // The hungry one gets its health when it has eaten, not twice
+        hungry = true;
+        assertTrue(taskManager.assignTask(creature, Creature.JobType.EAT));
+        assignedTask.executeTask(creature, 0);
+
+        assertEquals(-250, damage);
     }
 
     private EntityId createFood(short ownerId, int x, int y) {
