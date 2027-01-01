@@ -90,6 +90,7 @@ import toniarts.openkeeper.game.component.RoomDestroyer;
 import toniarts.openkeeper.game.component.Senses;
 import toniarts.openkeeper.game.component.Sidestep;
 import toniarts.openkeeper.game.component.Slapped;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.component.Threat;
@@ -242,6 +243,11 @@ public final class CreatureController extends EntityController implements ICreat
      */
     private static final int PRISONER_ANIMATION_ROLL = 10;
     private static final int PRISONER_MOVE_ROLL = 20;
+    /**
+     * How many game ticks the chicken a prisoner goes for stays where it is,
+     * as for a creature that eats one (DKII.EXE 0x473550, 0x49CE70)
+     */
+    private static final int STAY_THERE_TURNS = 33;
     private static final Point[] NEIGHBOUR_TILES = {new Point(0, -1), new Point(1, 0), new Point(0, 1), new Point(-1, 0)};
     /**
      * How long an idle hero does nothing before it tries its objective again, as in DK II (DKII.EXE 0x477850)
@@ -883,6 +889,14 @@ public final class CreatureController extends EntityController implements ICreat
             return;
         }
         if (nearest != null && !createNavigation(tile, nearest, null)) {
+
+            // DK II marks the chicken the prisoner goes for to stay there, it stops and pecks (0x473550, 0x49CE70)
+            EntityId chicken = getFood(nearest);
+            if (chicken != null && entityData.getComponent(chicken, StayThere.class) == null) {
+                entityData.removeComponent(chicken, Navigation.class);
+                entityData.setComponent(chicken, new StayThere(gameTimer.getGameTime()
+                        + STAY_THERE_TURNS / (double) levelInfo.getLevelData().getGameLevel().getTicksPerSec()));
+            }
             return;
         }
 

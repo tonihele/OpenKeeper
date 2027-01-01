@@ -30,8 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Food;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.StayThere;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameWorldController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
@@ -44,16 +46,20 @@ import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PayDayFixtures;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
- * A hungry creature goes for the nearest food of its own keeper.
+ * A hungry creature goes for the nearest food of its own keeper. The chicken
+ * it picks stops and stays there (DKII.EXE 0x49CE70, 0x4A24A0).
  */
 public class TaskManagerEatTaskTest {
 
     private static final short PLAYER_ID = 3;
     private static final short OTHER_PLAYER_ID = 4;
+    private static final double GAME_TIME = 100;
 
     private final EntityData entityData = new DefaultEntityData();
     private Task assignedTask;
@@ -97,6 +103,18 @@ public class TaskManagerEatTaskTest {
         assertNull(assignedTask);
     }
 
+    @Test
+    public void theChickenPickedStopsAndStaysThere() {
+        EntityId chicken = createFood(PLAYER_ID, 5, 1);
+        entityData.setComponent(chicken, new Navigation(new Point(6, 1), null, List.of()));
+
+        assertTrue(createTaskManager().assignEatTask(creature));
+
+        // For 33 turns, at 4 turns a second
+        assertNull(entityData.getComponent(chicken, Navigation.class));
+        assertEquals(GAME_TIME + 33 / 4.0, entityData.getComponent(chicken, StayThere.class).endTime);
+    }
+
     private EntityId createFood(short ownerId, int x, int y) {
         EntityId food = entityData.createEntity();
         entityData.setComponents(food, new Food(), new Owner(ownerId, ownerId), new Position(0, WorldUtils.pointToVector3f(x, y)));
@@ -120,10 +138,13 @@ public class TaskManagerEatTaskTest {
         IMapDataInformation<?> mapData = stub(IMapDataInformation.class, (name, args) -> 0);
         IMapController mapController = stub(IMapController.class, (name, args) -> "getMapData".equals(name) ? mapData : null);
 
+        IKwdFile level = stub(IKwdFile.class, (name, args) -> "getGameLevel".equals(name) ? PayDayFixtures.gameLevel(4) : null);
+
         return new TaskManager(entityData, stub(IGameWorldController.class, (name, args) -> null),
                 mapController, stub(IObjectsController.class, (name, args) -> null),
                 stub(ICreaturesController.class, (name, args) -> null), navigationService, List.of(player),
-                stub(ILevelInfo.class, (name, args) -> null), entityPositionLookup, Map.of());
+                stub(ILevelInfo.class, (name, args) -> "getLevelData".equals(name) ? level : null), entityPositionLookup, Map.of(),
+                () -> GAME_TIME);
     }
 
     @FunctionalInterface
