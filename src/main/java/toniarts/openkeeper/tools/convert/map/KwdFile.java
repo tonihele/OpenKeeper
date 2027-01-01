@@ -1521,9 +1521,9 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             creature.setMeleeAttackType(reader.readByteAsEnum(Creature.AttackType.class));
             creature.setUnk3eb2(reader.readUnsignedByte());
             creature.setLairObjectId(reader.readUnsignedByte());
-            creature.setUnk3f1(reader.readUnsignedByte());
+            creature.setFlyHeightPercentage(reader.readUnsignedByte());
             creature.setDeathFallDirection(reader.readByteAsEnum(Creature.DeathFallDirection.class));
-            creature.setUnk3f2(reader.readUnsignedByte());
+            creature.setPickUpPriority(reader.readUnsignedByte());
 
             creature.setSoundCategory(reader.readString(32).trim());
             creature.setMaterial(reader.readByteAsEnum(Material.class));
