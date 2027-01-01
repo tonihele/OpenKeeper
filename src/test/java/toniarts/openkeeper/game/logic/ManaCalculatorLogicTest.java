@@ -17,8 +17,11 @@
 package toniarts.openkeeper.game.logic;
 
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -28,15 +31,58 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.player.PlayerManaControl;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.OptionLevel;
-import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
-import toniarts.openkeeper.tools.convert.map.Player;
+import toniarts.openkeeper.tools.convert.map.TrapFiringFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class ManaCalculatorLogicTest {
 
-    private static final short KEEPER = Player.KEEPER1_ID;
+    private static final short PLAYER_ID = 3;
+
+    private final EntityData entityData = new DefaultEntityData();
+    private final Keeper keeper = new Keeper(false, PLAYER_ID);
+    private final PlayerManaControl manaControl = new PlayerManaControl(keeper, settings());
+
+    @Test
+    void manaVaultRaisesTheGainLimitByItsMaximumGain() {
+        addManaSource(600, 0); // Claimed tiles
+        addManaSource(30, 0); // Dungeon heart
+        addManaSource(100, 100); // Claimed mana vault
+        addManaSource(-7, 0); // Imp
+
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, OptionLevel.NORMAL);
+        logic.processTick(1f);
+
+        assertEquals(600, keeper.getManaGain());
+        assertEquals(7, keeper.getManaLoose());
+        assertEquals(593, keeper.getMana());
+    }
+
+    @Test
+    void losingTheVaultLowersTheGainLimitAgain() {
+        addManaSource(600, 0);
+        EntityId vault = addManaSource(100, 100);
+
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, OptionLevel.NORMAL);
+        entityData.setComponent(vault, new Owner((short) 4, (short) 4));
+        logic.processTick(1f);
+
+        assertEquals(500, keeper.getManaGain());
+    }
+
+    @Test
+    void vaultBuiltOnOwnedTileRaisesTheGainLimit() {
+        addManaSource(600, 0);
+        EntityId tile = addManaSource(0, 0);
+
+        ManaCalculatorLogic logic = new ManaCalculatorLogic(List.of(playerController()), entityData, OptionLevel.NORMAL);
+        entityData.setComponent(tile, new Mana(100, 100));
+        logic.processTick(1f);
+
+        assertEquals(600, keeper.getManaGain());
+    }
 
     @Test
     void manaRegenerationOptionScalesTheChangeOfTheSecond() {
@@ -59,28 +105,48 @@ class ManaCalculatorLogicTest {
         assertEquals(1006, manaAfterASecond(OptionLevel.HIGH, 4, -1));
     }
 
-    private static int manaAfterASecond(OptionLevel manaRegeneration, int... manaGenerations) {
-        Keeper keeper = new Keeper(false, KEEPER);
-        PlayerManaControl manaControl = new PlayerManaControl(keeper, Map.of(MiscType.MAXIMUM_MANA_THRESHOLD,
-                CreatureSleepFixtures.variable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000)));
-        manaControl.addMana(1000);
-        IPlayerController playerController = (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
-                new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
-            case "getKeeper" ->
-                keeper;
-            case "getManaControl" ->
-                manaControl;
-            default ->
-                throw new UnsupportedOperationException(method.getName());
-        });
-        EntityData entityData = new DefaultEntityData();
+    @Test
+    void manaRegenerationOptionScalesTheLimitedGain() {
+
+        // 800 is limited to 500, less the loss of 100
+        assertEquals(1200, manaAfterASecond(OptionLevel.LOW, 800, -100));
+        assertEquals(1400, manaAfterASecond(OptionLevel.NORMAL, 800, -100));
+        assertEquals(1800, manaAfterASecond(OptionLevel.HIGH, 800, -100));
+    }
+
+    private int manaAfterASecond(OptionLevel manaRegeneration, int... manaGenerations) {
+        keeper.setMana(1000);
+        List<EntityId> sources = new ArrayList<>();
         for (int manaGeneration : manaGenerations) {
-            entityData.setComponents(entityData.createEntity(), new Mana(manaGeneration), new Owner(KEEPER, KEEPER));
+            sources.add(addManaSource(manaGeneration, 0));
         }
 
-        new ManaCalculatorLogic(List.of(playerController), entityData, manaRegeneration).processTick(1);
+        new ManaCalculatorLogic(List.of(playerController()), entityData, manaRegeneration).processTick(1);
 
+        sources.forEach(entityData::removeEntity);
         return keeper.getMana();
+    }
+
+    private EntityId addManaSource(int manaGeneration, int maxManaGeneration) {
+        EntityId entity = entityData.createEntity();
+        entityData.setComponents(entity, new Mana(manaGeneration, maxManaGeneration), new Owner(PLAYER_ID, PLAYER_ID));
+        return entity;
+    }
+
+    private IPlayerController playerController() {
+        return (IPlayerController) Proxy.newProxyInstance(IPlayerController.class.getClassLoader(),
+                new Class<?>[]{IPlayerController.class}, (proxy, method, args) -> switch (method.getName()) {
+                    case "getKeeper" -> keeper;
+                    case "getManaControl" -> manaControl;
+                    default -> null;
+                });
+    }
+
+    private static Map<MiscType, MiscVariable> settings() {
+        Map<MiscType, MiscVariable> settings = new EnumMap<>(MiscType.class);
+        settings.put(MiscType.MAXIMUM_MANA_THRESHOLD, TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_THRESHOLD, 200000));
+        settings.put(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, TrapFiringFixtures.miscVariable(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND, 500));
+        return settings;
     }
 
 }

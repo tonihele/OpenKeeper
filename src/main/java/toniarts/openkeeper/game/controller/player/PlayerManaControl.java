@@ -32,6 +32,7 @@ import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 public final class PlayerManaControl {
 
     private final Keeper keeper;
+    private final int maxManaGain;
     private final SafeArrayList<PlayerManaListener> listeners = new SafeArrayList<>(PlayerManaListener.class);
 
     public PlayerManaControl(Keeper keeper,
@@ -39,23 +40,47 @@ public final class PlayerManaControl {
         this.keeper = keeper;
 
         this.keeper.setMaxMana((int) gameSettings.get(MiscType.MAXIMUM_MANA_THRESHOLD).getValue());
+        this.maxManaGain = (int) gameSettings.get(MiscType.MAXIMUM_MANA_GAIN_PER_SECOND).getValue();
     }
 
     /**
-     * Updates gain and loose and adds/removes mana accordingly to the player
+     * Updates gain and loose and adds/removes mana accordingly to the player.
+     * The gain is limited to the maximum mana gain per second, raised by the
+     * owned tiles (mana vaults), and the loose is paid after the limit
+     * (DKII.EXE 0x4C10E0; a tile changing owner moves its raise in 0x4559D0).
+     * The mana spent at once since the last update leaves the loose here, like
+     * DKII.EXE clears it before the update (0x4C10E0)
      *
      * @param gain mana gain
      * @param loose mana loose
+     * @param maxGainIncrease how much the owned mana sources raise the gain
+     * limit
      * @param manaRegeneration the mana regeneration option of the game
      */
-    public void updateMana(int gain, int loose, OptionLevel manaRegeneration) {
+    public void updateMana(int gain, int loose, int maxGainIncrease, OptionLevel manaRegeneration) {
 
-        keeper.setManaGain(gain);
+        int cappedGain = Math.min(gain, maxManaGain + maxGainIncrease);
+
+        keeper.setManaGain(cappedGain);
         keeper.setManaLoose(loose);
 
         // Like DK II (0x4C10E0), low halves the change of the second, rounding towards zero, and high doubles it. That
         // goes for a loss too
-        addMana(manaRegeneration.apply(keeper.getManaGain() - keeper.getManaLoose()));
+        addMana(manaRegeneration.apply(cappedGain - loose));
+
+        updateListerners();
+    }
+
+    /**
+     * Spends mana at once, like a spell that is cast or a trap that fires.
+     * DKII.EXE adds it to the keeper's loss of the second it is spent in
+     * (0x4C17A0), so it shows with the other losses until the next update
+     *
+     * @param amount the mana spent
+     */
+    public void spendMana(int amount) {
+        addMana(-amount);
+        keeper.setManaLoose(keeper.getManaLoose() + amount);
 
         updateListerners();
     }

@@ -24,14 +24,46 @@ import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 /**
- * Tells the keeper that his room is under attack or that he has lost a room.
- * Each message has a mentor speech of its own per room type, and the same
- * message about the same room type is not repeated while the last one is
- * still shown (DKII.EXE message table at 0x6A0B00, queue at 0x4C4600)
+ * Tells the keeper that his room or his Dungeon Heart is under attack or that he
+ * has lost a room or his heart. Each room message has a mentor speech of its own per room
+ * type, and the same message about the same room type is not repeated while
+ * the last one is still shown (DKII.EXE message table at 0x6A0B00, queue at
+ * 0x4C4600)
  */
 public final class RoomAttackMessages {
 
     private enum Message {
+
+        /**
+         * "Your Dungeon Heart is under attack!", message 1. DKII.EXE raises it
+         * when the heart object takes damage (0x4DA200)
+         */
+        HEART_UNDER_ATTACK(120, 346, Map.of()),
+
+        /**
+         * "Your Dungeon Heart is at half its health", message 0x27. DKII.EXE
+         * raises it in the heart room's update when the health is at exactly
+         * 50% (0x4D9A60). It has no tile
+         */
+        HEART_HALF_HEALTH(50, 347, Map.of()),
+
+        /**
+         * "Your Dungeon Heart is almost dead", message 0x28, at exactly 10%
+         * (0x4D9A60). It has no tile
+         */
+        HEART_LOW_HEALTH(50, 345, Map.of()),
+
+        /**
+         * "Your Dungeon Heart has been destroyed!", message 2, told to the
+         * owner when the heart is destroyed (0x4DA560). It has no tile
+         */
+        HEART_DESTROYED(50, 1291, Map.of()),
+
+        /**
+         * "You have defeated an enemy Keeper", message 3, told to the player
+         * who destroyed the heart (0x4DA560). It has no tile
+         */
+        ENEMY_DEFEATED(20, 1162, Map.of()),
 
         /**
          * "Your Lair is under attack", message 0x22
@@ -68,7 +100,7 @@ public final class RoomAttackMessages {
     }
 
     /**
-     * A message about a room type to a keeper
+     * A message about a room type to a keeper, room 0 when it is about the heart
      */
     private record Shown(short playerId, Message message, short roomId) {
 
@@ -102,7 +134,48 @@ public final class RoomAttackMessages {
      * @param tile the tile hit
      */
     public void roomTileAttacked(short ownerId, Room room, Point tile) {
-        show(Message.UNDER_ATTACK, ownerId, room, tile);
+        show(Message.UNDER_ATTACK, ownerId, room.getRoomId(), tile);
+    }
+
+    /**
+     * The Dungeon Heart took damage
+     *
+     * @param ownerId the owner of the heart
+     * @param tile the tile of the heart
+     */
+    public void heartAttacked(short ownerId, Point tile) {
+        show(Message.HEART_UNDER_ATTACK, ownerId, (short) 0, tile);
+    }
+
+    /**
+     * The Dungeon Heart's health changed. DKII.EXE checks the heart's health
+     * as a whole percent in the heart room's update, and warns at exactly 50%
+     * and at exactly 10%, so a change that jumps over them isn't warned about
+     *
+     * @param ownerId the owner of the heart
+     * @param health the health of the heart
+     * @param maxHealth the full health of the heart
+     */
+    public void heartHealthChanged(short ownerId, int health, int maxHealth) {
+        int percent = health * 100 / maxHealth;
+        if (percent == 50) {
+            show(Message.HEART_HALF_HEALTH, ownerId, (short) 0, null);
+        } else if (percent == 10) {
+            show(Message.HEART_LOW_HEALTH, ownerId, (short) 0, null);
+        }
+    }
+
+    /**
+     * The Dungeon Heart was destroyed
+     *
+     * @param ownerId the owner of the heart
+     * @param destroyerId the player who destroyed it, 0 if not known
+     */
+    public void heartDestroyed(short ownerId, short destroyerId) {
+        show(Message.HEART_DESTROYED, ownerId, (short) 0, null);
+        if (destroyerId != 0 && destroyerId != ownerId) {
+            show(Message.ENEMY_DEFEATED, destroyerId, (short) 0, null);
+        }
     }
 
     /**
@@ -117,23 +190,23 @@ public final class RoomAttackMessages {
      */
     public void roomLost(short ownerId, Room room, int roomsBefore, int roomsAfter, Point tile) {
         if (roomsAfter < roomsBefore) {
-            show(roomsBefore == 1 ? Message.DESTROYED : Message.ONE_DESTROYED, ownerId, room, tile);
+            show(roomsBefore == 1 ? Message.DESTROYED : Message.ONE_DESTROYED, ownerId, room.getRoomId(), tile);
         }
     }
 
-    private void show(Message message, short ownerId, Room room, Point tile) {
+    private void show(Message message, short ownerId, short roomId, Point tile) {
         if (playerService == null) {
             return;
         }
         double now = gameTimer.getGameTime();
-        Shown shown = new Shown(ownerId, message, room.getRoomId());
+        Shown shown = new Shown(ownerId, message, roomId);
         Double lastShownAt = shownAt.get(shown);
         if (lastShownAt != null && now - lastShownAt < message.duration) {
             return;
         }
         shownAt.put(shown, now);
-        int speechId = message.speechIdsByRoom.getOrDefault((int) room.getRoomId(), message.defaultSpeechId);
-        playerService.showMentorMessage(speechId, WorldUtils.pointToVector3f(tile), ownerId);
+        int speechId = message.speechIdsByRoom.getOrDefault((int) roomId, message.defaultSpeechId);
+        playerService.showMentorMessage(speechId, tile != null ? WorldUtils.pointToVector3f(tile) : null, ownerId);
     }
 
 }
