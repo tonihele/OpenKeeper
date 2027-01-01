@@ -333,6 +333,8 @@ public final class CreatureViewSystem extends GameTimeCounter {
             case MELEE_ATTACK:
             case TELLING_OFF:
                 return Creature.AnimationType.MELEE_ATTACK;
+            case BLOWING_HORN:
+                return Creature.AnimationType.IMP_HORN;
             case CAST_SPELL:
                 return Creature.AnimationType.CAST_SPELL;
             case DANCING:

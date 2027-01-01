@@ -45,6 +45,18 @@ class CreatureViewControlTest {
     private static final float MISTRESS_START_DISTANCE = 573 / 4096f;
 
     @Test
+    void reportUsesAllThreeHornMeshesWithoutAnEntryInTheCreatureTable() {
+        DefaultEntityData data = new DefaultEntityData();
+        CreatureViewControl control = new CreatureViewControl(data.createEntity(), data, new Creature(),
+                Creature.AnimationType.IMP_HORN, null, null, null);
+        ArtResource horn = control.getAnimationData(Creature.AnimationType.IMP_HORN);
+        assertEquals("IMP_Horn", horn.getName());
+        assertEquals(ArtResource.ArtResourceType.ANIMATING_MESH, horn.getType());
+        assertEquals(java.util.EnumSet.of(ArtResource.ArtResourceFlag.HAS_START_ANIMATION,
+                ArtResource.ArtResourceFlag.HAS_END_ANIMATION), horn.getFlags());
+    }
+
+    @Test
     void gamblerStaysOnTheLastFrameAfterFourPlays() {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();

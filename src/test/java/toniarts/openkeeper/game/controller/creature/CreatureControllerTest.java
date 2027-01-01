@@ -48,6 +48,8 @@ import toniarts.openkeeper.game.component.Frozen;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.MeleeHit;
+import toniarts.openkeeper.game.component.GuardCall;
+import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.ObjectViewState;
@@ -90,6 +92,7 @@ import toniarts.openkeeper.game.task.creature.GoToSleep;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureAttractionFixtures;
+import toniarts.openkeeper.tools.convert.map.CombatCreatureFixtures;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Material;
@@ -808,6 +811,211 @@ class CreatureControllerTest {
         }
     }
 
+    private static void threatenScout(Fixture f) {
+        CreatureComponent scout = new CreatureComponent();
+        scout.worker = true;
+        scout.creatureId = 1;
+        f.data.setComponent(f.entity, scout);
+        EntityId attacker = heroNextToWorker(f, 4, 20);
+        CreatureComponent fighter = new CreatureComponent();
+        fighter.creatureId = 99;
+        f.data.setComponents(attacker, fighter, new AttackTarget(f.entity));
+        RoomInstance instance = room((short) 9, (short) 3, 8, 4, 1).getRoomInstance();
+        f.guardRoom = proxy(IRoomController.class, (method, args) -> switch (method) {
+            case "getRoomInstance" -> instance;
+            case "getEntityId" -> f.room;
+            case "getOwnerId" -> (short) 3;
+            case "hasObjectControl" -> args[0] == ObjectType.GUARD;
+            case "isDestroyed" -> false;
+            default -> throw new UnsupportedOperationException(method);
+        });
+    }
+
+    private static EntityId postGuard(Fixture f, int health) {
+        EntityId guard = f.data.createEntity();
+        CreatureComponent fighter = new CreatureComponent();
+        fighter.creatureId = 99;
+        f.data.setComponents(guard, fighter, new Owner((short) 3, (short) 3), new Threat(150),
+                new Health(health, 100), new Position(0, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 4)),
+                new CreatureAi(0, CreatureState.WORK, (short) 99), new Stored(f.room, ObjectType.GUARD));
+        f.guards.put(guard, f.guardController.apply(guard));
+        return guard;
+    }
+
+    @Test
+    void scoutReportsOnlyOnArrivalAndSendsEnoughFitGuardsToTheRememberedTile() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+            threatenScout(f);
+            EntityId hurt = postGuard(f, 25);
+            List<EntityId> fit = List.of(postGuard(f, 100), postGuard(f, 100));
+            assertTrue(f.controller.shouldFleeOrAttack());
+            assertEquals(CreatureState.GUARD_CALL, f.state());
+            assertEquals(new Point(8, 4), f.data.getComponent(f.entity, Navigation.class).target);
+            f.controller.getStateMachine().update();
+            assertTrue(f.events.isEmpty());
+            f.data.setComponent(f.sensed.iterator().next(), new Position(0, new Vector3f(6, 0, 4)));
+            f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
+            f.controller.stopCreature();
+            f.controller.getStateMachine().update();
+            assertEquals(List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+            assertEquals(CreatureState.BLOWING_HORN, f.state());
+            assertNull(f.data.getComponent(f.entity, GuardCall.class));
+            assertNull(f.data.getComponent(hurt, Navigation.class));
+            assertEquals(List.of(new Point(4, 4)), fit.stream().map(id -> f.data.getComponent(id, Navigation.class))
+                    .filter(java.util.Objects::nonNull).map(n -> n.target).toList());
+        }
+    }
+
+    @Test
+    void impPlaysTheWholeHornSequenceOnceUnlessInterrupted() {
+        for (boolean interrupted : List.of(false, true)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                f.controller.shouldFleeOrAttack();
+                f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
+                f.controller.stopCreature();
+                f.time = 8;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.BLOWING_HORN, f.state());
+                EntityId attacker = f.sensed.iterator().next();
+                f.data.setComponent(attacker, new CreatureMeleeAttack(0, 30, 1, 1.2f));
+                f.time = interrupted ? 10 : 19.75;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.BLOWING_HORN, f.state());
+                if (interrupted) {
+                    f.data.setComponent(attacker, new Position(0, new Vector3f(7, 0, 4)));
+                }
+                f.time += .25;
+                f.controller.processTick(.25f);
+                assertEquals(CreatureState.FLEE, f.state());
+                assertEquals(List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+                assertNull(f.data.getComponent(f.entity, GuardCall.class));
+            }
+        }
+    }
+
+    @Test
+    void scoutReportsInAnEmptyRoomButNotWhenTheRoomWasLost() {
+        for (boolean lost : List.of(false, true)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                f.controller.shouldFleeOrAttack();
+                if (lost) {
+                    f.guardRoom = null;
+                }
+                f.data.setComponent(f.entity, new Position(0, new Vector3f(8, 0, 4)));
+                f.controller.stopCreature();
+                f.controller.getStateMachine().update();
+                assertEquals(lost ? List.of() : List.of(GameEventType.CREATURE_REPORTED_THREAT), f.events);
+                assertNull(f.data.getComponent(f.entity, GuardCall.class));
+            }
+        }
+    }
+
+    @Test
+    void scoutReportsAtThreeQuartersOfFriendlyStrengthAndWorksOnBelowIt() {
+        for (int enemyStrength : List.of(74, 75)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                EntityId attacker = f.sensed.iterator().next();
+                f.data.setComponent(attacker, new Threat(enemyStrength));
+                EntityId ally = postGuard(f, 100);
+                f.data.setComponents(ally, new Threat(100), new Position(0, new Vector3f(5, 0, 4)));
+                f.sensed = Set.of(attacker, ally);
+                CreatureState before = f.state();
+                assertEquals(enemyStrength == 75, f.controller.shouldFleeOrAttack());
+                assertEquals(enemyStrength == 75 ? CreatureState.GUARD_CALL : before, f.state());
+            }
+        }
+    }
+
+    @Test
+    void scoutWithdrawsNormallyIfGuardsAreAlreadyComingOrTheRoomIsUnreachable() {
+        for (boolean pending : List.of(false, true)) {
+            try (Fixture f = new Fixture(CreatureSleepFixtures.scout())) {
+                threatenScout(f);
+                if (pending) {
+                    Point destination = new Point(5, 4);
+                    f.data.setComponents(f.data.createEntity(), new GuardCall((short) 3, destination, null, 0),
+                            new Navigation(destination, null, List.of()));
+                } else {
+                    f.walkable = tile -> tile.x != 8;
+                }
+                f.controller.shouldFleeOrAttack();
+                assertEquals(CreatureState.FLEE, f.state());
+                assertTrue(f.events.isEmpty());
+            }
+        }
+    }
+
+    @Test
+    void scaredFighterGoesIntoTheFightFirst() {
+        assertEquals(CreatureState.FIGHT, stateWhenAttackedByAHero(250));
+    }
+
+    @Test
+    void badlyHurtFighterWithdrawsInsteadOfFighting() {
+        assertEquals(CreatureState.FLEE, stateWhenAttackedByAHero(165));
+    }
+
+    @Test
+    void badlyHurtFighterFightsBackOnceItHasWithdrawnToItsLair() {
+        try (Fixture f = new Fixture(9)) {
+            attackedByAHero(f, 165);
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+
+            // At its lair, still far from its heart, with the hero after it
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.data.setComponent(f.entity, f.data.getComponent(f.bed, Position.class));
+            CreatureState.FLEE.update(f.controller);
+            assertEquals(CreatureState.FIGHT, f.state());
+
+            // Not off to the same lair again
+            f.controller.getStateMachine().update();
+            assertNotEquals(CreatureState.FLEE, f.state());
+        }
+    }
+
+    @Test
+    void badlyHurtFighterWithoutALairRunsOnWhenItIsStillInDanger() {
+        try (Fixture f = new Fixture(9)) {
+            attackedByAHero(f, 165);
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 18, 2, 5));
+            f.controller.shouldFleeOrAttack();
+            f.data.removeComponent(f.entity, Navigation.class);
+
+            CreatureState.FLEE.update(f.controller);
+
+            assertEquals(CreatureState.FLEE, f.state());
+            assertNotNull(f.data.getComponent(f.entity, Navigation.class));
+        }
+    }
+
+    private static CreatureState stateWhenAttackedByAHero(int health) {
+        try (Fixture f = new Fixture(9)) {
+            attackedByAHero(f, health);
+            f.controller.shouldFleeOrAttack();
+            return f.state();
+        }
+    }
+
+    private static void attackedByAHero(Fixture f, int health) {
+
+        // A hero with a threat well over our fear and no one of ours near, on our way to our lair
+        EntityId hero = f.data.createEntity();
+        f.data.setComponents(hero, new CreatureComponent(), new Owner((short) 1, (short) 1), new Health(1000, 1000),
+                new Threat(100), new AttackTarget(f.entity), new Position(0, new Vector3f(4, WorldUtils.FLOOR_HEIGHT, 4)));
+        f.data.setComponents(f.entity, new Health(health, 1000), new CreatureMeleeAttack(0, 30, 1.2f, 1));
+        f.data.removeComponent(f.entity, Fearless.class);
+        f.data.setComponent(f.bed, new Position(0, new Vector3f(5, WorldUtils.FLOOR_HEIGHT, 4)));
+        f.sensed = Set.of(hero);
+        f.keeper.setDungeonHeartLocation(new Point(20, 4));
+        f.roomHere = null;
+        f.time = 2;
+    }
+
     @Test
     void workerWithdrawsWhenTheEnemyTurnsOnItInTheMiddleOfAFight() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
@@ -830,6 +1038,34 @@ class CreatureControllerTest {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             f.data.setComponent(f.bed, new Position(0, new Vector3f(20, WorldUtils.FLOOR_HEIGHT, 4)));
             assertEquals(new Point(20, 4), withdrawalTile(f));
+        }
+    }
+
+    @Test
+    void withdrawIsRunAndWalkedAgainOnceItIsOver() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            CreatureComponent component = new CreatureComponent(f.data.getComponent(f.entity, CreatureComponent.class));
+            component.speed = 0.5f;
+            component.runSpeed = 0.9f;
+            f.data.setComponents(f.entity, component, new Mobile(false, false, false, 0.5f));
+            EntityId hero = heroNextToWorker(f, 3.5f, 3);
+            f.data.setComponent(hero, new AttackTarget(f.entity));
+
+            f.controller.shouldFleeOrAttack();
+            assertEquals(CreatureState.FLEE, f.state());
+            Mobile mobile = f.data.getComponent(f.entity, Mobile.class);
+            assertTrue(mobile.running);
+            assertEquals(0.9f, mobile.maxSpeed);
+
+            // There, with the enemy on someone else
+            f.data.setComponent(hero, new AttackTarget(f.data.createEntity()));
+            f.data.setComponent(hero, new Position(0, new Vector3f(8, WorldUtils.FLOOR_HEIGHT, 4)));
+            f.data.removeComponent(f.entity, Navigation.class);
+            f.controller.getStateMachine().update();
+            assertEquals(CreatureState.IDLE, f.state());
+            mobile = f.data.getComponent(f.entity, Mobile.class);
+            assertFalse(mobile.running);
+            assertEquals(0.5f, mobile.maxSpeed);
         }
     }
 
@@ -874,12 +1110,14 @@ class CreatureControllerTest {
     void dropsAnAttackTargetThatIsNoLongerOnTheMap() {
         try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
             EntityId hero = heroNextToWorker(f, 4, 3);
+            f.data.setComponent(hero, new CreatureComponent());
             f.data.setComponent(f.entity, new AttackTarget(hero));
 
             // Its keeper picks the enemy up
             f.data.removeComponent(hero, Position.class);
             f.sensed = Set.of();
 
+            assertFalse(f.controller.isChasing());
             assertNull(f.controller.getAttackTarget());
             assertNull(f.data.getComponent(f.entity, AttackTarget.class));
         }
@@ -1090,10 +1328,40 @@ class CreatureControllerTest {
             f.data.removeComponent(f.entity, CreatureSleep.class);
             f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5), room((short) 8, (short) 3, 20, 2, 1),
                     room((short) 1, (short) 4, 30, 2, 3), room((short) 1, (short) 3, 30, 10, 3));
-            f.walkable = p -> !Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(p);
+            f.walkable = p -> !Set.of(new Point(41, 15), new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(p);
 
             // The heart itself or the Treasury, never the bridge or the other keeper's room
             assertTrue(Set.of(new Point(44, 18), new Point(31, 11)).contains(withdrawalTile(f)));
+        }
+    }
+
+    @Test
+    void withdrawsToTheHeartCornerTileNextToTheCornerOfItsMiddleItCanNotWalkOn() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5));
+            // Of the heart only the outer tiles can be walked on, not its middle 3x3, and there is rock round it
+            f.walkable = p -> p.x < 40 || Math.max(Math.abs(p.x - 43), Math.abs(p.y - 17)) == 2;
+
+            // DK II's withdraw ends on 42,16, two off the heart's reference tile 44,18, or else on the reference tile
+            // itself, the heart being the only room. Both are corners of the middle, so we stop a tile further out
+            assertTrue(Set.of(new Point(41, 15), new Point(45, 19)).contains(withdrawalTile(f)));
+            for (int i = 0; i < 20; i++) {
+                f.data.removeComponent(f.entity, Navigation.class);
+                assertTrue(f.controller.flee());
+                assertTrue(Set.of(new Point(41, 15), new Point(45, 19))
+                        .contains(f.data.getComponent(f.entity, Navigation.class).target));
+            }
+        }
+    }
+
+    @Test
+    void withdrawsToItsOwnHeartNotToTheRuinOfAnEnemyHeartItHasClaimed() {
+        try (Fixture f = new Fixture(CreatureSleepFixtures.worker())) {
+            f.data.removeComponent(f.entity, CreatureSleep.class);
+            f.rooms = List.of(room((short) 5, (short) 3, 41, 15, 5), room((short) 5, (short) 3, 20, 30, 5, true));
+
+            assertTrue(Set.of(new Point(42, 16), new Point(42, 20), new Point(46, 16), new Point(46, 20)).contains(withdrawalTile(f)));
         }
     }
 
@@ -1149,6 +1417,10 @@ class CreatureControllerTest {
      * A square room of a keeper, its top left tile at x, y
      */
     private static IRoomController room(short roomId, short ownerId, int x, int y, int size) {
+        return room(roomId, ownerId, x, y, size, false);
+    }
+
+    private static IRoomController room(short roomId, short ownerId, int x, int y, int size, boolean destroyed) {
         RoomInstance instance = new RoomInstance(CreatureAttractionFixtures.room(roomId));
         for (int j = 0; j < size; j++) {
             for (int i = 0; i < size; i++) {
@@ -1159,6 +1431,7 @@ class CreatureControllerTest {
         return proxy(IRoomController.class, (method, args) -> switch (method) {
             case "getRoomInstance" -> instance;
             case "isDungeonHeart" -> roomId == 5;
+            case "isDestroyed" -> destroyed;
             default -> throw new UnsupportedOperationException(method);
         });
     }
@@ -1608,6 +1881,8 @@ class CreatureControllerTest {
         final Creature definition;
         final Keeper keeper = new Keeper(false, (short) 3);
         IRoomController roomHere;
+        IRoomController guardRoom;
+        final Map<EntityId, CreatureController> guards = new HashMap<>();
         Set<EntityId> sensed = Set.of();
         List<EntityId> onTile = List.of();
         CreatureController controller;
@@ -1618,6 +1893,7 @@ class CreatureControllerTest {
         final CreatureFallSystem fall;
         final List<GameEventType> events = new java.util.ArrayList<>();
         final ICreaturesController creatures;
+        final java.util.function.Function<EntityId, CreatureController> guardController;
         boolean clearSight = true;
         final List<Object[]> effects = new java.util.ArrayList<>();
         final GameEventService eventService = proxy(GameEventService.class, (method, args) -> {
@@ -1669,6 +1945,8 @@ class CreatureControllerTest {
             IMapController map = proxy(IMapController.class, (method, args) -> switch (method) {
                 case "getRoomControllerByCoordinates" -> roomHere;
                 case "getRoomControllers" -> rooms;
+                case "getRoomsByFunction" -> args[0] == ObjectType.GUARD && guardRoom != null ? List.of(guardRoom) : List.of();
+                case "getRoomController" -> room.equals(args[0]) ? guardRoom : null;
                 case "getMapData" -> mapData;
                 default -> throw new UnsupportedOperationException(method);
             });
@@ -1723,7 +2001,11 @@ class CreatureControllerTest {
                     CreatureSleepFixtures.variable(MiscType.MODIFY_ANGER_IN_COMPANY_OF_HATED_CREATURES_PER_SECOND, 150));
             settings.put(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND,
                     CreatureSleepFixtures.variable(MiscType.CANNOT_SLEEP_MODIFY_CREATURE_HEALTH_PER_SECOND, 0));
+            settings.put(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES,
+                    CreatureSleepFixtures.variable(MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES, 7));
             settings.put(MiscType.WORKER_FULL_GOLD_MARGIN, CreatureSleepFixtures.variable(MiscType.WORKER_FULL_GOLD_MARGIN, 340));
+            settings.put(MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS,
+                    CreatureSleepFixtures.variable(MiscType.IMP_IDLE_DELAY_BEFORE_REEVALUATION_SECONDS, 1));
             IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {
                 case "getSensedEntities" -> sensed;
                 case "hasLineOfSight" -> clearSight;
@@ -1740,7 +2022,8 @@ class CreatureControllerTest {
                 default -> throw new UnsupportedOperationException(method);
             });
             IKwdFile kwd = proxy(IKwdFile.class, (method, args) -> switch (method) {
-                case "getCreature" -> definition;
+                case "getCreature" -> (short) args[0] == 99
+                        ? CombatCreatureFixtures.fighter((short) 99, Creature.FightStyle.BLITZER) : definition;
                 case "getImp" -> CreatureSleepFixtures.worker();
                 case "getGameLevel" -> CreatureSleepFixtures.level(4);
                 case "getRoomById" -> new Room();
@@ -1755,7 +2038,7 @@ class CreatureControllerTest {
             ICreaturesController[] creaturesController = new ICreaturesController[1];
             creaturesController[0] = proxy(ICreaturesController.class, (method, args) -> switch (method) {
                 case "isValidEntity" -> data.getComponent((EntityId) args[0], Position.class) != null;
-                case "createController" -> proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
+                case "createController" -> guards.containsKey(args[0]) ? guards.get(args[0]) : proxy(ICreatureController.class, (method2, args2) -> switch (method2) {
                     case "getEntityId" -> args[0];
                     case "isWorker" -> false;
                     case "checkSurroundings" -> {
@@ -1791,6 +2074,8 @@ class CreatureControllerTest {
                 default -> throw new UnsupportedOperationException(method);
             });
             creatures = creaturesController[0];
+            guardController = id -> new CreatureController(id, data, kwd.getCreature((short) 99), navigation, taskManager,
+                    () -> time, settings, creatures, lookup, map, levelInfo, objects, null, eventService);
             controllers = () -> new CreatureController(entity, data, definition, navigation, taskManager, () -> time,
                     settings, creaturesController[0], lookup, map, levelInfo, objects, null, eventService);
             controller = controllers.get();

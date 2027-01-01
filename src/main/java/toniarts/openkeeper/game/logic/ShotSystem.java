@@ -25,6 +25,8 @@ import com.simsilica.es.EntitySet;
 import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.DoorComponent;
+import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
@@ -42,6 +44,7 @@ import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Door;
 import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -174,6 +177,14 @@ public final class ShotSystem implements IGameLogicUpdatable {
             move.position().y = WorldUtils.FLOOR_HEIGHT;
             gameEventService.emit(GameEventType.SHOT_BOUNCE, GameEvent.ThingFlag.SHOT, flight.shotId, move.position());
         }
+        if (move.door() != null) {
+
+            // A shot stopped by a shut door does its damage to the door, as to a thing it hits, and stays where it is
+            // (0x4B2030, 0x4AC420)
+            shotsController.dealDamage(entity.getId(), move.door());
+            velocity.x = 0;
+            velocity.z = 0;
+        }
         if (move.hitWall()) {
             triggerEffect(shot.getHitSolidEffectId(), move.position());
             createChildShot(entity.getId(), shot.getHitSolidShotId(), move.position());
@@ -251,18 +262,21 @@ public final class ShotSystem implements IGameLogicUpdatable {
      *
      * @param position the new position, the last one before the wall if the
      * shot hit one
-     * @param hitWall whether the shot hit a wall, or stopped like at one
+     * @param hitWall whether the shot hit a wall or a shut door, or stopped
+     * like at one
+     * @param door the shut door that stopped the shot, {@code null} if none
      */
-    private record Move(Vector3f position, boolean hitWall) {
+    private record Move(Vector3f position, boolean hitWall, EntityId door) {
 
     }
 
     /**
-     * Moves the shot in steps, so that it doesn't fly through a wall. A shot
-     * that bounces turns back off the wall with half its speed across it and
-     * flies its new velocity in the steps left. A shot whose speed over the
-     * floor is down to a few thousandths of a tile a turn stops where it was,
-     * like at a wall (0x4B2030).
+     * Moves the shot in steps, so that it doesn't fly through a wall or a shut
+     * door. A shot that starts its move in a door isn't stopped by that door
+     * (0x4529A0). A shot that bounces turns back off the wall or the door with
+     * half its speed across it and flies its new velocity in the steps left. A
+     * shot whose speed over the floor is down to a few thousandths of a tile a
+     * turn stops where it was, like at a wall (0x4B2030).
      *
      * @param position where the shot is
      * @param velocity the shot's velocity, a bounce changes it
@@ -274,20 +288,25 @@ public final class ShotSystem implements IGameLogicUpdatable {
         int steps = ShotFlightRules.getSteps(velocity.mult(part));
         Vector3f step = velocity.mult(part / steps);
         Vector3f result = new Vector3f(position);
+        boolean inDoor = getShutDoor(position) != null;
         int i = 0;
         while (i < steps) {
             result.addLocal(step);
             i++;
-            if (!isSolid(result)) {
+            boolean solid = isSolid(result);
+            EntityId door = solid ? null : getShutDoor(result);
+            if (!solid && (door == null || inDoor)) {
+                inDoor = door != null;
                 continue;
             }
             result.subtractLocal(step);
             if (!bounces) {
-                return new Move(result, true);
+                return new Move(result, true, door);
             }
 
             // The wall is across the way along z if the z part of the move alone runs into it, else along x
-            if (isSolid(new Vector3f(position.x, result.y, result.z + step.z))) {
+            Vector3f ahead = new Vector3f(position.x, result.y, result.z + step.z);
+            if (isSolid(ahead) || (!inDoor && getShutDoor(ahead) != null)) {
                 velocity.z = -velocity.z / 2;
             } else {
                 velocity.x = -velocity.x / 2;
@@ -299,10 +318,21 @@ public final class ShotSystem implements IGameLogicUpdatable {
         if (ShotFlightRules.isStopped(velocity)) {
             velocity.x = 0;
             velocity.z = 0;
-            return new Move(new Vector3f(position), true);
+            return new Move(new Vector3f(position), true, null);
         }
 
-        return new Move(result, false);
+        return new Move(result, false, null);
+    }
+
+    private EntityId getShutDoor(Vector3f position) {
+        Point tile = WorldUtils.vectorToPoint(position);
+        for (EntityId entityId : entityPositionLookup.getEntitiesInLocation(tile.x, tile.y)) {
+            if (isShutDoor(entityId)) {
+                return entityId;
+            }
+        }
+
+        return null;
     }
 
     /**
@@ -340,7 +370,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
 
     /**
      * Looks for a thing the shot touches, on the tiles under the shot. For now
-     * the shots hit creatures, dead bodies and traps.
+     * the shots hit creatures, dead bodies, traps and doors.
      *
      * @param shot the shot
      * @param flight the shot's flight
@@ -378,6 +408,13 @@ public final class ShotSystem implements IGameLogicUpdatable {
         }
 
         CreatureComponent creatureComponent = entityData.getComponent(entityId, CreatureComponent.class);
+        if (entityData.getComponent(entityId, DoorComponent.class) != null) {
+
+            // A door has no width nor height (0x402AD0 for both in the door's vtable). A shot that collides with dead
+            // bodies takes nothing else (0x4B59B0)
+            return shot.getCollideType() != Shot.CollideType.DEAD_BODIES && isShutDoor(entityId)
+                    && ShotFlightRules.touches(position, shot.getRadius(), thingPosition.position, 0, 0);
+        }
         if (creatureComponent == null) {
             Health health = entityData.getComponent(entityId, Health.class);
             Owner owner = entityData.getComponent(entityId, Owner.class);
@@ -450,6 +487,28 @@ public final class ShotSystem implements IGameLogicUpdatable {
         }
 
         return ShotFlightRules.touches(position, shot.getRadius(), trapPosition.position, 0, 0);
+    }
+
+    /**
+     * A built, shut door that isn't a barricade stops the shots that fly into
+     * it (0x4B2030, 0x4529A0) and is hit by every shot that hits things,
+     * whoever owns the door: the shots aimed at enemies (0x4B5800) and those
+     * aimed at our own (0x4B58E0) both take a door that isn't a barricade
+     * (flag 0x40 of the door data), a blueprint (+0x109) or open (+0x10D).
+     * The shots fly over a barricade.
+     *
+     * @param entityId the thing
+     * @return whether the thing is such a door
+     */
+    private boolean isShutDoor(EntityId entityId) {
+        DoorComponent doorComponent = entityData.getComponent(entityId, DoorComponent.class);
+        if (doorComponent == null || doorComponent.blueprint
+                || kwdFile.getDoorById(doorComponent.doorId).getFlags().contains(Door.DoorFlag.IS_BARRICADE)) {
+            return false;
+        }
+        DoorViewState doorViewState = entityData.getComponent(entityId, DoorViewState.class);
+
+        return doorViewState == null || !doorViewState.open;
     }
 
     private boolean isEnemy(short shotOwnerId, short creatureOwnerId) {

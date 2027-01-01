@@ -99,9 +99,13 @@ class HornedReaperHuntTest {
                 new Position(0, WorldUtils.pointToVector3f(ENEMY_TILE)), new CreatureAi(0, CreatureState.FLEE, (short) 1));
 
         Keeper keeper = new Keeper(false, PLAYER_ID);
+        IKwdFile levelData = proxy(IKwdFile.class, (method, args) -> switch (method) {
+            case "getCreature" -> reaperDefinition;
+            default -> throw new UnsupportedOperationException(method);
+        });
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method) {
             case "getPlayer" -> keeper;
-            case "getLevelData" -> proxy(IKwdFile.class, (kwdMethod, kwdArgs) -> reaperDefinition);
+            case "getLevelData" -> levelData;
             default -> throw new UnsupportedOperationException(method);
         });
         IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, (method, args) -> switch (method) {

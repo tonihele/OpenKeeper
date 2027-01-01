@@ -73,6 +73,19 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void reportingImpShowsTheHornUntilInterrupted() {
+        EntityId imp = entityData.createEntity();
+        entityData.setComponents(imp, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.BLOWING_HORN, (short) 1));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        system.processTick(.25f);
+        assertEquals(Creature.AnimationType.IMP_HORN, entityData.getComponent(imp, CreatureViewState.class).state);
+        entityData.setComponent(imp, new CreatureAi(.25, CreatureState.STUNNED, (short) 1));
+        system.processTick(.25f);
+        assertEquals(Creature.AnimationType.STUNNED, entityData.getComponent(imp, CreatureViewState.class).state);
+    }
+
+    @Test
     void victimOnTheElectricChairIsElectrocutedFirst() {
         assertEquals(Creature.AnimationType.TORTURED_CHAIR_SKELETON, tortureAnimation(ELECTRIC_CHAIR));
     }
