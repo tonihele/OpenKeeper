@@ -23,6 +23,7 @@ import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -92,9 +93,15 @@ public final class CreatureFallSystem implements IGameLogicUpdatable {
                 // Preserve any requested AI target through landing and get-up.
                 // The state, depending on the landing
                 CreatureComponent creatureComponent = entity.get(CreatureComponent.class);
-                boolean stunned = fallType == CreatureFall.FallType.DROPPED && creatureComponent.stunDuration > 0f;
+                CreatureState state = fallType == CreatureFall.FallType.DROPPED && creatureComponent.stunDuration > 0f
+                        ? CreatureState.FALLEN : CreatureState.IDLE;
+                if (entityData.getComponent(entity.getId(), Unconscious.class) != null) {
+
+                    // Knocked out while a possessed creature carried it, it doesn't get up
+                    state = CreatureState.UNCONSCIOUS;
+                }
                 CreatureAi ai = entityData.getComponent(entity.getId(), CreatureAi.class);
-                entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), stunned ? CreatureState.FALLEN : CreatureState.IDLE, creatureComponent.creatureId,
+                entityData.setComponent(entity.getId(), new CreatureAi(gameTimer.getGameTime(), state, creatureComponent.creatureId,
                         ai == null ? null : ai.getTargetState()));
             }
         }
