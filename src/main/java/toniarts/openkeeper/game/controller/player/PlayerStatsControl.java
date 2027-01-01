@@ -22,7 +22,8 @@ import java.util.Map;
 import toniarts.openkeeper.tools.convert.map.Creature;
 
 /**
- * A class to hold player's miscellaneous statistics
+ * A class to hold player's miscellaneous statistics. The counts are kept by
+ * creature ID, so that they can be saved with the game.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
@@ -30,16 +31,16 @@ public final class PlayerStatsControl {
 
     private int payDays;
     private int goldSpentOnBuilding;
-    private final Map<Creature, Integer> slapsMap = new HashMap<>();
-    private final Map<Creature, Integer> pickUpsMap = new HashMap<>();
-    private final Map<Creature, Integer> dropsMap = new HashMap<>();
+    private final Map<Short, Integer> slapsMap = new HashMap<>();
+    private final Map<Short, Integer> pickUpsMap = new HashMap<>();
+    private final Map<Short, Integer> dropsMap = new HashMap<>();
 
     public boolean hasSlapped() {
         return !slapsMap.isEmpty();
     }
 
     public boolean hasSlapped(Creature creature) {
-        return slapsMap.containsKey(creature);
+        return slapsMap.containsKey(creature.getCreatureId());
     }
 
     /**
@@ -84,13 +85,8 @@ public final class PlayerStatsControl {
         increaseMapCount(creature, slapsMap);
     }
 
-    private void increaseMapCount(Creature creature, Map<Creature, Integer> map) {
-        Integer count = map.get(creature);
-        if (count == null) {
-            count = 0;
-        }
-        count++;
-        map.put(creature, count);
+    private void increaseMapCount(Creature creature, Map<Short, Integer> map) {
+        map.merge(creature.getCreatureId(), 1, Integer::sum);
     }
 
     public boolean hasPickedUp() {
@@ -98,7 +94,7 @@ public final class PlayerStatsControl {
     }
 
     public boolean hasPickedUp(Creature creature) {
-        return pickUpsMap.containsKey(creature);
+        return pickUpsMap.containsKey(creature.getCreatureId());
     }
 
     public void creaturePickedUp(Creature creature) {
@@ -110,7 +106,7 @@ public final class PlayerStatsControl {
     }
 
     public boolean hasDropped(Creature creature) {
-        return dropsMap.containsKey(creature);
+        return dropsMap.containsKey(creature.getCreatureId());
     }
 
     public void creatureDropped(Creature creature) {
@@ -118,29 +114,29 @@ public final class PlayerStatsControl {
     }
 
     /**
-     * Get how many times each creature type has been slapped
+     * Get how many times each creature type (by creature ID) has been slapped
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getSlaps() {
+    public Map<Short, Integer> getSlaps() {
         return Collections.unmodifiableMap(slapsMap);
     }
 
     /**
-     * Get how many times each creature type has been picked up
+     * Get how many times each creature type (by creature ID) has been picked up
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getPickUps() {
+    public Map<Short, Integer> getPickUps() {
         return Collections.unmodifiableMap(pickUpsMap);
     }
 
     /**
-     * Get how many times each creature type has been dropped
+     * Get how many times each creature type (by creature ID) has been dropped
      *
      * @return read only view
      */
-    public Map<Creature, Integer> getDrops() {
+    public Map<Short, Integer> getDrops() {
         return Collections.unmodifiableMap(dropsMap);
     }
 

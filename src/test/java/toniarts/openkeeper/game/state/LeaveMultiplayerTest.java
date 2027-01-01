@@ -91,7 +91,7 @@ class LeaveMultiplayerTest {
             case "getGameLevel" -> gameLevel;
             default -> null;
         });
-        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null);
+        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null, null);
         stateManager.attach(client);
         field(GameClientState.class, "stateManager").set(client, stateManager);
         field(GameClientState.class, "initialized").set(client, true);
@@ -116,13 +116,29 @@ class LeaveMultiplayerTest {
         assertFalse(stateManager.hasState(server));
     }
 
+    /**
+     * A game loaded from the pause menu starts its server before the old
+     * client is cleaned up
+     */
+    @Test
+    void theOldGameLeavesTheServerOfTheLoadedOneAlone() {
+        GameServerState oldServer = startServer(new GameSessionServiceListener[1]);
+
+        client.detach();
+        GameServerState newServer = startServer(new GameSessionServiceListener[1]);
+        client.cleanup();
+
+        assertFalse(stateManager.hasState(oldServer));
+        assertTrue(stateManager.hasState(newServer));
+    }
+
     @Test
     void theGuestLeavesTheLevelWhenTheHostIsGone() throws Exception {
         MainMenuState menu = new MainMenuState(false, null, app);
         field(MainMenuState.class, "stateManager").set(menu, stateManager);
         field(MainMenuState.class, "app").set(menu, app);
         stateManager.attach(menu);
-        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, new DefaultEntityData(), false, app, null);
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, new DefaultEntityData(), false, app, null, null);
         playerState.initialize(stateManager, app);
         stateManager.attach(playerState);
 

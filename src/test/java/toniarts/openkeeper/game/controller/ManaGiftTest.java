@@ -145,7 +145,7 @@ class ManaGiftTest {
                 levelInfo, new DefaultEntityData(), settings,
                 Map.of(GIVER_ID, proxy(IPlayerController.class, (name, args) -> giver),
                         RECEIVER_ID, proxy(IPlayerController.class, (name, args) -> receiver)),
-                null, proxy(GameEventService.class, (name, args) -> null));
+                null, proxy(GameEventService.class, (name, args) -> null), null);
         gameWorld.setEntityPositionLookup(lookup);
         return gameWorld;
     }

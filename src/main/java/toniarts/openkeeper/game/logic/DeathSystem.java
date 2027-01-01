@@ -26,6 +26,8 @@ import java.util.Map;
 import java.util.Set;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.HauledBy;
+import toniarts.openkeeper.game.component.Stored;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
 
@@ -84,7 +86,12 @@ public final class DeathSystem extends GameTimeCounter {
         for (Entity entity : entities) {
             int index = Collections.binarySearch(entityIds, entity.getId());
             entityIds.add(~index, entity.getId());
-            entityPositionLookup.getEntityController(entity.getId()).removePossession();
+
+            // A body at rest in a loaded game gave up all it had when it died, it keeps its place in the Graveyard
+            Stored stored = entityData.getComponent(entity.getId(), Stored.class);
+            if (stored == null || stored.objectType != ObjectType.CORPSE) {
+                entityPositionLookup.getEntityController(entity.getId()).removePossession();
+            }
         }
     }
 

@@ -96,7 +96,7 @@ class LeaveLevelSpeechTest {
                     }
                     return null;
                 });
-        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null);
+        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         client.initialize(stateManager, app);
     }
 

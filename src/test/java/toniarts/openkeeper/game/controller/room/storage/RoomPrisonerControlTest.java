@@ -27,6 +27,7 @@ import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
@@ -34,6 +35,7 @@ import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectTyp
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.tools.convert.map.Room;
 import toniarts.openkeeper.utils.Point;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
@@ -125,6 +127,26 @@ class RoomPrisonerControlTest {
 
         assertNotNull(entityData.getComponent(prisoner, Stored.class));
         assertEquals(CAPTOR, entityData.getComponent(prisoner, Owner.class).controlId);
+    }
+
+    @Test
+    void prisonersOfALoadedGameAreStillHeldAndCanGetOut() {
+        EntityId prisoner = imprison(control);
+        EntityId other = imprison(control);
+        for (EntityId held : List.of(prisoner, other)) {
+            entityData.setComponent(held, new Position(0, WorldUtils.pointToVector3f(TILE)));
+        }
+
+        RoomPrisonerControl loaded = createControl(roomEntity);
+        loaded.restore();
+        loaded.free(prisoner);
+
+        assertFree(prisoner);
+        assertEquals(1, loaded.getCurrentCapacity());
+
+        loaded.destroy();
+
+        assertFree(other);
     }
 
     private void assertFree(EntityId prisoner) {

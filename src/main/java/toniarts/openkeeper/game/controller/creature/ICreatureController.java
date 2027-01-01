@@ -95,6 +95,12 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
 
     public StateMachine<ICreatureController, CreatureState> getStateMachine();
 
+    /**
+     * Goes on in the state the creature of a loaded game was saved in, without
+     * entering it again
+     */
+    public void resumeState();
+
     public boolean hasObjective();
 
     public boolean followObjective();

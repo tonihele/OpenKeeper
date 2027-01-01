@@ -16,6 +16,9 @@
  */
 package toniarts.openkeeper.game.state;
 
+import com.jme3.app.state.AppStateManager;
+import com.jme3.niftygui.NiftyJmeDisplay;
+import com.simsilica.es.base.DefaultEntityData;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.controls.Label;
 import de.lessvoid.nifty.elements.Element;
@@ -26,6 +29,7 @@ import de.lessvoid.nifty.spi.render.RenderDevice;
 import de.lessvoid.nifty.tools.resourceloader.FileSystemLocation;
 import java.io.ByteArrayInputStream;
 import java.io.File;
+import java.lang.reflect.Field;
 import java.lang.reflect.Proxy;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -35,6 +39,8 @@ import java.util.Enumeration;
 import java.util.ResourceBundle;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.Main;
+import toniarts.openkeeper.tools.convert.map.Player;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -71,7 +77,7 @@ class PauseMenuTest {
         String xml = Files.readString(Path.of("assets/Interface/GameHUD.xml"))
                 .replace(PlayerScreenController.class.getName(), DefaultScreenController.class.getName());
         nifty.fromXml("game", new ByteArrayInputStream(xml.getBytes(StandardCharsets.UTF_8)), PlayerScreenController.SCREEN_HUD_ID);
-        controller = new PlayerScreenController(null, nifty);
+        controller = createPlayerState().getScreen();
         controller.setPause(false);
     }
 
@@ -95,7 +101,9 @@ class PauseMenuTest {
         assertTrue(menu(screen).isVisible());
         assertFalse(menu(otherScreen).isVisible());
         assertEquals("94", menu(screen).findNiftyControl("#title", Label.class).getText());
-        assertEquals(4, menu(screen).findElementById("#columnOne").getChildrenCount());
+
+        // Without a server no saving and loading
+        assertEquals(2, menu(screen).findElementById("#columnOne").getChildrenCount());
         assertTrue(menu(screen).getHeight() > 0);
 
         controller.pauseMenuNavigate("GAME", null, null, null);
@@ -105,6 +113,28 @@ class PauseMenuTest {
 
         controller.onPaused(false);
         assertFalse(menu(screen).isVisible());
+    }
+
+    private PlayerState createPlayerState() throws Exception {
+        var constructor = Main.class.getDeclaredConstructor();
+        constructor.setAccessible(true);
+        Main app = constructor.newInstance();
+        set(app, "niftyDisplay", new NiftyJmeDisplay() {
+            @Override
+            public Nifty getNifty() {
+                return PauseMenuTest.this.nifty;
+            }
+        });
+        set(app, "gameUiXml", "<nifty xmlns=\"http://nifty-gui.lessvoid.com/nifty-gui\"/>".getBytes(StandardCharsets.UTF_8));
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, null, new DefaultEntityData(), true, app, null, null);
+        playerState.stateManager = new AppStateManager(app);
+        return playerState;
+    }
+
+    private static void set(Main app, String name, Object value) throws ReflectiveOperationException {
+        Field field = Main.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(app, value);
     }
 
     private Element menu(String screen) {

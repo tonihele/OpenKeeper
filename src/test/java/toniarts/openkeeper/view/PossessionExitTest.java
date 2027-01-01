@@ -91,7 +91,7 @@ class PossessionExitTest {
         set(Creature.Attributes.class, creature.getAttributes(), "eyeHeight", EYE_HEIGHT);
         EntityId target = entityData.createEntity();
         CreatureViewControl control = new CreatureViewControl(target, entityData, creature, null, null, null, null);
-        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null);
+        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null, null);
         set(GameClientState.class, client, "playerModelViewState",
                 new PlayerEntityViewState(level, null, entityData, Player.KEEPER1_ID, null, app.getRootNode()) {
             @Override
@@ -114,7 +114,7 @@ class PossessionExitTest {
         set(Thing.Camera.class, presets, "lensValue", 1f);
         set(Thing.Camera.class, presets, "anglePitch", 300);
         set(Thing.Camera.class, presets, "flags", EnumSet.noneOf(Thing.Camera.CameraFlag.class));
-        PlayerCameraState cameraState = new PlayerCameraState(null);
+        PlayerCameraState cameraState = new PlayerCameraState(null, null);
         set(PlayerCameraState.class, cameraState, "camera", new PlayerCamera(camera, presets));
         stateManager.attach(cameraState);
 

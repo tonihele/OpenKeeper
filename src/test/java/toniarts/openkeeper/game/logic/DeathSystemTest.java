@@ -24,20 +24,21 @@ import java.util.Map;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.HauledBy;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.entity.IEntityController;
+import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.tools.convert.map.GraveyardFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 
 class DeathSystemTest {
 
     private final EntityData entityData = new DefaultEntityData();
-    private final DeathSystem system = new DeathSystem(entityData, Map.of(
-            Variable.MiscVariable.MiscType.DEAD_BODY_DIES_AFTER_SECONDS,
-            GraveyardFixtures.miscVariable(Variable.MiscVariable.MiscType.DEAD_BODY_DIES_AFTER_SECONDS, 2)),
-            positionLookup());
+    private int possessionsRemoved = 0;
+    private final DeathSystem system = createSystem();
 
     @Test
     void bodyDecaysAfterTheLevelTime() {
@@ -67,6 +68,27 @@ class DeathSystemTest {
         assertNull(entityData.getComponent(corpse, Death.class));
     }
 
+    @Test
+    void bodyAtRestInALoadedGameKeepsItsPlaceInTheGraveyard() {
+        EntityId graveyard = entityData.createEntity();
+        entityData.setComponents(entityData.createEntity(), new Death(0), new Stored(graveyard, ObjectType.CORPSE));
+
+        createSystem();
+        assertEquals(0, possessionsRemoved);
+
+        // One that died just before the save still has to give up its place in the Prison
+        entityData.setComponents(entityData.createEntity(), new Death(0), new Stored(graveyard, ObjectType.PRISONER));
+        createSystem();
+        assertEquals(1, possessionsRemoved);
+    }
+
+    private DeathSystem createSystem() {
+        return new DeathSystem(entityData, Map.of(
+                Variable.MiscVariable.MiscType.DEAD_BODY_DIES_AFTER_SECONDS,
+                GraveyardFixtures.miscVariable(Variable.MiscVariable.MiscType.DEAD_BODY_DIES_AFTER_SECONDS, 2)),
+                positionLookup());
+    }
+
     private EntityId createCorpse() {
         EntityId corpse = entityData.createEntity();
         entityData.setComponent(corpse, new Death(0));
@@ -83,7 +105,10 @@ class DeathSystemTest {
     private IEntityPositionLookup positionLookup() {
         IEntityController entityController = (IEntityController) Proxy.newProxyInstance(
                 IEntityController.class.getClassLoader(), new Class<?>[]{IEntityController.class}, (proxy, method, args) -> switch (method.getName()) {
-                    case "removePossession" -> null;
+                    case "removePossession" -> {
+                        possessionsRemoved++;
+                        yield null;
+                    }
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
         return (IEntityPositionLookup) Proxy.newProxyInstance(

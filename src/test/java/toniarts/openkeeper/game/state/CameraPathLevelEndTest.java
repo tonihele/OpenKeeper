@@ -118,11 +118,11 @@ class CameraPathLevelEndTest {
                     }
                     return null;
                 });
-        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null);
+        client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         stateManager.attach(client);
         client.initialize(stateManager, app);
 
-        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, entityData, true, app, null);
+        PlayerState playerState = new PlayerState(Player.KEEPER1_ID, level, entityData, true, app, null, null);
         stateManager.attach(playerState);
         playerState.initialize(stateManager, app);
         playerState.interactionState = new PlayerInteractionState(null, null, entityData, null, null) {

@@ -20,6 +20,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.Collections;
 import java.util.HashSet;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
@@ -148,6 +149,19 @@ class PrisonControllerTest {
         prison.construct();
 
         assertFalse(prison.isPrisonOpen());
+    }
+
+    @Test
+    void prisonOfALoadedGameHasItsDoor() {
+        EntityData entityData = new DefaultEntityData();
+        PrisonController prison = buildPrison(entityData, 3);
+
+        // A loaded game builds the controller on the saved furniture, without placing it
+        PrisonController loaded = new PrisonController(prison.getEntityId(), entityData, null, prison.getRoomInstance(), null, null);
+        loaded.construct(prison.getFloorFurniture(), prison.getWallFurniture(), Collections.emptyList());
+
+        assertTrue(loaded.isTileAccessible(new Point(2, 1), new Point(2, 2)));
+        assertFalse(loaded.isTileAccessible(new Point(1, 2), new Point(2, 2)));
     }
 
     @Test

@@ -249,7 +249,7 @@ class RemovedBridgeOwnerTest {
                         null;
                 }),
                 levelInfo, entityData, settings, Map.of(KEEPER_ID, playerController),
-                null, proxy(GameEventService.class, (name, args) -> null));
+                null, proxy(GameEventService.class, (name, args) -> null), null);
         worldHolder[0] = world;
         world.setEntityPositionLookup(lookup);
         return world;

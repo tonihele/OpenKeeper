@@ -222,6 +222,27 @@ public final class PlayerCamera {
     }
 
     /**
+     * Gets the camera mode (F1 - F3) the camera is in
+     *
+     * @return the camera mode
+     */
+    public Thing.Camera.CameraMode getMode() {
+        return presets.getId();
+    }
+
+    /**
+     * Puts the camera where it was, in a saved game
+     *
+     * @param mode the camera record of the saved camera mode
+     * @param location the saved location
+     * @param rotation the saved rotation
+     */
+    public void setView(Thing.Camera mode, Vector3f location, Quaternion rotation) {
+        switchTo(mode, 0f);
+        cam.setFrame(location, rotation);
+    }
+
+    /**
      * DK II scales the zoom by a fixed ratio per step, the size of the input does
      * not matter (DKII.EXE 0x4422B0). Zero takes the shrink branch.
      *

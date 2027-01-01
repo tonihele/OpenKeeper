@@ -99,10 +99,10 @@ class PlayerStateLevelEndTest {
                     case "getGameLevel" -> gameLevel;
                     default -> null;
                 });
-        GameClientState client = new GameClientState(kwd, Player.KEEPER1_ID, List.of(player), service, app, null);
+        GameClientState client = new GameClientState(kwd, Player.KEEPER1_ID, List.of(player), service, app, null, null);
         stateManager.attach(client);
 
-        playerState = new PlayerState(Player.KEEPER1_ID, kwd, entityData, true, app, null);
+        playerState = new PlayerState(Player.KEEPER1_ID, kwd, entityData, true, app, null, null);
         playerState.initialize(stateManager, app);
         set(GameClientState.class, client, "playerState", playerState);
     }

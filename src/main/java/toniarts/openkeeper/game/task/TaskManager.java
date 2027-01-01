@@ -142,6 +142,7 @@ import java.util.LinkedList;
 import java.util.List;
 import java.util.Map;
 import java.util.Map.Entry;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.SequencedMap;
 import java.util.Set;
@@ -249,7 +250,6 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
 
         // Listen to rescue/capture missions
         unconsciousEntities = entityData.getEntities(CreatureComponent.class, Health.class, Owner.class, Unconscious.class);
-        processAddedUnconsciousEntities(unconsciousEntities);
 
         // Listen to corpse robbing missions
         corpseEntities = entityData.getEntities(CreatureComponent.class, Death.class);
@@ -269,6 +269,9 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
     @Override
     public void start() {
 
+        // The creatures that are unconscious already, in a loaded game. Their controllers are made once the game is
+        // set up, otherwise they would be left without this task manager
+        processAddedUnconsciousEntities(unconsciousEntities);
     }
 
     @Override
@@ -995,6 +998,65 @@ public final class TaskManager implements ITaskManager, IGameLogicUpdatable {
      */
     public boolean assignClosestRoomTask(ICreatureController creature, ObjectType objectType, EntityId targetEntity, boolean assign) {
         return assignClosestRoomTask(creature, objectType, targetEntity, assign, room -> getFreeSpots(room, objectType));
+    }
+
+    /**
+     * Gives the creatures of a loaded game their work back: the job in a room
+     * or the task in their player's queue they had when the game was saved.
+     * The timer of the work starts over, as what the task has counted does.
+     * The other creatures choose anew
+     *
+     * @param savedTasks the tasks of the saved game by entity
+     */
+    public void restoreTasks(Map<EntityId, TaskComponent> savedTasks) {
+        for (Entry<EntityId, TaskComponent> entry : savedTasks.entrySet()) {
+            EntityId entityId = entry.getKey();
+            TaskComponent saved = entry.getValue();
+            if (saved.targetLocation == null || entityData.getComponent(entityId, CreatureComponent.class) == null) {
+                continue;
+            }
+            ICreatureController creature = creaturesController.createController(entityId);
+            ObjectType job = getRoomJob(saved.taskType);
+            Task task = job != null ? getSavedRoomTask(creature, job, saved.targetLocation) : getSavedQueueTask(creature, saved);
+            if (task == null) {
+                continue;
+            }
+            assignTask(creature, task);
+            entityData.setComponent(entityId, new TaskComponent(task.getId(), saved.targetEntity, saved.targetLocation, saved.taskType, 0, saved.taskStarted));
+            if (job != null && job.isOccupiedByCreatures() && saved.taskStarted) {
+                mapController.getRoomControllerByCoordinates(saved.targetLocation).getObjectControl(job).addItem(entityId, null);
+            }
+        }
+    }
+
+    private static ObjectType getRoomJob(TaskType taskType) {
+        return switch (taskType) {
+            case RESEARCH -> ObjectType.RESEARCHER;
+            case TRAIN -> ObjectType.TRAINEE;
+            case MANUFACTURE -> ObjectType.MANUFACTURER;
+            case PRAY -> ObjectType.WORSHIPPER;
+            case GUARD -> ObjectType.GUARD;
+            case GAMBLE -> ObjectType.GAMBLER;
+            case TORTURE -> ObjectType.TORTUREE;
+            default -> null;
+        };
+    }
+
+    private Task getSavedRoomTask(ICreatureController creature, ObjectType job, Point location) {
+        IRoomController room = mapController.getRoomControllerByCoordinates(location);
+        if (room == null || !room.hasObjectControl(job) || room.getOwnerId() != creature.getOwnerId()) {
+            return null;
+        }
+        Task task = getRoomTask(job, location, null, creature, room);
+        roomTasks.computeIfAbsent(room, r -> new HashMap<>()).put(task.getId(), location);
+        return task;
+    }
+
+    private Task getSavedQueueTask(ICreatureController creature, TaskComponent saved) {
+        return taskQueues.getOrDefault(creature.getOwnerId(), Collections.emptySet()).stream()
+                .filter(task -> task.getTaskType() == saved.taskType && saved.targetLocation.equals(task.getTaskLocation())
+                && Objects.equals(saved.targetEntity, task.getTaskTarget()) && !task.isFull())
+                .findFirst().orElse(null);
     }
 
     private static Collection<Point> getFreeSpots(IRoomController room, ObjectType objectType) {
