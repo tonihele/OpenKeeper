@@ -16,29 +16,43 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
 import com.simsilica.es.EntitySet;
 import toniarts.openkeeper.game.component.HauledBy;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessedAbility;
 import toniarts.openkeeper.game.component.TaskComponent;
+import toniarts.openkeeper.game.controller.ICreaturesController;
+import toniarts.openkeeper.utils.WorldUtils;
 
 /**
- * Manages hauled entities. Basically moves them as their hauler moves.
+ * Manages hauled entities. Basically moves them as their hauler moves. Also
+ * holds the worker a possessed creature carries.
  *
  * @author Toni Helenius <helenius.toni@gmail.com>
  */
 public final class HaulingSystem implements IGameLogicUpdatable {
 
+    /**
+     * A carried worker is held half a tile in front of the creature (0x4831D0)
+     */
+    private static final float CARRY_DISTANCE = WorldUtils.TILE_WIDTH / 2;
+
     private final EntityData entityData;
+    private final ICreaturesController creaturesController;
     private final EntitySet hauledEntities;
+    private final EntitySet carryingEntities;
 
-    public HaulingSystem(EntityData entityData) {
+    public HaulingSystem(EntityData entityData, ICreaturesController creaturesController) {
         this.entityData = entityData;
+        this.creaturesController = creaturesController;
 
-        // Position is not in the set, a set gets every change of its components, and Position changes with every step of every creature
+        // Position is not in the sets, a set gets every change of its components, and Position changes with every step of every creature
         hauledEntities = entityData.getEntities(HauledBy.class);
+        carryingEntities = entityData.getEntities(PossessedAbility.class);
     }
 
     @Override
@@ -67,6 +81,33 @@ public final class HaulingSystem implements IGameLogicUpdatable {
             newPos.y = position.position.y;
             entityData.setComponent(entity.getId(), new Position(position.rotation, newPos));
         }
+
+        carryingEntities.applyChanges();
+        for (Entity entity : carryingEntities) {
+            holdCarriedWorker(entity);
+        }
+    }
+
+    /**
+     * Like DK II, the carried worker is put in front of the creature, at the
+     * creature's eye height, on every turn (0x4831D0)
+     */
+    private void holdCarriedWorker(Entity entity) {
+
+        // The keeper's throw comes from the session thread, a worker just thrown isn't held again
+        PossessedAbility possessedAbility = entityData.getComponent(entity.getId(), PossessedAbility.class);
+        if (possessedAbility == null || possessedAbility.entity == null || entityData.getComponent(possessedAbility.entity, Position.class) == null) {
+            return;
+        }
+
+        Position position = entityData.getComponent(entity.getId(), Position.class);
+        if (position == null) {
+            return;
+        }
+        float eyeHeight = creaturesController.createController(entity.getId()).getCreature().getAttributes().getEyeHeight();
+        Vector3f carryPosition = position.position.add(FastMath.sin(position.rotation) * CARRY_DISTANCE, eyeHeight,
+                FastMath.cos(position.rotation) * CARRY_DISTANCE);
+        entityData.setComponent(possessedAbility.entity, new Position(position.rotation, carryPosition));
     }
 
     @Override
@@ -77,6 +118,7 @@ public final class HaulingSystem implements IGameLogicUpdatable {
     @Override
     public void stop() {
         hauledEntities.release();
+        carryingEntities.release();
     }
 
 }
