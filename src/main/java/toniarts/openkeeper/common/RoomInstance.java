@@ -122,6 +122,25 @@ public final class RoomInstance extends EntityInstance<Room> {
     }
 
     /**
+     * Is the tile an inside tile of the room, one with all eight neighbours in
+     * the room too
+     *
+     * @param p the map tile
+     * @return true if it is an inside tile
+     */
+    public boolean isInsideTile(Point p) {
+        for (int x = p.x - 1; x <= p.x + 1; x++) {
+            for (int y = p.y - 1; y <= p.y + 1; y++) {
+                if (!hasCoordinate(new Point(x, y))) {
+                    return false;
+                }
+            }
+        }
+
+        return true;
+    }
+
+    /**
      * Get the tile DK II keeps for a room (0x4E4590, worked out again
      * whenever the room changes). Its computer players drop creatures on it
      * and measure from it. A Portal takes the tile one in diagonally from

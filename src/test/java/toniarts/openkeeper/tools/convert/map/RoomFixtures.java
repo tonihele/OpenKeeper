@@ -76,6 +76,12 @@ public final class RoomFixtures {
         return room;
     }
 
+    public static Room roomWithEffects(short roomId, Integer... effects) {
+        Room room = roomWithEffects(effects);
+        room.setRoomId(roomId);
+        return room;
+    }
+
     public static Room room(String name, short roomId, short terrainId, Room.TileConstruction tileConstruction, Room.RoomFlag... flags) {
         return room(name, roomId, terrainId, tileConstruction, Collections.nCopies(8, (short) 0), flags);
     }
