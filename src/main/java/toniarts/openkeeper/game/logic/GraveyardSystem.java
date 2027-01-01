@@ -184,7 +184,7 @@ public final class GraveyardSystem implements IGameLogicUpdatable {
         }
         Vector2f location = crypts.isEmpty() ? WorldUtils.pointToVector2f(room.getRoomInstance().getCenter()) : Utils.getRandomItem(crypts);
 
-        if (creaturesController.spawnCreature(creatureId, room.getOwnerId(), 1, location, ICreaturesController.SpawnType.PLACE) != null) {
+        if (creaturesController.spawnCreature(creatureId, room.getOwnerId(), 1, location, ICreaturesController.SpawnType.RISE) != null) {
             gameEventService.emitToPlayer(GameEventType.GRAVEYARD_VAMPIRE_RISEN, room.getOwnerId());
             gameEventService.emitEffect(VAMPIRE_APPEARANCE_EFFECT_ID, new Vector3f(location.x, WorldUtils.FLOOR_HEIGHT, location.y), 0);
         }

@@ -71,7 +71,7 @@ public final class CallToArmsSystem implements IGameLogicUpdatable {
      * Creatures in these states don't answer the call
      */
     private static final Set<CreatureState> BUSY_STATES = EnumSet.of(CreatureState.CALL_TO_ARMS,
-            CreatureState.ENTERING_DUNGEON, CreatureState.FIGHT, CreatureState.MELEE_ATTACK,
+            CreatureState.ENTERING_DUNGEON, CreatureState.RISING, CreatureState.FIGHT, CreatureState.MELEE_ATTACK,
             CreatureState.CAST_SPELL, CreatureState.FLEE, CreatureState.IMPRISONED, CreatureState.TORTURED,
             CreatureState.UNCONSCIOUS, CreatureState.STUNNED, CreatureState.DRAGGED, CreatureState.FALLEN,
             CreatureState.GETTING_UP, CreatureState.PICKED_UP, CreatureState.DEAD);
