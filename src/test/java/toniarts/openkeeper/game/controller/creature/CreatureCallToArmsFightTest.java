@@ -107,7 +107,7 @@ class CreatureCallToArmsFightTest {
     private CreatureController controller() {
         EntityId enemy = entityData.createEntity();
         entityData.setComponents(enemy, new Health(100, 100), new Owner(ENEMY_KEEPER, ENEMY_KEEPER),
-                new Position(0, new Vector3f(30 * WorldUtils.TILE_WIDTH, WorldUtils.FLOOR_HEIGHT, WorldUtils.TILE_WIDTH)));
+                new Position(0, new Vector3f(2 * WorldUtils.TILE_WIDTH, WorldUtils.FLOOR_HEIGHT, WorldUtils.TILE_WIDTH)));
         entityData.setComponents(creature, new CreatureComponent(), new Health(100, 100), new Owner(KEEPER, KEEPER),
                 new Position(0, new Vector3f(WorldUtils.TILE_WIDTH, WorldUtils.FLOOR_HEIGHT, WorldUtils.TILE_WIDTH)),
                 new Fearless(), new AttackTarget(enemy), new CreatureMeleeAttack(0, 100, 1, 1.5f));
@@ -117,7 +117,8 @@ class CreatureCallToArmsFightTest {
                 CreatureSleepFixtures.variable(MiscType.CALL_TO_ARMS_FIGHT_DISTANCE_TILES, FIGHT_DISTANCE_TILES));
         ICreaturesController creaturesController = proxy(ICreaturesController.class, "createController",
                 proxy(ICreatureController.class, null, null));
-        IEntityPositionLookup lookup = proxy(IEntityPositionLookup.class, "getSensedEntities", Set.of());
+        IEntityPositionLookup lookup = (IEntityPositionLookup) Proxy.newProxyInstance(IEntityPositionLookup.class.getClassLoader(), new Class<?>[]{IEntityPositionLookup.class},
+                (object, method, args) -> method.getName().equals("hasLineOfSight") ? (Object) true : Set.of());
         // Every other keeper is an enemy
         ILevelInfo levelInfo = (ILevelInfo) Proxy.newProxyInstance(ILevelInfo.class.getClassLoader(), new Class<?>[]{ILevelInfo.class},
                 (object, method, args) -> method.getName().equals("getPlayer") ? new Keeper(false, (Short) args[0]) : null);
