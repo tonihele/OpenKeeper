@@ -274,6 +274,17 @@ public final class FullscreenMapState extends AbstractAppState {
     }
 
     @Override
+    public void stateDetached(AppStateManager stateManager) {
+
+        // The game is gone already, and there is still input before our cleanup
+        if (inputListener != null) {
+            app.getInputManager().removeRawInputListener(inputListener);
+        }
+
+        super.stateDetached(stateManager);
+    }
+
+    @Override
     public void cleanup() {
         if (open) {
             // The other states may already be gone, so only undo what we changed ourselves
