@@ -38,13 +38,13 @@ class ClaimableRoomTest {
     private static final short DUNGEON_HEART = 14;
     private static final short KEEPER = 3;
     private static final short ENEMY = 4;
-    private static final short ABSENT_ENEMY = 5;
 
     private final Room heart = room((short) 5, 0);
     private final Room lair = room((short) 2, 0);
     private final FakeMapData mapData = new FakeMapData(2, 1);
+    private boolean ruin = false;
     private final MapInformation<FakeMapData, FakeMapTile> mapInformation = new MapInformation<>(mapData, kwdFile(),
-            List.of(new Keeper(false, KEEPER), new Keeper(false, ENEMY)));
+            List.of(new Keeper(false, KEEPER), new Keeper(false, ENEMY)), tile -> ruin);
 
     @Test
     void impsCannotClaimALivingEnemyDungeonHeart() {
@@ -54,8 +54,9 @@ class ClaimableRoomTest {
     }
 
     @Test
-    void impsCanClaimTheHeartOfAKeeperWhoIsNotInTheGame() {
-        enemyTileNextToOurPath(DUNGEON_HEART, ABSENT_ENEMY);
+    void impsCanClaimTheRuinOfAHeartWhoseKeeperWasNeverDefeated() {
+        enemyTileNextToOurPath(DUNGEON_HEART, ENEMY);
+        ruin = true;
 
         assertTrue(mapInformation.isClaimableRoom(new Point(1, 0), KEEPER));
     }
