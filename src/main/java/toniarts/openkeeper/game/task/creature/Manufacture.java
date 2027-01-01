@@ -70,10 +70,11 @@ public final class Manufacture extends AbstractCapacityCriticalRoomTask {
     @Override
     public boolean isValid(ICreatureController creature) {
 
-        // The workshop is there and has room for another crate, without a creature only that is asked
+        // The workshop is there and has room for another crate, without a creature only that is asked. The heroes
+        // manufacture nothing
         return super.isValid(creature)
                 && (creature == null || creature.getManufacturePerTick() > 0)
-                && manufactureControl.getOrder() != null;
+                && manufactureControl != null && manufactureControl.getOrder() != null;
     }
 
     @Override
