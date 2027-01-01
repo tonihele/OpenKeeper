@@ -804,6 +804,10 @@ public final class PlayerState extends AbstractAppState implements PlayerListene
         stateManager.attach(new EndGameState(this));
     }
 
+    boolean isLevelWon() {
+        return levelWon;
+    }
+
     String getTooltipText(String text) {
         int dungeonHealth = getDungeonHeartHealth();
         int paydayCost = screen.getPayDayCost();
