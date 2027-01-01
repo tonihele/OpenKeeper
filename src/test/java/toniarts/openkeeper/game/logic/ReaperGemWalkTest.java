@@ -23,41 +23,28 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
-import java.util.Random;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
-import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
-import toniarts.openkeeper.game.component.CreatureComponent;
-import toniarts.openkeeper.game.component.CreatureImprisoned;
-import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.DoorComponent;
 import toniarts.openkeeper.game.component.DoorPicked;
 import toniarts.openkeeper.game.component.DoorViewState;
 import toniarts.openkeeper.game.component.Health;
-import toniarts.openkeeper.game.component.InHand;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
-import toniarts.openkeeper.game.component.SummonedReaper;
 import toniarts.openkeeper.game.component.TrapComponent;
-import toniarts.openkeeper.game.component.Unconscious;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IDoorsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
-import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
-import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.navigation.INavigationService;
-import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -69,231 +56,20 @@ import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 @SuppressWarnings("unchecked")
-class ReaperAiTest {
+class ReaperGemWalkTest {
 
     private static final short PLAYER_ID = 3;
     private static final short ENEMY_ID = 4;
-    private static final short ALLY_ID = 5;
     private static final Point REAPER_TILE = new Point(10, 10);
 
     private final EntityData entityData = new DefaultEntityData();
-    private final Map<Short, Keeper> keepers = new HashMap<>();
     private final Set<Point> unreachableTiles = new HashSet<>();
     private final EntityId reaper = entityData.createEntity();
     private CreatureState state = CreatureState.IDLE;
-    private int roll = 1;
-    private boolean wandered = false;
 
-    ReaperAiTest() {
-        Keeper keeper = new Keeper(false, PLAYER_ID);
-        keeper.createAlliance(ALLY_ID);
-        keepers.put(PLAYER_ID, keeper);
-        keepers.put(ENEMY_ID, new Keeper(false, ENEMY_ID));
-        keepers.put(ALLY_ID, new Keeper(false, ALLY_ID));
-
+    ReaperGemWalkTest() {
         entityData.setComponent(reaper, new Owner(PLAYER_ID, PLAYER_ID));
         entityData.setComponent(reaper, new Position(0, WorldUtils.pointToVector3f(REAPER_TILE)));
-        entityData.setComponent(reaper, new CreatureMeleeAttack(0, 10, 1, 1));
-    }
-
-    @Test
-    void attacksTheNearestEnemyCreature() {
-        addCreature(ENEMY_ID, new Point(16, 10));
-        EntityId nearest = addCreature(ENEMY_ID, new Point(13, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(CreatureState.FIGHT, state);
-        assertEquals(nearest, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void heroesAreEnemiesToo() {
-        keepers.put(Player.GOOD_PLAYER_ID, new Keeper(false, Player.GOOD_PLAYER_ID));
-        EntityId hero = addCreature(Player.GOOD_PLAYER_ID, new Point(14, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(hero, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void leavesOwnAlliedAndNeutralCreaturesAlone() {
-        addCreature(PLAYER_ID, new Point(11, 10));
-        addCreature(ALLY_ID, new Point(12, 10));
-        addCreature(Player.NEUTRAL_PLAYER_ID, new Point(13, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertNull(entityData.getComponent(reaper, AttackTarget.class));
-    }
-
-    @Test
-    void skipsEnemiesHeCanNotReach() {
-        Point walledIn = new Point(12, 10);
-        unreachableTiles.add(walledIn);
-        addCreature(ENEMY_ID, walledIn);
-        EntityId reachable = addCreature(ENEMY_ID, new Point(18, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(reachable, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void skipsEnemiesThatCanNotBeAttacked() {
-        entityData.setComponent(addCreature(ENEMY_ID, new Point(11, 10)), new Unconscious(0));
-        entityData.setComponent(addCreature(ENEMY_ID, new Point(12, 10)), new CreatureImprisoned(0, 0));
-        entityData.setComponent(addCreature(ENEMY_ID, new Point(13, 10)), new InHand(0, ENEMY_ID, null, (short) 0, 0));
-        EntityId leavingReaper = addCreature(ENEMY_ID, new Point(14, 10));
-        entityData.setComponent(leavingReaper, new SummonedReaper(0, 0, 0, SummonedReaper.NOT_YET, 5));
-        EntityId target = addCreature(ENEMY_ID, new Point(15, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(target, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void attacksTheEnemyDungeonHeartWhenThereAreNoEnemyCreatures() {
-        EntityId heart = addHeart(ENEMY_ID, new Point(30, 12));
-        addHeart(ALLY_ID, new Point(14, 10));
-        addHeart(PLAYER_ID, new Point(10, 16));
-
-        assertTrue(ai().think(reaper, PLAYER_ID));
-
-        assertEquals(CreatureState.FIGHT, state);
-        assertEquals(heart, entityData.getComponent(reaper, AttackTarget.class).entityId);
-        assertNull(entityData.getComponent(reaper, Navigation.class));
-    }
-
-    @Test
-    void prefersEnemyCreaturesToTheHeart() {
-        addHeart(ENEMY_ID, new Point(14, 10));
-        EntityId creature = addCreature(ENEMY_ID, new Point(20, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(creature, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void goesForTheHeartThatIsNearestTheWayDungeonKeeperIIMeasuresIt() {
-        addHeart(ENEMY_ID, new Point(13, 10));
-        short otherEnemyId = 6;
-        keepers.put(otherEnemyId, new Keeper(false, otherEnemyId));
-        EntityId below = addHeart(otherEnemyId, new Point(10, 14));
-        addHeart(otherEnemyId, new Point(10, 9));
-
-        // 3 * 3 = 9 for the one across, 2 * 4 = 8 for the one further away below, and -2 is far as unsigned
-        assertTrue(ai().think(reaper, PLAYER_ID));
-
-        assertEquals(below, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void attacksTheNearestHeartHeCanGetNextTo() {
-        Point walledIn = new Point(16, 10);
-        addHeart(ENEMY_ID, walledIn);
-        makeHeartUnreachable(walledIn);
-        keepers.put(Player.GOOD_PLAYER_ID, new Keeper(false, Player.GOOD_PLAYER_ID));
-        EntityId reachable = addHeart(Player.GOOD_PLAYER_ID, new Point(40, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(reachable, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void keepsAttackingTheHeartWhileItStands() {
-        EntityId heart = addHeart(ENEMY_ID, new Point(30, 12));
-        addCreature(ENEMY_ID, new Point(11, 10));
-        entityData.setComponent(reaper, new AttackTarget(heart));
-        state = CreatureState.FIGHT;
-
-        assertTrue(ai().think(reaper, PLAYER_ID));
-
-        assertEquals(heart, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void skipsADestroyedHeart() {
-        entityData.setComponent(addHeart(ENEMY_ID, new Point(12, 10)), new Health(0, 1000));
-
-        assertFalse(ai().think(reaper, PLAYER_ID));
-    }
-
-    @Test
-    void hasNothingLeftToDoWhenHeCanReachNothing() {
-        Point walledIn = new Point(12, 10);
-        unreachableTiles.add(walledIn);
-        addCreature(ENEMY_ID, walledIn);
-        Point heart = new Point(30, 12);
-        addHeart(ENEMY_ID, heart);
-        makeHeartUnreachable(heart);
-
-        assertFalse(ai().think(reaper, PLAYER_ID));
-        assertFalse(wandered);
-        assertNull(entityData.getComponent(reaper, AttackTarget.class));
-    }
-
-    @Test
-    void wandersOneTimeInThree() {
-        roll = 0;
-        addCreature(ENEMY_ID, new Point(13, 10));
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertTrue(wandered);
-        assertEquals(CreatureState.WANDER, state);
-        assertNull(entityData.getComponent(reaper, AttackTarget.class));
-    }
-
-    @Test
-    void keepsFightingWhileHisTargetIsThere() {
-        EntityId target = addCreature(ENEMY_ID, new Point(16, 10));
-        addCreature(ENEMY_ID, new Point(11, 10));
-        entityData.setComponent(reaper, new AttackTarget(target));
-        state = CreatureState.FIGHT;
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(target, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void picksNewTargetWhenHisTargetIsDown() {
-        EntityId target = addCreature(ENEMY_ID, new Point(11, 10));
-        entityData.setComponent(target, new Unconscious(0));
-        EntityId next = addCreature(ENEMY_ID, new Point(16, 10));
-        entityData.setComponent(reaper, new AttackTarget(target));
-        state = CreatureState.FIGHT;
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(next, entityData.getComponent(reaper, AttackTarget.class).entityId);
-    }
-
-    @Test
-    void doesNotDecideWhileWalking() {
-        addCreature(ENEMY_ID, new Point(13, 10));
-        entityData.setComponent(reaper, new Navigation(new Point(1, 1), null, null));
-        state = CreatureState.WANDER;
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(CreatureState.WANDER, state);
-        assertNull(entityData.getComponent(reaper, AttackTarget.class));
-    }
-
-    @Test
-    void doesNotDecideWhileStriking() {
-        addCreature(ENEMY_ID, new Point(13, 10));
-        state = CreatureState.MELEE_ATTACK;
-
-        ai().think(reaper, PLAYER_ID);
-
-        assertEquals(CreatureState.MELEE_ATTACK, state);
     }
 
     @Test
@@ -301,12 +77,12 @@ class ReaperAiTest {
         Point gemTile = new Point(20, 14);
         EntityId gem = addGem(gemTile);
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         Navigation navigation = entityData.getComponent(reaper, Navigation.class);
         assertNotNull(navigation);
         assertEquals(gemTile, navigation.target);
-        assertEquals(CreatureState.WANDER, state);
+        assertEquals(CreatureState.REAPER_FETCH_GEM, state);
     }
 
     @Test
@@ -315,7 +91,7 @@ class ReaperAiTest {
         EntityId gem = addGem(gemTile);
         entityData.setComponent(reaper, new Navigation(new Point(2, 2), null, null));
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertEquals(gemTile, entityData.getComponent(reaper, Navigation.class).target);
     }
@@ -326,7 +102,7 @@ class ReaperAiTest {
         entityData.setComponent(reaper, new CreatureAi(0, CreatureState.WANDER, (short) 27));
         entityData.setComponent(reaper, new Navigation(REAPER_TILE, null, null));
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertNotNull(entityData.getComponent(reaper, PortalGem.class));
         assertNull(entityData.getComponent(gem, ObjectComponent.class));
@@ -346,7 +122,7 @@ class ReaperAiTest {
         EntityId diagonal = addThing(new TrapComponent((short) 1), ENEMY_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y + 1), 50);
         EntityId far = addThing(new TrapComponent((short) 1), ENEMY_ID, new Point(REAPER_TILE.x + 2, REAPER_TILE.y), 50);
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         // DK II asks no owner, the whole health is the damage
         assertEquals(50, entityData.getComponent(under, Damage.class).damage);
@@ -362,9 +138,21 @@ class ReaperAiTest {
         EntityId trap = addThing(new TrapComponent((short) 1), ENEMY_ID, REAPER_TILE, 50);
         entityData.setComponent(trap, new Damage(20));
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertEquals(20, entityData.getComponent(trap, Damage.class).damage);
+    }
+
+    @Test
+    void magicDoorIsADoorAndNoTrap() {
+        EntityId gem = addGem(new Point(20, 14));
+        EntityId magicDoor = addThing(new DoorComponent((short) 1, true, false), PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);
+        entityData.setComponent(magicDoor, new TrapComponent((short) 1));
+
+        walk().fetchPortalGem(reaper, gem);
+
+        assertNull(entityData.getComponent(magicDoor, Damage.class));
+        assertFalse(entityData.getComponent(magicDoor, DoorComponent.class).locked);
     }
 
     @Test
@@ -374,7 +162,7 @@ class ReaperAiTest {
         EntityId enemy = addThing(new DoorComponent((short) 1, true, false), ENEMY_ID, new Point(REAPER_TILE.x, REAPER_TILE.y - 1), 100);
         EntityId blueprint = addThing(new DoorComponent((short) 1, true, true), PLAYER_ID, new Point(REAPER_TILE.x - 1, REAPER_TILE.y), 0);
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertFalse(entityData.getComponent(own, DoorComponent.class).locked);
         assertTrue(entityData.getComponent(enemy, DoorComponent.class).locked);
@@ -393,7 +181,7 @@ class ReaperAiTest {
     void doesNothingWhenTheGemIsGone() {
         EntityId gem = entityData.createEntity();
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertNull(entityData.getComponent(reaper, Navigation.class));
         assertEquals(CreatureState.IDLE, state);
@@ -404,7 +192,7 @@ class ReaperAiTest {
         EntityId gem = addGem(new Point(20, 14));
         entityData.setComponent(reaper, new PortalGem());
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertNull(entityData.getComponent(reaper, Navigation.class));
         assertEquals(CreatureState.IDLE, state);
@@ -417,11 +205,11 @@ class ReaperAiTest {
         Navigation navigation = new Navigation(gemTile, null, null);
         entityData.setComponent(reaper, navigation);
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         // Not set again, his path is left alone
         assertSame(navigation, entityData.getComponent(reaper, Navigation.class));
-        assertEquals(CreatureState.IDLE, state);
+        assertEquals(CreatureState.REAPER_FETCH_GEM, state);
     }
 
     @Test
@@ -430,10 +218,10 @@ class ReaperAiTest {
         EntityId gem = addGem(gemTile);
         unreachableTiles.add(gemTile);
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertNull(entityData.getComponent(reaper, Navigation.class));
-        assertEquals(CreatureState.IDLE, state);
+        assertEquals(CreatureState.REAPER_FETCH_GEM, state);
     }
 
     @Test
@@ -442,7 +230,7 @@ class ReaperAiTest {
         EntityId own = addThing(new DoorComponent((short) 1, true, false), PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);
         entityData.setComponent(own, new DoorViewState((short) 1, true, false, true));
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         DoorViewState viewState = entityData.getComponent(own, DoorViewState.class);
         assertFalse(viewState.locked);
@@ -455,7 +243,7 @@ class ReaperAiTest {
         DoorComponent door = new DoorComponent((short) 1, false, false);
         EntityId own = addThing(door, PLAYER_ID, new Point(REAPER_TILE.x + 1, REAPER_TILE.y), 100);
 
-        ai().fetchPortalGem(reaper, gem);
+        walk().fetchPortalGem(reaper, gem);
 
         assertSame(door, entityData.getComponent(own, DoorComponent.class));
         assertNull(entityData.getComponent(own, DoorPicked.class));
@@ -480,36 +268,7 @@ class ReaperAiTest {
         return gem;
     }
 
-    private EntityId addCreature(short ownerId, Point tile) {
-        EntityId entityId = entityData.createEntity();
-        entityData.setComponent(entityId, new CreatureComponent());
-        entityData.setComponent(entityId, new Owner(ownerId, ownerId));
-        entityData.setComponent(entityId, new Position(0, WorldUtils.pointToVector3f(tile)));
-        entityData.setComponent(entityId, new Health(100, 100));
-        return entityId;
-    }
-
-    private EntityId addHeart(short ownerId, Point tile) {
-        EntityId entityId = entityData.createEntity();
-        entityData.setComponent(entityId, new ObjectComponent(FiveByFiveRotatedController.OBJECT_HEART_ID, null));
-        entityData.setComponent(entityId, new Owner(ownerId, ownerId));
-        entityData.setComponent(entityId, new Position(0, WorldUtils.pointToVector3f(tile)));
-        entityData.setComponent(entityId, new Health(1000, 1000));
-        return entityId;
-    }
-
-    /**
-     * Walls in the room of the heart
-     */
-    private void makeHeartUnreachable(Point heart) {
-        for (int x = -2; x <= 2; x++) {
-            for (int y = -2; y <= 2; y++) {
-                unreachableTiles.add(new Point(heart.x + x, heart.y + y));
-            }
-        }
-    }
-
-    private ReaperAi ai() {
+    private ReaperGemWalk walk() {
         IEntityPositionLookup entityPositionLookup = (IEntityPositionLookup) Proxy.newProxyInstance(IEntityPositionLookup.class.getClassLoader(),
                 new Class<?>[]{IEntityPositionLookup.class}, (proxy, method, args) -> {
                     if (!method.getName().equals("getEntitiesInLocation")) {
@@ -518,12 +277,7 @@ class ReaperAiTest {
                     return entityData.findEntities(null, Position.class).stream().filter(entityId
                             -> args[0].equals(WorldUtils.vectorToPoint(entityData.getComponent(entityId, Position.class).position))).toList();
                 });
-        return new ReaperAi(entityData, keepers, creaturesController(), doorsController(), navigationService(), entityPositionLookup, new Random() {
-            @Override
-            public int nextInt(int bound) {
-                return roll;
-            }
-        });
+        return new ReaperGemWalk(entityData, creaturesController(), doorsController(), navigationService(), entityPositionLookup);
     }
 
     private IDoorsController doorsController() {
@@ -550,11 +304,6 @@ class ReaperAiTest {
         ICreatureController reaperController = (ICreatureController) Proxy.newProxyInstance(
                 ICreatureController.class.getClassLoader(), new Class<?>[]{ICreatureController.class}, (proxy, method, args) -> switch (method.getName()) {
                     case "getStateMachine" -> stateMachine;
-                    case "isStopped" -> entityData.getComponent(reaper, Navigation.class) == null;
-                    case "navigateToRandomPoint" -> {
-                        wandered = true;
-                        yield null;
-                    }
                     case "getEntityId" -> reaper;
                     case "unassingCurrentTask" -> null;
                     default -> throw new UnsupportedOperationException(method.getName());
@@ -581,8 +330,6 @@ class ReaperAiTest {
                         path.add(tile(end));
                         yield path;
                     }
-                    case "isReachable" -> !unreachableTiles.contains((Point) args[1]);
-                    case "findRandomAccessibleTile" -> null;
                     default -> throw new UnsupportedOperationException(method.getName());
                 });
     }
