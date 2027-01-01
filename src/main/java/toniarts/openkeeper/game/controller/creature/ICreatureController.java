@@ -303,6 +303,18 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
     public boolean backOff();
 
     /**
+     * Our Dungeon Heart calls us to an enemy near it. We run there when we are
+     * idle, working, eating or on our way to bed, will fight, have more than a
+     * quarter of our health and can get there. The Horned Reaper never answers,
+     * and nobody does while our keeper has a Call to Arms banner up (DK II
+     * 0x4D9690, 0x4888C0)
+     *
+     * @param enemyPosition where the enemy stands
+     * @return true if we set off
+     */
+    public boolean answerHeartCall(Vector2f enemyPosition);
+
+    /**
      * A hero set to return to the hero lair withdraws there from a fight when
      * it is badly hurt. Starts the walk to the hero lair if so
      *
@@ -317,6 +329,14 @@ public interface ICreatureController extends IGameLogicUpdatable, INavigable, IE
      * @return true if we should withdraw to our heart
      */
     public boolean shouldWithdrawToHeart();
+
+    /**
+     * Tells whether we are hurt too badly to fight on, away from our own
+     * Dungeon Heart. Such a creature withdraws rather than fights
+     *
+     * @return true if we should withdraw from a fight
+     */
+    public boolean isBadlyHurt();
 
     /**
      * Walks to a tile of our own land some way off, as a recuperating hero
