@@ -22,6 +22,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
@@ -40,6 +41,7 @@ import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Stored;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
@@ -47,11 +49,20 @@ import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.event.GameEvent;
+import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.ServerGameEventService;
 import toniarts.openkeeper.game.logic.IEntityPositionLookup;
+import toniarts.openkeeper.game.logic.PrisonOvercrowdingSystem;
+import toniarts.openkeeper.game.sound.GameEventSounds;
+import toniarts.openkeeper.game.state.session.PlayerService;
 import toniarts.openkeeper.game.navigation.INavigationService;
 import toniarts.openkeeper.game.task.ITaskManager;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.RoomFixtures;
+import toniarts.openkeeper.tools.convert.map.SoundFixtures;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
@@ -228,6 +239,156 @@ class JailBreakTest {
         assertNull(entityData.getComponent(gone, PrisonEscape.class));
         assertNotNull(entityData.getComponent(first, CreatureImprisoned.class)); // not free before the door
         assertFalse(hero.getStateMachine().isInState(CreatureState.JAIL_BREAK));
+    }
+
+    @Test
+    void theGateSoundsOnceEachWayForTheWholeJailBreak() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 0);
+        EntityId first = imprison(GOOD, BELOW_DOOR);
+        EntityId second = imprison(GOOD, new Point(3, 3));
+        imprison(OTHER_KEEPER, new Point(4, 3));
+        system.processTick(0.1f);
+        assertTrue(sounds.isEmpty());
+
+        createCreature(GOOD, GOOD, DOOR, CreatureState.JAIL_BREAK).freePrisoners();
+        system.processTick(0.1f);
+        GameEventSounds.Sound opening = new GameEventSounds.Sound("PRISON_BANK", 231, DOOR);
+        assertEquals(List.of(opening), sounds);
+        for (EntityId prisoner : List.of(first, second)) {
+            assertEquals(List.of(opening), sounds);
+            entityData.setComponent(prisoner, new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)));
+            assertTrue(controllers.get(prisoner).escapePrison());
+            system.processTick(0.1f);
+        }
+        system.processTick(0.1f);
+        assertEquals(List.of(opening, new GameEventSounds.Sound("PRISON_BANK", 232, DOOR)), sounds);
+        system.stop();
+    }
+
+    @Test
+    void overcrowdingOpensTheGateAndInterruptedEscapesCloseIt() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 100);
+        List<EntityId> prisoners = new ArrayList<>();
+        int capacity = prison.getObjectControl(ObjectType.PRISONER).getMaxCapacity();
+        for (int i = 0; i <= capacity; i++) {
+            prisoners.add(imprison(GOOD, BELOW_DOOR));
+        }
+        system.processTick(0.1f);
+        system.processTick(0.1f);
+        GameEventSounds.Sound opening = new GameEventSounds.Sound("PRISON_BANK", 231, DOOR);
+        assertEquals(List.of(opening), sounds);
+
+        for (EntityId prisoner : prisoners) {
+            entityData.removeComponent(prisoner, PrisonEscape.class);
+        }
+        system.processTick(0.1f);
+        assertEquals(List.of(opening, new GameEventSounds.Sound("PRISON_BANK", 232, DOOR)), sounds);
+        system.stop();
+    }
+
+    @Test
+    void deliveryAndReturnOpenTheSameGateWithoutRepeatingWhileStationary() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 0);
+        EntityId imp = carrier(KEEPER, BELOW_DOOR);
+        system.processTick(0.25f);
+        var open = new GameEventSounds.Sound("PRISON_BANK", 231, DOOR);
+        var close = new GameEventSounds.Sound("PRISON_BANK", 232, DOOR);
+        assertEquals(List.of(open), sounds);
+        system.processTick(1.75f);
+        assertEquals(List.of(open), sounds);
+        system.processTick(0.25f);
+        entityData.removeComponent(imp, TaskComponent.class);
+        entityData.setComponent(imp, new Position(0, new Vector3f(BELOW_DOOR.x, 0, BELOW_DOOR.y)));
+        system.processTick(0.25f);
+        assertEquals(List.of(open, close), sounds);
+        entityData.setComponent(imp, new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)));
+        system.processTick(0.25f);
+        system.processTick(2);
+        assertEquals(List.of(open, close, open, close), sounds);
+        system.stop();
+    }
+
+    @Test
+    void onlyDeliveriesToThisOpenPrisonTriggerEntry() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 0);
+        carrier(OTHER_KEEPER, BELOW_DOOR);
+        carrier(KEEPER, new Point(9, 9));
+        entityData.removeComponent(carrier(KEEPER, BELOW_DOOR), TaskComponent.class);
+        system.processTick(0.25f);
+        prison.setOpen(false);
+        carrier(KEEPER, BELOW_DOOR);
+        system.processTick(0.25f);
+        assertTrue(sounds.isEmpty());
+        system.stop();
+    }
+
+    @Test
+    void anotherDeliveryExtendsTheOpeningWithoutReplayingIt() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 0);
+        carrier(KEEPER, BELOW_DOOR);
+        system.processTick(0.25f);
+        carrier(KEEPER, BELOW_DOOR);
+        system.processTick(1);
+        system.processTick(1);
+        var open = new GameEventSounds.Sound("PRISON_BANK", 231, DOOR);
+        assertEquals(List.of(open), sounds);
+        system.processTick(1);
+        assertEquals(List.of(open, new GameEventSounds.Sound("PRISON_BANK", 232, DOOR)), sounds);
+        system.stop();
+    }
+
+    @Test
+    void deliveryTimerCannotCloseTheGateOnAnEscapingPrisoner() {
+        List<GameEventSounds.Sound> sounds = new ArrayList<>();
+        PrisonOvercrowdingSystem system = gateSystem(sounds, 0);
+        carrier(KEEPER, BELOW_DOOR);
+        system.processTick(0.25f);
+        EntityId captive = imprison(GOOD, BELOW_DOOR);
+        entityData.setComponent(captive, new PrisonEscape());
+        system.processTick(0.25f);
+        system.processTick(2);
+        var open = new GameEventSounds.Sound("PRISON_BANK", 231, DOOR);
+        assertEquals(List.of(open), sounds);
+        entityData.removeComponent(captive, PrisonEscape.class);
+        system.processTick(0.25f);
+        assertEquals(List.of(open, new GameEventSounds.Sound("PRISON_BANK", 232, DOOR)), sounds);
+        system.stop();
+    }
+
+    private EntityId carrier(short keeper, Point destination) {
+        EntityId imp = entityData.createEntity();
+        CreatureComponent creature = new CreatureComponent();
+        creature.creatureId = 1;
+        entityData.setComponents(imp, creature, new Owner(keeper, keeper),
+                new Position(0, new Vector3f(DOOR.x, 0, DOOR.y)),
+                new TaskComponent(1, null, destination, TaskType.CARRY_CREATURE_TO_JAIL, 0, false));
+        return imp;
+    }
+
+    private PrisonOvercrowdingSystem gateSystem(List<GameEventSounds.Sound> sounds, int percentage) {
+        IKwdFile level = stub(IKwdFile.class, (name, args) -> "getRoomById".equals(name) && (int) args[0] == 11
+                ? SoundFixtures.room("PRISON_BANK") : null);
+        PlayerService players = stub(PlayerService.class, (name, args) -> {
+            if ("sendEvent".equals(name)) {
+                GameEvent event = new GameEvent((GameEventType) args[0], (GameEvent.ThingFlag) args[1], (int) args[2],
+                        null, 0, null, (Point) args[6]);
+                sounds.addAll(GameEventSounds.getSounds(event, level));
+            }
+            return null;
+        });
+        MiscType chance = MiscType.OVERCROWDING_JAIL_BREAK_PERCENTAGE_PER_EXTRA_CREATURE;
+        return new PrisonOvercrowdingSystem(entityData, (short) 1,
+                stub(IMapController.class, (name, args) -> switch (name) {
+                    case "getRoomController" -> prison.getEntityId().equals(args[0]) ? prison : null;
+                    case "getRoomControllerByCoordinates" -> prison.getRoomInstance().hasCoordinate((Point) args[0]) ? prison : null;
+                    default -> null;
+                }),
+                Map.of(chance, VariableFixtures.miscVariable(chance, percentage)), new ServerGameEventService(entityData, players));
     }
 
     @Test
