@@ -50,6 +50,15 @@ public final class PlayerTriggerLogicController implements IGameLogicUpdatable {
         // TODO: get notified on new parties (a.k.a. parties re-spawned)
     }
 
+    /** Route the release to the dropping player, regardless of creature ownership. */
+    public void onCreatureDropped(short playerId) {
+        for (PlayerTriggerControl control : playerTriggerControls.getArray()) {
+            if (control.getPlayerId() == playerId) {
+                control.onCreatureDropped();
+            }
+        }
+    }
+
     /** Routes the event to the player whose tile work broke the wall. */
     public void onEnemyBreached(short playerId) {
         for (PlayerTriggerControl control : playerTriggerControls.getArray()) {
