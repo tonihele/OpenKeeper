@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.NoopCheatController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.data.SecretLevels;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.MapListener;
@@ -180,6 +181,12 @@ public final class GameServerState extends AbstractAppState {
 
             gameWorldController = game.getGameController().getGameWorldController();
             mapController = gameWorldController.getMapController();
+
+            // Like DK II (0x50C800), the gold density option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setGoldDensity(OptionLevel.fromSetting(Settings.getInstance().getSetting(Settings.Setting.GOLD_DENSITY)));
+            }
+
             gameWorldController.addListener(playerActionListener);
             gameWorldController.addSpecialListener(specialListener);
             cheatController = multiplayer ? new NoopCheatController() : new CheatController(kwdFile, game.getGameController(), gameService.getServerEntityData(), game.getPayDaySystem());

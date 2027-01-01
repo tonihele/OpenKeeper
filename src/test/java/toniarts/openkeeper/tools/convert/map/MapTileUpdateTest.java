@@ -85,6 +85,7 @@ class MapTileUpdateTest {
     private final Set<Point> hidden = new HashSet<>();
     private int health = 100;
 
+    private Terrain wall;
     private Terrain roomTerrain;
     private MapViewController view;
     private Node map;
@@ -120,7 +121,7 @@ class MapTileUpdateTest {
         water.setTerrainLight(new Color(10, 60, 50));
         Terrain claimedPath = TerrainFixtures.terrain(CLAIMED_PATH_ID, TerrainFixtures.flags(), 0, 0, 0, CLAIMED_PATH_ID);
         claimedPath.setWibbleH((short) 100);
-        Terrain wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
+        wall = TerrainFixtures.terrain(WALL_ID, TerrainFixtures.flags(Terrain.TerrainFlag.SOLID,
                 Terrain.TerrainFlag.ALLOW_ROOM_WALLS), 0, 0, 0, WALL_ID);
         roomTerrain = TerrainFixtures.terrain(ROOM_ID, TerrainFixtures.flags(Terrain.TerrainFlag.ROOM), 0, 0, 0, ROOM_ID);
         Room room = RoomFixtures.room("Treasury", ROOM_ID, ROOM_ID, Room.TileConstruction.QUAD, Room.RoomFlag.HAS_WALLS);
@@ -129,6 +130,9 @@ class MapTileUpdateTest {
         }
         ArtResource model = new ArtResource("MapTileUpdateTest", ArtResource.ArtResourceType.MESH);
         room.setCompleteResource(new ArtResource("Room", ArtResource.ArtResourceType.MESH));
+        room.setTorchColor(new Color(44, 44, 44));
+        room.setTorchRadius(3);
+        room.setTorchIntensity((short) 128);
         for (Terrain terrain : List.of(rock, path, lava, water, claimedPath, wall)) {
             terrain.setCompleteResource(model);
             terrain.setTopResource(model);
@@ -208,7 +212,7 @@ class MapTileUpdateTest {
             }
         };
         view = new MapViewController(assetManager, kwdFile, new MapInformation<>(map(), kwdFile, List.of()), fog,
-                new EffectManagerState(kwdFile, assetManager), VIEWER, false, true) {
+                new EffectManagerState(kwdFile, assetManager), VIEWER, true, true) {
             @Override
             protected void updateProgress(float progress) {
             }
@@ -266,6 +270,23 @@ class MapTileUpdateTest {
     void aDoorStraightensTheWallsAroundIt() {
         assertEquals(square(TILE.x - 1, TILE.y - 1, TILE.x + 1, TILE.y + 1),
                 rebuilt(() -> view.setDoor(TILE.x, TILE.y, true)));
+    }
+
+    @Test
+    void aDoorPutsOutTheTorchOverItsTile() {
+        wall.getFlags().add(Terrain.TerrainFlag.TORCH);
+        wall.getFlags().add(Terrain.TerrainFlag.IMPENETRABLE);
+        Point doorway = new Point(TILE.x + 1, TILE.y);
+        terrainIds[doorway.x][doorway.y - 1] = WALL_ID;
+        buildRoom();
+        Vector3f place = new Vector3f(doorway.x, 1.5f, doorway.y);
+        float lit = view.getLightRules().computeFlatLight(place).r;
+
+        view.setDoor(doorway.x, doorway.y, true);
+        assertTrue(view.getLightRules().computeFlatLight(place).r < lit);
+
+        view.setDoor(doorway.x, doorway.y, false);
+        assertEquals(lit, view.getLightRules().computeFlatLight(place).r);
     }
 
     @Test
@@ -445,6 +466,19 @@ class MapTileUpdateTest {
         List<Spatial> rooms = buildRoom();
 
         terrainIds[TILE.x][TILE.y] = CLAIMED_PATH_ID; // Wibbles less than the room
+        view.updateTiles(TILE);
+
+        assertEquals(1, rooms().size());
+        assertNotSame(rooms.getFirst(), rooms().getFirst());
+    }
+
+    @Test
+    void aRoomStaysWhenATileNextToItsUnexploredPartIsExplored() {
+        roomTerrain.setWibbleH((short) 200);
+        hidden.addAll(square(TILE.x, TILE.y, TILE.x + 2, TILE.y + 2));
+        List<Spatial> rooms = buildRoom();
+
+        hidden.remove(TILE); // Bends the edge of the room, so the room is built again
         view.updateTiles(TILE);
 
         assertEquals(1, rooms().size());

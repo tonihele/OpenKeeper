@@ -601,6 +601,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      * @param points tile coordinates to update
      */
     public void updateTiles(Point... points) {
+        Set<RoomInstance> oldRooms = new HashSet<>(roomNodes.keySet());
         Set<Point> pointsToUpdate = new HashSet<>();
         Set<RoomInstance> roomsNextTo = new HashSet<>();
 
@@ -687,6 +688,18 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         Node terrainNode = (Node) map.getChild(TERRAIN_NODE);
         for (Point point : pointsToUpdate) {
             rebuildTile(point, terrainNode, nodesNeedBatching);
+        }
+
+        // A removed room comes back with any of its explored tiles, but the ones that were
+        // rebuilt above may all be unexplored
+        oldRooms.removeAll(roomNodes.keySet());
+        for (RoomInstance roomInstance : oldRooms) {
+            for (Point point : roomInstance.getCoordinates()) {
+                Terrain terrain = getTerrain(getMapData().getTile(point));
+                if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
+                    handleRoom(point, kwdFile.getRoomByTerrain(terrain.getTerrainId()), null);
+                }
+            }
         }
 
         // The tiles around a pillar that was straightened (or released) while the above was going on were
@@ -1135,8 +1148,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
 
         // Torch (see https://github.com/tonihele/OpenKeeper/issues/128). Only on
         // lit revealed ground: a tile that is merely perceived (claim scan) shows no torches.
-        // After the room is found, as some rooms put their torches between the wall furniture
-        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+        // After the room is found, as some rooms put their torches between the wall furniture.
+        // DK II hangs none over a tile with a door (CBridge 0x439B90)
+        if (torchesEnabled && fogOfWarInformation.isLightingRevealed(p) && !terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)
+                && (deformer == null || !deformer.isDoor(p.x, p.y))) {
             handleTorch(tile, pageNode, roomInstance);
         }
 
