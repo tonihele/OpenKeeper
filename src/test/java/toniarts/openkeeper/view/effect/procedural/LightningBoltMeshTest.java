@@ -54,6 +54,21 @@ class LightningBoltMeshTest {
     }
 
     @Test
+    void chairArcStaysConnectedAtBothEndsAsItFlickers() {
+        LightningBoltMesh mesh = new LightningBoltMesh(SEGMENTS, HEIGHT, JITTER, 0.3f, true);
+        Random random = new Random(42);
+        for (int roll = 0; roll < 10; roll++) {
+            mesh.randomizePath(random);
+            assertEquals(Vector3f.ZERO, mesh.getPoint(0));
+            assertEquals(new Vector3f(0, HEIGHT, 0), mesh.getPoint(SEGMENTS));
+        }
+
+        mesh.setIntensity(1f);
+        FloatBuffer colors = (FloatBuffer) mesh.getBuffer(VertexBuffer.Type.Color).getData();
+        assertEquals(1f, getAlpha(colors, SEGMENTS * LightningBoltMesh.VERTICES_ACROSS + 1), EPSILON);
+    }
+
+    @Test
     void ribbonsSpreadAlongX() {
         LightningBoltMesh mesh = new LightningBoltMesh(SEGMENTS, HEIGHT, JITTER);
 

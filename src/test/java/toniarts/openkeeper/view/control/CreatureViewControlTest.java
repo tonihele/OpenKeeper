@@ -45,6 +45,14 @@ class CreatureViewControlTest {
     private static final float MISTRESS_START_DISTANCE = 573 / 4096f;
 
     @Test
+    void shakingSkeletonRepeatsWhileTheShockIsActive() {
+        var control = mistress(Creature.AnimationType.TORTURED_CHAIR_SKELETON, 0);
+        assertFalse(control.isStopAnimation());
+
+        assertTrue(mistress(Creature.AnimationType.TORTURED_CHAIR, 0).isStopAnimation());
+    }
+
+    @Test
     void gamblerStaysOnTheLastFrameAfterFourPlays() {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();

@@ -29,10 +29,9 @@ import java.util.Random;
 
 /**
  * A lightning bolt from above, striking down at the origin. The bolt is a
- * jagged line in the local X-Y plane, drawn as ribbons along X, so a
- * {@link LightningBoltControl} turning it about Y to the camera makes it look
- * the same from every angle. It comes in two layers, a thin bright core and a
- * wide dim glow around it.
+ * jagged line drawn as ribbons along X. The free bolt uses a bright core and
+ * a wider glow. A bolt anchored between contacts uses a textured ribbon and
+ * a path displaced on both sides of its local Y axis.
  * <p>
  * The line is re-rolled to make the bolt flicker, that only rewrites the
  * existing buffers.
@@ -67,6 +66,8 @@ public final class LightningBoltMesh extends Mesh {
     private final Vector3f[] path;
     private final float height;
     private final float jitter;
+    private final float widthScale;
+    private final boolean anchoredEnd;
     private final FloatBuffer positions;
     private final FloatBuffer colors;
 
@@ -79,20 +80,30 @@ public final class LightningBoltMesh extends Mesh {
      * @param jitter how far the bolt may wander sideways from the vertical
      */
     public LightningBoltMesh(int segments, float height, float jitter) {
+        this(segments, height, jitter, 1f, false);
+    }
+
+    LightningBoltMesh(int segments, float height, float jitter, float widthScale, boolean anchoredEnd) {
         this.height = height;
         this.jitter = jitter;
+        this.widthScale = widthScale;
+        this.anchoredEnd = anchoredEnd;
 
         path = new Vector3f[segments + 1];
         for (int i = 0; i < path.length; i++) {
             path[i] = new Vector3f(0, getHeightAt(i), 0);
         }
 
-        int vertexCount = LAYER_HALF_WIDTHS.length * path.length * VERTICES_ACROSS;
+        int layers = anchoredEnd ? 1 : LAYER_HALF_WIDTHS.length;
+        int vertexCount = layers * path.length * VERTICES_ACROSS;
         positions = BufferUtils.createFloatBuffer(vertexCount * 3);
         colors = BufferUtils.createFloatBuffer(vertexCount * 4);
         setBuffer(VertexBuffer.Type.Position, 3, positions);
         setBuffer(VertexBuffer.Type.Color, 4, colors);
-        setBuffer(VertexBuffer.Type.Index, 3, createIndices(segments));
+        setBuffer(VertexBuffer.Type.Index, 3, createIndices(segments, layers));
+        if (anchoredEnd) {
+            setBuffer(VertexBuffer.Type.TexCoord, 2, createArcTexCoords(segments));
+        }
         getBuffer(VertexBuffer.Type.Position).setUsage(VertexBuffer.Usage.Stream);
         getBuffer(VertexBuffer.Type.Color).setUsage(VertexBuffer.Usage.Stream);
 
@@ -101,8 +112,10 @@ public final class LightningBoltMesh extends Mesh {
 
         // The shape changes all the time, so use one bound that covers every shape the bolt can take, and a hair
         // more for rounding
-        float reach = jitter + LAYER_HALF_WIDTHS[LAYER_HALF_WIDTHS.length - 1] + BOUND_MARGIN;
-        setBound(new BoundingBox(new Vector3f(0, height / 2, 0), reach, height / 2 + reach, BOUND_MARGIN));
+        float reach = (anchoredEnd ? 2 * jitter : jitter)
+                + getHalfWidth(LAYER_HALF_WIDTHS.length - 1) + BOUND_MARGIN;
+        setBound(new BoundingBox(new Vector3f(0, height / 2, 0), reach, height / 2 + reach,
+                anchoredEnd ? reach : BOUND_MARGIN));
     }
 
     /**
@@ -112,13 +125,32 @@ public final class LightningBoltMesh extends Mesh {
      * @param random the random to roll the shape with
      */
     public void randomizePath(Random random) {
-        float step = jitter * STEP_SHARE_OF_JITTER;
-        float x = 0;
-        for (int i = 1; i < path.length; i++) {
-            x = FastMath.clamp(x + (random.nextFloat() * 2 - 1) * step, -jitter, jitter);
-            path[i].set(x, getHeightAt(i), 0);
+        if (anchoredEnd) {
+            displaceMidpoints(0, path.length - 1, random);
+        } else {
+            float step = jitter * STEP_SHARE_OF_JITTER;
+            float x = 0;
+            for (int i = 1; i < path.length; i++) {
+                x = FastMath.clamp(x + (random.nextFloat() * 2 - 1) * step, -jitter, jitter);
+                path[i].set(x, getHeightAt(i), 0);
+            }
         }
         updatePositions();
+    }
+
+    // DK II's arc subdivision perturbs the midpoint in space, with displacement proportional to the segment.
+    private void displaceMidpoints(int first, int last, Random random) {
+        if (last - first <= 1) {
+            return;
+        }
+        int midpoint = (first + last) / 2;
+        float fraction = (midpoint - first) / (float) (last - first);
+        float displacement = jitter * (last - first) / (path.length - 1);
+        path[midpoint].interpolateLocal(path[first], path[last], fraction);
+        path[midpoint].addLocal((random.nextFloat() * 2 - 1) * displacement, 0,
+                (random.nextFloat() * 2 - 1) * displacement);
+        displaceMidpoints(first, midpoint, random);
+        displaceMidpoints(midpoint, last, random);
     }
 
     /**
@@ -126,7 +158,9 @@ public final class LightningBoltMesh extends Mesh {
      */
     private void updatePositions() {
         int vertex = 0;
-        for (float halfWidth : LAYER_HALF_WIDTHS) {
+        int layers = anchoredEnd ? 1 : LAYER_HALF_WIDTHS.length;
+        for (int layer = 0; layer < layers; layer++) {
+            float halfWidth = getHalfWidth(layer);
             for (Vector3f point : path) {
                 putPosition(vertex++, point.x - halfWidth, point.y, point.z);
                 putPosition(vertex++, point.x, point.y, point.z);
@@ -136,12 +170,23 @@ public final class LightningBoltMesh extends Mesh {
         getBuffer(VertexBuffer.Type.Position).setUpdateNeeded();
     }
 
+    private float getHalfWidth(int layer) {
+        return widthScale * LAYER_HALF_WIDTHS[anchoredEnd ? LAYER_HALF_WIDTHS.length - 1 : layer];
+    }
+
     /**
      * Sets how bright the bolt is
      *
      * @param intensity 0 is invisible, 1 is full brightness
      */
     public void setIntensity(float intensity) {
+        if (anchoredEnd) {
+            for (int vertex = 0; vertex < getVertexCount(); vertex++) {
+                putColor(vertex, 1, 1, 1, intensity);
+            }
+            getBuffer(VertexBuffer.Type.Color).setUpdateNeeded();
+            return;
+        }
         int vertex = 0;
         int top = path.length - 1;
         for (ColorRGBA color : LAYER_COLORS) {
@@ -178,10 +223,20 @@ public final class LightningBoltMesh extends Mesh {
         colors.put(index, r).put(index + 1, g).put(index + 2, b).put(index + 3, a);
     }
 
-    private static ShortBuffer createIndices(int segments) {
+    private static FloatBuffer createArcTexCoords(int segments) {
+        FloatBuffer texCoords = BufferUtils.createFloatBuffer((segments + 1) * VERTICES_ACROSS * 2);
+        for (int i = 0; i <= segments; i++) {
+            for (int across = 0; across < VERTICES_ACROSS; across++) {
+                texCoords.put(i / (float) segments).put(across / (float) (VERTICES_ACROSS - 1));
+            }
+        }
+        return texCoords.flip();
+    }
+
+    private static ShortBuffer createIndices(int segments, int layers) {
         int pointsPerLayer = segments + 1;
-        ShortBuffer indices = BufferUtils.createShortBuffer(LAYER_HALF_WIDTHS.length * segments * 4 * 3);
-        for (int layer = 0; layer < LAYER_HALF_WIDTHS.length; layer++) {
+        ShortBuffer indices = BufferUtils.createShortBuffer(layers * segments * 4 * 3);
+        for (int layer = 0; layer < layers; layer++) {
             int layerStart = layer * pointsPerLayer * VERTICES_ACROSS;
             for (int i = 0; i < segments; i++) {
                 int below = layerStart + i * VERTICES_ACROSS;
