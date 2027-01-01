@@ -181,7 +181,8 @@ public final class Effect implements Comparable<Effect>, IEffect {
     private GenerationType generationType; // f2
     // End of generation data
     private short elementsPerTurn; // f3
-    private int unknown3; // f4 pad?
+    // DKII skips the final two bytes at 0xF4 after the elements per turn.
+    private int unknown3;
 
     @Override
     public String getName() {
