@@ -60,6 +60,7 @@ import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.IMapController;
 import toniarts.openkeeper.game.controller.IPlayerController;
+import toniarts.openkeeper.game.controller.RoomAttackMessages;
 import toniarts.openkeeper.game.controller.ShotsController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.creature.DungeonHeartTarget;
@@ -75,6 +76,7 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameTimeCounter;
+import toniarts.openkeeper.utils.WorldUtils;
 
 import java.util.Collection;
 import java.util.Collections;
@@ -111,6 +113,7 @@ public final class HealthSystem extends GameTimeCounter {
     private final SafeArrayList<EntityId> entityIds;
     private final IEntityPositionLookup entityPositionLookup;
     private final ICreaturesController creaturesController;
+    private final RoomAttackMessages roomAttackMessages;
     private final int timeToDeath;
     private final int healthRegeneratePerSecond;
     private final int healthRegeneratePerSecondImprisoned;
@@ -131,7 +134,7 @@ public final class HealthSystem extends GameTimeCounter {
 
     public HealthSystem(EntityData entityData, IEntityPositionLookup entityPositionLookup,
             Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings,
-            ICreaturesController creaturesController, ILevelInfo levelInfo,
+            ICreaturesController creaturesController, RoomAttackMessages roomAttackMessages, ILevelInfo levelInfo,
             Collection<IPlayerController> playerControllers, IMapController mapController,
             IGameTimer gameTimer, GameEventService gameEventService) {
 
@@ -139,6 +142,7 @@ public final class HealthSystem extends GameTimeCounter {
         this.gameTimer = gameTimer;
         this.entityPositionLookup = entityPositionLookup;
         this.creaturesController = creaturesController;
+        this.roomAttackMessages = roomAttackMessages;
         this.levelInfo = levelInfo;
         this.mapController = mapController;
         this.gameEventService = gameEventService;
@@ -247,7 +251,14 @@ public final class HealthSystem extends GameTimeCounter {
             if (health.health + healthChange <= 0) {
                 processHealthDepleted(entityId, health);
             } else {
-                entityData.setComponent(entityId, new Health(Math.min(health.health + healthChange, health.maxHealth), health.maxHealth));
+                int newHealth = Math.min(health.health + healthChange, health.maxHealth);
+                entityData.setComponent(entityId, new Health(newHealth, health.maxHealth));
+                if (roomAttackMessages != null && DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
+                    Owner owner = entityData.getComponent(entityId, Owner.class);
+                    if (owner != null) {
+                        roomAttackMessages.heartHealthChanged(owner.ownerId, newHealth, health.maxHealth);
+                    }
+                }
             }
         }
     }
@@ -310,6 +321,10 @@ public final class HealthSystem extends GameTimeCounter {
     private void processHealthDepleted(EntityId entityId, Health health) {
 
         // Death or destruction!!!!
+        if (roomAttackMessages != null && DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
+            processHeartDestroyed(entityId);
+        }
+
         // No body, just vanish from the world
         if (!isLeaveDeadBody(entityId)) {
             ObjectComponent object = entityData.getComponent(entityId, ObjectComponent.class);
@@ -357,6 +372,24 @@ public final class HealthSystem extends GameTimeCounter {
 
         // Leave the entity incapacitaded and waiting for death... or rescue
         processUnconscious(entityId, health);
+    }
+
+    private void processHeartDestroyed(EntityId heart) {
+        Owner owner = entityData.getComponent(heart, Owner.class);
+        if (owner == null) {
+            return;
+        }
+
+        // The one attacking the heart destroyed it
+        short destroyerId = 0;
+        for (EntityId attacker : entityData.findEntities(new FieldFilter(AttackTarget.class, "entityId", heart), AttackTarget.class, Owner.class)) {
+            Owner attackerOwner = entityData.getComponent(attacker, Owner.class);
+            if (attackerOwner.ownerId != owner.ownerId) {
+                destroyerId = attackerOwner.ownerId;
+                break;
+            }
+        }
+        roomAttackMessages.heartDestroyed(owner.ownerId, destroyerId);
     }
 
     private boolean isDiesInstantly(EntityId entityId) {
@@ -496,6 +529,15 @@ public final class HealthSystem extends GameTimeCounter {
 
             // Remove the damage
             entityData.removeComponent(entityId, Damage.class);
+
+            // The keeper hears of the damage to his Dungeon Heart
+            if (damage.damage > 0 && roomAttackMessages != null && DungeonHeartTarget.isDungeonHeart(entityData, entityId)) {
+                Owner owner = entityData.getComponent(entityId, Owner.class);
+                Position position = entityData.getComponent(entityId, Position.class);
+                if (owner != null && position != null) {
+                    roomAttackMessages.heartAttacked(owner.ownerId, WorldUtils.vectorToPoint(position.position));
+                }
+            }
         }
 
         // Imprisonment. DK II takes four seconds' worth of health at a time. It counts down from four times the ticks
