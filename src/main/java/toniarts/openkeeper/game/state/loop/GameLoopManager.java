@@ -64,6 +64,7 @@ import toniarts.openkeeper.game.logic.PlayerManufactureSystem;
 import toniarts.openkeeper.game.logic.PlayerSpellbookSystem;
 import toniarts.openkeeper.game.logic.PossessedMovementSystem;
 import toniarts.openkeeper.game.logic.PossessedSystem;
+import toniarts.openkeeper.game.logic.PossessionInfluenceSystem;
 import toniarts.openkeeper.game.logic.PrisonOvercrowdingSystem;
 import toniarts.openkeeper.game.logic.ShotSystem;
 import toniarts.openkeeper.game.logic.SlapSystem;
@@ -186,6 +187,7 @@ public final class GameLoopManager {
                         ? OptionLevel.fromSetting(Settings.getInstance().getSetting(Settings.Setting.MANA_REGENERATION)) : OptionLevel.NORMAL),
                 new PossessedSystem(playerControllers.values(), entityData, gameController,
                         gameWorldController.getCreaturesController()),
+                new PossessionInfluenceSystem(entityData, levelInfo.getLevelData(), gameController.getGameTimer(), positionSystem),
                 new SummonedReaperSystem(entityData, playerControllers.values(), gameWorldController.getCreaturesController(),
                         gameController.getGameTimer(), gameController.getNavigationService(), positionSystem,
                         gameWorldController.getDoorsController(), gameEventService),

@@ -35,6 +35,7 @@ import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.PossessionInfluence;
 import toniarts.openkeeper.game.component.Slapped;
 import toniarts.openkeeper.game.component.SpeedChange;
 import toniarts.openkeeper.game.controller.IObjectsController;
@@ -46,6 +47,8 @@ import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.tools.convert.map.PossessionFixtures;
+import toniarts.openkeeper.tools.convert.map.Variable.CreatureStats.StatType;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 import toniarts.openkeeper.utils.Point;
@@ -155,6 +158,9 @@ class SlapSystemTest {
             if ("getGameLevel".equals(method.getName())) {
                 return CreatureSleepFixtures.level(4);
             }
+            if ("getCreatureFirstPersonStats".equals(method.getName())) {
+                return Map.of(StatType.SPEED_TILES_PER_SECOND, PossessionFixtures.firstPersonStat(StatType.SPEED_TILES_PER_SECOND, 200));
+            }
             throw new UnsupportedOperationException(method.getName());
         });
     }
@@ -237,6 +243,18 @@ class SlapSystemTest {
 
         slapSystem.processTick(1f);
         assertEquals(2f, entityData.getComponent(creature, Mobile.class).maxSpeed, 0.0001f);
+        assertNull(entityData.getComponent(creature, SpeedChange.class));
+    }
+
+    @Test
+    void creatureThatSeesAPossessedOneKeepsThatSpeedAfterTheSlap() {
+        EntityId creature = slappedCreature(2f);
+        entityData.setComponent(creature, new PossessionInfluence());
+        slapSystem = new SlapSystem(entityData, kwdFile(), List.of(player()), gameSettings, objectsController());
+
+        slapSystem.processTick(100f);
+
+        assertEquals(3f, entityData.getComponent(creature, Mobile.class).maxSpeed, 0.0001f);
         assertNull(entityData.getComponent(creature, SpeedChange.class));
     }
 

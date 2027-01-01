@@ -237,7 +237,8 @@ public final class SlapSystem extends GameTimeCounter {
             if (timeElapsed >= entity.get(SpeedChange.class).endTime) {
                 Mobile mobile = entity.get(Mobile.class);
                 entityData.setComponent(entity.getId(), new Mobile(mobile.canFly, mobile.canWalkOnWater, mobile.canWalkOnLava,
-                        entity.get(CreatureComponent.class).speed));
+                        entity.get(CreatureComponent.class).speed * EntityController.getInfluencePercentage(entityData, kwdFile, entity.getId(),
+                                Variable.CreatureStats.StatType.SPEED_TILES_PER_SECOND) / 100));
                 entityData.removeComponent(entity.getId(), SpeedChange.class);
             }
         }
