@@ -90,6 +90,13 @@ public final class MapTileController extends AbstractMapTileInformation implemen
             mapTileComponent.randomTextureIndex = FastMath.nextRandomInt(0, terrain.getTextureFrames() - 1);
         }
 
+        // What a bridge built here is over. A bridge of the level has it from the map file (DKII.EXE 0x450770)
+        if (terrain.getFlags().contains(Terrain.TerrainFlag.LAVA)) {
+            mapTileComponent.bridgeTerrainType = BridgeTerrainType.LAVA;
+        } else if (terrain.getFlags().contains(Terrain.TerrainFlag.WATER)) {
+            mapTileComponent.bridgeTerrainType = BridgeTerrainType.WATER;
+        }
+
         entityData.setComponents(entity, health, gold, mana, mapTileComponent);
     }
 
