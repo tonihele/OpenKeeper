@@ -190,6 +190,9 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      */
     EntityId getPossessedCreature(short playerId);
 
+    /** Counts owned non-worker creatures in normal mood; type zero selects all types. */
+    int getHappyCreatureCount(short playerId, short creatureId);
+
     /**
      * Counts living, fully angry non-worker creatures belonging to a player.
      *
