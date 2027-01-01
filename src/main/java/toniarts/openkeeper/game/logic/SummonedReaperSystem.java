@@ -161,8 +161,9 @@ public final class SummonedReaperSystem implements IGameLogicUpdatable {
 
             if (summonedReaper.gem != null) {
 
-                // Nothing can stop him now, he does it once he is on his feet
-                if (entityData.getComponent(entityId, CreatureAi.class) != null) {
+                // Once he has the gem, restoring his AI must not restart the pickup timer.
+                if (summonedReaper.gemTime == SummonedReaper.NOT_YET
+                        && entityData.getComponent(entityId, CreatureAi.class) != null) {
                     decisions.fetchPortalGem(entityId, summonedReaper.gem);
                     if (entityData.getComponent(entityId, PortalGem.class) != null) {
                         setGemTime(entityId, summonedReaper, gameTime, summonedReaper.complete);
