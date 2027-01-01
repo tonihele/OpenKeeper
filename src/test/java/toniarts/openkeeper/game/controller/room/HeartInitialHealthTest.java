@@ -21,9 +21,11 @@ import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.tools.convert.map.CreatureSleepFixtures;
 import toniarts.openkeeper.tools.convert.map.Room;
@@ -71,6 +73,16 @@ class HeartInitialHealthTest {
         assertTrue(heart.canStoreGold());
     }
 
+    @Test
+    void destroyedHeartLosesItsArchesAndSteps() {
+        FiveByFiveRotatedController heart = heart(100);
+        heart.construct();
+        assertEquals(6, entityData.findEntities(null, ObjectComponent.class).size());
+
+        heart.destroy();
+        assertEquals(Set.of(heartObject), entityData.findEntities(null, ObjectComponent.class));
+    }
+
     private FiveByFiveRotatedController heart(int initialHealth) {
         RoomInstance room = new RoomInstance(new Room(), RoomFixtures.roomThing(initialHealth));
         room.setDestroyed(initialHealth == 0);
@@ -83,6 +95,7 @@ class HeartInitialHealthTest {
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class}, (proxy, method, args) -> {
                     EntityId object = entityData.createEntity();
+                    entityData.setComponent(object, new ObjectComponent((short) args[0], null));
                     if ((short) args[0] == FiveByFiveRotatedController.OBJECT_HEART_ID) {
                         entityData.setComponent(object, new Health(HEART_HEALTH, HEART_HEALTH));
                         heartObject = object;
