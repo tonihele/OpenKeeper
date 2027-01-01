@@ -27,6 +27,7 @@ import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.BattleSystem;
+import toniarts.openkeeper.game.logic.BoulderSystem;
 import toniarts.openkeeper.game.logic.CallToArmsSystem;
 import toniarts.openkeeper.game.logic.CasinoSystem;
 import toniarts.openkeeper.game.logic.ChickenAiSystem;
@@ -198,6 +199,9 @@ public final class GameLoopManager {
                 new TrainingDummySystem(entityData, levelInfo.getLevelData(), gameWorldController.getMapController(),
                         gameController.getGameTimer(), gameEventService),
                 new DoorPushSystem(entityData, positionSystem, gameWorldController.getMapController(), levelInfo.getLevelData()),
+                // Before the animations are chosen, a creature falls in the turn the boulder hits it
+                new BoulderSystem(entityData, level, gameSettings, gameWorldController.getMapController(), positionSystem,
+                        gameWorldController.getCreaturesController(), gameEventService),
                 new CreatureViewSystem(entityData, levelInfo.getLevelData()),
                 new DoorViewSystem(entityData, positionSystem, levelInfo),
                 new BattleSystem(entityData, gameController.getGameTimer()),

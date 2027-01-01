@@ -45,6 +45,12 @@ public final class DoorFixtures {
         return door;
     }
 
+    public static Door door(short doorId, int goldCost, int health, Material material) {
+        Door door = door(doorId, goldCost, health);
+        door.setMaterial(material);
+        return door;
+    }
+
     public static Door door(short doorId, int goldCost, int health, int healthGain) {
         Door door = door(doorId, goldCost, health);
         door.setHealthGain(healthGain);

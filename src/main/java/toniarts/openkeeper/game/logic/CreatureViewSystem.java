@@ -33,9 +33,11 @@ import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.Damage;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Drunk;
 import toniarts.openkeeper.game.component.FoodHunt;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.Mobile;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -187,6 +189,12 @@ public final class CreatureViewSystem extends GameTimeCounter {
                         }
                     } else if (aiState != null) {
                         targetState = getAnimation(aiState.getCreatureState());
+
+                        // What knocks it down can also take its last health. That is taken off only in the next turn, but
+                        // it falls once
+                        if (aiState.getCreatureState() == CreatureState.FALLEN && isLosingItsLastHealth(entityId)) {
+                            targetState = Creature.AnimationType.DIE;
+                        }
                         CreatureMeleeAttack meleeAttack = entityData.getComponent(entityId, CreatureMeleeAttack.class);
                         if (aiState.getCreatureState() == MELEE_ATTACK && meleeAttack != null && meleeAttack.swipe) {
                             targetState = Creature.AnimationType.SWIPE;
@@ -205,6 +213,12 @@ public final class CreatureViewSystem extends GameTimeCounter {
                 entityData.setComponent(entityId, new CreatureViewState(state.creatureId, timeElapsed, targetState));
             }
         }
+    }
+
+    private boolean isLosingItsLastHealth(EntityId entityId) {
+        Damage damage = entityData.getComponent(entityId, Damage.class);
+        Health health = entityData.getComponent(entityId, Health.class);
+        return damage != null && health != null && damage.damage >= health.health;
     }
 
     private Creature.AnimationType getMovementAnimation(EntityId entityId, CreatureViewState state) {
