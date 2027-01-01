@@ -321,6 +321,9 @@ public final class HealthSystem extends GameTimeCounter {
             }
             shatter(entityId);
             triggerDestroyedEffect(entityId);
+            if (entityData.getComponent(entityId, CreatureComponent.class) != null) {
+                gameEventService.emit(GameEventType.CREATURE_DIE, entityId);
+            }
             entityPositionLookup.getEntityController(entityId).remove();
             return;
         }
@@ -343,6 +346,9 @@ public final class HealthSystem extends GameTimeCounter {
             Owner owner = entityData.getComponent(entityId, Owner.class);
             Short creatureId = getRoomCreatureId(entityId);
             if (creatureId != null && !damageEntities.containsId(entityId) && canRiseAsSkeleton(owner, creatureId)) {
+
+                // The prisoner still cries out as it dies (0x487C70)
+                gameEventService.emit(GameEventType.CREATURE_DIE, entityId);
                 Position position = entityData.getComponent(entityId, Position.class);
                 gameEventService.emitEffect(ShotsController.RAISE_DEAD_EFFECT_ID, position.position, position.rotation);
                 creaturesController.turnCreatureIntoAnother(entityId, owner.controlId, creatureId);

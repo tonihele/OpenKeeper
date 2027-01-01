@@ -67,6 +67,7 @@ class HealthSystemPrisonTest {
     private final List<Short> skeletonsFor = new ArrayList<>();
     private final List<List<Object>> effects = new ArrayList<>();
     private final List<List<Object>> playerEvents = new ArrayList<>();
+    private final List<List<Object>> events = new ArrayList<>();
 
     @Test
     void prisonerThatRisesAsASkeletonIsToldToTheKeeperOfThePrison() {
@@ -85,6 +86,9 @@ class HealthSystemPrisonTest {
         assertEquals(List.of(KEEPER), skeletonsFor);
         assertEquals(List.of(List.of(324, new Vector3f(3, 1, 4), 2f)), effects);
         assertEquals(List.of(List.of(GameEventType.PRISON_SKELETON_RISEN, KEEPER)), playerEvents);
+
+        // The prisoner dies like any other creature, with its cry (0x487C70)
+        assertEquals(List.of(List.of(GameEventType.CREATURE_DIE, prisoner)), events);
     }
 
     @Test
@@ -152,6 +156,9 @@ class HealthSystemPrisonTest {
         GameEventService gameEventService = proxy(GameEventService.class, (method, args) -> {
             if (method.equals("emitToPlayer")) {
                 playerEvents.add(List.of(args));
+            }
+            if (method.equals("emit")) {
+                events.add(List.of(args));
             }
             if (method.equals("emitEffect")) {
                 effects.add(List.of(args));

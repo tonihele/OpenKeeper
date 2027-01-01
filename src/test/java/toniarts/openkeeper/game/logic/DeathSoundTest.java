@@ -33,12 +33,14 @@ import toniarts.openkeeper.utils.Point;
 import static org.junit.jupiter.api.Assertions.*;
 
 class DeathSoundTest {
+    private static final short SKELETON = 9;
+
     private final DefaultEntityData entityData = new DefaultEntityData();
     private final List<GameEvent> killed = new ArrayList<>();
     private Effect explosion = new Effect();
     private final List<Integer> effects = new ArrayList<>();
     private final IKwdFile level = proxy(IKwdFile.class, (name, args) -> switch (name) {
-        case "getCreature" -> SoundFixtures.jack();
+        case "getCreature" -> (short) args[0] == SKELETON ? SoundFixtures.creatureWithoutBody("SKELETON_BANK") : SoundFixtures.jack();
         case "getShotById" -> (short) args[0] == 65 ? SoundFixtures.jackExplosion() : null;
         case "getEffect" -> (int) args[0] == 367 ? explosion : null;
         case "getObject" -> SoundFixtures.object("CHICKEN_BANK");
@@ -138,9 +140,8 @@ class DeathSoundTest {
         system.processTick(0.25f);
         assertNull(entityData.getComponent(jack, CreatureComponent.class));
         assertEquals(List.of(367), effects);
-        assertEquals(1, killed.size());
+        assertEquals(List.of(GameEventType.JACK_EXPLODED, GameEventType.CREATURE_DIE), killed.stream().map(event -> event.type).toList());
         GameEvent event = killed.getFirst();
-        assertEquals(GameEventType.JACK_EXPLODED, event.type);
         assertEquals(GameEvent.ThingFlag.CREATURE, event.subjectKind);
         assertEquals(46, event.subjectId);
         assertEquals(List.of(new GameEventSounds.Sound("JACK_BANK", 844, new Point(3, 4))),
@@ -155,7 +156,7 @@ class DeathSoundTest {
         system.processTick(0.25f);
         assertNull(entityData.getComponent(jack, CreatureComponent.class));
         assertTrue(effects.isEmpty());
-        assertTrue(killed.isEmpty());
+        assertEquals(List.of(GameEventType.CREATURE_DIE), killed.stream().map(event -> event.type).toList());
     }
 
     @Test
@@ -163,7 +164,23 @@ class DeathSoundTest {
         entityData.setComponent(creature((short) 12), new Damage(10));
         system.processTick(0.25f);
         assertTrue(effects.isEmpty());
-        assertTrue(killed.isEmpty());
+        assertEquals(List.of(GameEventType.CREATURE_DIE), killed.stream().map(event -> event.type).toList());
+    }
+
+    /**
+     * Every creature that dies cries out, body or not (0x487C70)
+     */
+    @Test
+    void aSkeletonCriesOut() {
+        EntityId skeleton = creature(SKELETON);
+        entityData.setComponent(skeleton, new Damage(10));
+        system.processTick(0.25f);
+        system.processTick(0.25f);
+
+        assertNull(entityData.getComponent(skeleton, CreatureComponent.class));
+        assertEquals(1, killed.size());
+        assertEquals(List.of(new GameEventSounds.Sound("SKELETON_BANK", ThingSounds.CREATURE_DIE, new Point(3, 4))),
+                GameEventSounds.getSounds(killed.getFirst(), level));
     }
 
     private EntityId creature(short creatureId) {
