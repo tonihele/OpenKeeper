@@ -44,15 +44,16 @@ public final class LateNightNarration {
         if (!enabled) {
             return null;
         }
+        boolean halloween = minute.getMonth() == Month.OCTOBER && minute.getDayOfMonth() == 31;
         // Native text references are zero-based; MentorType/audio event IDs are one-based.
         MentorType speech = switch (minute.getHour() * 60 + minute.getMinute()) {
-            // DK II uses a separate Halloween message at midnight on October 31.
-            case 0 -> minute.getMonth() == Month.OCTOBER && minute.getDayOfMonth() == 31
-                    ? null : MentorType.SILLY008;
+            // DK II has its own line on October 31, instead of the midnight one and again at 18:06 (0x50A850).
+            case 0 -> halloween ? MentorType.SILLY003 : MentorType.SILLY008;
             case 60 -> MentorType.SILLY009;
             case 120 -> MentorType.SILLY010;
             case 180 -> MentorType.SILLY012;
             case 195 -> MentorType.SILLY011;
+            case 18 * 60 + 6 -> halloween ? MentorType.SILLY003 : null;
             default -> null;
         };
         return speech == null ? null : new Reminder(speech, minute.toInstant(), minute.plusMinutes(1).toInstant());

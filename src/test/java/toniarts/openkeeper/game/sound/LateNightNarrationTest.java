@@ -102,12 +102,25 @@ class LateNightNarrationTest {
     }
 
     @Test
-    void leavesHalloweenMidnightForItsSeparateNativeMessage() {
+    void halloweenHasItsOwnLineAtMidnightAndInTheEvening() {
         var clock = new MutableClock("2026-10-31T00:00:30Z");
         var narration = new LateNightNarration(clock);
-        assertNull(narration.poll(true));
+        assertEquals(MentorType.SILLY003, narration.poll(true).speech());
         clock.set("2026-10-31T01:00:30Z");
         assertEquals(MentorType.SILLY009, narration.poll(true).speech());
+        clock.set("2026-10-31T18:05:59Z");
+        assertNull(narration.poll(true));
+        clock.advance(1);
+        assertEquals(MentorType.SILLY003, narration.poll(true).speech());
+        clock.advance(60);
+        assertNull(narration.poll(true));
+    }
+
+    @Test
+    void theEveningLineIsForHalloweenOnly() {
+        for (String date : new String[]{"2026-10-30", "2026-11-01", "2026-12-31"}) {
+            assertNull(new LateNightNarration(new MutableClock(date + "T18:06:30Z")).poll(true), date);
+        }
     }
 
     private static final class MutableClock extends Clock {
