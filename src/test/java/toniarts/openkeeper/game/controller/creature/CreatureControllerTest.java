@@ -36,6 +36,7 @@ import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CasinoBigWinner;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureEfficiency;
 import toniarts.openkeeper.game.component.CreatureFall;
 import toniarts.openkeeper.game.component.CreatureHunger;
 import toniarts.openkeeper.game.component.CreatureMeleeAttack;
@@ -1258,6 +1259,25 @@ class CreatureControllerTest {
             assertEquals(CreatureState.FIGHT, f.state());
 
             f.time = 1.75;
+            f.controller.executeAttack(target);
+            assertEquals(CreatureState.MELEE_ATTACK, f.state());
+        }
+    }
+
+    @Test
+    void slappedCreatureRechargesItsAttackFaster() {
+        try (Fixture f = new Fixture(9)) {
+            EntityId target = f.meleeTarget();
+            f.data.setComponent(f.entity, new CreatureEfficiency(90));
+            f.controller.executeAttack(target);
+            f.controller.getStateMachine().changeState(CreatureState.FIGHT);
+
+            // 1.2 s / 0.9 = 1.33 s
+            f.time = 1.25;
+            f.controller.executeAttack(target);
+            assertEquals(CreatureState.FIGHT, f.state());
+
+            f.time = 1.5;
             f.controller.executeAttack(target);
             assertEquals(CreatureState.MELEE_ATTACK, f.state());
         }
