@@ -61,6 +61,7 @@ class EatTaskReachTest {
     private Task assignedTask;
     private final ICreatureController creature = stub(ICreatureController.class, (name, args) -> switch (name) {
         case "getOwnerId" -> PLAYER_ID;
+        case "isHungry" -> true;
         case "getCreatureCoordinates" -> new Point(7, 10);
         case "setAssignedTask" -> assignedTask = (Task) args[0];
         default -> null;
