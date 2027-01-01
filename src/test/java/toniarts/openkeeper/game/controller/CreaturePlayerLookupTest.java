@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
@@ -108,6 +109,17 @@ class CreaturePlayerLookupTest {
 
         assertEquals(possessed, controller.getPossessedCreature(PLAYER));
         assertNull(controller.getPossessedCreature(ENEMY));
+    }
+
+    @Test
+    void thePlayersPossessionGoesBeforeARemoteOne() {
+        EntityId remote = creature(PLAYER);
+        entityData.setComponents(remote, new Possessed(1, 0), new RemotePossession());
+        assertEquals(remote, controller.getPossessedCreature(PLAYER));
+
+        EntityId players = creature(PLAYER);
+        entityData.setComponent(players, new Possessed(1, 0));
+        assertEquals(players, controller.getPossessedCreature(PLAYER));
     }
 
     @Test

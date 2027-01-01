@@ -67,6 +67,27 @@ class PlayerCameraTest {
     }
 
     @Test
+    void zoomingByStepsAndToAHeightStaysInTheRangeOfTheMode() throws ReflectiveOperationException {
+        Camera camera = new Camera(800, 600);
+        PlayerCamera playerCamera = new PlayerCamera(camera, mode(220, 10f, 4f, 13f, 2f, 1f));
+        playerCamera.setLookAt(20.5f, 30.5f);
+
+        playerCamera.zoomToHeight(8f);
+        assertEquals(8f, camera.getLocation().y, 1e-3f);
+        assertEquals(20.5f, playerCamera.getLookAt().x, 1e-3f);
+        assertEquals(30.5f, playerCamera.getLookAt().z, 1e-3f);
+
+        playerCamera.zoomSteps(1);
+        assertTrue(camera.getLocation().y < 8f);
+
+        playerCamera.zoomSteps(-100);
+        assertEquals(13f, camera.getLocation().y, 1e-3f);
+
+        playerCamera.zoomToHeight(0f);
+        assertEquals(4f, camera.getLocation().y, 1e-3f);
+    }
+
+    @Test
     void switchingModeKeepsLookAtAndRotationAndFollowsTheRecord() throws ReflectiveOperationException {
         Thing.Camera standard = mode(220, 10f, 4f, 13f, 2f, 1f);
         Thing.Camera far = mode(240, 29f, 4f, 52f, 10f, 1f);

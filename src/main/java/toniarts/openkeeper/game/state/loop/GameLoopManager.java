@@ -84,9 +84,11 @@ import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.GameLoop;
 
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CopyOnWriteArrayList;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Supplier;
 
 /**
  *
@@ -94,7 +96,12 @@ import java.util.Map;
  */
 public final class GameLoopManager {
 
-    private final List<GameLoop> loops = new ArrayList<>();
+    // Read from other threads (a reader of the game, see readConsistent) while stop() empties it
+    private final List<GameLoop> loops = new CopyOnWriteArrayList<>();
+    private volatile boolean stopped;
+
+    // The player actions that this thread queues can be cancelled, see sendCancellable
+    private final ThreadLocal<AtomicBoolean> cancellation = new ThreadLocal<>();
 
     private final GameSessionServerService gameService;
 
@@ -242,17 +249,68 @@ public final class GameLoopManager {
         gameService.setGamePaused(false);
     }
 
+    /**
+     * Is the game paused. A paused game runs no loop and so no player action.
+     *
+     * @return true if paused
+     */
+    public boolean isPaused() {
+        for (GameLoop loop : loops) {
+            return loop.isPaused();
+        }
+        return false;
+    }
+
+    /**
+     * Has the game been stopped, see {@link #stop()}. A stopped game runs no loop and no player action.
+     *
+     * @return true if stopped
+     */
+    public boolean isStopped() {
+        return stopped;
+    }
+
     public void start() {
         loops.stream().forEach(GameLoop::start);
     }
 
     public void stop() {
+        stopped = true;
         loops.forEach(GameLoop::stop);
         loops.clear();
     }
 
+    private static <T> T hold(GameLoop[] held, int loop, Supplier<T> action) {
+        if (loop == held.length) {
+            return action.get();
+        }
+        return held[loop].hold(() -> hold(held, loop + 1, action));
+    }
+
     public IGameController getGameController() {
         return gameController;
+    }
+
+    /**
+     * The server side entities of the game
+     *
+     * @return the server entity data
+     */
+    public EntityData getServerEntityData() {
+        return gameService.getServerEntityData();
+    }
+
+    /**
+     * Reads the game state while all loops are held between two frames, also
+     * while the game is paused. Copy what is needed inside the reader, keep it
+     * short, and never call this from the render thread
+     *
+     * @param <T> the type of the result
+     * @param reader reads the state
+     * @return what the reader returns
+     */
+    public <T> T readConsistent(Supplier<T> reader) {
+        return hold(loops.toArray(GameLoop[]::new), 0, reader);
     }
 
     /**
@@ -263,7 +321,34 @@ public final class GameLoopManager {
      * @param action the player action
      */
     public void runPlayerAction(Runnable action) {
-        gameLogicThread.enqueueAction(action);
+        AtomicBoolean cancelled = cancellation.get();
+        gameLogicThread.enqueueAction(cancelled == null ? action : () -> {
+            if (!cancelled.get()) {
+                action.run();
+            }
+        });
+    }
+
+    /**
+     * Runs a sender that queues player actions on this thread (a click through the game session), so that these
+     * actions can be cancelled: one that has not run yet when the flag is set never runs. A paused game keeps its
+     * queue, so what the sender queued would run when the game goes on, even if its caller gave up on it by then
+     *
+     * @param cancelled the flag that cancels the actions, set it from any thread
+     * @param sender sends the actions
+     */
+    public void sendCancellable(AtomicBoolean cancelled, Runnable sender) {
+        AtomicBoolean before = cancellation.get();
+        cancellation.set(cancelled);
+        try {
+            sender.run();
+        } finally {
+            if (before == null) {
+                cancellation.remove();
+            } else {
+                cancellation.set(before);
+            }
+        }
     }
 
     public PayDaySystem getPayDaySystem() {

@@ -84,6 +84,7 @@ import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.PrisonEscape;
 import toniarts.openkeeper.game.component.Possessed;
+import toniarts.openkeeper.game.component.RemotePossession;
 import toniarts.openkeeper.game.component.PossessedMovement;
 import toniarts.openkeeper.game.component.ReturnToHeroLair;
 import toniarts.openkeeper.game.component.RoomDestroyer;
@@ -4382,10 +4383,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         // In first person the recharge time is scaled as the melee attack's is (0x4F7AB0)
         CreatureSpell attack = entityData.getComponent(spellEntity, CreatureSpell.class);
-        CreatureSpell firstPersonAttack = new CreatureSpell(attack.creatureSpellId, entityId, attack.rechargeTime
-                * getFirstPersonPercentage(Variable.CreatureStats.StatType.MELEE_RECHARGE_TIME_SECONDS) / 100
-                * getFirstPersonRechargeModifyPercentage() / 100, attack.range);
-        firstPersonAttack.attactStartTime = attack.attactStartTime;
+        CreatureSpell firstPersonAttack = firstPersonSpell(attack);
         toniarts.openkeeper.tools.convert.map.CreatureSpell creatureSpell = levelInfo.getLevelData().getCreatureSpellById(attack.creatureSpellId);
         Set<CreatureSpellFlag> flags = creatureSpell.getFlags();
         if (!isAttackRecharged(firstPersonAttack) || flags.contains(CreatureSpellFlag.IMP_HASTE)) {
@@ -4417,6 +4415,22 @@ public final class CreatureController extends EntityController implements ICreat
         }
         entityData.setComponent(spellEntity, new CreatureSpell(attack, gameTimer.getGameTime()));
         entityData.setComponent(entityId, new CreatureViewState(creature.getCreatureId(), gameTimer.getGameTime(), Creature.AnimationType.CAST_SPELL));
+    }
+
+    /** The spell as it recharges in first person */
+    private CreatureSpell firstPersonSpell(CreatureSpell attack) {
+        CreatureSpell firstPersonAttack = new CreatureSpell(attack.creatureSpellId, entityId, attack.rechargeTime
+                * getFirstPersonPercentage(Variable.CreatureStats.StatType.MELEE_RECHARGE_TIME_SECONDS) / 100
+                * getFirstPersonRechargeModifyPercentage() / 100, attack.range);
+        firstPersonAttack.attactStartTime = attack.attactStartTime;
+        return firstPersonAttack;
+    }
+
+    @Override
+    public boolean isPossessedSpellReady(int spell) {
+        EntityId spellEntity = getPossessedSpell(spell);
+        return spellEntity != null
+                && isAttackRecharged(firstPersonSpell(entityData.getComponent(spellEntity, CreatureSpell.class)));
     }
 
     /**
@@ -4690,6 +4704,7 @@ public final class CreatureController extends EntityController implements ICreat
 
         entityData.removeComponent(entityId, PossessedMovement.class);
         entityData.removeComponent(entityId, Possessed.class);
+        entityData.removeComponent(entityId, RemotePossession.class);
         entityData.setComponent(entityId, new CreatureAi(gameTimer.getGameTime(), CreatureState.IDLE, getCreature().getCreatureId()));
     }
 
