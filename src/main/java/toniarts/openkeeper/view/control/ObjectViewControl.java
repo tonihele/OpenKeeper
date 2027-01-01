@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ThreadLocalRandom;
+import toniarts.openkeeper.game.component.DummyRecoil;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.LevelIndicator;
 import toniarts.openkeeper.game.component.ObjectComponent;
@@ -134,6 +135,7 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
         components.add(ObjectComponent.class);
         components.add(Position.class);
         components.add(LevelIndicator.class);
+        components.add(DummyRecoil.class);
         components.add(Stored.class);
         if (getDataObject().getObjectId() == FiveByFiveRotatedController.OBJECT_HEART_ID) {
             components.add(Health.class);
@@ -367,13 +369,16 @@ public class ObjectViewControl extends EntityViewControl<GameObject, ObjectViewS
      * An object without a model of its own, like the Casino's pay out adjuster,
      * shows an indicator that moves once to where it points and stays there.
      * So does the My Pet Dungeon level indicator after a pull of its lever, and
-     * the Prison Door Bar once it is down or up.
+     * the Prison Door Bar once it is down or up. A Training Dummy recoils
+     * once and waits on the last frame for the turn that puts it upright
+     * (0x4A13F0).
      *
      * @return true to hold the last frame
      */
     @Override
     public boolean isHoldLastFrame() {
-        return getDataObject().getMeshResource() == null || isLevelIndicator() || isSwitchedDoorBar();
+        return getDataObject().getMeshResource() == null || isLevelIndicator() || isSwitchedDoorBar()
+                || getEntity().get(DummyRecoil.class) != null;
     }
 
     private boolean isSwitchedDoorBar() {

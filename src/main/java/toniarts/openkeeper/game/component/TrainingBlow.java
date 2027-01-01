@@ -19,7 +19,8 @@ package toniarts.openkeeper.game.component;
 import com.simsilica.es.EntityComponent;
 
 /**
- * When a creature that is training lands its next blow on the training dummy
+ * When a creature that is training lands its next blow on the training dummy,
+ * and when that swing is over
  */
 public final class TrainingBlow implements EntityComponent {
 
@@ -29,13 +30,15 @@ public final class TrainingBlow implements EntityComponent {
     public static final double LANDED = Double.POSITIVE_INFINITY;
 
     public double nextBlowTime;
+    public double swingEndTime;
 
     public TrainingBlow() {
         // For serialization
     }
 
-    public TrainingBlow(double nextBlowTime) {
+    public TrainingBlow(double nextBlowTime, double swingEndTime) {
         this.nextBlowTime = nextBlowTime;
+        this.swingEndTime = swingEndTime;
     }
 
 }

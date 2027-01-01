@@ -220,6 +220,26 @@ class CreatureViewControlTest {
         assertEquals(0, control.getWalkSpeed(0, 0, 0.1f));
     }
 
+    @Test
+    void swingAtTheTrainingDummyPlaysOnce() {
+        assertTrue(worker(TaskType.TRAIN, Creature.AnimationType.MELEE_ATTACK).isStopAnimation());
+
+        // Other work goes on and on
+        assertFalse(worker(TaskType.RESEARCH, Creature.AnimationType.RESEARCHING).isStopAnimation());
+    }
+
+    private static CreatureViewControl worker(TaskType task, Creature.AnimationType animation) {
+        DefaultEntityData entityData = new DefaultEntityData();
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, new Point(2, 2), task, 0, true));
+        CreatureViewControl control = new CreatureViewControl(creature, entityData,
+                CreatureFixtures.creatureWithAnimation(animation, ArtResource.ArtResourceType.NONE),
+                animation, null, null, null);
+        control.currentState = animation;
+        return control;
+    }
+
     private static CreatureViewControl mistress(Creature.AnimationType animation, int startDistance) {
         DefaultEntityData entityData = new DefaultEntityData();
         EntityId creature = entityData.createEntity();
