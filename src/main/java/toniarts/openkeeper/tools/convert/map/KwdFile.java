@@ -741,7 +741,7 @@ public final class KwdFile implements IKwdFile, IKwdMap {
             terrain.setAmbientLight(readColor(reader));
 
             terrain.setSoundCategoryFirstPerson(reader.readString(32).trim());
-            terrain.setUnk224(reader.readUnsignedInteger());
+            terrain.setUnk224(reader.readUnsignedIntegerAsLong() / ConversionUtils.FLOAT);
 
             // Add to the hash by the terrain ID
             terrainTiles.put(terrain.getTerrainId(), terrain);
