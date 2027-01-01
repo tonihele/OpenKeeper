@@ -90,6 +90,9 @@ public final class LocalLobby implements LobbyService, LobbyClientService {
 
     @Override
     public void removePlayer(ClientInfo keeper) {
+        if (!LobbyUtils.canRemovePlayer(players.get(keeper.getId()), players.values())) {
+            return;
+        }
         players.remove(keeper.getId());
         notifyPlayerListChange();
     }

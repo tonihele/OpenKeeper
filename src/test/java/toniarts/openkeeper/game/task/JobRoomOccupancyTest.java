@@ -110,6 +110,7 @@ class JobRoomOccupancyTest {
         // Unlike the other rooms, a guard on its way counts
         task.assign(guard, true);
         assertEquals(1, guardRoom.getUsedCapacity(ObjectType.GUARD));
+        task.getTarget(guard);
 
         // Once it is there, it is not counted again
         task.executeTask(guard, 0);
@@ -142,7 +143,7 @@ class JobRoomOccupancyTest {
     }
 
     private Guard guard(GuardRoomController guardRoom) {
-        return new Guard(null, null, new Point(1, 1), KEEPER, guardRoom, taskManager(), 4, 0, null);
+        return new Guard(null, null, new Point(1, 1), KEEPER, guardRoom, taskManager(), entityData, null, 4, 0, 0, null);
     }
 
     @Test
@@ -195,11 +196,12 @@ class JobRoomOccupancyTest {
             MiscType.GAMBLING_MODIFY_CREATURE_MONEY_MONEY_PER_SECOND, MiscType.GAMBLING_MODIFY_CREATURE_ANGER_SMILES_PER_SECOND,
             MiscType.GAMBLING_MODIFY_CREATURE_ANGER_MONEY_PER_SECOND, MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_SMILES_PER_SECOND,
             MiscType.GAMBLING_CREATURE_JACKPOT_CHANCE_MONEY_PER_SECOND, MiscType.GAMBLING_JACKPOT_BASIC_AMOUNT,
-            MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY}) {
+            MiscType.GAMBLING_JACKPOT_PAY_TIME_LIMIT, MiscType.MAX_GOLD_PILE_OUTSIDE_TREASURY,
+            MiscType.GAMBLING_DELAY_BEFORE_BECOMING_FEARLESS_SECONDS}) {
             gameSettings.put(type, CasinoVariableFixtures.miscVariable(type, 1));
         }
         return new Gamble(null, null, null, new Point(1, 1), KEEPER, casino, taskManager(), entityData, null, null, gameSettings,
-                () -> Casino.PayOut.SMILES, null);
+                null, () -> Casino.PayOut.SMILES, null, 4);
     }
 
     private TrainingRoomController trainingRoom() {

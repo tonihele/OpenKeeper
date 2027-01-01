@@ -37,6 +37,7 @@ import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.NoopCheatController;
 import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.data.SecretLevels;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.listener.MapListener;
@@ -176,10 +177,16 @@ public final class GameServerState extends AbstractAppState {
         @Override
         public void run() {
             // Create the central game controller
-            game = new GameLoopManager(kwdFile, gameService, players);
+            game = new GameLoopManager(kwdFile, gameService, players, campaign);
 
             gameWorldController = game.getGameController().getGameWorldController();
             mapController = gameWorldController.getMapController();
+
+            // Like DK II (0x50C800), the gold density option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setGoldDensity(OptionLevel.fromSetting(Settings.getInstance().getSetting(Settings.Setting.GOLD_DENSITY)));
+            }
+
             gameWorldController.addListener(playerActionListener);
             gameWorldController.addSpecialListener(specialListener);
             cheatController = multiplayer ? new NoopCheatController() : new CheatController(kwdFile, game.getGameController(), gameService.getServerEntityData(), game.getPayDaySystem());
@@ -240,6 +247,11 @@ public final class GameServerState extends AbstractAppState {
 
             // Start the actual game
             game.start();
+
+            // Like DK II (0x50C800), the fog of war option counts in skirmish and multiplayer games only
+            if (!campaign) {
+                mapController.setFogOfWar(Settings.getInstance().getBoolean(Settings.Setting.FOG_OF_WAR));
+            }
         }
 
         @Override
@@ -319,13 +331,22 @@ public final class GameServerState extends AbstractAppState {
 
         @Override
         public void onExitGame(short playerId) {
-            // TODO: Close the server and game only when everybody has left
-            stateManager.detach(GameServerState.this);
+            // The others play on, the game ends when the host's own client leaves it
         }
 
         @Override
         public void onGetGold(int amount, short playerId) {
             game.runPlayerAction(() -> gameWorldController.getGold(amount, playerId));
+        }
+
+        @Override
+        public void onGiveGold(short receiverId, int amount, short playerId) {
+            game.runPlayerAction(() -> {
+                int given = gameWorldController.giveGold(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.goldGiven(playerId, receiverId, given);
+                }
+            });
         }
 
         @Override
@@ -354,18 +375,28 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
-        public void onSetPossessedMovement(Vector2f direction, float rotation, byte speedMode, short playerId) {
+        public void onGiveMana(short receiverId, int amount, short playerId) {
+            game.runPlayerAction(() -> {
+                int given = gameWorldController.giveMana(playerId, receiverId, amount);
+                if (given > 0) {
+                    gameService.manaGiven(playerId, receiverId, given);
+                }
+            });
+        }
+
+        @Override
+        public void onSetPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode, short playerId) {
             EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
             if (possessed != null) {
-                gameWorldController.getCreaturesController().createController(possessed).setPossessedMovement(direction, rotation, speedMode);
+                gameWorldController.getCreaturesController().createController(possessed).setPossessedMovement(direction, rotation, pitch, speedMode);
             }
         }
 
         @Override
-        public void onSetPossessedAttack(boolean attacking, short playerId) {
+        public void onSetPossessedAttack(boolean attacking, int spell, short playerId) {
             EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
             if (possessed != null) {
-                gameWorldController.getCreaturesController().createController(possessed).setPossessedAttack(attacking);
+                gameWorldController.getCreaturesController().createController(possessed).setPossessedAttack(attacking, spell);
             }
         }
 

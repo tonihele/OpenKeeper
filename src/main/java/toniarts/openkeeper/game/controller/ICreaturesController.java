@@ -18,6 +18,7 @@ package toniarts.openkeeper.game.controller;
 
 import com.jme3.math.Vector2f;
 import com.simsilica.es.EntityId;
+import java.util.EnumSet;
 import java.util.List;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.creature.IPartyController;
@@ -61,6 +62,31 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
      * @return the actual spawned creature
      */
     EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position, SpawnType spawnType);
+
+    /**
+     * Spawn a creature with the flags a level script creates it with. They
+     * work like the flags of a creature placed in the level (DKII.EXE
+     * 0x518AD0, 0x520460).
+     *
+     * @param creatureId the creature ID to generate
+     * @param playerId the owner
+     * @param level the creature level
+     * @param position the position to spawn to
+     * @param flags the flags, a flag that isn't set switches its behaviour
+     * off
+     * @param diesInstantly the creature dies without being knocked out first
+     * @return the actual spawned creature
+     */
+    EntityId spawnCreature(short creatureId, short playerId, int level, Vector2f position,
+            EnumSet<Thing.Creature.CreatureFlag> flags, boolean diesInstantly);
+
+    /**
+     * Count live creatures across all owners, including unconscious and imprisoned creatures.
+     *
+     * @param creatureId creature type to count, or zero for all types
+     * @return number of live creature entities
+     */
+    int getCreatureCount(short creatureId);
 
     /**
      * Spawn a hero party
@@ -133,7 +159,7 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /**
      * Increases the experience level of all of the player's creatures by the given amount, capped at the
-     * maximum creature level
+     * maximum creature level, and heals them to full health
      *
      * @param playerId whose creatures to level up
      * @param levelIncrease how many levels to add to each creature's current level
@@ -200,19 +226,27 @@ public interface ICreaturesController extends IEntityWrapper<ICreatureController
 
     /**
      * Maxes out every anger reason of every creature not owned by the given player, the "Make Unhappy"
-     * special
+     * special. After 100 game ticks all their anger is wiped. Skeletons and Jack are left alone
      *
      * @param playerId the player whose enemies' creatures should be angered
      */
     void angerEnemyCreatures(short playerId);
 
     /**
-     * Stuns all of the given player's imps, the "Stun enemy imps" special. Stunned creatures are simply
-     * knocked unconscious, same as being knocked out in a fight - they get back up when rescued, or die if
-     * left too long
+     * Stuns all of the given player's workers, the "Stun Imps" special. A stunned creature lies down for its
+     * stun time and then gets up again
      *
-     * @param playerId whose imps to stun
+     * @param playerId whose workers to stun
      */
     void stunImps(short playerId);
+
+    /**
+     * Counts the creatures in the group of the creature the player possesses
+     *
+     * @param playerId the player
+     * @return the number of creatures following the possessed creature, or -1
+     * when the player doesn't possess a creature
+     */
+    int getPossessedGroupSize(short playerId);
 
 }

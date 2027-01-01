@@ -19,14 +19,13 @@ package toniarts.openkeeper.game.state;
 import com.jme3.app.Application;
 import com.jme3.app.state.AppState;
 import com.jme3.app.state.AppStateManager;
-import com.jme3.cinematic.events.CinematicEvent;
-import com.jme3.cinematic.events.CinematicEventListener;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.EntitySet;
 import com.simsilica.event.EventBus;
 import toniarts.openkeeper.Main;
+import toniarts.openkeeper.cinematics.Cinematic;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PortalCreatureLimit;
 import toniarts.openkeeper.game.controller.IPlayerController;
@@ -37,17 +36,19 @@ import toniarts.openkeeper.game.data.ResearchableEntity;
 import toniarts.openkeeper.game.data.ResearchableType;
 import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.event.ClientEvents;
-import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.event.GeneratedEffect;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
+import toniarts.openkeeper.game.sound.MentorType;
 import toniarts.openkeeper.game.state.loading.IPlayerLoadingProgress;
 import toniarts.openkeeper.game.state.loading.MultiplayerLoadingState;
 import toniarts.openkeeper.game.state.loading.SingleBarLoadingState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
+import toniarts.openkeeper.gui.nifty.message.SystemMessageTarget;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Trap;
@@ -55,7 +56,6 @@ import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Point;
-import toniarts.openkeeper.view.PlayerCameraState;
 import toniarts.openkeeper.view.PlayerEntityViewState;
 import toniarts.openkeeper.view.PlayerMapViewState;
 import toniarts.openkeeper.view.SystemMessageState;
@@ -121,7 +121,9 @@ public final class GameClientState extends AbstractPauseAwareState {
     private FullscreenMapState fullscreenMapState;
     private MusicLevelState musicLevelState;
     private EffectManagerState effectManagerState;
+    private VictoryFireworksState victoryFireworksState;
     private TextParser textParser;
+    private volatile boolean systemMessagesEnabled = true;
     private GuardPostCounter guardPostCounter;
     private volatile EntitySet portalLimits;
 
@@ -206,6 +208,10 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
         stateManager.detach(minimapPanelState);
         stateManager.detach(fullscreenMapState);
+        if (victoryFireworksState != null) {
+            stateManager.detach(victoryFireworksState);
+            victoryFireworksState = null;
+        }
         stateManager.detach(effectManagerState);
         stateManager.detach(guardPostCounter);
         stateManager.detach(playerModelViewState);
@@ -223,9 +229,21 @@ public final class GameClientState extends AbstractPauseAwareState {
      */
     public void detach() {
 
+        // A camera path would play on over the main menu. cleanup() comes here again, by then the menu may play its own
+        Cinematic cameraPath = stateManager.getState(Cinematic.class);
+        if (cameraPath != null && playerState != null) {
+            cameraPath.stop();
+        }
+
         // If we are stuck loading
         synchronized (loadingObject) {
             loadingObject.notifyAll();
+        }
+
+        // The lines still waiting belong to this level
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.clearSpeechQueue();
         }
 
         stateManager.detach(this);
@@ -269,6 +287,12 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         // Signal our exit & close all the connections
         gameClientService.exitGame();
+
+        // If we host the game, it ends with us
+        GameServerState gameServerState = stateManager.getState(GameServerState.class);
+        if (gameServerState != null) {
+            stateManager.detach(gameServerState);
+        }
         ConnectionState cs = stateManager.getState(ConnectionState.class);
         if (cs != null) {
             cs.disconnect();
@@ -299,7 +323,7 @@ public final class GameClientState extends AbstractPauseAwareState {
 
     private IPlayerLoadingProgress createLoadingState(Main app) {
 
-        // Create the appropriate loaging screen
+        // Create the appropriate loading screen
         IPlayerLoadingProgress loader;
         if (isMultiplayer()) {
             loader = new MultiplayerLoadingState(app, "Multiplayer") {
@@ -409,6 +433,17 @@ public final class GameClientState extends AbstractPauseAwareState {
         return textParser;
     }
 
+    /**
+     * Are the automatic system messages (enemy sighted and such) shown. The
+     * level script can turn them off, the scripted speeches and texts are
+     * shown regardless. Every level starts with them on.
+     *
+     * @return true if the system messages are shown
+     */
+    public boolean isSystemMessagesEnabled() {
+        return systemMessagesEnabled;
+    }
+
     private final class GameSessionListenerImpl implements GameSessionListener {
 
         private final Object mapDataLoadingObject = new Object();
@@ -442,8 +477,9 @@ public final class GameClientState extends AbstractPauseAwareState {
                         }, (entityId) -> {
                             app.enqueue(() -> {
                                 SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
-                                if (systemMessageState != null) {
-                                    systemMessageState.addMessage(SystemMessageState.MessageType.FIGHT, "Enemy creature sighted!");
+                                if (systemMessageState != null && isSystemMessagesEnabled()) {
+                                    systemMessageState.addMessage(SystemMessageState.MessageType.FIGHT, "Enemy creature sighted!",
+                                            SystemMessageTarget.ofEntity(entityId));
                                 }
                             });
                         }) {
@@ -470,12 +506,14 @@ public final class GameClientState extends AbstractPauseAwareState {
                 guardPostCounter = new GuardPostCounter(gameClientService.getEntityData(), playerId,
                         trapId -> kwdFile.getTrapById(trapId).getFlags().contains(Trap.TrapFlag.GUARD_POST));
                 textParser.getRoomTextParser().setPatrolRouteCounter(owner -> guardPostCounter.getAsInt());
+                textParser.getCreatureTextParser().setLevel(kwdFile.getGameLevel().getTextTableId());
                 playerMapViewState.addFogOfWarTilesDirtyListener(playerModelViewState::onTilesDirty);
                 minimapPanelState = new MinimapPanelState(app, mapInformation, fogOfWarInformation, playerMapViewState.getRoomsInformation(),
                         gameClientService.getEntityData(), GameClientState.this.players.get(playerId),
                         getLevelVariable(Variable.MiscVariable.MiscType.DUNGEON_HEART_REPORTING_DISTANCE_TILES),
                         getGuardPostTrapIds(),
-                        getLevelVariable(Variable.MiscVariable.MiscType.GUARD_POST_REPORTING_DISTANCE_TILES));
+                        getLevelVariable(Variable.MiscVariable.MiscType.GUARD_POST_REPORTING_DISTANCE_TILES),
+                        getLevelVariable(Variable.MiscVariable.MiscType.GUARD_ROOM_REPORTING_DISTANCE_TILES));
                 effectManagerState = new EffectManagerState(kwdFile, app.getAssetManager());
                 fullscreenMapState = new FullscreenMapState(app, mapInformation, fogOfWarInformation, playerMapViewState.getRoomsInformation(),
                         gameClientService.getEntityData(), kwdFile, GameClientState.this.players.values(), GameClientState.this::getPlayerName);
@@ -506,15 +544,13 @@ public final class GameClientState extends AbstractPauseAwareState {
                 }
 
                 // Wait until all states are attached
-                boolean allStatesInitialized = states.stream().allMatch(AppState::isInitialized);
-                while(!allStatesInitialized) {
+                while(!states.stream().allMatch(AppState::isInitialized)) {
                     try {
                         Thread.sleep(50);
                     } catch (InterruptedException ex) {
                         logger.log(Level.ERROR, "Waiting for states init interrupted!", ex);
                         break;
                     }
-                    allStatesInitialized = states.stream().allMatch(AppState::isInitialized);
                 }
 
                 // Loaded up, send our ready signal on the next frame to ensure all the states are attached
@@ -671,24 +707,41 @@ public final class GameClientState extends AbstractPauseAwareState {
 
         @Override
         public void onSetWidescreen(boolean enable) {
-            playerState.setWideScreen(enable);
+            app.enqueue(() -> playerState.setWideScreen(enable));
+        }
+
+        @Override
+        public void onSetSystemMessages(boolean enabled) {
+            systemMessagesEnabled = enabled;
         }
 
         @Override
         public void onGameEnded(boolean win) {
-            app.enqueue(() -> playerState.endGame(win));
+            app.enqueue(() -> {
+                if (playerState != null) {
+                    boolean possessing = possessedCreature != null;
+                    playerState.endPossession();
+                    if (win && victoryFireworksState == null) {
+                        victoryFireworksState = VictoryFireworksState.start(stateManager, GameClientState.this,
+                                gameClientService, playerMapViewState, effectManagerState, campaignLevel,
+                                possessing);
+                    }
+                    playerState.endGame(win);
+                }
+            });
         }
 
         @Override
-        public void onEffect(int effectId, Vector3f position, float yaw) {
-            EventBus.publish(ClientEvents.GENERATED_EFFECT, new GeneratedEffect(effectId, position, yaw));
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+            EventBus.publish(ClientEvents.GENERATED_EFFECT, new GeneratedEffect(effectId, position, yaw, entity, controlPointId));
         }
 
         @Override
         public void onEvent(GameEventType type, GameEvent.ThingFlag subjectKind, int subjectId, GameEvent.ThingFlag targetKind, int targetId, EntityId entity, Point position) {
             GameEvent event = new GameEvent(type, subjectKind, subjectId, targetKind, targetId, entity, position);
             logger.log(Level.DEBUG, "Event {0} at {1}", event.type, event.position);
-            EventBus.publish(ClientEvents.GAME_EVENT, event);
+            // We are called from the game loops' threads (or the network), the listeners are view code
+            app.enqueue(() -> EventBus.publish(ClientEvents.GAME_EVENT, event));
         }
 
         @Override
@@ -697,7 +750,7 @@ public final class GameClientState extends AbstractPauseAwareState {
             // TODO: Refactor these, we don't maybe want this logic here, borderline visuals
             stateManager.getState(SoundState.class).attachLevelSpeech(speechId, () -> {
                 SystemMessageState.addMessageIfAttached(stateManager, SystemMessageState.MessageType.INFO, String.format("${level.%d}", speechId - 1));
-                if (showText) {
+                if (showText && playerState != null) {
                     playerState.setText(speechId, introduction, pathId);
                 }
             });
@@ -708,75 +761,84 @@ public final class GameClientState extends AbstractPauseAwareState {
 
             // Called from the game logic thread, the camera and the scene belong to the render thread
             Vector3f startPoint = start.clone();
-            app.enqueue(() -> startTransition(pathId, startPoint));
+            app.enqueue(() -> playerState.startTransition(pathId, startPoint, gameClientService::transitionEnd));
         }
 
-        /**
-         * Starts the camera transition on the render thread. If the camera
-         * state is not initialized yet, tries again on the next frame.
-         */
-        private void startTransition(short pathId, Vector3f start) {
-            PlayerCameraState cameraState = stateManager.getState(PlayerCameraState.class);
-            if (cameraState == null || !cameraState.isInitialized()) {
-                app.enqueue(() -> startTransition(pathId, start));
-                return;
-            }
+        @Override
+        public void onFlashButton(TriggerAction.MakeType buttonType, short targetId, TriggerAction.ButtonType targetButtonType, boolean enabled, int time) {
+            app.enqueue(() -> playerState.flashButton(buttonType, targetId, targetButtonType, enabled, time));
+        }
 
-            // TODO: Refactor
-            cameraState.doTransition(pathId, start, new CinematicEventListener() {
-                @Override
-                public void onPlay(CinematicEvent cinematic) {
+        @Override
+        public void onRotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
 
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f center = point.clone();
+            app.enqueue(() -> playerState.rotateViewAroundPoint(center, relative, angle, time));
+        }
+
+        @Override
+        public void onShowMessage(int textId) {
+            app.enqueue(() -> playerState.showMessage(textId));
+        }
+
+        @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
+        }
+
+        @Override
+        public void onShowMentorMessage(int speechId, Vector3f position) {
+            app.enqueue(() -> {
+                SystemMessageState systemMessageState = stateManager.getState(SystemMessageState.class);
+                if (systemMessageState == null || !systemMessageState.isEnabled()) {
+                    return;
                 }
-
-                @Override
-                public void onPause(CinematicEvent cinematic) {
-
-                }
-
-                @Override
-                public void onStop(CinematicEvent cinematic) {
-                    gameClientService.transitionEnd();
+                systemMessageState.addMessage(SystemMessageState.MessageType.FIGHT, String.format("${speech.%d}", speechId - 1),
+                        SystemMessageTarget.ofPosition(position));
+                for (MentorType speech : MentorType.values()) {
+                    if (speech.getId() == speechId) {
+                        stateManager.getState(SoundState.class).attachMentorSpeech(speech, null);
+                        break;
+                    }
                 }
             });
         }
 
         @Override
-        public void onFlashButton(TriggerAction.MakeType buttonType, short targetId, TriggerAction.ButtonType targetButtonType, boolean enabled, int time) {
-            playerState.flashButton(buttonType, targetId, targetButtonType, enabled, time);
-        }
-
-        @Override
-        public void onRotateViewAroundPoint(Vector3f point, boolean relative, int angle, int time) {
-            playerState.rotateViewAroundPoint(point, relative, angle, time);
-        }
-
-        @Override
-        public void onShowMessage(int textId) {
-            playerState.showMessage(textId);
-        }
-
-        @Override
         public void onZoomViewToPoint(Vector3f point) {
-            playerState.zoomToPoint(point);
+
+            // Called from the game logic thread, the camera belongs to the render thread
+            Vector3f target = point.clone();
+            app.enqueue(() -> playerState.zoomToPoint(target));
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            // The "you gave" and "you received" messages come with the UI
         }
 
         @Override
         public void onTileFlash(List<Point> points, boolean enabled, short keeperId) {
-            PlayerMapViewState mapViewState = playerMapViewState;
-            if (mapViewState != null) {
-                mapViewState.onTileFlash(points, enabled, keeperId);
-            }
+
+            // The list may be the server's own, it is read later on the render thread
+            List<Point> flashed = List.copyOf(points);
+            app.enqueue(() -> {
+                PlayerMapViewState mapViewState = playerMapViewState;
+                if (mapViewState != null) {
+                    mapViewState.onTileFlash(flashed, enabled, keeperId);
+                }
+            });
         }
 
         @Override
         public void onZoomViewToEntity(EntityId entityId) {
-            playerState.zoomToEntity(entityId, true);
+            app.enqueue(() -> playerState.zoomToEntity(entityId, true));
         }
 
         @Override
         public void onShowUnitFlower(EntityId entityId, int interval) {
-            playerModelViewState.showUnitFlower(entityId, interval);
+            app.enqueue(() -> playerModelViewState.showUnitFlower(entityId, interval));
         }
 
         @Override
@@ -787,13 +849,16 @@ public final class GameClientState extends AbstractPauseAwareState {
         }
 
         private void setResearchableEntity(short keeperId, ResearchableEntity researchableEntity, Runnable notifier) {
-            Keeper keeper = getPlayer(keeperId);
-            setResearchableEntity(researchableEntity, getResearchableEntitiesList(keeper, researchableEntity));
 
-            // FIXME: See in what thread we are
-            if (notifier != null && playerState != null && playerState.getPlayerId() == keeperId) {
-                app.enqueue(notifier);
-            }
+            // The HUD reads the lists on the render thread, so they are changed there as well
+            app.enqueue(() -> {
+                Keeper keeper = getPlayer(keeperId);
+                setResearchableEntity(researchableEntity, getResearchableEntitiesList(keeper, researchableEntity));
+
+                if (notifier != null && playerState != null && playerState.getPlayerId() == keeperId) {
+                    notifier.run();
+                }
+            });
         }
 
         @Override
@@ -869,7 +934,6 @@ public final class GameClientState extends AbstractPauseAwareState {
             // Runs on the network thread; PlayerState applies the possession
             // (including the fog-of-war bypass) on the render thread
             playerState.setPossession(target);
-            setPossessedCreature(target);
             if (ambienceState != null) {
                 ambienceState.setPossessing(target != null);
             }

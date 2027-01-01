@@ -20,6 +20,7 @@ import com.jme3.app.DebugKeysAppState;
 import com.jme3.app.DetailedProfilerState;
 import com.jme3.app.SimpleApplication;
 import com.jme3.app.StatsAppState;
+import com.jme3.app.state.AppState;
 import com.jme3.app.state.ScreenshotAppState;
 import com.jme3.app.state.VideoRecorderAppState;
 import com.jme3.asset.AssetEventListener;
@@ -31,15 +32,45 @@ import com.jme3.light.AmbientLight;
 import com.jme3.math.ColorRGBA;
 import com.jme3.niftygui.NiftyJmeDisplay;
 import com.jme3.post.FilterPostProcessor;
-import com.jme3.post.ssao.SSAOFilter;
 import com.jme3.post.filters.TranslucentBucketFilter;
+import com.jme3.post.ssao.SSAOFilter;
+import com.jme3.renderer.Limits;
 import com.jme3.renderer.RenderManager;
 import com.jme3.renderer.opengl.GLRenderer;
 import com.jme3.system.AppSettings;
-import com.jme3.system.lwjgl.LwjglWindow;
 import com.jme3.system.JmeSystem;
 import de.lessvoid.nifty.Nifty;
 import de.lessvoid.nifty.render.batch.BatchRenderConfiguration;
+import org.apache.logging.log4j.jul.Log4jBridgeHandler;
+import org.lwjgl.opengl.GL;
+import org.lwjgl.opengl.GL43;
+import org.lwjgl.opengl.GL43C;
+import org.lwjgl.opengl.GLUtil;
+import toniarts.openkeeper.audio.plugins.MP2Loader;
+import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
+import toniarts.openkeeper.game.data.Settings;
+import toniarts.openkeeper.game.sound.AudioOutput;
+import toniarts.openkeeper.game.sound.AudioOutputMode;
+import toniarts.openkeeper.game.sound.GlobalCategory;
+import toniarts.openkeeper.game.sound.SoundCategory;
+import toniarts.openkeeper.game.sound.SoundManager;
+import toniarts.openkeeper.game.state.MainMenuState;
+import toniarts.openkeeper.game.state.SoundState;
+import toniarts.openkeeper.game.state.loading.TitleScreenState;
+import toniarts.openkeeper.game.state.session.LocalGameSession;
+import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
+import toniarts.openkeeper.setup.DKConverter;
+import toniarts.openkeeper.setup.DKFolderSelector;
+import toniarts.openkeeper.setup.IFrameClosingBehavior;
+import toniarts.openkeeper.tools.convert.AssetsConverter;
+import toniarts.openkeeper.utils.PathUtils;
+import toniarts.openkeeper.utils.SettingUtils;
+import toniarts.openkeeper.utils.WorldUtils;
+import toniarts.openkeeper.video.MovieState;
+import toniarts.openkeeper.view.PlayerCameraState;
+
+import javax.imageio.ImageIO;
+import javax.swing.*;
 import java.awt.event.WindowAdapter;
 import java.awt.event.WindowEvent;
 import java.awt.image.BufferedImage;
@@ -65,34 +96,6 @@ import java.util.Map;
 import java.util.Properties;
 import java.util.Queue;
 import java.util.ResourceBundle;
-import javax.imageio.ImageIO;
-import javax.swing.JFrame;
-import org.apache.logging.log4j.jul.Log4jBridgeHandler;
-import org.lwjgl.glfw.GLFW;
-import org.lwjgl.glfw.GLFWVidMode;
-import org.lwjgl.opengl.*;
-import toniarts.openkeeper.audio.plugins.MP2Loader;
-import toniarts.openkeeper.cinematics.CameraSweepDataLoader;
-import toniarts.openkeeper.game.data.Settings;
-import toniarts.openkeeper.game.sound.AudioOutput;
-import toniarts.openkeeper.game.sound.AudioOutputMode;
-import toniarts.openkeeper.game.sound.SoundCategory;
-import toniarts.openkeeper.game.sound.GlobalCategory;
-import toniarts.openkeeper.game.sound.SoundManager;
- import toniarts.openkeeper.utils.WorldUtils;
-import toniarts.openkeeper.view.PlayerCameraState;
-import toniarts.openkeeper.game.state.MainMenuState;
-import toniarts.openkeeper.game.state.SoundState;
-import toniarts.openkeeper.game.state.loading.TitleScreenState;
-import toniarts.openkeeper.game.state.session.LocalGameSession;
-import toniarts.openkeeper.gui.nifty.jme.HdImageNiftyJmeDisplay;
-import toniarts.openkeeper.setup.DKConverter;
-import toniarts.openkeeper.setup.DKFolderSelector;
-import toniarts.openkeeper.setup.IFrameClosingBehavior;
-import toniarts.openkeeper.tools.convert.AssetsConverter;
-import toniarts.openkeeper.utils.PathUtils;
-import toniarts.openkeeper.utils.SettingUtils;
-import toniarts.openkeeper.video.MovieState;
 
 /**
  * Main entry point of OpenKeeper
@@ -137,8 +140,9 @@ public final class Main extends SimpleApplication {
         // Read settings and convert resources if needed
         app.showSettings = false;
         initSettings(app);
-        if (debug)
-            app.settings.putBoolean("RendererDebug", true); // create a debug GL context
+        if (debug) {
+            app.settings.putBoolean("RendererDebug", true);
+        }
 
         // Finally start it if everything went ok
         if (checkSetup(app)) {
@@ -210,7 +214,7 @@ public final class Main extends SimpleApplication {
         }
 
         // If the folder is ok, check the conversion
-        if (folderOk && (AssetsConverter.isConversionNeeded(Main.getSettings()))) {
+        if (folderOk && (AssetsConverter.isConversionNeeded(Main.getApplicationSettings()))) {
             logger.log(Level.INFO, "Need to convert the assets!");
             saveSetup = true;
 
@@ -284,7 +288,7 @@ public final class Main extends SimpleApplication {
      * @see #getUserSettings()
      * @return application settings
      */
-    public static AppSettings getSettings() {
+    public static AppSettings getApplicationSettings() {
         return SettingUtils.getInstance().getSettings();
     }
 
@@ -388,6 +392,10 @@ public final class Main extends SimpleApplication {
      */
     @Override
     public void update() {
+        if (AudioOutput.isDeviceReopened()) {
+            restartSound();
+        }
+
         super.update();
 
         // The player camera sets the listener itself, it listens from where it looks at, not from where it hovers
@@ -397,29 +405,8 @@ public final class Main extends SimpleApplication {
         SoundManager.tick();
     }
 
-    /**
-     * Turns the window into a borderless window that covers the primary
-     * monitor. The monitor's current mode is kept, so there is no video mode
-     * switch and the window is not minimised when it loses the focus.
-     */
-    private void setBorderless() {
-        long window = ((LwjglWindow) context).getWindowHandle();
-        GLFWVidMode mode = GLFW.glfwGetVideoMode(GLFW.glfwGetPrimaryMonitor());
-        if (mode == null) {
-            return;
-        }
-        GLFW.glfwSetWindowAttrib(window, GLFW.GLFW_DECORATED, GLFW.GLFW_FALSE);
-        GLFW.glfwSetWindowPos(window, 0, 0);
-        GLFW.glfwSetWindowSize(window, mode.width(), mode.height());
-    }
-
     @Override
     public void simpleInitApp() {
-
-        // Borderless fullscreen, a monitor sized window without decorations
-        if (Settings.getInstance().getBoolean(Settings.Setting.BORDERLESS)) {
-            setBorderless();
-        }
 
         // Escape opens the game menu (PAUSE_OR_OPTIONS), it must not quit the application
         if (inputManager.hasMapping(INPUT_MAPPING_EXIT)) {
@@ -427,7 +414,7 @@ public final class Main extends SimpleApplication {
         }
 
         if (debug) {
-            ((GLRenderer)renderer).setDebugEnabled(true); // get debug names for GL objects
+            ((GLRenderer)renderer).setDebugEnabled(true);
             if (GL.getCapabilities().OpenGL43) {
                 GLUtil.setupDebugMessageCallback();
                 GL43C.glDebugMessageControl(GL43.GL_DEBUG_SOURCE_APPLICATION, GL43.GL_DONT_CARE, GL43.GL_DONT_CARE, (int[]) null, false);
@@ -450,9 +437,7 @@ public final class Main extends SimpleApplication {
                     // Sound
                     getAssetManager().registerLoader(MP2Loader.class, MP2Loader.FILE_EXTENSION);
                     SoundManager.init(Main.this);
-                    AudioOutput.apply(
-                            AudioOutputMode.fromSetting(
-                                    getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
+                    applyAudioOutput();
                     applySoundSettings();
                     // Camera sweep files
                     getAssetManager().registerLoader(CameraSweepDataLoader.class, CameraSweepDataLoader.FILE_EXTENSION);
@@ -497,7 +482,7 @@ public final class Main extends SimpleApplication {
                     guiXmls.add(Map.entry("Interface/MainMenu.xml", mainMenuUiXml));
                     guiXmls.add(Map.entry("Interface/GameHUD.xml", gameUiXml));
 
-                    // Validate the XML, great for debuging purposes
+                    // Validate the XML, great for debugging purposes
                     for (Map.Entry<String, byte[]> xml : guiXmls) {
                         try {
                             nifty.validateXml(new ByteArrayInputStream(xml.getValue()));
@@ -512,14 +497,22 @@ public final class Main extends SimpleApplication {
                     detailedProfilerState.setEnabled(false); // F6
                     getStateManager().getState(StatsAppState.class).toggleStats(); // F5
 
-                    getStateManager().attach(new SoundState(false));
+                    List<AppState> states = List.of(new SoundState(false), mainMenuState, detailedProfilerState);
+                    getStateManager().attachAll(states);
                     loadSounds();
-
-                    getStateManager().attach(mainMenuState);
-                    getStateManager().attach(detailedProfilerState);
 
                     // Eventually we are going to use Nifty, the XML files take some time to parse
                     nifty.addXml(new ByteArrayInputStream(mainMenuUiXml));
+
+                    // The start of the game needs the states, the render thread initializes them on its next update
+                    while (!states.stream().allMatch(AppState::isInitialized)) {
+                        try {
+                            Thread.sleep(100);
+                        } catch (InterruptedException e) {
+                            logger.log(Level.WARNING, "Interrupted while waiting for the states!", e);
+                            break;
+                        }
+                    }
                 } catch (Exception e) {
                     logger.log(Level.ERROR, "Failed to load the game!", e);
                     app.stop();
@@ -581,13 +574,30 @@ public final class Main extends SimpleApplication {
     }
 
     /**
+     * Brings the sound back after jME had to open the audio device again.
+     */
+    private void restartSound() {
+        applyAudioOutput();
+        SoundManager.restart();
+        SoundState soundState = stateManager.getState(SoundState.class);
+        if (soundState != null) {
+            soundState.restartMusic();
+        }
+    }
+
+    private static void applyAudioOutput() {
+        AudioOutput.apply(AudioOutputMode.fromSetting(getUserSettings().getSetting(Settings.Setting.AUDIO_OUTPUT_MODE)));
+    }
+
+    /**
      * Feeds the sound engine with the volume settings of the game.
      */
     public static void applySoundSettings() {
         Settings s = getUserSettings();
 
         SoundManager.applyVolumes(s.getFloat(Settings.Setting.MASTER_VOLUME), s.getFloat(Settings.Setting.MUSIC_VOLUME),
-                s.getFloat(Settings.Setting.VOICE_VOLUME), s.getFloat(Settings.Setting.SFX_VOLUME));
+                s.getFloat(Settings.Setting.VOICE_VOLUME), s.getFloat(Settings.Setting.SFX_VOLUME),
+                s.getBoolean(Settings.Setting.SFX_ENABLED));
     }
 
     /**
@@ -595,7 +605,8 @@ public final class Main extends SimpleApplication {
      */
     public static void previewSoundSettings(Nifty nifty, float master,
             float music, float voice, float effects) {
-        SoundManager.applyVolumes(master, music, voice, effects);
+        SoundManager.applyVolumes(master, music, voice, effects,
+                getUserSettings().getBoolean(Settings.Setting.SFX_ENABLED));
         setupNiftySound(nifty, master, music,
                 getUserSettings().getBoolean(Settings.Setting.VOICE_ENABLED));
     }
@@ -715,6 +726,8 @@ public final class Main extends SimpleApplication {
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_INTENSITY),
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_SCALE),
                     Settings.getInstance().getFloat(Settings.Setting.SSAO_BIAS));
+            // The dungeon's materials have no normal pass, the filter has to work the normals out from the depth
+            ssaoFilter.setApproximateNormals(true);
             fpp.addFilter(ssaoFilter);
             // Render flames/particles after water, using the original scene depth.
             fpp.addFilter(new TranslucentBucketFilter());
@@ -824,8 +837,8 @@ public final class Main extends SimpleApplication {
 
             // Batching
             BatchRenderConfiguration config = new BatchRenderConfiguration();
-            config.atlasHeight = 2048;
-            config.atlasWidth = 2048;
+            config.atlasWidth = HdImageNiftyJmeDisplay.getAtlasSize(assetManager, renderer.getLimits().get(Limits.TextureSize));
+            config.atlasHeight = config.atlasWidth;
             config.fillRemovedImagesInAtlas = false;
             config.disposeImagesBetweenScreens = false;
             config.useHighQualityTextures = true;

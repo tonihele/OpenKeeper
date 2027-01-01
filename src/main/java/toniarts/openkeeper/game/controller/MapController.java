@@ -22,18 +22,24 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.CreatureEfficiency;
+import toniarts.openkeeper.game.component.Gold;
+import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.control.Container;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
+import toniarts.openkeeper.game.controller.entity.EntityController;
 import toniarts.openkeeper.game.controller.map.FlashTileControl;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.game.controller.room.IRoomController;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.event.GameEvent.ThingFlag;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.map.IMapData;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
@@ -53,6 +59,7 @@ import toniarts.openkeeper.game.map.WallSection;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -67,12 +74,16 @@ import java.util.function.Consumer;
  */
 public final class MapController extends Container implements IMapController {
 
+    private static final short GOLD_TERRAIN_ID = 6;
+    private static final short CLAIMED_MANA_VAULT = 32;
+
     private final IMapData mapData;
     private final IKwdFile kwdFile;
     private final IGameTimer gameTimer;
     private final IObjectsController objectsController;
     private final Map<Variable.MiscVariable.MiscType, Variable.MiscVariable> gameSettings;
     private final EntityData entityData;
+    private IEntityPositionLookup entityPositionLookup;
     private final IMapInformation<IMapTileController> mapInformation;
     private final ILevelInfo levelInfo;
     private final GameEventService gameEventService;
@@ -175,7 +186,7 @@ public final class MapController extends Container implements IMapController {
         roomInstance.setMaxHealth(maxHealth);
 
         // Create a controller for it
-        IRoomController roomController = RoomControllerFactory.constructRoom(entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer);
+        IRoomController roomController = RoomControllerFactory.constructRoom(entityData, kwdFile, roomInstance, objectsController, gameSettings, gameTimer, entityPositionLookup);
         roomController.construct();
         roomControllers.put(roomController.getEntityId(), roomController);
 
@@ -194,7 +205,8 @@ public final class MapController extends Container implements IMapController {
     }
 
     /**
-     * Find the room starting from a certain point, rooms are never diagonally attached
+     * Find the room starting from a certain point, rooms are never diagonally attached. Like DK II (0x4EC900,
+     * 0x44F5D0) only the tiles of the room's own owner join it, a room of another keeper is a room of its own.
      *
      * @param p starting point
      * @param roomInstance the room instance
@@ -204,7 +216,7 @@ public final class MapController extends Container implements IMapController {
 
         // Get the terrain
         Terrain terrain = kwdFile.getTerrain(tile.getTerrainId());
-        if (!terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
+        if (!terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) || tile.getOwnerId() != roomInstance.getOwnerId()) {
             return;
         }
 
@@ -546,7 +558,7 @@ public final class MapController extends Container implements IMapController {
                 tileDestroyed = false;
                 returnedGold = (int) getLevelVariable(Variable.MiscVariable.MiscType.GOLD_MINED_FROM_GEMS);
             } else {
-                TileWork.Mining mining = TileWork.mine(terrain.getGoldValue(), tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
+                TileWork.Mining mining = TileWork.mine(entityData.getComponent(tile.getEntityId(), Gold.class).maxGold, tile.getMaxHealth(), tile.getHealth(), tile.getGold(), damage);
                 tile.setHealth(mining.health());
                 tile.setGold(mining.gold());
                 returnedGold = mining.released();
@@ -579,6 +591,11 @@ public final class MapController extends Container implements IMapController {
             gameEventService.emit(GameEventType.TERRAIN_DESTROYED, ThingFlag.TERRAIN, terrain.getTerrainId(), point);
             changeTerrain(tile, terrain.getDestroyedTypeTerrainId());
 
+            // Taking an enemy's floor destroys the traps on it, they take their own health as damage (DKII.EXE 0x4977F0)
+            if (!terrain.getFlags().contains(Terrain.TerrainFlag.SOLID)) {
+                destroyTraps(point);
+            }
+
 //            updateRoomWalls(tile);
 //            mapLoader.updateTiles(mapLoader.getSurroundingTiles(tile.getLocation(), true));
             // Notify
@@ -591,6 +608,20 @@ public final class MapController extends Container implements IMapController {
         }
 
         return returnedGold;
+    }
+
+    private void destroyTraps(Point point) {
+        for (EntityId trap : entityPositionLookup.getEntitiesInLocation(point)) {
+            Health health = entityData.getComponent(trap, Health.class);
+            if (health != null && entityData.getComponent(trap, TrapComponent.class) != null) {
+                EntityController.setDamage(entityData, trap, health.health);
+            }
+        }
+    }
+
+    @Override
+    public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup) {
+        this.entityPositionLookup = entityPositionLookup;
     }
 
     @Override
@@ -693,8 +724,7 @@ public final class MapController extends Container implements IMapController {
             // The tile is upgraded; the claim effect (terrain.getMaxHealthEffectId()) is
             // triggered client-side, see PlayerMapViewState.updateTiles()
             if (TileWork.convertsAtFullHealth(terrain)) {
-                changeTerrain(tile, terrain.getMaxHealthTypeTerrainId());
-                tile.setOwnerId(playerId);
+                changeTerrain(tile, terrain.getMaxHealthTypeTerrainId(), playerId);
                 gameEventService.emit(GameEventType.TERRAIN_CONVERTED, ThingFlag.TERRAIN,
                         terrain.getTerrainId(), point);
             }
@@ -775,25 +805,27 @@ public final class MapController extends Container implements IMapController {
 
         // Get the room
         IRoomController room = getRoomControllerByCoordinates(point);
-        List<Point> roomTiles = room.getRoomInstance().getCoordinates();
+        List<IMapTileController> roomTiles = new ArrayList<>();
+        for (Point p : room.getRoomInstance().getCoordinates()) {
+            roomTiles.add(getMapData().getTile(p));
+        }
 
-        // Apply the damage equally to all tiles so that the overall condition can be checked easily
-        // I don't know if this model is correct or not, but like this the bigger the room the more effort it requires to claim
-        int damagePerTile = damage / roomTiles.size();
-        int remainder = damage % roomTiles.size();
+        // Apply the damage equally to all tiles, what the tiles with the least health can't take goes to the others
+        roomTiles.sort(Comparator.comparingInt(IMapTileController::getHealth));
         int currentHealth = 0;
-        for (Point p : roomTiles) {
-            IMapTileController roomTile = getMapData().getTile(p);
-            if (applyDamage(roomTile, damagePerTile + (remainder-- > 0 ? 1 : 0))) {
-
-                // If one of the tiles runs out (everyone should run out of the same time, unless a new tile has recently being added..)
-                captureRoom(room, playerId);
-                return;
-            }
+        int tilesLeft = roomTiles.size();
+        for (IMapTileController roomTile : roomTiles) {
+            int tileDamage = Math.min(roomTile.getHealth(), Math.ceilDiv(damage, tilesLeft--));
+            applyDamage(roomTile, tileDamage);
+            damage -= tileDamage;
             currentHealth += roomTile.getHealth();
         }
 
-        room.setHealth(currentHealth);
+        if (currentHealth == 0) {
+            captureRoom(room, playerId);
+        } else {
+            room.setHealth(currentHealth);
+        }
     }
 
     @Override
@@ -852,6 +884,11 @@ public final class MapController extends Container implements IMapController {
     }
 
     private void changeTerrain(IMapTileController tile, short terrainId) {
+        changeTerrain(tile, terrainId, (short) 0);
+    }
+
+    private void changeTerrain(IMapTileController tile, short terrainId, short playerId) {
+        short previousKeeper = manaVaultKeeper(tile);
         tile.setTerrainId(terrainId);
         Terrain terrain = getTerrain(tile);
         MapTileController.setAttributesFromTerrain(entityData, tile, terrain);
@@ -860,6 +897,8 @@ public final class MapController extends Container implements IMapController {
         // (DKII.EXE 0x44FC40)
         if (!terrain.getFlags().contains(Terrain.TerrainFlag.OWNABLE)) {
             tile.setOwnerId(Player.NEUTRAL_PLAYER_ID);
+        } else if (playerId != 0) {
+            tile.setOwnerId(playerId);
         }
 
         // If the terrain is not taggable anymore, reset the tagging data
@@ -881,6 +920,23 @@ public final class MapController extends Container implements IMapController {
         }
 
         updateRoomWalls(tile.getLocation());
+
+        // Attacking a vault first leaves it neutral. A later claim can be finished by any keeper.
+        short keeper = manaVaultKeeper(tile);
+        if (previousKeeper != keeper) {
+            if (previousKeeper != 0) {
+                gameEventService.emitToPlayer(GameEventType.MANA_VAULT_LOST, previousKeeper);
+            }
+            if (keeper != 0) {
+                gameEventService.emitToPlayer(GameEventType.MANA_VAULT_CLAIMED, keeper);
+            }
+        }
+    }
+
+    private static short manaVaultKeeper(IMapTileInformation tile) {
+        short owner = tile.getOwnerId();
+        return tile.getTerrainId() == CLAIMED_MANA_VAULT
+                && owner >= Player.KEEPER1_ID && owner <= Player.KEEPER5_ID ? owner : 0;
     }
 
     @Override
@@ -890,13 +946,7 @@ public final class MapController extends Container implements IMapController {
             return;
         }
 
-        // Set owner
-        if (playerId != 0) {
-            tile.setOwnerId(playerId);
-        }
-
-        // Alter
-        changeTerrain(tile, terrainId);
+        changeTerrain(tile, terrainId, playerId);
 
         notifyTileChange(tile.getLocation());
     }
@@ -995,9 +1045,37 @@ public final class MapController extends Container implements IMapController {
     }
 
     @Override
+    public void setFogOfWar(boolean fogOfWar) {
+
+        // DK II (0x50C800) reveals the whole map when the option is off, like the Reveal Map special does (0x451EF0)
+        if (!fogOfWar) {
+            for (short playerId : levelInfo.getPlayers().keySet()) {
+                if (playerId >= Player.KEEPER1_ID) {
+                    disableFogOfWar(playerId);
+                }
+            }
+        }
+    }
+
+    @Override
     public void resetFogOfWar(short playerId) {
         for (MapListener mapListener : mapListeners.getArray()) {
             mapListener.onFogOfWarReset(playerId);
+        }
+    }
+
+    @Override
+    public void setGoldDensity(OptionLevel goldDensity) {
+        if (goldDensity == OptionLevel.NORMAL) {
+            return; // The normal gold, a mined seam keeps its maximum
+        }
+
+        // DK II (0x50C800) changes the gold of the Gold terrain alone, the gems stay as they are
+        for (IMapTileController tile : mapData) {
+            if (tile.getTerrainId() == GOLD_TERRAIN_ID) {
+                int gold = goldDensity.apply(tile.getGold());
+                entityData.setComponent(tile.getEntityId(), new Gold(gold, gold));
+            }
         }
     }
 

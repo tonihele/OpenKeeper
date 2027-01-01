@@ -24,10 +24,15 @@ import java.lang.reflect.Proxy;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
+import toniarts.openkeeper.game.component.FoodHunt;
+import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Possessed;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
@@ -36,6 +41,7 @@ import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.CasinoVariableFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFixtures;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 
 import static org.junit.jupiter.api.Assertions.assertArrayEquals;
@@ -92,6 +98,42 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void prisonerIsAngryOnlyForAsLongAsItsStateSays() {
+        EntityId prisoner = entityData.createEntity();
+        entityData.setComponents(prisoner, new CreatureViewState((short) 4, 0, Creature.AnimationType.IDLE_1),
+                new Position(0, new Vector3f()), new CreatureAi(1, CreatureState.IMPRISONED, (short) 4, null, 2));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        // Angry from 1 to 3 seconds
+        Creature.AnimationType[] seconds = new Creature.AnimationType[4];
+        for (int second = 0; second < seconds.length; second++) {
+            system.processTick(1);
+            seconds[second] = entityData.getComponent(prisoner, CreatureViewState.class).state;
+        }
+
+        assertArrayEquals(new Creature.AnimationType[]{Creature.AnimationType.ANGRY, Creature.AnimationType.ANGRY,
+            Creature.AnimationType.STAND_STILL, Creature.AnimationType.STAND_STILL}, seconds);
+    }
+
+    @Test
+    void prisonerEatsTheChickenItHasCaught() {
+        EntityId prisoner = entityData.createEntity();
+        entityData.setComponents(prisoner, new CreatureViewState((short) 4, 0, Creature.AnimationType.IDLE_1),
+                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.IMPRISONED, (short) 4), new FoodHunt(2));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        // Eating until 2 seconds
+        Creature.AnimationType[] seconds = new Creature.AnimationType[3];
+        for (int second = 0; second < seconds.length; second++) {
+            system.processTick(1);
+            seconds[second] = entityData.getComponent(prisoner, CreatureViewState.class).state;
+        }
+
+        assertArrayEquals(new Creature.AnimationType[]{Creature.AnimationType.EATING, Creature.AnimationType.STAND_STILL,
+            Creature.AnimationType.STAND_STILL}, seconds);
+    }
+
+    @Test
     void victimOnATortureWheelIsOnTheWheel() {
         assertEquals(Creature.AnimationType.TORTURED_WHEEL, tortureAnimation(TORTURE_WHEEL));
     }
@@ -112,6 +154,20 @@ class CreatureViewSystemTest {
 
         assertEquals(Creature.AnimationType.TORTURED_WHEEL, torturerAnimation(wheel));
         assertEquals(Creature.AnimationType.TORTURED_CHAIR_SKELETON, torturerAnimation(chair));
+    }
+
+    @Test
+    void digOfAPossessedWorkerShowsForHalfOfTheRecharge() {
+        EntityId worker = entityData.createEntity();
+        entityData.setComponents(worker, new CreatureViewState((short) 1, 0, Creature.AnimationType.DIG),
+                new Position(0, new Vector3f()), new Possessed(), new CreatureMeleeAttack(0, 1, 4, 1));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.DIG, entityData.getComponent(worker, CreatureViewState.class).state);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(worker, CreatureViewState.class).state);
     }
 
     private Creature.AnimationType torturerAnimation(EntityId target) {
@@ -152,6 +208,19 @@ class CreatureViewSystemTest {
     }
 
     @Test
+    void heroWreckingARoomTileSwingsItsMeleeAttack() {
+        EntityId hero = entityData.createEntity();
+        entityData.setComponents(hero, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()),
+                new CreatureAi(0, CreatureState.WORK, (short) 1),
+                new TaskComponent(1, null, null, TaskType.DESTROY_ROOM_TILE, 0, true));
+
+        new CreatureViewSystem(entityData, null).processTick(0.25f);
+
+        assertEquals(Creature.AnimationType.MELEE_ATTACK, entityData.getComponent(hero, CreatureViewState.class).state);
+    }
+
+    @Test
     void bileDemonUsesItsOwnWorkshopAnimation() {
         Creature bileDemon = CreatureFixtures.creatureWithAnimation(Creature.AnimationType.MANUFACTURING,
                 ArtResource.ArtResourceType.ANIMATING_MESH);
@@ -175,5 +244,23 @@ class CreatureViewSystemTest {
                 ArtResource.ArtResourceType.ANIMATING_MESH);
 
         assertEquals(Creature.AnimationType.MELEE_ATTACK, CreatureViewSystem.getManufactureAnimation(creature));
+    }
+
+    @Test
+    void hornedReaperPicksUpThePortalGem() {
+        EntityId reaper = entityData.createEntity();
+        entityData.setComponents(reaper, new CreatureViewState((short) 27, 0, Creature.AnimationType.IDLE_1),
+                new Position(0, new Vector3f(5, 0, 5)),
+                new Navigation(new Point(5, 5), null, null));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        system.processTick(0.25f);
+        assertEquals(Creature.AnimationType.WALK, entityData.getComponent(reaper, CreatureViewState.class).state);
+
+        // He reaches the gem and takes it, his pick-up animation is in his praying slot
+        entityData.removeComponent(reaper, Navigation.class);
+        entityData.setComponent(reaper, new PortalGem());
+        system.processTick(0.25f);
+
+        assertEquals(Creature.AnimationType.PRAYING, entityData.getComponent(reaper, CreatureViewState.class).state);
     }
 }

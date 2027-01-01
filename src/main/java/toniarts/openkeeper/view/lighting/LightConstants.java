@@ -123,6 +123,12 @@ public final class LightConstants {
      */
     public static final float TERRAIN_LIGHT_INTENSITY = 0.4f;
 
+    /**
+     * Intensity of terrain lights on the sprites of effects, as in DK II. The
+     * terrain itself gets less, see {@link #TERRAIN_LIGHT_INTENSITY}.
+     */
+    public static final float TERRAIN_LIGHT_SPRITE_INTENSITY = 1f;
+
     public static final int TERRAIN_OVER_BRIGHT_BONUS = 255;
 
     /**
@@ -262,6 +268,12 @@ public final class LightConstants {
      * The rate {@link LightModulators#tick()} is expected to be driven at.
      */
     public static final int SIMULATION_TICKS_PER_SECOND = 4;
+
+    /**
+     * The rate of the original's effect clock, which the fades of its lights
+     * ({@link LightSource#startFade}) are counted in.
+     */
+    public static final int FADE_TICKS_PER_SECOND = 20;
 
     /**
      * The fixed presentation clock {@link LightModulators#flickerStep()} is

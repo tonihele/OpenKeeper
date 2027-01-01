@@ -43,6 +43,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HexFormat;
@@ -51,8 +52,14 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Properties;
 import java.util.Set;
+import java.util.concurrent.ForkJoinPool;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.BiConsumer;
+import java.util.function.IntConsumer;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import java.util.zip.CRC32;
 import java.util.zip.Deflater;
@@ -73,10 +80,10 @@ import javax.imageio.ImageIO;
  * ./gradlew hdTextures --args="clean"
  * </pre>
  * {@code setup} downloads Real-ESRGAN to {@code ~/.OpenKeeper/hd-textures}.
- * {@code upscale} does every texture, {@code --test-batch} only the terrain,
- * walls and floors and {@code --gui-test-batch} the HUD's windows, tabs and room
- * icons, {@code --3d} all but the interface (what the asset conversion's
- * optional step does, see {@link #convert}); up to date ones are skipped
+ * {@code upscale} does every texture (what the asset conversion's optional step
+ * does, see {@link #convert}), {@code --test-batch} only the terrain, walls and
+ * floors, {@code --gui-test-batch} the HUD's windows, tabs and room icons and
+ * {@code --3d} all but the interface; up to date ones are skipped
  * ({@code --force} redoes them).
  * {@code --small} writes smaller PNGs (about 40% less disk, about 4 times
  * longer to write). Other options: {@code --model}, {@code --tile}, {@code --gpu} ({@code -1} for the
@@ -102,6 +109,8 @@ public class HdTextures {
     /** How much bigger the HD textures are */
     public static final int SCALE = 4;
     private static final int PAD = 16;
+    /** The most threads the prepare and write steps use */
+    private static final int THREADS = 4;
     /** The record of the textures this tool wrote, kept next to them */
     public static final String MANIFEST_NAME = ".hd-textures.properties";
     private static final String PYTHON_MANIFEST_NAME = ".hd-textures.json";
@@ -173,7 +182,8 @@ public class HdTextures {
             switch (options.getOrDefault("command", "")) {
                 case "setup" -> System.out.println("Real-ESRGAN: " + setup(toolsDir)
                         + "\nNext: ./gradlew hdTextures --args=\"upscale --test-batch\"");
-                case "upscale" -> upscale(options, toolsDir, dest);
+                case "upscale" -> upscale(options, toolsDir, dest, (done, total) -> {
+                });
                 case "clean" -> System.out.println("Removed " + clean(dest) + " HD textures from " + dest);
                 default -> throw new IllegalArgumentException("Usage: hdTextures setup|upscale|clean [options], see "
                         + HdTextures.class.getName());
@@ -186,7 +196,7 @@ public class HdTextures {
 
     /**
      * The optional HD textures step of the asset conversion. Switched on, it
-     * downloads Real-ESRGAN if needed and upscales the 3D textures; switched
+     * downloads Real-ESRGAN if needed and upscales every texture; switched
      * off, it deletes the HD textures it made. It never fails the conversion:
      * without a Vulkan GPU or the network it logs why, deletes what it made and
      * the game uses the converted textures.
@@ -195,13 +205,15 @@ public class HdTextures {
      * @param source the converted textures
      * @param dest where the HD textures go
      * @param toolsDir where Real-ESRGAN is downloaded to
+     * @param progress told how many steps are done out of the total, as the
+     * textures are upscaled and then written
      * @return whether the HD textures are there now
      */
-    public static boolean convert(boolean on, Path source, Path dest, Path toolsDir) {
+    public static boolean convert(boolean on, Path source, Path dest, Path toolsDir, BiConsumer<Integer, Integer> progress) {
         try {
             if (on) {
                 setup(toolsDir);
-                upscale(Map.of("--source", source.toString(), "--3d", ""), toolsDir, dest);
+                upscale(Map.of("--source", source.toString()), toolsDir, dest, progress);
                 return true;
             }
         } catch (IOException | RuntimeException e) {
@@ -296,7 +308,7 @@ public class HdTextures {
     }
 
     // --- Upscaling ------------------------------------------------------------------------------
-    private static void upscale(Map<String, String> options, Path toolsDir, Path dest) throws IOException, InterruptedException {
+    static void upscale(Map<String, String> options, Path toolsDir, Path dest, BiConsumer<Integer, Integer> progress) throws IOException, InterruptedException {
         Path executable = findExecutable(toolsDir);
         if (executable == null) {
             throw new IllegalStateException("Real-ESRGAN is not installed. Run: ./gradlew hdTextures --args=\"setup\"");
@@ -311,8 +323,10 @@ public class HdTextures {
         List<String> textures = select(all, options.containsKey("--test-batch") ? TEST_BATCH
                 : options.containsKey("--gui-test-batch") ? GUI_TEST_BATCH
                 : options.containsKey("--3d") ? TEXTURES_3D : null);
+        long measureStart = System.nanoTime();
         System.out.println("Measuring detail");
         Map<String, Double> weights = detailWeights(source, all, textures);
+        System.out.println("Measured in " + seconds(measureStart) + " s");
 
         // A file in the destination is ours if the manifest lists it, otherwise it is left alone
         Properties manifest = loadManifest(dest);
@@ -331,36 +345,54 @@ public class HdTextures {
             return;
         }
         excludeFromGit(dest);
+
+        // A texture is a step when Real-ESRGAN has upscaled it, if it needs that, and another when it is written
+        int upscaled = (int) todo.stream().filter(rel -> weights.get(rel) > 0).count();
+        int total = upscaled + todo.size();
+        progress.accept(0, total);
         Thread saveOnExit = new Thread(() -> saveManifest(dest, manifest));
         Runtime.getRuntime().addShutdownHook(saveOnExit);
 
         long started = System.nanoTime();
         Path work = Files.createTempDirectory("hd-textures-");
-        List<String> failed = new ArrayList<>();
+        List<String> failed = Collections.synchronizedList(new ArrayList<>());
         try {
             Path workIn = Files.createDirectories(work.resolve("in"));
             Path workOut = Files.createDirectories(work.resolve("out"));
+            long prepareStart = System.nanoTime();
             System.out.println("Preparing");
-            for (int i = 0; i < todo.size(); i++) {
+
+            // The textures are independent, so these loops run on a few threads
+            forEachTexture(todo.size(), i -> {
                 if (weights.get(todo.get(i)) > 0) {
-                    Planes[] padded = prepare(read(source.resolve(todo.get(i))));
-                    write(padded[0], workIn.resolve(String.format("%05d_c.png", i)), false);
-                    if (padded[1] != null) {
-                        float[] alpha = padded[1].bands()[0];
-                        write(new Planes(padded[1].width(), padded[1].height(), new float[][]{alpha, alpha, alpha}),
-                                workIn.resolve(String.format("%05d_a.png", i)), false);
+                    try {
+                        Planes[] padded = prepare(read(source.resolve(todo.get(i))));
+                        write(padded[0], workIn.resolve(String.format("%05d_c.png", i)), false);
+                        if (padded[1] != null) {
+                            float[] alpha = padded[1].bands()[0];
+                            write(new Planes(padded[1].width(), padded[1].height(), new float[][]{alpha, alpha, alpha}),
+                                    workIn.resolve(String.format("%05d_a.png", i)), false);
+                        }
+                    } catch (IOException e) {
+                        throw new UncheckedIOException(e);
                     }
                 }
-            }
+            });
+            System.out.println("Prepared in " + seconds(prepareStart) + " s");
             try (Stream<Path> inputs = Files.list(workIn)) {
                 if (inputs.findAny().isPresent()) {
+                    long upscaleStart = System.nanoTime();
                     System.out.println("Upscaling with " + model);
-                    runRealEsrgan(executable, workIn, workOut, model, options);
+                    runRealEsrgan(executable, workIn, workOut, model, options, done -> progress.accept(done, total));
+                    System.out.println("Upscaled in " + seconds(upscaleStart) + " s");
                 }
             }
 
+            long writeStart = System.nanoTime();
             System.out.println("Writing");
-            for (int i = 0; i < todo.size(); i++) {
+            AtomicInteger written = new AtomicInteger(upscaled);
+            forEachTexture(todo.size(), i -> {
+                progress.accept(written.getAndIncrement(), total);
                 String rel = todo.get(i);
                 double weight = weights.get(rel);
                 try {
@@ -382,10 +414,16 @@ public class HdTextures {
                     Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
                 } catch (IOException | IllegalStateException e) {
                     failed.add(rel + ": " + e.getMessage());
-                    continue;
+                    return;
                 }
-                manifest.setProperty(rel, record(source.resolve(rel), weight, settings));
-            }
+                try {
+                    manifest.setProperty(rel, record(source.resolve(rel), weight, settings));
+                } catch (IOException e) {
+                    throw new UncheckedIOException(e);
+                }
+            });
+            progress.accept(total, total);
+            System.out.println("Written in " + seconds(writeStart) + " s");
         } finally {
 
             // Saved now too, for when the game cleans up after a failure before it exits
@@ -398,23 +436,52 @@ public class HdTextures {
             }
         }
         System.out.println("Done: " + (todo.size() - failed.size()) + " textures in "
-                + (System.nanoTime() - started) / 1_000_000_000 + " s, written to " + dest);
+                + seconds(started) + " s, written to " + dest);
         if (!failed.isEmpty()) {
             throw new IllegalStateException(failed.size() + " failed:\n  " + String.join("\n  ", failed));
         }
     }
 
-    private static void runRealEsrgan(Path executable, Path in, Path out, String model, Map<String, String> options)
-            throws IOException, InterruptedException {
+    /**
+     * Runs the action for each texture index on at most {@link #THREADS} threads. The tool runs
+     * inside the game, so this leaves the other cores free.
+     *
+     * @param count the number of textures
+     * @param action what to do with one texture index
+     */
+    private static void forEachTexture(int count, IntConsumer action) {
+        ForkJoinPool pool = new ForkJoinPool(Math.min(THREADS, Runtime.getRuntime().availableProcessors()));
+        try {
+            pool.submit(() -> IntStream.range(0, count).parallel().forEach(action)).join();
+        } finally {
+            pool.shutdown();
+        }
+    }
+
+    private static long seconds(long startNanos) {
+        return (System.nanoTime() - startNanos) / 1_000_000_000;
+    }
+
+    private static void runRealEsrgan(Path executable, Path in, Path out, String model, Map<String, String> options,
+            IntConsumer upscaled) throws IOException, InterruptedException {
         List<String> command = new ArrayList<>(List.of(executable.toString(), "-i", in.toString(), "-o", out.toString(),
                 "-n", model, "-s", String.valueOf(SCALE), "-f", "png", "-m", executable.resolveSibling("models").toString(),
                 "-t", options.getOrDefault("--tile", "0")));
         if (options.containsKey("--gpu")) {
             command.addAll(List.of("-g", options.get("--gpu")));
         }
-        Process process = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD).start();
-        String errors = new String(process.getErrorStream().readAllBytes(), StandardCharsets.UTF_8);
-        int exitCode = process.waitFor();
+        Path errorLog = out.resolveSibling("errors.txt");
+        Process process = new ProcessBuilder(command).redirectOutput(ProcessBuilder.Redirect.DISCARD)
+                .redirectError(errorLog.toFile()).start();
+
+        // It writes one colour file per texture, so those are the textures done
+        while (!process.waitFor(1, TimeUnit.SECONDS)) {
+            try (Stream<Path> files = Files.list(out)) {
+                upscaled.accept((int) files.filter(file -> file.getFileName().toString().endsWith("_c.png")).count());
+            }
+        }
+        String errors = Files.readString(errorLog, StandardCharsets.UTF_8);
+        int exitCode = process.exitValue();
         if (exitCode != 0) {
             throw new IllegalStateException("Real-ESRGAN failed (" + exitCode + "):\n"
                     + errors.substring(Math.max(0, errors.length() - 2000)));

@@ -16,6 +16,7 @@
  */
 package toniarts.openkeeper.game.logic;
 
+import com.jme3.math.FastMath;
 import com.jme3.math.Vector3f;
 import com.simsilica.es.Entity;
 import com.simsilica.es.EntityData;
@@ -25,19 +26,27 @@ import java.util.Map;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
+import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.ShotFlight;
+import toniarts.openkeeper.game.component.ShotViewState;
 import toniarts.openkeeper.game.component.TrapViewState;
+import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.IShotsController;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.shot.ShotFlightRules;
+import toniarts.openkeeper.game.event.GameEvent;
 import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Shot;
+import toniarts.openkeeper.tools.convert.map.Variable;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
@@ -45,9 +54,21 @@ import toniarts.openkeeper.utils.WorldUtils;
  * Moves the flying shots, one move a turn, and lets them hit. The order is
  * DKII.EXE's shot turn (0x4AB180): the range, what the shot does on every
  * turn, an instant shot's move onto its target, a hit on a thing, the damage
- * around the shot, the move with a hit on a wall, then the shot's lifetime.
+ * around the shot, the move with a hit on a wall, then the shot's lifetime
+ * and what it does at its end.
  */
 public final class ShotSystem implements IGameLogicUpdatable {
+
+    /**
+     * How many game turns pass between the turns of a guided shot (0x4AF3A0)
+     */
+    private static final int GUIDING_INTERVAL = 8;
+
+    /**
+     * The level's gravity constant is in 1/256 tiles per turn per turn
+     * (0x4B2030)
+     */
+    private static final float GRAVITY_SCALE = 1 / 256f;
 
     private final EntityData entityData;
     private final IKwdFile kwdFile;
@@ -56,12 +77,13 @@ public final class ShotSystem implements IGameLogicUpdatable {
     private final IEntityPositionLookup entityPositionLookup;
     private final IMapInformation<?> mapInformation;
     private final Map<Short, IPlayerController> playerControllers;
+    private final IGameTimer gameTimer;
     private final EntitySet shots;
     private final Vector3f halfway = new Vector3f();
 
     public ShotSystem(EntityData entityData, IKwdFile kwdFile, GameEventService gameEventService, IShotsController shotsController,
             IEntityPositionLookup entityPositionLookup, IMapInformation<?> mapInformation,
-            Map<Short, IPlayerController> playerControllers) {
+            Map<Short, IPlayerController> playerControllers, IGameTimer gameTimer) {
         this.entityData = entityData;
         this.kwdFile = kwdFile;
         this.gameEventService = gameEventService;
@@ -69,6 +91,7 @@ public final class ShotSystem implements IGameLogicUpdatable {
         this.entityPositionLookup = entityPositionLookup;
         this.mapInformation = mapInformation;
         this.playerControllers = playerControllers;
+        this.gameTimer = gameTimer;
 
         shots = entityData.getEntities(ShotFlight.class, Position.class);
     }
@@ -121,16 +144,40 @@ public final class ShotSystem implements IGameLogicUpdatable {
         }
         shotsController.damageArea(entity.getId());
 
-        Vector3f velocity = flight.velocity;
-        if (thing == null && findThingHit(shot, flight, halfway.set(velocity).multLocal(0.5f).addLocal(position)) != null) {
+        float rotation = entity.get(Position.class).rotation;
+        if (shot.getProcessType() == Shot.ProcessType.GUIDED && isGuidingTurn()) {
+            flight = guide(entity.getId(), shot, flight, position);
+            rotation = FastMath.atan2(flight.velocity.x, flight.velocity.z);
+        }
+
+        float part = 1;
+        if (thing == null && findThingHit(shot, flight, halfway.set(flight.velocity).multLocal(0.5f).addLocal(position)) != null) {
 
             // A thing halfway along the move, the move ends there so that the shot can't step over it (0x4ABD60)
-            velocity = velocity.mult(0.5f);
+            part = 0.5f;
         }
-        Move move = move(position, velocity);
+
+        // A shot with a mass falls while it is above the floor (0x4B2030, 0x4B7E40)
+        Vector3f velocity = flight.velocity.clone();
+        if (shot.getMass() > 0 && position.y > WorldUtils.FLOOR_HEIGHT) {
+            velocity.y -= kwdFile.getVariables().get(Variable.MiscVariable.MiscType.GRAVITY_CONSTANT).getValue() * GRAVITY_SCALE;
+        }
+        boolean bounces = shot.getFlags().contains(Shot.ShotFlag.BOUNCE);
+        Move move = move(position, velocity, part, bounces);
+        float bounceSpeed = flight.bounceSpeed;
+        if (bounces && !move.hitWall() && move.position().y < WorldUtils.FLOOR_HEIGHT) {
+
+            // It bounces off the floor with 2/3 of the speed it came down with the first time, after that with 2/3
+            // of the speed of its last bounce (0x4B5020)
+            bounceSpeed = (bounceSpeed == 0 ? -velocity.y : bounceSpeed) * 2 / 3;
+            velocity.y = bounceSpeed;
+            move.position().y = WorldUtils.FLOOR_HEIGHT;
+            gameEventService.emit(GameEventType.SHOT_BOUNCE, GameEvent.ThingFlag.SHOT, flight.shotId, move.position());
+        }
         if (move.hitWall()) {
             triggerEffect(shot.getHitSolidEffectId(), move.position());
             createChildShot(entity.getId(), shot.getHitSolidShotId(), move.position());
+            shotsController.processAt(entity.getId(), Shot.ShotProcessFlag.HIT_SOLID, move.position());
             if (shot.getFlags().contains(Shot.ShotFlag.DIE_WHEN_HIT_SOLID)) {
                 entityData.removeEntity(entity.getId());
                 return;
@@ -143,15 +190,60 @@ public final class ShotSystem implements IGameLogicUpdatable {
         if (health < 1) {
             triggerEffect(shot.getDeathEffectId(), move.position());
             createChildShot(entity.getId(), shot.getDeathShotId(), move.position());
+
+            // What the shot does at its end, like the Create Creature a Skeleton Army shot leaves on its target
+            if (shot.getShotProcessFlags().contains(Shot.ShotProcessFlag.AT_END)) {
+                shotsController.fly(entity.getId());
+            }
             entityData.removeEntity(entity.getId());
             return;
         }
-        if (health != flight.health) {
-            entityData.setComponent(entity.getId(), new ShotFlight(flight, health));
+        if (health != flight.health || !velocity.equals(flight.velocity) || bounceSpeed != flight.bounceSpeed) {
+            entityData.setComponent(entity.getId(), new ShotFlight(flight, velocity, bounceSpeed, health));
         }
         if (!move.hitWall()) {
-            entityData.setComponent(entity.getId(), new Position(entity.get(Position.class).rotation, move.position()));
+            entityData.setComponent(entity.getId(), new Position(rotation, move.position()));
         }
+    }
+
+    /**
+     * Guided shots turn towards their targets only on every 8th game turn, all
+     * on the same turns, and fly straight in between (0x4AF3A0)
+     *
+     * @return is this a turn the guided shots turn on
+     */
+    private boolean isGuidingTurn() {
+        return Math.round(gameTimer.getGameTime() * kwdFile.getGameLevel().getTicksPerSec()) % GUIDING_INTERVAL == 0;
+    }
+
+    /**
+     * Turns a guided shot towards the middle of its target, at the shot's
+     * speed. A shot whose target is gone flies on as it was (0x4AF3A0).
+     *
+     * @param shotEntity the shot
+     * @param shot the shot's type
+     * @param flight the shot's flight
+     * @param position where the shot is
+     * @return the shot's new flight
+     */
+    private ShotFlight guide(EntityId shotEntity, Shot shot, ShotFlight flight, Vector3f position) {
+        Position targetPosition = flight.target != null ? entityData.getComponent(flight.target, Position.class) : null;
+        if (targetPosition == null) {
+            return flight;
+        }
+
+        Vector3f aimPoint = new Vector3f(targetPosition.position);
+        CreatureComponent creatureComponent = entityData.getComponent(flight.target, CreatureComponent.class);
+        if (creatureComponent != null) {
+            aimPoint.y += creatureComponent.height / 2;
+        }
+        Vector3f velocity = ShotFlightRules.aim(position, aimPoint, shot.getSpeed());
+        ShotFlight guided = new ShotFlight(flight.shotId, flight.ownerId, flight.shooter, flight.target, flight.shotData1, flight.shotData2,
+                velocity, flight.start, flight.maxRange, flight.health);
+        entityData.setComponents(shotEntity, guided,
+                new ShotViewState(flight.shotId, velocity.mult(kwdFile.getGameLevel().getTicksPerSec())));
+
+        return guided;
     }
 
     /**
@@ -159,28 +251,55 @@ public final class ShotSystem implements IGameLogicUpdatable {
      *
      * @param position the new position, the last one before the wall if the
      * shot hit one
-     * @param hitWall whether the shot hit a wall
+     * @param hitWall whether the shot hit a wall, or stopped like at one
      */
     private record Move(Vector3f position, boolean hitWall) {
 
     }
 
     /**
-     * Moves the shot in steps, so that it doesn't fly through a wall
+     * Moves the shot in steps, so that it doesn't fly through a wall. A shot
+     * that bounces turns back off the wall with half its speed across it and
+     * flies its new velocity in the steps left. A shot whose speed over the
+     * floor is down to a few thousandths of a tile a turn stops where it was,
+     * like at a wall (0x4B2030).
      *
      * @param position where the shot is
-     * @param velocity the shot's velocity
+     * @param velocity the shot's velocity, a bounce changes it
+     * @param part how much of its velocity the shot flies
+     * @param bounces does the shot bounce off the walls
      * @return where the move ends
      */
-    private Move move(Vector3f position, Vector3f velocity) {
-        int steps = ShotFlightRules.getSteps(velocity);
-        Vector3f step = velocity.divide(steps);
+    private Move move(Vector3f position, Vector3f velocity, float part, boolean bounces) {
+        int steps = ShotFlightRules.getSteps(velocity.mult(part));
+        Vector3f step = velocity.mult(part / steps);
         Vector3f result = new Vector3f(position);
-        for (int i = 0; i < steps; i++) {
+        int i = 0;
+        while (i < steps) {
             result.addLocal(step);
-            if (isSolid(result)) {
-                return new Move(result.subtractLocal(step), true);
+            i++;
+            if (!isSolid(result)) {
+                continue;
             }
+            result.subtractLocal(step);
+            if (!bounces) {
+                return new Move(result, true);
+            }
+
+            // The wall is across the way along z if the z part of the move alone runs into it, else along x
+            if (isSolid(new Vector3f(position.x, result.y, result.z + step.z))) {
+                velocity.z = -velocity.z / 2;
+            } else {
+                velocity.x = -velocity.x / 2;
+            }
+            steps -= i;
+            i = 0;
+            step = velocity.mult(part / Math.max(steps, 1));
+        }
+        if (ShotFlightRules.isStopped(velocity)) {
+            velocity.x = 0;
+            velocity.z = 0;
+            return new Move(new Vector3f(position), true);
         }
 
         return new Move(result, false);
@@ -263,7 +382,8 @@ public final class ShotSystem implements IGameLogicUpdatable {
             Health health = entityData.getComponent(entityId, Health.class);
             Owner owner = entityData.getComponent(entityId, Owner.class);
             return health != null && health.health > 0 && owner != null
-                    && isTrapHit(shot, flight, position, entityId, owner, thingPosition);
+                    && (isBoulderHit(shot, position, entityId, thingPosition)
+                    || isTrapHit(shot, flight, position, entityId, owner, thingPosition));
         }
         if (!collidesWith(shot.getCollideType(), flight.ownerId, entityId)) {
             return false;
@@ -297,6 +417,22 @@ public final class ShotSystem implements IGameLogicUpdatable {
             default ->
                 false;
         };
+    }
+
+    /**
+     * A Boulder is hit by the shots that hit creatures, whoever it belongs to
+     * (0x4B5800, 0x4B58E0)
+     */
+    private boolean isBoulderHit(Shot shot, Vector3f position, EntityId entityId, Position boulderPosition) {
+        ObjectComponent objectComponent = entityData.getComponent(entityId, ObjectComponent.class);
+        if (objectComponent == null || objectComponent.objectId != ObjectsController.OBJECT_BOULDER_ID
+                || shot.getCollideType() == Shot.CollideType.DEAD_BODIES) {
+            return false;
+        }
+
+        GameObject boulder = kwdFile.getObject(objectComponent.objectId);
+
+        return ShotFlightRules.touches(position, shot.getRadius(), boulderPosition.position, boulder.getWidth(), boulder.getHeight());
     }
 
     /**

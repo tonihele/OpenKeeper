@@ -10,8 +10,10 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController;
 import toniarts.openkeeper.game.controller.room.IRoomController;
+import toniarts.openkeeper.game.data.OptionLevel;
 import toniarts.openkeeper.game.listener.MapListener;
 import toniarts.openkeeper.game.listener.RoomListener;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.game.logic.IGameLogicUpdatable;
 import toniarts.openkeeper.game.map.IMapInformation;
 import toniarts.openkeeper.game.map.IMapTileController;
@@ -241,12 +243,29 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
     public void disableFogOfWar(short playerId);
 
     /**
+     * Sets the fog of war option of a skirmish or multiplayer game: with the
+     * fog of war off, the whole map is revealed to every keeper
+     *
+     * @param fogOfWar whether the game is played with the fog of war
+     */
+    public void setFogOfWar(boolean fogOfWar);
+
+    /**
      * The {@code RESET_FOW} console command: reset fog of war for the given
      * player, as if the level had just started
      *
      * @param playerId the player whose fog of war is affected
      */
     public void resetFogOfWar(short playerId);
+
+    /**
+     * Sets the gold density option of a skirmish or multiplayer game: the
+     * gold seams of the map hold half the gold on low and twice the gold on
+     * high
+     *
+     * @param goldDensity the gold density option
+     */
+    public void setGoldDensity(OptionLevel goldDensity);
 
     /**
      * Get the same terrain adjacent (not diagonally) to the stating point(s).
@@ -277,5 +296,13 @@ public interface IMapController extends IMapInformation<IMapTileController>, IGa
      * @param points coordinate(s) to add
      */
     public void addRoomCoordinate(EntityId roomInstance, Collection<Point> points);
+
+    /**
+     * Sets the lookup used to find the entities on a tile. It needs the map, so
+     * it can only be given after the construction.
+     *
+     * @param entityPositionLookup the entities by tile
+     */
+    public void setEntityPositionLookup(IEntityPositionLookup entityPositionLookup);
 
 }

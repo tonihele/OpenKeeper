@@ -21,9 +21,13 @@ import com.simsilica.es.EntityId;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.ChickenGenerator;
+import toniarts.openkeeper.game.component.ObjectComponent;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
+import toniarts.openkeeper.game.controller.ObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomFoodControl;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Utils;
 
@@ -35,12 +39,14 @@ import toniarts.openkeeper.utils.Utils;
 public final class HatcheryController extends NormalRoomController implements IChickenGenerator {
 
     private final IGameTimer gameTimer;
+    private final IEntityPositionLookup entityPositionLookup;
     private RoomFoodControl roomFoodControl;
 
-    public HatcheryController(EntityId entityId, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
+    public HatcheryController(EntityId entityId, EntityData entityData, IKwdFile kwdFile, RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer, IEntityPositionLookup entityPositionLookup) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.FOOD);
 
         this.gameTimer = gameTimer;
+        this.entityPositionLookup = entityPositionLookup;
         entityData.setComponent(entityId, new ChickenGenerator(gameTimer.getGameTime()));
     }
 
@@ -55,6 +61,30 @@ public final class HatcheryController extends NormalRoomController implements IC
                 return roomInstance.getCoordinates().size();
             }
         });
+        takeInChickens();
+    }
+
+    /**
+     * Every chicken standing on a Hatchery belongs to it: when the room's
+     * objects are set up again, on being built, changed or taken over, DK II
+     * gives the chickens on its tiles to the room's owner and puts those that
+     * are in no room in the room, the free-range chickens and another
+     * keeper's alike (DKII.EXE 0x4DEB70, called from 0x4DE5D0)
+     */
+    private void takeInChickens() {
+        if (entityPositionLookup == null) {
+            // The lookup isn't there yet while the map's rooms are loaded
+            return;
+        }
+        for (Point tile : roomInstance.getCoordinates()) {
+            for (EntityId chicken : entityPositionLookup.getEntitiesInLocation(tile)) {
+                ObjectComponent object = entityData.getComponent(chicken, ObjectComponent.class);
+                if (object != null && object.objectId == ObjectsController.OBJECT_CHICKEN_ID
+                        && entityData.getComponent(chicken, Stored.class) == null) {
+                    roomFoodControl.addItem(chicken, tile);
+                }
+            }
+        }
     }
 
     @Override
@@ -96,6 +126,7 @@ public final class HatcheryController extends NormalRoomController implements IC
     public void captured(short playerId) {
         super.captured(playerId);
         entityData.setComponent(entityId, new ChickenGenerator(gameTimer.getGameTime()));
+        takeInChickens();
     }
 
     @Override

@@ -44,6 +44,7 @@ import toniarts.openkeeper.view.ClientEntityData;
 
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.lang.reflect.Proxy;
 import java.util.Collection;
 import java.util.List;
 
@@ -129,11 +130,15 @@ public final class GameClientService extends AbstractClientService
         // game is doing something screwy.
         if (delegate == null) {
             // Look it up
-            this.delegate = rmiService.getRemoteObject(GameSession.class);
-            logger.log(Level.DEBUG, "delegate:{0}", delegate);
-            if (delegate == null) {
+            GameSession session = rmiService.getRemoteObject(GameSession.class);
+            logger.log(Level.DEBUG, "delegate:{0}", session);
+            if (session == null) {
                 throw new RuntimeException("No game session found");
             }
+
+            // The connection may be lost while we are still in the level, the commands go nowhere then
+            delegate = (GameSession) Proxy.newProxyInstance(GameSession.class.getClassLoader(), new Class<?>[]{GameSession.class},
+                    (proxy, method, args) -> getClient().isConnected() ? method.invoke(session, args) : null);
         }
         return delegate;
     }
@@ -189,6 +194,11 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void giveGold(short receiverId, int amount) {
+        getDelegate().giveGold(receiverId, amount);
+    }
+
+    @Override
     public void cancelCallToArms() {
         getDelegate().cancelCallToArms();
     }
@@ -210,11 +220,7 @@ public final class GameClientService extends AbstractClientService
 
     @Override
     public void exitGame() {
-
-        // Connection might already be lost
-        if (getClient().isConnected()) {
-            getDelegate().exitGame();
-        }
+        getDelegate().exitGame();
     }
 
     @Override
@@ -238,13 +244,18 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
-    public void setPossessedMovement(Vector2f direction, float rotation, byte speedMode) {
-        getDelegate().setPossessedMovement(direction, rotation, speedMode);
+    public void giveMana(short receiverId, int amount) {
+        getDelegate().giveMana(receiverId, amount);
     }
 
     @Override
-    public void setPossessedAttack(boolean attacking) {
-        getDelegate().setPossessedAttack(attacking);
+    public void setPossessedMovement(Vector2f direction, float rotation, float pitch, byte speedMode) {
+        getDelegate().setPossessedMovement(direction, rotation, pitch, speedMode);
+    }
+
+    @Override
+    public void setPossessedAttack(boolean attacking, int spell) {
+        getDelegate().setPossessedAttack(attacking, spell);
     }
 
     @Override
@@ -380,6 +391,13 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onSetSystemMessages(boolean enabled) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onSetSystemMessages(enabled);
+            }
+        }
+
+        @Override
         public void onGameEnded(boolean win) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onGameEnded(win);
@@ -387,9 +405,9 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
-        public void onEffect(int effectId, Vector3f position, float yaw) {
+        public void onEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
             for (GameSessionListener listener : listeners.getArray()) {
-                listener.onEffect(effectId, position, yaw);
+                listener.onEffect(effectId, entity, controlPointId, position, yaw);
             }
         }
 
@@ -436,9 +454,30 @@ public final class GameClientService extends AbstractClientService
         }
 
         @Override
+        public void onShowMentorMessage(int speechId, Vector3f position) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onShowMentorMessage(speechId, position);
+            }
+        }
+
+        @Override
+        public void onGoldGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onGoldGiven(giverId, receiverId, amount);
+            }
+        }
+
+        @Override
         public void onZoomViewToPoint(Vector3f point) {
             for (GameSessionListener l : listeners.getArray()) {
                 l.onZoomViewToPoint(point);
+            }
+        }
+
+        @Override
+        public void onManaGiven(short giverId, short receiverId, int amount) {
+            for (GameSessionListener l : listeners.getArray()) {
+                l.onManaGiven(giverId, receiverId, amount);
             }
         }
 

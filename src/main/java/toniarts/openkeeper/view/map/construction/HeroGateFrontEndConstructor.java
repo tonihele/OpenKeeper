@@ -28,6 +28,7 @@ import com.jme3.scene.Spatial;
 import com.jme3.texture.Texture;
 import java.lang.System.Logger;
 import java.lang.System.Logger.Level;
+import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.List;
@@ -41,7 +42,7 @@ import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.utils.AssetUtils;
-import toniarts.openkeeper.utils.FullMoon;
+import toniarts.openkeeper.utils.NewMoon;
 import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.game.map.WallSection;
 
@@ -164,8 +165,8 @@ public final class HeroGateFrontEndConstructor extends RoomConstructor {
 
         // Secret levels (only show if discovered, except moon level)
         for (int x = 1; x < 6; x++) {
-            if (x == 5 && !FullMoon.isFullMoon()) {
-                // don't show full moon level
+            if (x == 5 && !NewMoon.isNewMoon(Instant.now())) {
+                // only shown around the new moon
                 continue;
             }
             CampaignLevel secretLevel = new CampaignLevel(CampaignLevel.LevelType.Secret, x);
@@ -363,7 +364,7 @@ public final class HeroGateFrontEndConstructor extends RoomConstructor {
             FrontEndLevelControl control = child.getControl(FrontEndLevelControl.class);
             if (control != null) {
                 int levelNum = control.getLevel().getLevel();
-                control.setPlayable(levelNum <= nextLevel);
+                control.setPlayable(levelNum <= nextLevel && !Settings.getInstance().isLevelClosed(control.getLevel()));
 
                 String variation = control.getLevel().getVariation();
                 String key = (variation == null || variation.isEmpty())

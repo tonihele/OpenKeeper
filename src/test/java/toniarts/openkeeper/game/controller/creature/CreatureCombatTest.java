@@ -55,6 +55,7 @@ import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.Player;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -71,6 +72,7 @@ class CreatureCombatTest {
     private Map<EntityId, Set<EntityId>> sensed;
     private EntityId us;
     private EntityId blockingDoor;
+    private boolean wallInBetween;
 
     @BeforeEach
     void setUp() {
@@ -231,6 +233,17 @@ class CreatureCombatTest {
     }
 
     @Test
+    void meleeReachesACreatureHalfItsWidthFurther() {
+        CombatCreatureFixtures.withWidth(creatures.get(FIGHTER), 0.5f);
+        EntityId target = createCreature(HERO, FIGHTER, new Vector3f(6.7f, 0, 4), 0);
+
+        // DK II reaches 1.5 + 0.25 tiles from centre to centre
+        assertTrue(createController(us).isWithinAttackDistance(target));
+        createController(us).executeAttack(target);
+        assertNotNull(entityData.getComponent(target, Damage.class));
+    }
+
+    @Test
     void hornedReaperTakesNoDamage() {
         EntityId target = createCreature(HERO, HORNY, new Vector3f(5, 0, 5), 0);
 
@@ -266,6 +279,18 @@ class CreatureCombatTest {
         assertEquals(target, createController(us).getAttackTarget().getEntityId());
     }
 
+    @Test
+    void enemyInRangeBehindAWallIsNotAttacked() {
+        EntityId enemy = createCreature(HERO, FIGHTER, new Vector3f(8, 0, 4), 0);
+        giveAttackSpell(us);
+        CreatureController controller = createController(us);
+        assertTrue(controller.isWithinAttackDistance(enemy));
+
+        wallInBetween = true;
+
+        assertFalse(controller.isWithinAttackDistance(enemy));
+    }
+
     private EntityId createCreature(short ownerId, short creatureId, Vector3f position, float rotation) {
         EntityId entity = entityData.createEntity();
         CreatureComponent creatureComponent = new CreatureComponent();
@@ -299,6 +324,7 @@ class CreatureCombatTest {
                 (name, args) -> switch (name) {
                     case "getSensedEntities" -> sensed.getOrDefault((EntityId) args[0], Set.of());
                     case "getBlockingDoor" -> blockingDoor;
+                    case "hasLineOfSight" -> !wallInBetween;
                     default -> null;
                 });
         ICreaturesController creaturesController = stub(ICreaturesController.class, (name, args) -> switch (name) {

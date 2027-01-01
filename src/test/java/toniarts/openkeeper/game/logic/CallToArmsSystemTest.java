@@ -40,6 +40,7 @@ import toniarts.openkeeper.game.component.ObjectViewState.GameObjectAnimState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Slapped;
+import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.ICreaturesController;
 import toniarts.openkeeper.game.controller.IPlayerController;
 import toniarts.openkeeper.game.controller.ObjectsController;
@@ -49,6 +50,7 @@ import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.game.data.PlayerSpell;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.event.GameEventType;
+import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.tools.convert.map.ChickenSpawnFixtures;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.CreatureFlagFixtures;
@@ -60,6 +62,7 @@ import toniarts.openkeeper.tools.convert.map.Shot;
 import toniarts.openkeeper.tools.convert.map.ShotFixtures;
 import toniarts.openkeeper.tools.convert.map.Variable.MiscVariable.MiscType;
 
+import static org.junit.jupiter.api.Assertions.assertArrayEquals;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
@@ -81,6 +84,7 @@ class CallToArmsSystemTest {
     private final Keeper keeper = new Keeper(false, PLAYER_ID);
     private final List<EntityId> answered = new ArrayList<>();
     private final List<Object[]> events = new ArrayList<>();
+    private final List<Object[]> effects = new ArrayList<>();
     private double gameTime;
     private IKwdFile kwdFile;
     private CallToArmsSystem system;
@@ -109,7 +113,8 @@ class CallToArmsSystemTest {
                     return stub(ICreatureController.class, name -> answered.add(creature));
                 });
         GameEventService gameEventService = (GameEventService) Proxy.newProxyInstance(GameEventService.class.getClassLoader(),
-                new Class<?>[]{GameEventService.class}, (proxy, method, args) -> events.add(args));
+                new Class<?>[]{GameEventService.class}, (proxy, method, args) ->
+                        method.getName().equals("emitEffect") ? effects.add(args) : events.add(args));
         system = new CallToArmsSystem(entityData, kwdFile, List.of(playerController), creaturesController, () -> gameTime,
                 gameEventService);
     }
@@ -139,6 +144,21 @@ class CallToArmsSystemTest {
         EntityId fighter = creature(PLAYER_ID, false, CreatureState.IDLE);
         creature(PLAYER_ID, false, REAPER_ID, CreatureState.IDLE);
         creature(PLAYER_ID, false, REAPER_ID, CreatureState.WANDER);
+        banner();
+
+        system.processTick(0.25f);
+
+        assertEquals(List.of(fighter), answered);
+    }
+
+    @Test
+    void aCreatureLeavingTheDungeonDoesNotAnswer() {
+
+        // The call can't interrupt the leaving job (0x476D30), as with the creatures of a defeated keeper
+        EntityId fighter = creature(PLAYER_ID, false, CreatureState.WORK);
+        EntityId leaving = creature(PLAYER_ID, false, CreatureState.WORK);
+        entityData.setComponent(fighter, new TaskComponent(1, null, null, TaskType.GO_TO_EAT, 0, true));
+        entityData.setComponent(leaving, new TaskComponent(2, null, null, TaskType.LEAVE, 0, true));
         banner();
 
         system.processTick(0.25f);
@@ -277,6 +297,17 @@ class CallToArmsSystemTest {
     }
 
     @Test
+    void aNewBannerShowsItsCreationEffectOnce() {
+        banner();
+        system.processTick(0.25f);
+        gameTime = 1;
+        system.processTick(0.25f);
+
+        assertEquals(1, effects.size());
+        assertArrayEquals(new Object[]{38, new Vector3f(5, 0, 5), 0f}, effects.getFirst());
+    }
+
+    @Test
     void theBannerInTheHandStaysWhenCastingAgain() {
         EntityId first = banner();
         system.processTick(0.25f);
@@ -288,6 +319,7 @@ class CallToArmsSystemTest {
 
         assertNotNull(entityData.getComponent(first, CallToArms.class));
         assertNull(entityData.getComponent(second, ObjectComponent.class));
+        assertEquals(1, effects.size());
     }
 
     @Test

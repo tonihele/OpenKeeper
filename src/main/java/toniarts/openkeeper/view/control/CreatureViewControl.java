@@ -29,19 +29,27 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import java.lang.System.Logger;
 import java.util.Collection;
+import java.util.HashMap;
+import java.util.Map;
 import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
+import toniarts.openkeeper.game.component.AttackTarget;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Interaction;
+import toniarts.openkeeper.game.component.OnFire;
 import toniarts.openkeeper.game.component.PortalGem;
 import toniarts.openkeeper.game.component.TaskComponent;
 import toniarts.openkeeper.game.controller.DropValidator;
 import toniarts.openkeeper.game.controller.SlapRules;
+import toniarts.openkeeper.game.controller.creature.CreatureController;
 import toniarts.openkeeper.game.controller.creature.CreatureState;
+import toniarts.openkeeper.game.logic.CreatureViewSystem;
 import toniarts.openkeeper.game.map.IMapTileInformation;
 import toniarts.openkeeper.game.sound.FootstepSounds;
 import toniarts.openkeeper.game.sound.SoundEngine;
@@ -51,13 +59,16 @@ import toniarts.openkeeper.game.task.TaskType;
 import toniarts.openkeeper.gui.CursorFactory;
 import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.KmfModelMarkers;
+import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.tools.convert.map.Creature;
 import toniarts.openkeeper.tools.convert.map.Creature.CreatureFlag;
+import toniarts.openkeeper.tools.convert.map.GameObject;
 import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.tools.convert.map.Terrain;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.Utils;
+import toniarts.openkeeper.utils.WorldUtils;
 import toniarts.openkeeper.view.animation.AnimationLoader;
 import toniarts.openkeeper.view.effect.EffectManagerState;
 import toniarts.openkeeper.view.effect.PortalGemEffect;
@@ -72,6 +83,36 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private static final long IN_HAND_SOUND_INTERVAL_MS = 8000;
     private static final long DIG_SOUND_RETRY_MS = 250;
+    /**
+     * The "firey head effect" at the fire points of a burning creature
+     */
+    private static final int FIRE_EFFECT_ID = 262;
+    /**
+     * The "Horney Eye Glow Effect" at the Horned Reaper's head point
+     */
+    private static final int EYE_GLOW_EFFECT_ID = 241;
+    /**
+     * How long the Horned Reaper's eyes glow when it goes into a fight, and
+     * how long it has to be without an attack target before the next fight
+     * makes them glow again, in seconds
+     */
+    private static final float EYE_GLOW_SECONDS = 3;
+    private static final float EYE_GLOW_REST_SECONDS = 5;
+    /**
+     * The Horned Reaper's "firey feet effect", and its "steaming feet" on water
+     */
+    private static final int FIERY_FEET_EFFECT_ID = 268;
+    private static final int STEAMING_FEET_EFFECT_ID = 282;
+    /**
+     * The "persistent fire step" a foot of the Horned Reaper leaves on the
+     * floor
+     */
+    private static final int FIRE_STEP_EFFECT_ID = 292;
+    /**
+     * How close to the floor a foot point has to be to leave a fire step, in
+     * tiles (0x5A3AA0)
+     */
+    private static final float FIRE_STEP_HEIGHT = 0.01f;
     /**
      * The skeletons DK II shows on the Electric Chair for the creatures that
      * don't have their own, picked at random for each shock
@@ -88,8 +129,16 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     private EffectManagerState effectManager;
     private Node portalGemNode;
     private PortalGemEffect portalGemEffect;
-    private boolean portalGemRendered;
+    private PortalGemEffect fireEffect;
+    private final Map<Integer, PortalGemEffect> fieryFeetEffects = new HashMap<>();
+    private PortalGemEffect eyeGlowEffect;
+    private float eyeGlowLeft;
+    private float timeWithoutTarget = EYE_GLOW_REST_SECONDS;
+    private boolean markersRendered;
+    private boolean unfinishedExtras;
 
+    private double pickedAnimationTime;
+    private Creature.AnimationType interruptedBySlap;
     private long nextInHandSound;
     private int researchSound = SoundEngine.NO_HANDLE;
     private int digSound = SoundEngine.NO_HANDLE;
@@ -98,13 +147,37 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     private float previousStepTime = -1;
     private boolean stepWarningLogged;
+    private double angryStartTime;
+    private Predicate<Spatial> firstPersonCheck = model -> false;
     private Predicate<Vector3f> waterCheck = position -> false;
+    private final GameObject chickenObject;
+    private boolean drawnAsChicken;
     private int ticksPerSecond;
     private Vector3f walkedFrom;
+    private int playsDone;
 
+    /**
+     * Creates a creature view control
+     *
+     * @param entityId the creature entity
+     * @param entityData the entity data
+     * @param data the creature
+     * @param animation the starting animation
+     * @param chickenObject the object the Chicken spell turns creatures into,
+     * can be {@code null}
+     * @param assetManager the asset manager
+     * @param textParser the tooltip parser, can be {@code null}
+     */
     public CreatureViewControl(EntityId entityId, EntityData entityData, Creature data, Creature.AnimationType animation,
-            AssetManager assetManager, EntityTextParser<Creature> textParser) {
+            GameObject chickenObject, AssetManager assetManager, EntityTextParser<Creature> textParser) {
         super(entityId, entityData, data, animation, assetManager, textParser);
+        this.chickenObject = chickenObject;
+
+        drawnAsChicken = isDrawnAsChicken();
+    }
+
+    private boolean isDrawnAsChicken() {
+        return chickenObject != null && getEntity() != null && isChicken();
     }
 
     @Override
@@ -113,9 +186,13 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
         components.add(CreatureComponent.class);
+        components.add(CreatureViewState.class);
         components.add(TaskComponent.class);
         components.add(PortalGem.class);
+        components.add(OnFire.class);
+        components.add(AttackTarget.class);
         components.add(Death.class);
+        components.add(Health.class);
         return components;
     }
 
@@ -140,6 +217,9 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public void setSpatial(Spatial spatial) {
         clearPortalGemEffect();
+        clearFireEffect();
+        clearFieryFeet();
+        clearEyeGlow();
         super.setSpatial(spatial);
 
         // Play the starting animation
@@ -153,16 +233,37 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         playResearchSound(null);
         digSound = SoundEngine.NO_HANDLE;
         clearPortalGemEffect();
+        clearFireEffect();
+        clearFieryFeet();
+        clearEyeGlow();
         super.cleanup();
     }
 
     @Override
     public String getTooltip(short playerId) {
+        return getText(playerId, "2841");
+    }
+
+    /**
+     * The text the Query Tool shows of the creature, DK II's 0x48D340. Own
+     * creatures show their name, blood group, wage and the gold they hold
+     *
+     * @param playerId the player asking
+     * @return the text, empty for another keeper's creature
+     */
+    public String getQueryText(short playerId) {
+        return getText(playerId, "2409");
+    }
+
+    private String getText(short playerId, String ownCreatureTextId) {
 
         // Like DK II, only own creatures, heroes and neutral creatures have a tooltip, other keepers' creatures have none
         String tooltip;
         if (getOwnerId() == playerId) {
-            tooltip = Utils.getMainTextResourceBundle().getString("2841");
+
+            // The Horned Reaper has a text of its own (0x48D880, 0x48D340)
+            tooltip = Utils.getMainTextResourceBundle().getString(
+                    getDataObject().getFlags().contains(Creature.CreatureFlag.IS_HORNY) ? "2793" : ownCreatureTextId);
         } else if (getOwnerId() == Player.GOOD_PLAYER_ID) {
             tooltip = Utils.getMainTextResourceBundle().getString("2412");
         } else if (getOwnerId() == Player.NEUTRAL_PLAYER_ID) {
@@ -177,24 +278,116 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public boolean isStopAnimation() {
-        return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation());
+        return super.isStopAnimation() || (currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.DRUNKED_WALK
+                && currentState != Creature.AnimationType.IN_HAND && !isWorkAnimation() && !isAngryAgain());
+    }
+
+    /**
+     * Play the confirmed slap once, independently of the creature's ongoing activity.
+     * The slap event already supplies the voice. Starting a normal recoil through
+     * setTargetState would also play the combat hit sound.
+     */
+    public void playSlapRecoil() {
+        if (spatial == null || spatial.getCullHint() == Spatial.CullHint.Always || targetState == null
+                || !canRecoil(targetState) || drawnAsChicken || isChicken() || getEntity().get(Death.class) != null) {
+            return;
+        }
+        ArtResource recoil = getDataObject().getAnimation(Creature.AnimationType.RECOIL_FORWARDS);
+        if (recoil == null || recoil.getType() != ArtResource.ArtResourceType.ANIMATING_MESH) {
+            return;
+        }
+        if (interruptedBySlap == null) {
+            interruptedBySlap = targetState;
+        }
+        playAnimation(Creature.AnimationType.RECOIL_FORWARDS);
+        // A missing model cannot signal the end of its animation.
+        if (getAnimComposer() == null) {
+            resumeAfterSlap();
+        }
+    }
+
+    private static boolean canRecoil(Creature.AnimationType state) {
+        return switch (state) {
+            case IN_HAND, DRAGGED, DIE, DEATH_POSE, FALLBACK, STUNNED, GET_UP,
+                    TORTURED_WHEEL, TORTURED_CHAIR, TORTURED_CHAIR_SKELETON -> false;
+            default -> true;
+        };
+    }
+
+    private static boolean isIdleOrMoving(Creature.AnimationType state) {
+        return switch (state) {
+            case STAND_STILL, IDLE_1, IDLE_2, IDLE_3, IDLE_4, IDLE_3_1, IDLE_4_1, DRUNKED_IDLE,
+                    WALK, RUN, DRUNKED_WALK, STEALTH_WALK, BACK_OFF -> true;
+            default -> false;
+        };
+    }
+
+    private void resumeAfterSlap() {
+        boolean unchanged = interruptedBySlap == targetState;
+        interruptedBySlap = null;
+        if (unchanged) {
+            playAnimation(targetState);
+        } else {
+            setTargetState(targetState);
+        }
     }
 
     private void playAnimation(Creature.AnimationType animation) {
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        pickedAnimationTime = viewState != null ? viewState.stateStartTime : 0;
         AnimationLoader.playAnimation(getSpatial(), getAnimationData(animation), assetManager);
-        if (getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
+        if (getAnimationData(animation) == getDataObject().getAnimation(animation) && getDataObject().getFlags().contains(CreatureFlag.IS_UNIQUE)) {
             CreatureVariantTextures.apply(getSpatial(), assetManager);
         }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        angryStartTime = creatureAi != null ? creatureAi.stateStartTime : 0;
         isAnimationPlaying = true;
         currentState = animation;
         previousStepTime = -1;
+        playsDone = 0;
+    }
+
+    @Override
+    public void onAnimationCycleDone() {
+        playsDone++;
     }
 
     @Override
     protected void controlUpdate(float tpf) {
         super.controlUpdate(tpf);
-        portalGemRendered = false;
+        if (interruptedBySlap != null && !isAnimationPlaying) {
+            resumeAfterSlap();
+        }
+        markersRendered = false;
         updatePortalGemEffect(tpf);
+        updateFireEffect(tpf);
+        updateFieryFeet(tpf);
+        updateEyeGlow(tpf);
+
+        // A gambler can pick the same animation again
+        CreatureViewState viewState = getEntity().get(CreatureViewState.class);
+        if (viewState != null && viewState.state == currentState && viewState.stateStartTime != pickedAnimationTime) {
+            playAnimation(currentState);
+        }
+
+        // The Chicken spell changes the look, and back again when it wears off
+        boolean nowChicken = isDrawnAsChicken();
+        if (nowChicken != drawnAsChicken) {
+            ArtResource before = currentState != null ? getAnimationData(currentState) : null;
+            drawnAsChicken = nowChicken;
+            if (interruptedBySlap != null) {
+                interruptedBySlap = null;
+                currentState = targetState;
+            }
+            if (currentState != null && before != getAnimationData(currentState)) {
+                playAnimation(currentState);
+            }
+        }
+
+        // A prisoner can get angry again on the very tick it was done with it
+        if (targetState == currentState && isAngryPrisoner() && getEntity().get(CreatureAi.class).stateStartTime != angryStartTime) {
+            playAnimation(currentState);
+        }
 
         // A creature in the hand talks, one line every few seconds as long as it is held. It is heard at the hand
         if (currentState == Creature.AnimationType.IN_HAND) {
@@ -230,10 +423,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         walkedFrom.set(position);
         for (Spatial child : ((Node) spatial).getChildren()) {
             AnimComposer animComposer = child.getControl(AnimComposer.class);
-
-            // A cycling animation keeps the direction it plays in
-            if (animComposer != null && Math.abs(animComposer.getGlobalSpeed()) != speed) {
-                animComposer.setGlobalSpeed(Math.copySign(speed, animComposer.getGlobalSpeed()));
+            if (animComposer != null && animComposer.getGlobalSpeed() != speed) {
+                animComposer.setGlobalSpeed(speed);
             }
         }
     }
@@ -254,6 +445,11 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * {@link KmfModelLoader#FRAMES_PER_SECOND}
      */
     float getWalkSpeed(float dx, float dz, float tpf) {
+
+        // A chicken has only its walk, standing it holds still on it
+        if (drawnAsChicken && currentState == Creature.AnimationType.STAND_STILL) {
+            return 0;
+        }
         ArtResource animation = getAnimationData(currentState);
         if ((currentState != Creature.AnimationType.WALK && currentState != Creature.AnimationType.RUN) || animation == null) {
             return 1;
@@ -274,10 +470,23 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return framesPerSecond / KmfModelLoader.FRAMES_PER_SECOND;
     }
 
-    /** Supplies the level definitions for the carried portal gem's sparkles. */
+    /** Supplies the level definitions for the carried portal gem's sparkles, the fire, the fiery feet and the eye glow. */
     public void setEffectManager(EffectManagerState effectManager) {
         clearPortalGemEffect();
+        clearFireEffect();
+        clearFieryFeet();
+        clearEyeGlow();
         this.effectManager = effectManager;
+    }
+
+    /**
+     * Sets whether to show the effects that are in Dungeon Keeper II's data
+     * but the original never shows. Off unless set
+     *
+     * @param unfinishedExtras true to show them
+     */
+    public void setUnfinishedExtras(boolean unfinishedExtras) {
+        this.unfinishedExtras = unfinishedExtras;
     }
 
     private void updatePortalGemEffect(float tpf) {
@@ -303,16 +512,174 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         portalGemEffect.advance(tpf);
     }
 
+    /**
+     * A creature on fire gives off the firey head effect at each of its fire
+     * points every time it is drawn (DKII.EXE 0x5A3AA0, with the flag 0x48BE50
+     * sets while the creature's fire timer runs)
+     */
+    private void updateFireEffect(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || getEntity().get(OnFire.class) == null || getEntity().get(Death.class) != null
+                || currentState == Creature.AnimationType.DEATH_POSE
+                || currentState == Creature.AnimationType.IN_HAND) {
+            clearFireEffect();
+            return;
+        }
+        if (fireEffect == null) {
+            if (effectManager.getKwdFile().getEffect(FIRE_EFFECT_ID) == null) {
+                return;
+            }
+            fireEffect = new PortalGemEffect(effectManager, FIRE_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            fireEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(fireEffect);
+        }
+        fireEffect.advance(tpf);
+    }
+
+    private void clearFireEffect() {
+        if (fireEffect != null) {
+            fireEffect.clear();
+            fireEffect.removeFromParent();
+            fireEffect = null;
+        }
+    }
+
+    /**
+     * The Horned Reaper's feet burn all the time. DK II sets the flag for it
+     * from the creature's IS_HORNY flag (0x48BE50) and the renderer makes the
+     * effects at the feet points every time the creature is drawn (0x5A3AA0)
+     */
+    private void updateFieryFeet(float tpf) {
+        if (!(spatial instanceof Node node) || effectManager == null
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)
+                || getEntity().get(Death.class) != null
+                || currentState == Creature.AnimationType.DEATH_POSE
+                || currentState == Creature.AnimationType.IN_HAND) {
+            clearFieryFeet();
+            return;
+        }
+        if (fieryFeetEffects.isEmpty()) {
+            for (int effectId : new int[]{FIERY_FEET_EFFECT_ID, STEAMING_FEET_EFFECT_ID, FIRE_STEP_EFFECT_ID}) {
+                if (effectManager.getKwdFile().getEffect(effectId) != null) {
+                    PortalGemEffect effect = new PortalGemEffect(effectManager, effectId);
+                    // Animation changes hide model children; this attachment must survive them.
+                    effect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+                    node.attachChild(effect);
+                    fieryFeetEffects.put(effectId, effect);
+                }
+            }
+        }
+        for (PortalGemEffect effect : fieryFeetEffects.values()) {
+            effect.advance(tpf);
+        }
+    }
+
+    private void clearFieryFeet() {
+        for (PortalGemEffect effect : fieryFeetEffects.values()) {
+            effect.clear();
+            effect.removeFromParent();
+        }
+        fieryFeetEffects.clear();
+    }
+
+    /**
+     * Like DK II (0x5A3AA0), the feet give off the steaming feet on a water
+     * tile and the fiery feet elsewhere. Off water, every feet point at floor
+     * height also leaves a fire step
+     */
+    private void requestFieryFeet(Node root) {
+        boolean water = waterCheck.test(root.getWorldTranslation());
+        PortalGemEffect feet = fieryFeetEffects.get(water ? STEAMING_FEET_EFFECT_ID : FIERY_FEET_EFFECT_ID);
+        PortalGemEffect step = water ? null : fieryFeetEffects.get(FIRE_STEP_EFFECT_ID);
+
+        // The feet points follow each other from the first feet id
+        Vector3f footPoint = new Vector3f();
+        for (int id = ControlPointType.FIERY_FEET.getFirstId(); id <= ControlPointType.FIERY_FEET.getLastId()
+                && AnimationLoader.getControlPoint(root, id, footPoint) != null; id++) {
+            root.localToWorld(footPoint, footPoint);
+            if (feet != null) {
+                feet.request(footPoint);
+            }
+            if (step != null && Math.abs(footPoint.y - WorldUtils.FLOOR_HEIGHT) < FIRE_STEP_HEIGHT) {
+                step.request(footPoint);
+            }
+        }
+    }
+
+    /**
+     * The Horned Reaper's eyes glow for a moment when it goes into a fight, that
+     * is when it gets an attack target after a while without one. A new target
+     * in the same fight doesn't start the glow again. DK II has the head point
+     * (7000) and the effect in its data but never starts it, so it only shows
+     * with the unfinished extras on
+     */
+    private void updateEyeGlow(float tpf) {
+        if (!unfinishedExtras || !(spatial instanceof Node node) || effectManager == null
+                || !getDataObject().getFlags().contains(CreatureFlag.IS_HORNY)) {
+            clearEyeGlow();
+            return;
+        }
+        boolean fighting = getEntity().get(AttackTarget.class) != null;
+        if (fighting && timeWithoutTarget >= EYE_GLOW_REST_SECONDS) {
+            eyeGlowLeft = EYE_GLOW_SECONDS;
+        }
+        timeWithoutTarget = fighting ? 0 : timeWithoutTarget + tpf;
+        eyeGlowLeft = Math.max(0, eyeGlowLeft - tpf);
+        if (eyeGlowLeft <= 0 || getEntity().get(Death.class) != null) {
+            clearEyeGlow();
+            return;
+        }
+        if (eyeGlowEffect == null) {
+            if (effectManager.getKwdFile().getEffect(EYE_GLOW_EFFECT_ID) == null) {
+                return;
+            }
+            eyeGlowEffect = new PortalGemEffect(effectManager, EYE_GLOW_EFFECT_ID);
+            // Animation changes hide model children; this attachment must survive them.
+            eyeGlowEffect.setUserData(AssetUtils.USER_DATA_KEY_REMOVABLE, false);
+            node.attachChild(eyeGlowEffect);
+        }
+        eyeGlowEffect.advance(tpf);
+    }
+
+    private void clearEyeGlow() {
+        if (eyeGlowEffect != null) {
+            eyeGlowEffect.clear();
+            eyeGlowEffect.removeFromParent();
+            eyeGlowEffect = null;
+        }
+    }
+
     @Override
     protected void controlRender(RenderManager renderManager, ViewPort viewPort) {
-        if (portalGemEffect == null || portalGemRendered
-                || spatial.getCullHint() == Spatial.CullHint.Always) {
+        if (markersRendered || spatial.getCullHint() == Spatial.CullHint.Always) {
             return;
         }
 
-        portalGemRendered = true;
+        markersRendered = true;
 
         Node root = (Node) spatial;
+        if (fireEffect != null) {
+
+            // The fire points follow each other from the first fire id in every model
+            Vector3f firePoint = new Vector3f();
+            for (int id = ControlPointType.FIRE.getFirstId(); id <= ControlPointType.FIRE.getLastId()
+                    && AnimationLoader.getControlPoint(root, id, firePoint) != null; id++) {
+                fireEffect.request(root.localToWorld(firePoint, firePoint));
+            }
+        }
+        if (!fieryFeetEffects.isEmpty()) {
+            requestFieryFeet(root);
+        }
+        Vector3f eyes = eyeGlowEffect != null
+                ? AnimationLoader.getControlPoint(root, ControlPointType.REAPER_HEAD.getFirstId(), new Vector3f()) : null;
+        if (eyes != null) {
+            eyeGlowEffect.request(root.localToWorld(eyes, eyes));
+        }
+        if (portalGemEffect == null) {
+            return;
+        }
+
         Vector3f point = AnimationLoader.getControlPoint(
                 root, KmfModelMarkers.PORTAL_GEM, new Vector3f());
 
@@ -346,9 +713,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
      * The digging sound is restarted when it ends so that it lasts as long as the work
      */
     private void playDigSound() {
-        if (currentState != Creature.AnimationType.DIG || spatial == null
-                || spatial.getCullHint() == Spatial.CullHint.Always) {
+        if (currentState != Creature.AnimationType.DIG || !isHeard()) {
             digSound = SoundEngine.NO_HANDLE;
+            return;
+        }
+        // The possessed creature strikes blow by blow, each one brings its own sound
+        if (firstPersonCheck.test(spatial)) {
             return;
         }
         // A dig that has no sound is not asked again on every frame
@@ -357,6 +727,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
             digSound = ThingSounds.playCreature(getDataObject(), currentState, spatial.getWorldTranslation());
             nextDigSound = now + DIG_SOUND_RETRY_MS;
         }
+    }
+
+    /**
+     * A creature out of sight is not heard, but the one the player looks out of
+     * is, although its model is hidden
+     */
+    private boolean isHeard() {
+        return spatial != null && (spatial.getCullHint() != Spatial.CullHint.Always || firstPersonCheck.test(spatial));
     }
 
     /**
@@ -401,6 +779,14 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     }
 
     /**
+     * @param firstPersonCheck tells if a model is the one of the creature the
+     * player looks out of
+     */
+    public void setFirstPersonCheck(Predicate<Spatial> firstPersonCheck) {
+        this.firstPersonCheck = firstPersonCheck;
+    }
+
+    /**
      * @param ticksPerSecond the logic ticks a second of the level, the walk
      * and run play less than a cycle a tick
      */
@@ -434,13 +820,21 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     @Override
     public void setTargetState(Creature.AnimationType state) {
         super.setTargetState(state);
+        if (interruptedBySlap != null) {
+            // Work may give way to idling or walking on the same tick as the slap.
+            // New actions such as attacks, pickup and death take over immediately.
+            if (state == interruptedBySlap || isIdleOrMoving(state)) {
+                return;
+            }
+            interruptedBySlap = null;
+        }
 
         // Play immediately
         if (!Objects.equals(currentState, targetState)) {
             // Task and animation changes can arrive in the same client update.
             super.controlUpdate(0);
             playAnimation(state);
-            if (spatial != null && spatial.getCullHint() != Spatial.CullHint.Always) {
+            if (isHeard()) {
                 // Dummy training shares the melee animation, but has its own voice.
                 TaskComponent task = getEntity().get(TaskComponent.class);
                 Creature.AnimationType soundAnimation = state == Creature.AnimationType.MELEE_ATTACK
@@ -475,7 +869,7 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     public ArtResource getInHandMesh() {
-        return getDataObject().getAnimation(Creature.AnimationType.IN_HAND);
+        return getAnimationData(Creature.AnimationType.IN_HAND);
     }
 
     @Override
@@ -485,6 +879,12 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
 
     @Override
     protected ArtResource getAnimationData(Creature.AnimationType state) {
+
+        // A creature under the Chicken spell is drawn with the chicken object's mesh, also in hand,
+        // but it dies with its own animations (0x48BE50)
+        if (drawnAsChicken && state != Creature.AnimationType.DIE && state != Creature.AnimationType.DEATH_POSE) {
+            return state == Creature.AnimationType.IN_HAND ? chickenObject.getInHandMeshResource() : chickenObject.getMeshResource();
+        }
         ArtResource animation = getDataObject().getAnimation(state);
         if (animation == null && state == Creature.AnimationType.TORTURED_CHAIR_SKELETON) {
             return ELECTROCUTE_SKELETONS[ThreadLocalRandom.current().nextInt(ELECTROCUTE_SKELETONS.length)];
@@ -502,9 +902,35 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
     }
 
+    /**
+     * An angry prisoner plays the animation as many times as its state is
+     * long, and then stays on the last frame until the state is over (DKII.EXE
+     * 0x496AA0)
+     */
+    private boolean isAngryAgain() {
+        return isAngryPrisoner() && playsDone < Math.round(getEntity().get(CreatureAi.class).stateDuration
+                / CreatureController.getAnimationTime(getDataObject(), Creature.AnimationType.ANGRY));
+    }
+
+    private boolean isAngryPrisoner() {
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.ANGRY && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.IMPRISONED;
+    }
+
+    /**
+     * Whether the creature is at its full health
+     *
+     * @return true if the creature has all of its health
+     */
+    public boolean isAtFullHealth() {
+        Health health = getEntity().get(Health.class);
+        return health != null && health.health == health.maxHealth;
+    }
+
     private boolean isWorkAnimation() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
-        if (creatureAi != null) {
+        if (creatureAi != null && !isPlayedOut()) {
             CreatureState state = creatureAi.getCreatureState();
 
             // Dancing in the Casino, the jackpot celebration and sleeping go on until the state changes. DK II starts
@@ -513,6 +939,21 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
                     || state == CreatureState.SLEEPING || state == CreatureState.RECUPERATING;
         }
         return false;
+    }
+
+    /**
+     * A gambler plays its animation four times and the big winner its dance
+     * once. The next animation only comes on a game turn, until then they stay
+     * on the last frame instead of starting another play (DKII.EXE 0x496AA0)
+     */
+    private boolean isPlayedOut() {
+        TaskComponent task = getEntity().get(TaskComponent.class);
+        if (task != null && task.taskType == TaskType.GAMBLE) {
+            return playsDone >= CreatureViewSystem.GAMBLE_PLAYS;
+        }
+        CreatureAi creatureAi = getEntity().get(CreatureAi.class);
+        return currentState == Creature.AnimationType.DANCE && creatureAi != null
+                && creatureAi.getCreatureState() == CreatureState.CELEBRATING && playsDone > 0;
     }
 
 }

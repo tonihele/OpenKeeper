@@ -47,7 +47,12 @@ public final class ServerGameEventService implements GameEventService {
 
     @Override
     public void emitEffect(int effectId, Vector3f position, float yaw) {
-        playerService.sendEffect(effectId, position, yaw);
+        playerService.sendEffect(effectId, null, 0, position, yaw);
+    }
+
+    @Override
+    public void emitEffect(int effectId, EntityId entity, int controlPointId, Vector3f position, float yaw) {
+        playerService.sendEffect(effectId, entity, controlPointId, position, yaw);
     }
 
     @Override
@@ -109,8 +114,23 @@ public final class ServerGameEventService implements GameEventService {
     }
 
     @Override
+    public void emitToPlayer(GameEventType type, EntityId entity, short playerId) {
+        ThingFlag kind = getKind(entityData, entity);
+        Position position = entityData.getComponent(entity, Position.class);
+        if (kind != null && position != null) {
+            create(type, kind, getTypeId(entityData, entity, kind), null, 0, entity,
+                    WorldUtils.vectorToPoint(position.position), playerId);
+        }
+    }
+
+    @Override
     public void emitToPlayer(GameEventType type, int subjectId, short playerId) {
         create(type, null, subjectId, null, 0, null, null, playerId);
+    }
+
+    @Override
+    public void emitToPlayer(GameEventType type, int subjectId, int targetId, short playerId) {
+        create(type, null, subjectId, null, targetId, null, null, playerId);
     }
 
     @Override
