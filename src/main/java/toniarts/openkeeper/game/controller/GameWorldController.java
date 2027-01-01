@@ -669,8 +669,7 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             }
             if (room.getRoomId() == WOODEN_BRIDGE_ROOM_ID
                     && tile.getBridgeTerrainType() == Tile.BridgeTerrainType.LAVA) {
-                double lifetime = gameSettings.get(Variable.MiscVariable.MiscType.WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS).getValue();
-                entityData.setComponent(tile.getEntityId(), new WoodenBridgeDecay(gameTimer.getGameTime() + lifetime));
+                entityData.setComponent(tile.getEntityId(), new WoodenBridgeDecay(0));
             }
             buildTiles.add(tile.getLocation());
         }

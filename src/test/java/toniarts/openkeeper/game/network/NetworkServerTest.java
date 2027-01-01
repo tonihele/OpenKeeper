@@ -40,6 +40,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.state.session.GameSession;
 import toniarts.openkeeper.game.state.session.GameSessionListener;
 import toniarts.openkeeper.tools.convert.map.Player;
@@ -48,6 +49,7 @@ import toniarts.openkeeper.view.PortalEffectState;
 import toniarts.openkeeper.view.text.GuardPostCounter;
 
 import static org.junit.jupiter.api.Assertions.assertDoesNotThrow;
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
@@ -85,6 +87,18 @@ class NetworkServerTest {
         }
 
         assertTrue(missing.isEmpty(), "Components not registered in NetworkServer: " + missing);
+    }
+
+    @Test
+    void stageOfABurningBridgeReachesTheGuests() throws Exception {
+        Serializer.getExactSerializerRegistration(EntityId.class);
+        NetworkServer.initialize();
+        ByteBuffer buffer = ByteBuffer.allocate(1024);
+
+        Serializer.writeClassAndObject(buffer, new WoodenBridgeDecay(WoodenBridgeDecay.BURNT_STAGE));
+        buffer.flip();
+
+        assertEquals(WoodenBridgeDecay.BURNT_STAGE, ((WoodenBridgeDecay) Serializer.readClassAndObject(buffer)).stage);
     }
 
     @Test

@@ -20,15 +20,19 @@ import com.simsilica.es.Entity;
 import com.simsilica.es.EntityComponent;
 import com.simsilica.es.EntityContainer;
 import com.simsilica.es.EntityData;
+import com.simsilica.es.EntitySet;
 import java.lang.System.Logger.Level;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 import toniarts.openkeeper.game.component.Gold;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.game.map.AbstractMapTileInformation;
 import toniarts.openkeeper.game.map.IMapDataInformation;
 import toniarts.openkeeper.game.map.IMapTileInformation;
@@ -46,17 +50,44 @@ public abstract class MapTileContainer extends EntityContainer<IMapTileInformati
     private final int height;
     private final IMapTileInformation[][] tiles;
     private final Consumer<Point[]> tileUpdateCallback;
+    private final EntitySet burningBridges;
     private int tilesAdded = 0;
 
     protected MapTileContainer(EntityData entityData, IKwdFile kwdFile, Consumer<Point[]> tileUpdateCallback) {
         super(entityData, MapTile.class, Owner.class, Health.class, Gold.class, Mana.class);
 
         this.tileUpdateCallback = tileUpdateCallback;
+        burningBridges = entityData.getEntities(WoodenBridgeDecay.class);
         width = kwdFile.getMap().getWidth();
         height = kwdFile.getMap().getHeight();
 
         // Duplicate the map
         this.tiles = new IMapTileInformation[width][height];
+    }
+
+    @Override
+    public void start() {
+
+        // Before the tiles, the map is built on another thread as soon as they are all there
+        burningBridges.applyChanges();
+        super.start();
+    }
+
+    @Override
+    public boolean update() {
+        boolean burning = burningBridges.applyChanges();
+        if (burning) {
+            Point[] burningTiles = Stream.concat(burningBridges.getAddedEntities().stream(), burningBridges.getChangedEntities().stream())
+                    .map(e -> getObject(e.getId())).filter(Objects::nonNull).map(IMapTileInformation::getLocation).toArray(Point[]::new);
+            tileUpdateCallback.accept(burningTiles);
+        }
+        return super.update() || burning;
+    }
+
+    @Override
+    public void stop() {
+        burningBridges.release();
+        super.stop();
     }
 
     @Override
@@ -139,7 +170,7 @@ public abstract class MapTileContainer extends EntityContainer<IMapTileInformati
     /**
      * Single map tile that taps into the entity information
      */
-    private static class MapTileInformation extends AbstractMapTileInformation {
+    private class MapTileInformation extends AbstractMapTileInformation {
 
         private final Entity entity;
 
@@ -151,6 +182,12 @@ public abstract class MapTileContainer extends EntityContainer<IMapTileInformati
 
         @Override
         protected <T extends EntityComponent> T getEntityComponent(Class<T> type) {
+            if (type == WoodenBridgeDecay.class) {
+
+                // Few tiles have it, so it can't be one of the container's components
+                Entity bridge = burningBridges.getEntity(entityId);
+                return bridge != null ? bridge.get(type) : null;
+            }
             return entity.get(type);
         }
 

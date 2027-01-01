@@ -18,15 +18,20 @@ package toniarts.openkeeper.game.component;
 
 import com.simsilica.es.EntityComponent;
 
-/** Marks a wooden bridge tile that will burn away over lava. */
+/** Marks a wooden bridge tile that burns away over lava, and how far it is. */
 public final class WoodenBridgeDecay implements EntityComponent {
 
-    public double endTime;
+    /** The planks are black from here on */
+    public static final int BURNT_STAGE = 4;
+    /** The tile goes */
+    public static final int GONE_STAGE = 8;
+
+    public int stage;
 
     public WoodenBridgeDecay() {
     }
 
-    public WoodenBridgeDecay(double endTime) {
-        this.endTime = endTime;
+    public WoodenBridgeDecay(int stage) {
+        this.stage = stage;
     }
 }

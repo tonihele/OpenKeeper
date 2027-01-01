@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.tools.convert.KmfModelLoader;
 import toniarts.openkeeper.tools.convert.map.ArtResource;
 import toniarts.openkeeper.utils.AssetUtils;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -61,6 +62,7 @@ public abstract class RoomConstructor {
     // point since some constructors attach more than one piece to the same tile
     // (e.g. HeroGateConstructor's cap piece plus its regular piece).
     private final Map<Point, List<Spatial>> floorTiles = new HashMap<>();
+    private List<Point> burntTiles = List.of();
 
     private final static int[] WALL_INDEXES = new int[]{7, 8};
 
@@ -73,6 +75,15 @@ public abstract class RoomConstructor {
 
     public void setAmbient(ColorRGBA ambient) {
         this.ambient = ambient;
+    }
+
+    /**
+     * The tiles that {@link #construct} gives the burnt look of their models
+     *
+     * @param burntTiles the burnt tiles of the room
+     */
+    public void setBurntTiles(List<Point> burntTiles) {
+        this.burntTiles = burntTiles;
     }
 
     /**
@@ -112,6 +123,9 @@ public abstract class RoomConstructor {
         if (floorNode != null) {
             floorNode.setName("Floor");
             floorNode.setShadowMode(getFloorShadowMode());
+            for (Point p : burntTiles) {
+                floorTiles.getOrDefault(p, List.of()).forEach(this::burn);
+            }
             applyLighting(floorNode, lightingMaterials);
             hideUnexploredFloorTiles(fogOfWarInformation);
             if (deformer != null) {
@@ -203,6 +217,27 @@ public abstract class RoomConstructor {
                 }
             }
         }
+    }
+
+    /**
+     * Swaps the materials of a floor piece to their second alternative, the
+     * burnt one
+     */
+    private void burn(Spatial tile) {
+        tile.depthFirstTraversal(new SceneGraphVisitor() {
+            @Override
+            public void visit(Spatial spatial) {
+                if (spatial.getUserData(KmfModelLoader.MATERIAL_ALTERNATIVE_TEXTURES) == null) {
+                    return;
+                }
+                Geometry geometry = (Geometry) spatial;
+                String asset = geometry.getMaterial().getAssetName();
+                Material burnt = assetManager.loadMaterial(asset.substring(0,
+                        asset.lastIndexOf(KmfModelLoader.MATERIAL_ALTERNATIVE_TEXTURE_SUFFIX_SEPARATOR) + 1).concat("1.j3m"));
+                AssetUtils.assignMapsToMaterial(assetManager, burnt);
+                geometry.setMaterial(burnt);
+            }
+        });
     }
 
     protected abstract BatchNode constructFloor();

@@ -18,6 +18,7 @@ package toniarts.openkeeper.tools.convert.map;
 
 import java.util.Collections;
 import java.util.EnumSet;
+import java.util.List;
 
 /**
  * Builds the three bridge {@link Room}s of DK II for tests, with the values
@@ -37,9 +38,11 @@ public final class BridgeRoomFixtures {
     }
 
     public static Room woodenBridge() {
-        return bridge(WOODEN_BRIDGE_ID, "Wooden Bridge", WOODEN_BRIDGE_TERRAIN_ID, 200,
+        Room room = bridge(WOODEN_BRIDGE_ID, "Wooden Bridge", WOODEN_BRIDGE_TERRAIN_ID, 200,
                 EnumSet.of(Room.RoomFlag.PLACEABLE_ON_WATER, Room.RoomFlag.PLACEABLE_ON_LAVA,
                         Room.RoomFlag.BUILDABLE, Room.RoomFlag.HAS_FLAME));
+        room.setEffects(List.of(37, 0, 0, 0, 0, 0, 0, 0));
+        return room;
     }
 
     public static Room stoneBridge() {

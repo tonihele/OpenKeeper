@@ -31,6 +31,7 @@ import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.Mana;
 import toniarts.openkeeper.game.component.MapTile;
 import toniarts.openkeeper.game.component.Owner;
+import toniarts.openkeeper.game.component.WoodenBridgeDecay;
 import toniarts.openkeeper.tools.convert.map.GameMap;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
@@ -105,6 +106,23 @@ class MapTileContainerTest {
         container.update();
 
         assertTrue(loaded);
+    }
+
+    @Test
+    void bridgeTurnsBlackWithItsStage() {
+        createTiles(SIZE);
+        entityData.setComponent(tiles[0][0], new WoodenBridgeDecay(WoodenBridgeDecay.BURNT_STAGE));
+        entityData.setComponent(tiles[1][0], new WoodenBridgeDecay(0));
+        container.start();
+        assertTrue(container.getTile(0, 0).isBurnt());
+        assertFalse(container.getTile(1, 0).isBurnt());
+        assertFalse(container.getTile(2, 0).isBurnt());
+
+        entityData.setComponent(tiles[1][0], new WoodenBridgeDecay(WoodenBridgeDecay.BURNT_STAGE));
+        container.update();
+
+        assertTrue(container.getTile(1, 0).isBurnt());
+        assertEquals(List.of(new Point(1, 0)), updatedTiles);
     }
 
     private void createTiles(int columns) {

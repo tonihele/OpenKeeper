@@ -384,7 +384,7 @@ public class Variable {
             PLAYER_RESCAN_INTERVAL_SECONDS(84), // value=-1
             PLAYER_RESCAN_RANGE(85), // value=-1
             MAX_FREE_RANGE_CHICKENS_PER_PLAYER(86), // value=12
-            WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS(87), // value=30
+            WOOD_BRIDGE_LIFE_ON_LAVA_SECONDS(87), // value=30, DK II never reads it, see WoodenBridgeDecaySystem
             CREATURE_SLEEPS_WHEN_BELOW_PERCENT_HEALTH(88), // value=50
             DOOR_PICKED_TIME_SECONDS(93), // value=5
             MINIMUM_IMP_THRESHOLD(94), // value=4

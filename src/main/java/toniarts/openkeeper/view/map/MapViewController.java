@@ -621,6 +621,11 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             drawnTiles[tile.getIndex()] = look;
             pointsToUpdate.add(point);
             if (drawn != null && drawn.terrainId == look.terrainId && drawn.ownerId == look.ownerId) {
+
+                // The planks of a bridge are part of the room
+                if (drawn.burnt != look.burnt && roomCoordinates.containsKey(point)) {
+                    removeRoomInstances(roomCoordinates.get(point));
+                }
                 continue;
             }
 
@@ -803,9 +808,10 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
      * @param terrainId the terrain it shows, see {@link #getTerrain(IMapTileInformation)}
      * @param realTerrainId the terrain it is, it gives a tile in the fog its light
      * @param health only of the terrains that show it
+     * @param burnt only of the rooms that are shown
      */
     private record TileLook(short terrainId, short ownerId, short realTerrainId, Tile.BridgeTerrainType bridgeTerrainType,
-            Integer health, boolean tagged, boolean flashing, boolean lightingRevealed, boolean perceived) {
+            Integer health, boolean burnt, boolean tagged, boolean flashing, boolean lightingRevealed, boolean perceived) {
     }
 
     private TileLook getTileLook(IMapTileInformation tile) {
@@ -813,6 +819,7 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
         Point p = tile.getLocation();
         return new TileLook(terrain.getTerrainId(), tile.getOwnerId(), tile.getTerrainId(), tile.getBridgeTerrainType(),
                 terrain.getFlags().contains(Terrain.TerrainFlag.DECAY) ? tile.getHealthPercent() : null,
+                terrain.getFlags().contains(Terrain.TerrainFlag.ROOM) && tile.isBurnt(),
                 isTagged(tile), isFlashing(tile), fogOfWarInformation.isLightingRevealed(p), fogOfWarInformation.isPerceived(p));
     }
 
@@ -1688,6 +1695,8 @@ public abstract class MapViewController implements ILoader<IKwdFile> {
             // after batching).
             Terrain roomTerrain = kwdFile.getTerrain(roomInstance.getRoom().getTerrainId());
             roomConstructor.setAmbient(getVertexAmbient(roomTerrain, roomInstance.getOwnerId()));
+            roomConstructor.setBurntTiles(roomInstance.getCoordinates().stream()
+                    .filter(p -> getMapData().getTile(p).isBurnt()).toList());
 
             Spatial roomNode = roomConstructor.construct(fogOfWarInformation, deformer);
             roomShapes.put(roomInstance, getRoomShape(roomInstance));

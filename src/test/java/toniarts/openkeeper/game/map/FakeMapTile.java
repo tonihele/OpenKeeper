@@ -108,6 +108,11 @@ public final class FakeMapTile implements IMapTileInformation {
     }
 
     @Override
+    public boolean isBurnt() {
+        return false;
+    }
+
+    @Override
     public boolean isAtFullHealth() {
         return health >= maxHealth;
     }

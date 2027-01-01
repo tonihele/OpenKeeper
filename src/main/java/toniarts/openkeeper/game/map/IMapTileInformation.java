@@ -72,6 +72,13 @@ public interface IMapTileInformation {
      */
     boolean isAtFullHealth();
 
+    /**
+     * Is there a wooden bridge on the tile that the lava has turned black
+     *
+     * @return true if burnt
+     */
+    boolean isBurnt();
+
     boolean isFlashed(short playerId);
 
     boolean isSelected(short playerId);
