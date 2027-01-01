@@ -28,6 +28,7 @@ import toniarts.openkeeper.game.component.CreatureMeleeAttack;
 import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.FoodHunt;
+import toniarts.openkeeper.game.component.IdleAnimation;
 import toniarts.openkeeper.game.component.Navigation;
 import toniarts.openkeeper.game.component.ObjectComponent;
 import toniarts.openkeeper.game.component.PortalGem;
@@ -131,6 +132,21 @@ class CreatureViewSystemTest {
 
         assertArrayEquals(new Creature.AnimationType[]{Creature.AnimationType.EATING, Creature.AnimationType.STAND_STILL,
             Creature.AnimationType.STAND_STILL}, seconds);
+    }
+
+    @Test
+    void idleCreatureShowsTheIdleAnimationItStandsThrough() {
+        EntityId creature = entityData.createEntity();
+        entityData.setComponents(creature, new CreatureViewState((short) 1, 0, Creature.AnimationType.WALK),
+                new Position(0, new Vector3f()), new CreatureAi(0, CreatureState.IDLE, (short) 1),
+                new IdleAnimation(Creature.AnimationType.IDLE_2, 2, 0));
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.IDLE_2, entityData.getComponent(creature, CreatureViewState.class).state);
+
+        system.processTick(1);
+        assertEquals(Creature.AnimationType.IDLE_1, entityData.getComponent(creature, CreatureViewState.class).state);
     }
 
     @Test
