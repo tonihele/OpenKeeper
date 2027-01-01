@@ -42,6 +42,7 @@ import toniarts.openkeeper.game.controller.creature.CreatureState;
 import toniarts.openkeeper.game.controller.room.PrisonController;
 import toniarts.openkeeper.game.event.GameEventService;
 import toniarts.openkeeper.game.logic.CreatureFallSystem;
+import toniarts.openkeeper.game.logic.CreatureLandingSystem;
 import toniarts.openkeeper.utils.Point;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -101,7 +102,8 @@ class ActAsDroppedTest {
 
         EntityId entityId = creaturesController(entityData).spawnCreature(DWARF, Player.GOOD_PLAYER_ID, 1, new Vector2f(8, 8),
                 EnumSet.of(actAsDropped ? Thing.Creature.CreatureFlag.ACT_AS_DROPPED : Thing.Creature.CreatureFlag.WILL_FIGHT), false);
-        new CreatureFallSystem(entityData, () -> 0, stub(GameEventService.class, (method, args) -> null), null).processTick(0.25f);
+        new CreatureFallSystem(entityData).processTick(0.25f);
+        new CreatureLandingSystem(entityData, null, 0, () -> 0, stub(GameEventService.class, (method, args) -> null), null).processTick(0.25f);
 
         assertEquals(state, entityData.getComponent(entityId, CreatureAi.class).getCreatureState());
     }
