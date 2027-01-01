@@ -26,17 +26,21 @@ import java.util.List;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.common.RoomInstance;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.AbstractRoomController.ObjectType;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static toniarts.openkeeper.tools.convert.map.RoomFixtures.room;
 
 class WorkshopControllerTest {
 
+    private final EntityData entityData = new DefaultEntityData();
     private final List<Vector2f> pillars = new ArrayList<>();
 
     @Test
@@ -53,6 +57,21 @@ class WorkshopControllerTest {
 
         assertEquals(0, room.getFurnitureCount());
         assertEquals(0, room.getMaxCapacity(ObjectType.MANUFACTURER));
+    }
+
+    @Test
+    void workerIsNotStoredInAWorkshopThatIsGone() {
+        WorkshopController room = buildWorkshop(3);
+        EntityId worker = entityData.createEntity();
+        room.getObjectControl(ObjectType.MANUFACTURER).addItem(worker, null);
+
+        // The room is extended, the worker is still in it
+        room.construct();
+        assertNotNull(entityData.getComponent(worker, Stored.class));
+        assertEquals(1, room.getUsedCapacity(ObjectType.MANUFACTURER));
+
+        room.remove();
+        assertNull(entityData.getComponent(worker, Stored.class));
     }
 
     @Test
@@ -97,7 +116,6 @@ class WorkshopControllerTest {
     }
 
     private WorkshopController buildWorkshop(List<Point> tiles) {
-        EntityData entityData = new DefaultEntityData();
         IObjectsController objectsController = (IObjectsController) Proxy.newProxyInstance(
                 IObjectsController.class.getClassLoader(),
                 new Class<?>[]{IObjectsController.class},
