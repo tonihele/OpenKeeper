@@ -540,6 +540,7 @@
                 <onHover name="simpleHintEx" hintText="$tooltip" targetElement="tooltip" />
                 <onEndHover name="simpleHintEx" hintText="" targetElement="tooltip" />
                 <onCustom customKey="flash" name="imageOverlayPulsate" pulsateType="rectangle" period="500" filename="$hoverImage" post="true" neverStopRendering="true" timeType="infinite" />
+                <onCustom name="imageOverlayPulsate" filename="Textures/GUI/Icons/hilight.png" customKey="hint" period="500" timeType="infinite" pulsateType="rectangle" post="true" neverStopRendering="true" />
             </effect>
             <interact onClick="$click" />
             <image id="#selector" filename="$activeImage" width="100%" height="100%" visible="false" visibleToMouse="false" />

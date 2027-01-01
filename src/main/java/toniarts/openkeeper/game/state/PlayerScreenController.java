@@ -60,6 +60,7 @@ import toniarts.openkeeper.game.component.CreatureMood;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
 import toniarts.openkeeper.game.component.KeeperSpellCast;
+import toniarts.openkeeper.game.component.NextRoomHint;
 import toniarts.openkeeper.game.component.ObjectViewState;
 import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.PayDayClock;
@@ -172,6 +173,8 @@ public final class PlayerScreenController implements IPlayerScreenController {
     private PossessionGamma possessionGamma;
 
     private Element selectedButton;
+    private Element hintedRoomButton;
+    private EntitySet nextRoomHints;
     private Label tooltip;
     private boolean initHud = false;
     private String cinematicText;
@@ -239,6 +242,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
                     lastImpCount = impCount;
                     populateSpellTab();
                 }
+            }
+            if (nextRoomHints != null && nextRoomHints.applyChanges()) {
+                showNextRoomHint();
             }
             if (payDayClocks != null && payDayClocks.applyChanges()) {
                 updatePayDay();
@@ -415,6 +421,10 @@ public final class PlayerScreenController implements IPlayerScreenController {
             creatureCardManager.cleanup();
             creatureCardManager = null;
         }
+        if (nextRoomHints != null) {
+            nextRoomHints.release();
+            nextRoomHints = null;
+        }
         if (payDayClocks != null) {
             payDayClocks.release();
             payDayClocks = null;
@@ -482,9 +492,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
             return;
         }
 
-        // Nifty runs one custom effect at a time, the flash is the only one these buttons have
+        // Nifty runs one custom effect at a time, these buttons have the flash and the next room hint
         if (!flashing) {
             button.stopEffect(EffectEventId.onCustom);
+            if (button == hintedRoomButton) {
+                button.startEffect(EffectEventId.onCustom, null, "hint");
+            }
         } else if (!button.isEffectActive(EffectEventId.onCustom)) {
             try {
                 button.startEffect(EffectEventId.onCustom, null, FLASH_EFFECT_KEY);
@@ -1235,6 +1248,9 @@ public final class PlayerScreenController implements IPlayerScreenController {
         // Nifty starts the effects a tab had when it was hidden again, even the ones that were stopped in between.
         // The buttons that should still flash get their flash back from the flasher.
         tab.getElement().stopEffect(EffectEventId.onCustom);
+        if (hintedRoomButton != null) {
+            hintedRoomButton.startEffect(EffectEventId.onCustom, null, "hint");
+        }
     }
 
     void setLevelResource(String resource) {
@@ -1460,7 +1476,12 @@ public final class PlayerScreenController implements IPlayerScreenController {
 
         // Keeper spell recharge, a cast that is already in the set is not tracked, the changes are
         spellCasts = entityData.getEntities(new FieldFilter(KeeperSpellCast.class, "keeperId", state.getPlayer().getId()), KeeperSpellCast.class);
-        // Rooms
+
+        // Rooms, and the room the level script wants built next
+        if (nextRoomHints != null) {
+            nextRoomHints.release();
+        }
+        nextRoomHints = entityData.getEntities(new FieldFilter(Owner.class, "ownerId", state.getPlayer().getId()), NextRoomHint.class, Owner.class);
 //        state.getRoomControl().addRoomAvailabilityListener(new PlayerRoomControl.IRoomAvailabilityListener() {
 //
 //            @Override
@@ -1743,12 +1764,42 @@ public final class PlayerScreenController implements IPlayerScreenController {
         Screen hud = nifty.getScreen(SCREEN_HUD_ID);
         FlowLayoutControl contentPanel = hud.findElementById("tab-room-content").getControl(FlowLayoutControl.class);
         contentPanel.removeAll();
+        hintedRoomButton = null; // The old buttons are going away
         for (final ResearchableEntity room : state.getAvailableRoomsToBuild()) {
             Element element = contentPanel.addElement(createRoomIcon(room));
             setResearchEffect(room, element);
+            if (nextRoomHints != null) {
+                for (Entity hint : nextRoomHints) {
+                    if (hint.get(NextRoomHint.class).roomId == room.getId()) {
+                        pulseRoomButton(element);
+                    }
+                }
+            }
         }
         updateRoomAffordability(state.getPlayer().getGold());
         updateSelectedItem(state.getInteractionState());
+    }
+
+    private void pulseRoomButton(Element button) {
+        hintedRoomButton = button;
+        button.startEffect(EffectEventId.onCustom, null, "hint");
+    }
+
+    /**
+     * Pulses the button of the room the server hints at, and stops pulsing the
+     * previous one. Room id 0 means no hint.
+     */
+    private void showNextRoomHint() {
+        if (hintedRoomButton != null) {
+            hintedRoomButton.resetSingleEffect(EffectEventId.onCustom, "hint");
+            hintedRoomButton = null;
+        }
+        for (Entity hint : nextRoomHints) {
+            Element button = findButton("room_" + hint.get(NextRoomHint.class).roomId);
+            if (button != null) {
+                pulseRoomButton(button);
+            }
+        }
     }
 
     /**
