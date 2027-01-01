@@ -10,7 +10,10 @@ import java.util.Arrays;
 import toniarts.openkeeper.tools.convert.kmf.Anim;
 import toniarts.openkeeper.tools.convert.kmf.ControlPointType;
 
-/** Preserves the native gem-emission marker, including its animated position. */
+/**
+ * Preserves the native gem-emission marker, including its animated position,
+ * and the Steel Bucket's lava spill point.
+ */
 public final class KmfModelMarkers {
     public static final int PORTAL_GEM = ControlPointType.PORTAL_GEM.getFirstId();
     public static final String MARKER_ID = "KmfMarkerId";
@@ -20,8 +23,9 @@ public final class KmfModelMarkers {
 
     public static void addStatic(Node model, toniarts.openkeeper.tools.convert.kmf.Mesh mesh) {
         for (var control : mesh.getControls()) {
-            if (control.getControlPointType() == ControlPointType.PORTAL_GEM) {
-                addMarker(model, convert(mesh.getGeometries().get(control.getGeometryIndex())));
+            ControlPointType type = control.getControlPointType();
+            if (type == ControlPointType.PORTAL_GEM || type == ControlPointType.LAVA_SPILL) {
+                addMarker(model, control.getControlPointId(), convert(mesh.getGeometries().get(control.getGeometryIndex())));
             }
         }
     }
@@ -30,9 +34,9 @@ public final class KmfModelMarkers {
         return new Vector3f(point.x, -point.z, point.y);
     }
 
-    private static Node addMarker(Node model, Vector3f position) {
-        Node marker = new Node("KMF marker " + PORTAL_GEM);
-        marker.setUserData(MARKER_ID, PORTAL_GEM);
+    private static Node addMarker(Node model, int id, Vector3f position) {
+        Node marker = new Node("KMF marker " + id);
+        marker.setUserData(MARKER_ID, id);
         marker.setLocalTranslation(position);
         model.attachChild(marker);
         return marker;
