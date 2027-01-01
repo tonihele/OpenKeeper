@@ -163,6 +163,7 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
         if (createdPending) {
             createdPending = false;
             fire(TriggerGeneric.TargetType.CREATURE_CREATED);
+            dead = instanceControl.isDead(); // It may have removed the creature
         }
 
         // The death is the last event, the data of a dead creature is gone
@@ -276,8 +277,9 @@ public final class CreatureTriggerControl extends AbstractThingTriggerControl<IC
             case REMOVE_FROM_MAP:
                 instanceControl.removeFromMap();
 
-                // The creature is gone, its tree is done with it: no death event and no more actions on it
-                setTreeArmed(false);
+                // Gone, but not killed: no death event. The actions after this one still run (DKII.EXE 0x49A980),
+                // the tree isn't walked again without its creature
+                lastEventStates.put(TriggerGeneric.TargetType.CREATURE_KILLED, true);
                 return true;
 
             case SET_FIGHT_FLAG:

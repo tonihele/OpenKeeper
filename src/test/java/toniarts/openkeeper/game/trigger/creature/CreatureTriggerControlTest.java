@@ -18,23 +18,21 @@ package toniarts.openkeeper.game.trigger.creature;
 
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import toniarts.openkeeper.game.controller.IGameController;
 import toniarts.openkeeper.game.controller.ILevelInfo;
 import toniarts.openkeeper.game.controller.creature.ICreatureController;
 import toniarts.openkeeper.game.trigger.AbstractThingTriggerControl;
-import toniarts.openkeeper.game.trigger.TriggerActionData;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.tools.convert.map.PlayerBreachFixtures;
 import toniarts.openkeeper.tools.convert.map.Trigger;
-import toniarts.openkeeper.tools.convert.map.TriggerAction;
 import toniarts.openkeeper.tools.convert.map.TriggerGeneric;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * The Converted event of a creature tree. It fires when the creature's owner
@@ -48,6 +46,7 @@ class CreatureTriggerControlTest {
 
     private final int[] flags = new int[2];
     private boolean dead = false;
+    private boolean pickedUp = false;
     private short ownerId = TRIGGER_PLAYER_ID;
 
     @Test
@@ -79,30 +78,39 @@ class CreatureTriggerControlTest {
         assertEquals(0, flags[1]);
     }
 
-    @Test
-    void treeStopsWithTheCreatureRemovedFromTheMap() throws Exception {
-        List<String> calls = new ArrayList<>();
-        CreatureTriggerControl control = convertedTree(proxy(ICreatureController.class, (method, args) -> {
-            calls.add(method.getName());
-            return null;
-        }));
+    /**
+     * Level 6b: Lord Ironhelm escapes, he is removed from the map and the next
+     * action sets the flag that loses the level
+     */
+    @ParameterizedTest
+    @EnumSource(value = TriggerGeneric.TargetType.class, names = {"CREATURE_CREATED", "CREATURE_PICKED_UP"})
+    void actionsAfterRemoveFromMapStillRun(TriggerGeneric.TargetType event) throws Exception {
+        CreatureTriggerControl control = tree(creature(), Map.of(
+                1, PlayerBreachFixtures.condition(1, event, -1, 2, 255),
+                -1, PlayerBreachFixtures.removeFromMap(-1, -2),
+                -2, PlayerBreachFixtures.action(-2, 1, 0),
+                2, PlayerBreachFixtures.condition(2, TriggerGeneric.TargetType.CREATURE_KILLED, -3, 0, 255),
+                -3, PlayerBreachFixtures.action(-3, 0, 0)));
+        control.update(1);
+        pickedUp = true;
+        control.update(1);
+        control.update(1);
 
-        control.doAction(new TriggerActionData(2, null, TriggerAction.ActionType.REMOVE_FROM_MAP));
-
-        // Not armed, the tree isn't walked again and the creature isn't asked whether it is dead
-        Method isArmed = AbstractThingTriggerControl.class.getDeclaredMethod("isArmed");
-        isArmed.setAccessible(true);
-        assertFalse((Boolean) isArmed.invoke(control));
-        assertEquals(List.of("removeFromMap"), calls);
+        assertTrue(dead);
+        assertEquals(1, flags[1]);
+        assertEquals(0, flags[0], "Removed isn't killed");
     }
 
     /**
      * A tree of "when Converted, add 1 to flag 1", bound to the creature
      */
     private CreatureTriggerControl convertedTree(ICreatureController creature) throws Exception {
-        Map<Integer, Trigger> triggers = Map.of(
+        return tree(creature, Map.of(
                 1, PlayerBreachFixtures.condition(1, TriggerGeneric.TargetType.CREATURE_CONVERTED, -1, 0, 255),
-                -1, PlayerBreachFixtures.action(-1, 1, 0));
+                -1, PlayerBreachFixtures.action(-1, 1, 0)));
+    }
+
+    private CreatureTriggerControl tree(ICreatureController creature, Map<Integer, Trigger> triggers) throws Exception {
         IKwdFile kwdFile = proxy(IKwdFile.class, (method, args) -> method.getName().equals("getTriggers") ? triggers : fail(method));
         ILevelInfo levelInfo = proxy(ILevelInfo.class, (method, args) -> switch (method.getName()) {
             case "getLevelData" ->
@@ -131,6 +139,12 @@ class CreatureTriggerControlTest {
                 dead;
             case "getOwnerId" ->
                 dead ? failOwner() : ownerId;
+            case "isPickedUp" ->
+                pickedUp;
+            case "removeFromMap" -> {
+                dead = true;
+                yield null;
+            }
             default ->
                 fail(method);
         });
