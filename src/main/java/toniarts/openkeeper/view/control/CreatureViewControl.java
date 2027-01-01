@@ -35,9 +35,11 @@ import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.function.Predicate;
 import toniarts.openkeeper.game.component.AttackTarget;
+import toniarts.openkeeper.game.component.CombatPitFighter;
 import toniarts.openkeeper.game.component.CreatureAi;
 import toniarts.openkeeper.game.component.CreatureComponent;
 import toniarts.openkeeper.game.component.CreatureImprisoned;
+import toniarts.openkeeper.game.component.CreatureTortured;
 import toniarts.openkeeper.game.component.CreatureViewState;
 import toniarts.openkeeper.game.component.Death;
 import toniarts.openkeeper.game.component.Health;
@@ -185,6 +187,8 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
         Collection<Class<? extends EntityComponent>> components = super.getWatchedComponents();
         components.add(CreatureAi.class);
         components.add(CreatureImprisoned.class);
+        components.add(CreatureTortured.class);
+        components.add(CombatPitFighter.class);
         components.add(CreatureComponent.class);
         components.add(CreatureViewState.class);
         components.add(TaskComponent.class);
@@ -900,6 +904,17 @@ public final class CreatureViewControl extends EntityViewControl<Creature, Creat
     public boolean isChicken() {
         CreatureAi creatureAi = getEntity().get(CreatureAi.class);
         return creatureAi != null && creatureAi.getCreatureState() == CreatureState.CHICKEN;
+    }
+
+    /**
+     * Whether the creature is held in a Prison, on a torture device or in a
+     * Combat Pit, its own keeper's included
+     *
+     * @return true if the creature is held
+     */
+    public boolean isCaptive() {
+        return getOwnerId() != getControlId() || getEntity().get(CreatureImprisoned.class) != null
+                || getEntity().get(CreatureTortured.class) != null || getEntity().get(CombatPitFighter.class) != null;
     }
 
     /**
