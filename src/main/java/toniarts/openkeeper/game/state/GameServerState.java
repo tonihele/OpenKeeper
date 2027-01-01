@@ -401,6 +401,26 @@ public final class GameServerState extends AbstractAppState {
         }
 
         @Override
+        public void onUsePossessedAbility(int ability, short playerId) {
+            game.runPlayerAction(() -> {
+                EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
+                if (possessed != null) {
+                    gameWorldController.getCreaturesController().createController(possessed).usePossessedAbility(ability);
+                }
+            });
+        }
+
+        @Override
+        public void onAddPossessedFollower(short playerId) {
+            game.runPlayerAction(() -> {
+                EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
+                if (possessed != null) {
+                    gameWorldController.getCreaturesController().createController(possessed).addPossessedFollower();
+                }
+            });
+        }
+
+        @Override
         public void onEndPossession(short playerId) {
             game.runPlayerAction(() -> {
                 EntityId possessed = gameWorldController.getCreaturesController().getPossessedCreature(playerId);
