@@ -66,6 +66,18 @@ public final class GameObjectFixtures {
     }
 
     /**
+     * Gives the object its health
+     *
+     * @param object the object
+     * @param hp the health
+     * @return the same object
+     */
+    public static GameObject withHp(GameObject object, int hp) {
+        object.setHp(hp);
+        return object;
+    }
+
+    /**
      * An object with an effect of its own
      *
      * @param objectId the object ID
