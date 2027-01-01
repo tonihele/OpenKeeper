@@ -67,7 +67,7 @@ class CreatureViewSystemTest {
 
     private Creature.AnimationType tortureAnimation(short deviceObjectId) {
         EntityId victim = victim(deviceObjectId);
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
         system.processTick(1);
         return entityData.getComponent(victim, CreatureViewState.class).state;
     }
@@ -80,7 +80,7 @@ class CreatureViewSystemTest {
     @Test
     void victimOnTheElectricChairIsElectrocutedForThreeSecondsThenSitsForThreeSeconds() {
         EntityId victim = victim(ELECTRIC_CHAIR);
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
 
         // Four ticks a second, like in DK II
         Creature.AnimationType[] seconds = new Creature.AnimationType[12];
@@ -161,7 +161,7 @@ class CreatureViewSystemTest {
         EntityId worker = entityData.createEntity();
         entityData.setComponents(worker, new CreatureViewState((short) 1, 0, Creature.AnimationType.DIG),
                 new Position(0, new Vector3f()), new Possessed(), new CreatureMeleeAttack(0, 1, 4, 1));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
 
         system.processTick(1);
         assertEquals(Creature.AnimationType.DIG, entityData.getComponent(worker, CreatureViewState.class).state);
@@ -176,7 +176,7 @@ class CreatureViewSystemTest {
                 new Position(0, new Vector3f()),
                 new CreatureAi(0, CreatureState.WORK, (short) 4),
                 new TaskComponent(1, target, null, TaskType.TORTURE, 0, true));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
         system.processTick(1);
         return entityData.getComponent(mistress, CreatureViewState.class).state;
     }
@@ -192,7 +192,7 @@ class CreatureViewSystemTest {
                 new Position(0, new Vector3f()),
                 new CreatureAi(0, CreatureState.WORK, (short) 4),
                 new TaskComponent(1, null, null, TaskType.SULK, 0, true));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, kwdFile);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, kwdFile, null);
 
         system.processTick(0.25f);
         assertEquals(Creature.AnimationType.STAND_STILL, entityData.getComponent(sulker, CreatureViewState.class).state);
@@ -252,7 +252,7 @@ class CreatureViewSystemTest {
         entityData.setComponents(reaper, new CreatureViewState((short) 27, 0, Creature.AnimationType.IDLE_1),
                 new Position(0, new Vector3f(5, 0, 5)),
                 new Navigation(new Point(5, 5), null, null));
-        CreatureViewSystem system = new CreatureViewSystem(entityData, null);
+        CreatureViewSystem system = new CreatureViewSystem(entityData, null, null);
         system.processTick(0.25f);
         assertEquals(Creature.AnimationType.WALK, entityData.getComponent(reaper, CreatureViewState.class).state);
 

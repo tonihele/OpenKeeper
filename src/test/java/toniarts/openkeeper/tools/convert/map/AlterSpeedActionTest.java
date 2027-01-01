@@ -115,7 +115,7 @@ class AlterSpeedActionTest {
         f.data.setComponents(f.actor, new Position(0, new Vector3f()),
                 new CreatureViewState((short) 7, 0, Creature.AnimationType.WALK),
                 new Navigation(new Point(0, 100), null, List.of(new Vector2(0, 0), new Vector2(0, 100))));
-        CreatureViewSystem views = new CreatureViewSystem(f.data, kwd);
+        CreatureViewSystem views = new CreatureViewSystem(f.data, kwd, null);
         try {
             f.action(1, true);
             views.processTick(0.25f);
