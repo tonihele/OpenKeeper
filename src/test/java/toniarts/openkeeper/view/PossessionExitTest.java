@@ -21,6 +21,8 @@ import com.jme3.app.state.AppStateManager;
 import com.jme3.input.InputManager;
 import com.jme3.input.KeyInput;
 import com.jme3.input.MouseInput;
+import com.jme3.input.RawInputListener;
+import com.jme3.input.event.KeyInputEvent;
 import com.jme3.math.Quaternion;
 import com.jme3.math.Vector3f;
 import com.jme3.renderer.Camera;
@@ -30,6 +32,7 @@ import com.simsilica.es.EntityData;
 import com.simsilica.es.EntityId;
 import com.simsilica.es.base.DefaultEntityData;
 import java.lang.reflect.Proxy;
+import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
 import org.junit.jupiter.api.AfterEach;
@@ -37,6 +40,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import toniarts.openkeeper.Main;
 import toniarts.openkeeper.game.data.Keeper;
+import toniarts.openkeeper.game.data.Settings;
 import toniarts.openkeeper.game.state.GameClientState;
 import toniarts.openkeeper.game.state.lobby.ClientInfo;
 import toniarts.openkeeper.game.state.session.GameSessionClientService;
@@ -71,6 +75,7 @@ class PossessionExitTest {
     private PossessionInteractionState possession;
     private boolean entered;
     private boolean exited;
+    private final List<String> sent = new ArrayList<>();
 
     @BeforeEach
     void possessCreature() throws Exception {
@@ -87,11 +92,16 @@ class PossessionExitTest {
                 (proxy, method, args) -> method.getName().equals("getGameLevel") ? new GameLevel() : null);
         ClientInfo player = new ClientInfo(0, null, 0);
         player.setKeeper(new Keeper(false, Player.KEEPER1_ID));
+        GameSessionClientService service = (GameSessionClientService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{GameSessionClientService.class}, (proxy, method, args) -> {
+                    sent.add(method.getName());
+                    return null;
+                });
         Creature creature = new Creature();
         set(Creature.Attributes.class, creature.getAttributes(), "eyeHeight", EYE_HEIGHT);
         EntityId target = entityData.createEntity();
         CreatureViewControl control = new CreatureViewControl(target, entityData, creature, null, null, null, null);
-        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), stub(GameSessionClientService.class), app, null);
+        GameClientState client = new GameClientState(level, Player.KEEPER1_ID, List.of(player), service, app, null);
         set(GameClientState.class, client, "playerModelViewState",
                 new PlayerEntityViewState(level, null, entityData, Player.KEEPER1_ID, null, app.getRootNode()) {
             @Override
@@ -169,6 +179,28 @@ class PossessionExitTest {
 
         assertEquals(eyes, camera.getLocation());
         assertTrue(view.isSimilar(camera.getRotation(), 1e-5f));
+    }
+
+    /**
+     * The key of the jail break has no Ctrl in it, with Ctrl held it is not it
+     */
+    @Test
+    void theJailBreakKeyIsSentOncePerPress() throws Exception {
+        var field = PossessionInteractionState.class.getDeclaredField("inputListener");
+        field.setAccessible(true);
+        RawInputListener listener = (RawInputListener) field.get(possession);
+        int key = Main.getUserSettings().getInteger(Settings.Setting.POSSESSED_PICK_LOCK_OR_DISARM);
+        sent.clear();
+
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(KeyInput.KEY_LCONTROL, '\0', false, false));
+        assertEquals(List.of(), sent);
+
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, false));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', true, true));
+        listener.onKeyEvent(new KeyInputEvent(key, '0', false, false));
+        assertEquals(List.of("breakPrisonOpen"), sent);
     }
 
     /**

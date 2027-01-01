@@ -50,6 +50,10 @@ public enum GameEventType {
      * A prisoner died and rose as a Skeleton, only the keeper of the Prison gets this
      */
     PRISON_SKELETON_RISEN,
+    /**
+     * Prisoners are on their way out of a Prison, only the keeper of the Prison gets this
+     */
+    PRISONERS_ESCAPING,
     CREATURE_CLAIM_TILE,
     CREATURE_REINFORCE_WALL,
     /**
@@ -277,5 +281,8 @@ public enum GameEventType {
     MANA_VAULT_LOST,
 
     /** Sent to the keeper whose pay day it is. */
-    PAY_DAY
+    PAY_DAY,
+
+    PRISON_GATE_OPENED,
+    PRISON_GATE_CLOSED
 }

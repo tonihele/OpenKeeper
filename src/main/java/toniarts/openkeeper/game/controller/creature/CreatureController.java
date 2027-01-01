@@ -3801,6 +3801,52 @@ public final class CreatureController extends EntityController implements ICreat
     }
 
     @Override
+    public void breakPrisonOpen() {
+
+        // No matter whose Prison it is, nor whose prisoners. Nothing to roll for and nothing to pay (DK II 0x514420)
+        if (mapController.getRoomControllerByCoordinates(getCreatureCoordinates()) instanceof PrisonController prison) {
+            movePrisonDoor(prison, true);
+            if (prison.<RoomPrisonerControl>getObjectControl(AbstractRoomController.ObjectType.PRISONER).breakOut(prisoner -> true)) {
+                gameEventService.emitToPlayer(GameEventType.PRISONERS_ESCAPING, prison.getRoomInstance().getOwnerId());
+            }
+        }
+    }
+
+    @Override
+    public void leavePrison() {
+        if (!isStopped()) {
+            return;
+        }
+
+        // To the tile of the cage below the door, onto the door, and only then it looks for something to do
+        // (DK II states 0x7B, 0x7C and 0x7D, 0x473DF0, 0x473E80, 0x473F20)
+        // Only the first cage of a Prison shows a door that moves
+        Point tile = getCreatureCoordinates();
+        if (mapController.getRoomControllerByCoordinates(tile) instanceof PrisonController prison) {
+            Point door = prison.getDoor(tile);
+            if (tile.equals(prison.getDoor())) {
+                movePrisonDoor(prison, false);
+            } else if (door != null) {
+                Point belowDoor = new Point(door.x, door.y + 1);
+                if (tile.equals(belowDoor) && door.equals(prison.getDoor())) {
+                    movePrisonDoor(prison, true);
+                }
+                if (!createNavigation(tile, tile.equals(belowDoor) ? door : belowDoor, null)) {
+                    return;
+                }
+            }
+        }
+        stateMachine.changeState(CreatureState.IDLE);
+    }
+
+    private void movePrisonDoor(PrisonController prison, boolean open) {
+        if (prison.setDoorOpen(open)) {
+            gameEventService.emit(open ? GameEventType.PRISON_GATE_OPENED : GameEventType.PRISON_GATE_CLOSED,
+                    ThingFlag.ROOM, prison.getRoom().getId(), prison.getDoor());
+        }
+    }
+
+    @Override
     public boolean escapePrison() {
         if (entityData.getComponent(entityId, PrisonEscape.class) == null) {
             return false;

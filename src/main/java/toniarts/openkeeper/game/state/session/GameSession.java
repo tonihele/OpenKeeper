@@ -233,6 +233,12 @@ public interface GameSession {
     public void endPossession();
 
     /**
+     * Break open the Prison the possessed creature stands in
+     */
+    @Asynchronous
+    public void breakPrisonOpen();
+
+    /**
      * Cast a keeper spell
      *
      * @param keeperSpellId the spell to cast

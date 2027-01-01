@@ -235,6 +235,15 @@ public interface GameSessionServiceListener {
     public void onEndPossession(short playerId);
 
     /**
+     * Player wants the possessed creature to break open the Prison it stands
+     * in
+     *
+     * @param playerId the player who is possessing
+     */
+    @Asynchronous
+    public void onBreakPrisonOpen(short playerId);
+
+    /**
      * Player wants to cast a spell
      *
      * @param keeperSpellId the spell to cast

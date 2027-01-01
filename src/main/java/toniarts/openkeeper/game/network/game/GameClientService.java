@@ -264,6 +264,11 @@ public final class GameClientService extends AbstractClientService
     }
 
     @Override
+    public void breakPrisonOpen() {
+        getDelegate().breakPrisonOpen();
+    }
+
+    @Override
     public void castKeeperSpell(short keeperSpellId, EntityId target, Point tile, Vector2f position) {
         getDelegate().castKeeperSpell(keeperSpellId, target, tile, position);
     }
