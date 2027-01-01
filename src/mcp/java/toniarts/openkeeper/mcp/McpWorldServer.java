@@ -17,11 +17,14 @@
 package toniarts.openkeeper.mcp;
 
 import io.modelcontextprotocol.json.McpJsonMapper;
+import io.modelcontextprotocol.json.TypeRef;
 import io.modelcontextprotocol.json.jackson3.JacksonMcpJsonMapper;
 import io.modelcontextprotocol.server.McpServer;
 import io.modelcontextprotocol.server.McpSyncServer;
 import io.modelcontextprotocol.server.transport.StdioServerTransportProvider;
 import io.modelcontextprotocol.spec.McpSchema;
+import io.modelcontextprotocol.spec.McpServerSession;
+import io.modelcontextprotocol.spec.McpServerTransport;
 import java.io.FileDescriptor;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
@@ -30,12 +33,14 @@ import java.io.FilterOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.logging.Handler;
 import java.util.logging.Level;
 import java.util.logging.Logger;
+import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
@@ -64,7 +69,19 @@ public final class McpWorldServer {
      * @return the running server
      */
     public static McpSyncServer start(InputStream in, OutputStream out, WorldTools tools) {
-        StdioServerTransportProvider transport = new StdioServerTransportProvider(jsonMapper(), in, out);
+        return start(in, out, tools, () -> {
+        });
+    }
+
+    private static McpSyncServer start(InputStream in, OutputStream out, WorldTools tools, Runnable onClose) {
+        // The SDK stops reading for good on a line it can't parse, without reading on to the end of the input.
+        // All it does then is close the session's transport, so that is where to learn about it
+        StdioServerTransportProvider transport = new StdioServerTransportProvider(jsonMapper(), in, out) {
+            @Override
+            public void setSessionFactory(McpServerSession.Factory factory) {
+                super.setSessionFactory(session -> factory.create(onClose(session, onClose)));
+            }
+        };
         return McpServer.sync(transport)
                 .serverInfo(NAME, VERSION)
                 .instructions(INSTRUCTIONS)
@@ -72,6 +89,37 @@ public final class McpWorldServer {
                 .jsonMapper(jsonMapper())
                 .tools(tools.specifications())
                 .build();
+    }
+
+    /** The same transport, which also says when it is closed */
+    private static McpServerTransport onClose(McpServerTransport transport, Runnable onClose) {
+        return new McpServerTransport() {
+            @Override
+            public void close() {
+                transport.close();
+                onClose.run();
+            }
+
+            @Override
+            public Mono<Void> closeGracefully() {
+                return transport.closeGracefully();
+            }
+
+            @Override
+            public Mono<Void> sendMessage(McpSchema.JSONRPCMessage message) {
+                return transport.sendMessage(message);
+            }
+
+            @Override
+            public <T> T unmarshalFrom(Object data, TypeRef<T> typeRef) {
+                return transport.unmarshalFrom(data, typeRef);
+            }
+
+            @Override
+            public List<String> protocolVersions() {
+                return transport.protocolVersions();
+            }
+        };
     }
 
     public static McpJsonMapper jsonMapper() {
@@ -88,7 +136,8 @@ public final class McpWorldServer {
     }
 
     /**
-     * Serves until the input ends, then answers what was asked and closes the server
+     * Serves until the input ends, then answers what was asked and closes the server. It also closes the server if
+     * the transport fails: on a line it can't read, or when reading or writing fails
      *
      * @param input the requests
      * @param output the responses
@@ -136,11 +185,17 @@ public final class McpWorldServer {
         OutputStream out = new FilterOutputStream(output) {
             @Override
             public void write(byte[] b, int off, int len) throws IOException {
-                out.write(b, off, len);
+                try {
+                    out.write(b, off, len);
+                } catch (IOException e) {
+                    // The transport stops writing, nothing is answered any more
+                    endOfInput.countDown();
+                    throw e;
+                }
                 lastWrite.set(System.nanoTime());
             }
         };
-        McpSyncServer server = start(in, out, tools);
+        McpSyncServer server = start(in, out, tools, endOfInput::countDown);
         System.err.println(NAME + " " + VERSION + " is serving on stdio");
 
         endOfInput.await();

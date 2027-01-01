@@ -1490,6 +1490,8 @@ your Dungeon Keeper II files like for normal play.
 
 The bridge listens on localhost only, accepts one connection at a time, and speaks the MCP stdio framing (one
 JSON-RPC object per line) on the socket. A second client is refused or has to wait until the first one has closed.
+A line it can't read (an empty one, broken JSON) ends the connection, and the next client can connect. The headless
+server on stdio exits on such a line.
 
 ### Connect a client
 

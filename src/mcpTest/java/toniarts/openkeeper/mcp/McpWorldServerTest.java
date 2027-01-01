@@ -118,6 +118,33 @@ class McpWorldServerTest {
         assertTrue(Files.readString(stderr).contains("is serving on stdio"));
     }
 
+    @Test
+    @Timeout(30)
+    void theServerEndsOnALineItCannotRead() throws Exception {
+        try (PipedOutputStream client = new PipedOutputStream();
+                PipedInputStream serverIn = new PipedInputStream(client, 1 << 16)) {
+            write(client, "");
+            // The input stays open: the server must not wait for its end
+            McpWorldServer.serve(serverIn, new ByteArrayOutputStream());
+        }
+    }
+
+    @Test
+    @Timeout(30)
+    void theServerEndsWhenItCannotAnswer() throws Exception {
+        OutputStream broken = new OutputStream() {
+            @Override
+            public void write(int b) throws IOException {
+                throw new IOException("broken on purpose");
+            }
+        };
+        try (PipedOutputStream client = new PipedOutputStream();
+                PipedInputStream serverIn = new PipedInputStream(client, 1 << 16)) {
+            write(client, session().get(0));
+            McpWorldServer.serve(serverIn, broken);
+        }
+    }
+
     private static void write(OutputStream out, String line) throws IOException {
         out.write((line + "\n").getBytes(StandardCharsets.UTF_8));
         out.flush();

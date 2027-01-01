@@ -32,7 +32,9 @@ import java.io.PipedInputStream;
 import java.io.PipedOutputStream;
 import java.io.PrintStream;
 import java.io.UncheckedIOException;
+import java.net.InetAddress;
 import java.net.ServerSocket;
+import java.net.Socket;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -252,6 +254,45 @@ class BridgeSocketTest {
             Client.Answer none = client.call("level_orders", "{}");
             assertEquals(Map.of(), none.json(), none.text());
             bridge.follow(null, null);
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void anEmptyLineOrBrokenJsonDoesNotBlockTheNextClient() throws IOException {
+        for (String bad : List.of("", "{\"jsonrpc\":")) {
+            try (Socket socket = connect()) {
+                socket.getOutputStream().write((bad + "\n").getBytes(StandardCharsets.UTF_8));
+            }
+            assertTheNextClientIsAnswered();
+        }
+    }
+
+    @Test
+    @Timeout(60)
+    void aClientThatFailedButStaysConnectedIsLetGo() throws IOException {
+        try (Socket socket = connect()) {
+            socket.getOutputStream().write('\n');
+            assertTheNextClientIsAnswered();
+            assertEquals(-1, socket.getInputStream().read(), "the bridge closed the failed connection");
+        }
+    }
+
+    /** A bare connection to the bridge that does not wait for ever */
+    private Socket connect() throws IOException {
+        Socket socket = new Socket(InetAddress.getLoopbackAddress(), bridge.port());
+        socket.setSoTimeout(20_000);
+        return socket;
+    }
+
+    private void assertTheNextClientIsAnswered() throws IOException {
+        try (Socket socket = connect()) {
+            socket.getOutputStream().write(("{\"jsonrpc\":\"2.0\",\"id\":1,\"method\":\"initialize\",\"params\":{"
+                    + "\"protocolVersion\":\"2025-06-18\",\"capabilities\":{},\"clientInfo\":{\"name\":\"test\",\"version\":\"1\"}}}\n")
+                    .getBytes(StandardCharsets.UTF_8));
+            String line = new BufferedReader(new InputStreamReader(socket.getInputStream(), StandardCharsets.UTF_8)).readLine();
+            assertNotNull(line, "the bridge answers");
+            assertTrue(line.contains("\"result\""), line);
         }
     }
 
