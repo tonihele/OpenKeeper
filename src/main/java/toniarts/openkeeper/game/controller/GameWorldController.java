@@ -486,7 +486,20 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
         List<Point> changedTiles = new ArrayList<>();
         roomActions.add(WorldUtils.vectorToPoint(first), WorldUtils.vectorToPoint(last),
                 () -> prepareRoomBuild(first, last, playerId, roomId, changedTiles),
-                () -> notifyOnRoomSelectionComplete(playerId, changedTiles));
+                () -> {
+                    notifyOnRoomSelectionComplete(playerId, changedTiles);
+                    showRoomCost(WorldUtils.vectorToPoint(first), playerId, roomId, changedTiles.size());
+                });
+    }
+
+    /**
+     * Once the last tile is laid the total cost floats up from the tile where the drag began (DKII.EXE 0x4C7380)
+     */
+    void showRoomCost(Point start, short playerId, short roomId, int tilesBuilt) {
+        int cost = tilesBuilt * kwdFile.getRoomById(roomId).getCost();
+        if (cost > 0) {
+            gameEventService.emitToPlayer(GameEventType.GOLD_COLLECTED, cost, start, playerId);
+        }
     }
 
     void processRoomActions() {
@@ -519,6 +532,9 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
                 point -> point, point -> mapController.getMapData().getTile(point).getTerrainId()));
         boolean bridge = room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_WATER)
                 || room.getFlags().contains(Room.RoomFlag.PLACEABLE_ON_LAVA);
+
+        // Dust goes up from all the tiles at once, before they are laid one after the other (DKII.EXE 0x442960)
+        placement.plots().forEach(plot -> gameEventService.emitToPlayer(GameEventType.ROOM_TILE_MARKED, plot, playerId));
         return new Consumer<>() {
             private boolean placementAnnounced;
 
@@ -766,6 +782,16 @@ public final class GameWorldController implements IGameWorldController, IPlayerA
             addGoldCapacityToPlayer(firstInstance);
             reattachPrisoners(prisoners);
             storeLooseGold(mergedRoom.getRoomInstance().getCoordinates());
+        }
+    }
+
+    @Override
+    public void showGoldCollected(EntityId creature, int amount) {
+        Owner owner = entityData.getComponent(creature, Owner.class);
+        Position position = entityData.getComponent(creature, Position.class);
+        if (amount > 0 && owner != null && position != null) {
+            gameEventService.emitToPlayer(GameEventType.GOLD_COLLECTED, amount,
+                    WorldUtils.vectorToPoint(position.position), owner.ownerId);
         }
     }
 
