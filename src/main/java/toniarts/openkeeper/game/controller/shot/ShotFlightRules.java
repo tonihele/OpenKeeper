@@ -33,12 +33,34 @@ public final class ShotFlightRules {
     private static final int MAX_STEPS = 16;
 
     /**
+     * Shot data 2 is a 20.12 fixed-point length (0x4ACAF0)
+     */
+    private static final int FIXED_POINT_SHIFT = 12;
+
+    /**
      * A shot slower than 1/512 tile a turn over the floor stops (0x4B2030)
      */
     private static final float STOP_SPEED = 1 / 512f;
 
     private ShotFlightRules() {
         // Nope
+    }
+
+    /**
+     * How far an expanding shot reaches, in tiles. Nothing at full health, the
+     * whole radius as the health runs out (0x4ACAF0).
+     *
+     * @param maxHealth the shot's health at the start
+     * @param health the shot's health now
+     * @param shotData2 the shot's radius, 20.12 fixed-point
+     * @return the reach in tiles
+     */
+    public static int getRingReach(int maxHealth, int health, int shotData2) {
+        if (maxHealth <= 0) {
+            return 0;
+        }
+
+        return (maxHealth - health) * (shotData2 >> FIXED_POINT_SHIFT) / maxHealth;
     }
 
     /**
