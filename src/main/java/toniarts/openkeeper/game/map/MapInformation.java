@@ -20,6 +20,7 @@ import toniarts.openkeeper.utils.Point;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 import toniarts.openkeeper.game.data.Keeper;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
@@ -40,11 +41,19 @@ public final class MapInformation<T extends IMapDataInformation<S>, S extends IM
     private final T mapData;
     private final IKwdFile kwdFile;
     private final Map<Short, Keeper> playersById;
+    private final Predicate<S> roomDestroyed;
 
-    public MapInformation(T mapData, IKwdFile kwdFile, Collection<Keeper> players) {
+    /**
+     * @param mapData the map data
+     * @param kwdFile the KWD file
+     * @param players the players
+     * @param roomDestroyed tells whether the room on a tile is destroyed
+     */
+    public MapInformation(T mapData, IKwdFile kwdFile, Collection<Keeper> players, Predicate<S> roomDestroyed) {
         this.mapData = mapData;
         this.kwdFile = kwdFile;
         playersById = players.stream().collect(Collectors.toMap(Keeper::getId, keeper -> keeper));
+        this.roomDestroyed = roomDestroyed;
     }
 
     @Override
@@ -153,9 +162,10 @@ public final class MapInformation<T extends IMapDataInformation<S>, S extends IM
 
         // See if the terrain is claimable at all
         boolean claimable = false;
-        // Somebody else's land can only be taken if it is attackable, the Hero Lair and the Hero Gates are not
+        // Somebody else's land can only be taken if it is attackable, the Hero Lair and the Hero Gates are not.
+        // A Hero Gate can once it has collapsed (DKII.EXE 0x454040)
         if (terrain.getFlags().contains(Terrain.TerrainFlag.ROOM)) {
-            if (terrain.getFlags().contains(Terrain.TerrainFlag.ATTACKABLE)
+            if ((terrain.getFlags().contains(Terrain.TerrainFlag.ATTACKABLE) || roomDestroyed.test(tile))
                     && (tile.getOwnerId() == Player.NEUTRAL_PLAYER_ID || !playersById.get(playerId).isAlly(tile.getOwnerId()))) {
 
                 // A Dungeon Heart can't be claimed while its keeper is in the game, only once it is destroyed

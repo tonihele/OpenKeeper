@@ -38,10 +38,12 @@ import toniarts.openkeeper.game.controller.room.FiveByFiveRotatedController;
 import toniarts.openkeeper.game.map.IRoomInformation;
 import toniarts.openkeeper.game.map.IRoomsInformation;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
+import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
 
 import java.lang.System.Logger.Level;
 import java.util.*;
+import java.util.function.Consumer;
 import java.util.function.Function;
 
 /**
@@ -66,10 +68,12 @@ public class MapRoomContainer extends EntityContainer<IRoomInformation> implemen
     private final EntitySet heartObjects;
     private final EntitySet casinos;
     private final EntitySet prisonStatuses;
+    private final Consumer<Point[]> tileUpdateCallback;
 
-    public MapRoomContainer(EntityData entityData, IKwdFile kwdFile) {
+    public MapRoomContainer(EntityData entityData, IKwdFile kwdFile, Consumer<Point[]> tileUpdateCallback) {
         super(entityData, RoomComponent.class, Owner.class, Health.class);
 
+        this.tileUpdateCallback = tileUpdateCallback;
         roomCatalogs = entityData.getEntities(Storage.class);
         dungeonHearts = entityData.getEntities(DungeonHeart.class);
         heartObjects = entityData.getEntities(new FieldFilter(ObjectComponent.class, "objectId", FiveByFiveRotatedController.OBJECT_HEART_ID),
@@ -92,6 +96,7 @@ public class MapRoomContainer extends EntityContainer<IRoomInformation> implemen
                 .computeIfAbsent(result.getOwnerId(), (t) -> new HashMap<>())
                 .computeIfAbsent(result.getRoomId(), (t) -> new HashSet<>())
                 .add(e.getId());
+        redrawIfDestroyed(result);
 
         return result;
     }
@@ -114,6 +119,17 @@ public class MapRoomContainer extends EntityContainer<IRoomInformation> implemen
                     .computeIfAbsent(newOwner, (t) -> new HashMap<>())
                     .computeIfAbsent(object.getRoomId(), (t) -> new HashSet<>())
                     .add(e.getId());
+        }
+        redrawIfDestroyed(object);
+    }
+
+    /**
+     * No tile changes when a room is destroyed, so the map has to be told. Over
+     * the network the room may also arrive after the map has been drawn
+     */
+    private void redrawIfDestroyed(IRoomInformation room) {
+        if (room.isDestroyed()) {
+            tileUpdateCallback.accept(new Point[]{room.getLocation()});
         }
     }
 
