@@ -77,22 +77,31 @@ class CreatureArrivalEventTest {
     }
 
     @Test
-    void aNewCreatureIsHeardByItsKeeperOnly() {
+    void aNewHeroIsHeardWhereItAppears() {
         gameTime = 2.0 / TICKS_PER_SECOND;
-        var entity = controller.spawnCreature(IMP_ID, Player.KEEPER1_ID, 1, new Vector2f(5, 6), ICreaturesController.SpawnType.ENTRANCE);
+        var entity = controller.spawnCreature(IMP_ID, Player.GOOD_PLAYER_ID, 1, new Vector2f(5, 6), ICreaturesController.SpawnType.PLACE);
 
         assertEquals(1, sent.size());
         assertArrayEquals(new Object[]{GameEventType.CREATURE_ARRIVED, GameEvent.ThingFlag.CREATURE, (int) IMP_ID, null, 0,
-            entity, new Point(5, 6), Player.KEEPER1_ID}, sent.get(0));
+            entity, new Point(5, 6), null}, sent.get(0));
         assertEquals(List.of(new GameEventSounds.Sound("IMP", 0xE0, new Point(5, 6))), GameEventSounds.getSounds(
                 new GameEvent(GameEventType.CREATURE_ARRIVED, GameEvent.ThingFlag.CREATURE, IMP_ID, null, 0, entity, new Point(5, 6)), kwdFile));
     }
 
     @Test
+    void aKeepersNewCreatureIsSilentWhereItAppears() {
+        gameTime = 2.0 / TICKS_PER_SECOND;
+        controller.spawnCreature(IMP_ID, Player.KEEPER1_ID, 1, new Vector2f(5, 6), ICreaturesController.SpawnType.ENTRANCE);
+        controller.spawnCreature(IMP_ID, Player.KEEPER1_ID, 1, new Vector2f(5, 6), ICreaturesController.SpawnType.CONJURE);
+
+        assertTrue(sent.isEmpty());
+    }
+
+    @Test
     void theCreaturesOfTheLevelStartAreSilent() {
-        controller.spawnCreature(CreatureGoldFixtures.placedKeeperCreature(IMP_ID, Player.KEEPER1_ID, 0), new Vector2f(5, 6));
+        controller.spawnCreature(CreatureGoldFixtures.placedKeeperCreature(IMP_ID, Player.GOOD_PLAYER_ID, 0), new Vector2f(5, 6));
         gameTime = 1.0 / TICKS_PER_SECOND;
-        controller.spawnCreature(IMP_ID, Player.KEEPER1_ID, 1, new Vector2f(5, 6), ICreaturesController.SpawnType.PLACE);
+        controller.spawnCreature(IMP_ID, Player.GOOD_PLAYER_ID, 1, new Vector2f(5, 6), ICreaturesController.SpawnType.PLACE);
 
         assertTrue(sent.isEmpty());
     }

@@ -23,8 +23,12 @@ import java.lang.reflect.Proxy;
 import java.util.ArrayList;
 import java.util.List;
 import org.junit.jupiter.api.Test;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.event.GameEventService;
+import toniarts.openkeeper.game.event.GameEventType;
 import toniarts.openkeeper.tools.convert.map.Creature;
+import toniarts.openkeeper.tools.convert.map.Player;
 import toniarts.openkeeper.utils.WorldUtils;
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -46,14 +50,22 @@ class PortalEntrancePositionTest {
         var id = data.createEntity();
         var original = new Position(1.2f, new Vector3f(13, 0, 39));
         data.setComponent(id, original);
+        data.setComponent(id, new Owner(Player.KEEPER1_ID, Player.KEEPER1_ID));
+        var heard = new ArrayList<Object[]>();
+        var gameEventService = (GameEventService) Proxy.newProxyInstance(getClass().getClassLoader(),
+                new Class<?>[]{GameEventService.class}, (proxy, method, args) -> heard.add(args));
         var creature = new Creature();
         var setter = Creature.class.getDeclaredMethod("setAnimationOffsets", Creature.OffsetType.class,
                 float.class, float.class, float.class);
         setter.setAccessible(true);
         setter.invoke(creature, Creature.OffsetType.PORTAL_ENTRANCE, x, y, z);
         var controller = new CreatureController(id, data, creature, null, null, null,
-                java.util.Map.of(), null, null, null, null, null, null, null);
+                java.util.Map.of(), null, null, null, null, null, null, gameEventService);
         controller.completeDungeonEntrance();
+
+        // Its keeper hears it now, not when it appeared in the portal
+        assertEquals(1, heard.size());
+        assertArrayEquals(new Object[]{GameEventType.CREATURE_ARRIVED, id, Player.KEEPER1_ID}, heard.get(0));
         var result = data.getComponent(id, Position.class);
         assertEquals(13 + x, result.position.x);
         assertEquals(39 + y, result.position.z);
