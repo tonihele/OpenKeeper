@@ -91,6 +91,22 @@ class RoomLairControlTest {
     }
 
     @Test
+    void capturedLairLosesItsBeds() {
+        EntityData entityData = new DefaultEntityData();
+        Point location = new Point(3, 4);
+        RoomLairControl control = createControl(entityData, entityData.createEntity(), location, null, null);
+        EntityId bed = entityData.createEntity();
+        entityData.setComponents(bed, new Position(0, new Vector3f(location.x, 1, location.y)), new Owner((short) 1, (short) 1));
+        control.addExistingItem(bed, location);
+
+        control.captured((short) 2);
+
+        assertNull(entityData.getComponent(bed, Position.class));
+        assertEquals(0, control.getCurrentCapacity());
+        assertEquals(List.of(location), List.copyOf(control.getAvailableCoordinates()));
+    }
+
+    @Test
     void newBedFacesARandomOneOf2048Directions() {
         EntityData entityData = new DefaultEntityData();
         List<Float> rotations = new ArrayList<>();
