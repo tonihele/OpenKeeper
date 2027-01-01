@@ -39,6 +39,7 @@ import toniarts.openkeeper.game.component.Position;
 import toniarts.openkeeper.game.component.Threat;
 import toniarts.openkeeper.game.component.TrapComponent;
 import toniarts.openkeeper.game.component.TrapFiring;
+import toniarts.openkeeper.game.component.TrapRecharging;
 import toniarts.openkeeper.game.component.TrapTarget;
 import toniarts.openkeeper.game.component.TrapViewState;
 import toniarts.openkeeper.game.component.TriggerWave;
@@ -237,6 +238,9 @@ public final class TrapSystem implements IGameLogicUpdatable {
             }
             return;
         }
+        if (entityData.getComponent(trapEntity.getId(), TrapRecharging.class) != null) {
+            entityData.removeComponent(trapEntity.getId(), TrapRecharging.class);
+        }
 
         if (trap.getShotTypeId() == 0) {
 
@@ -416,6 +420,7 @@ public final class TrapSystem implements IGameLogicUpdatable {
         }
         entityData.setComponent(trapEntity.getId(), new TrapFiring(gameTime + trap.getRechargeTime(), TrapFiring.NOT_CHARGING,
                 threatEndTime));
+        entityData.setComponent(trapEntity.getId(), new TrapRecharging());
 
         if (trap.getTriggerType() == Trap.TriggerType.TRIGGER && target != null) {
             entityData.setComponent(entityData.createEntity(), new TriggerWave(trapEntity.getId(), ownerId,
