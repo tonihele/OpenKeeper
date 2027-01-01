@@ -26,10 +26,16 @@ import java.util.List;
 import java.util.Random;
 import java.util.Set;
 import toniarts.openkeeper.common.RoomInstance;
+import toniarts.openkeeper.game.component.CreatureComponent;
+import toniarts.openkeeper.game.component.Death;
+import toniarts.openkeeper.game.component.HauledBy;
+import toniarts.openkeeper.game.component.Owner;
 import toniarts.openkeeper.game.component.Position;
+import toniarts.openkeeper.game.component.Stored;
 import toniarts.openkeeper.game.controller.IGameTimer;
 import toniarts.openkeeper.game.controller.IObjectsController;
 import toniarts.openkeeper.game.controller.room.storage.RoomCorpseControl;
+import toniarts.openkeeper.game.logic.IEntityPositionLookup;
 import toniarts.openkeeper.tools.convert.map.IKwdFile;
 import toniarts.openkeeper.utils.Point;
 import toniarts.openkeeper.utils.WorldUtils;
@@ -50,20 +56,23 @@ public final class GraveyardController extends NormalRoomController {
     private static final Random RANDOM = new Random();
 
     private final IGameTimer gameTimer;
+    private final IEntityPositionLookup entityPositionLookup;
     private final Set<Point> cryptTiles = new HashSet<>();
 
     public GraveyardController(EntityId entityId, EntityData entityData, IKwdFile kwdFile,
-            RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer) {
+            RoomInstance roomInstance, IObjectsController objectsController, IGameTimer gameTimer,
+            IEntityPositionLookup entityPositionLookup) {
         super(entityId, entityData, kwdFile, roomInstance, objectsController, ObjectType.CORPSE);
 
         this.gameTimer = gameTimer;
+        this.entityPositionLookup = entityPositionLookup;
     }
 
     @Override
     public void construct() {
         super.construct();
 
-        addObjectControl(new RoomCorpseControl(kwdFile, this, entityData, gameTimer) {
+        RoomCorpseControl corpseControl = addObjectControl(new RoomCorpseControl(kwdFile, this, entityData, gameTimer) {
 
             @Override
             protected Collection<Point> getCoordinates() {
@@ -78,6 +87,65 @@ public final class GraveyardController extends NormalRoomController {
                 return getCoordinates().size();
             }
         });
+        takeOverBodies(corpseControl);
+    }
+
+    /**
+     * Takes over the dead bodies lying on the room's tiles, like DK II does
+     * (0x4DD750, 0x4E6490): they all change owner, and those not in a room or
+     * carried are laid to rest here as far as there is room.
+     */
+    private void takeOverBodies(RoomCorpseControl corpseControl) {
+        if (entityPositionLookup == null) {
+            // The lookup isn't there yet while the map's rooms are loaded
+            return;
+        }
+        storeBodies(entityData, corpseControl,
+                claimBodies(entityData, entityPositionLookup, roomInstance.getCoordinates(), roomInstance.getOwnerId()));
+    }
+
+    /**
+     * Gives the dead bodies on the given tiles to the owner
+     *
+     * @param ed the entity data
+     * @param lookup tells what is on a tile
+     * @param roomTiles the room tiles
+     * @param ownerId the new owner
+     * @return the claimed bodies that are free to be stored, i.e. not stored
+     * anywhere and not carried
+     */
+    static List<EntityId> claimBodies(EntityData ed, IEntityPositionLookup lookup, Collection<Point> roomTiles, short ownerId) {
+        List<EntityId> free = new ArrayList<>();
+        for (Point tile : roomTiles) {
+            for (EntityId body : lookup.getEntitiesInLocation(tile)) {
+                Owner owner = ed.getComponent(body, Owner.class);
+                if (owner == null || owner.ownerId == ownerId || ed.getComponent(body, CreatureComponent.class) == null
+                        || ed.getComponent(body, Death.class) == null) {
+                    continue;
+                }
+                ed.setComponent(body, new Owner(ownerId, ownerId));
+                if (ed.getComponent(body, Stored.class) == null && ed.getComponent(body, HauledBy.class) == null) {
+                    free.add(body);
+                }
+            }
+        }
+        return free;
+    }
+
+    /**
+     * Lays the bodies to rest on free corpse tiles, until the room is full
+     */
+    static void storeBodies(EntityData ed, RoomCorpseControl control, List<EntityId> bodies) {
+        for (EntityId body : bodies) {
+            if (control.isFullCapacity()) {
+                break;
+            }
+            Position position = ed.getComponent(body, Position.class);
+            Point tile = WorldUtils.vectorToPoint(position.position);
+            if (control.getAvailableCoordinates().contains(tile) && control.addItem(body, tile) == null) {
+                ed.setComponent(body, new Position(position.rotation, WorldUtils.pointToVector3f(tile).setY(position.position.y)));
+            }
+        }
     }
 
     @Override
