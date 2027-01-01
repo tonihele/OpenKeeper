@@ -19,7 +19,6 @@ package toniarts.openkeeper.tools.modelviewer;
 import com.jme3.anim.AnimComposer;
 import com.jme3.app.SimpleApplication;
 import com.jme3.asset.AssetKey;
-import com.jme3.asset.plugins.FileLocator;
 import com.jme3.input.KeyInput;
 import com.jme3.input.controls.ActionListener;
 import com.jme3.input.controls.KeyTrigger;
@@ -270,7 +269,7 @@ public final class ModelViewer extends SimpleApplication {
         ((GLRenderer) renderer).setDebugEnabled(true); // get debug names for GL objects
 
         // Distribution locator
-        assetManager.registerLocator(AssetsConverter.getAssetsFolder(), FileLocator.class);
+        AssetsConverter.registerAssetFolders(assetManager);
         assetManager.registerLoader(MP2Loader.class, "mp2");
 
         // Effects manager
